@@ -57,7 +57,7 @@ function setup(sessions: NotchPoolSession[] = []) {
 	const runtime = startAgentNotch({
 		pool,
 		windowManager,
-		readPreference: () => ({ ...DEFAULT_AGENT_NOTCH_SETTINGS, agents: ["wisa", "custom"] }),
+		readPreference: () => ({ ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled: true, agents: ["wisa", "custom"] }),
 		writePreference,
 	});
 	disposers.push(runtime.dispose);

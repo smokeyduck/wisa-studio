@@ -265,6 +265,7 @@ export function FirstRunOnboardingDialog() {
 								<span className="text-omp-2xl font-semibold tracking-[-0.02em]">
 									{t("onboarding.wisa.title")}
 								</span>
+								<span className="text-omp-md font-medium leading-relaxed">{t("onboarding.wisa.benefit")}</span>
 								<span className="text-omp-md leading-relaxed text-(--omp-muted)">
 									{t("onboarding.wisa.description")}
 								</span>

@@ -44,7 +44,7 @@ afterEach(() => {
 });
 function setup() {
 	panel = createNotchPanel({
-		settings: { ...DEFAULT_AGENT_NOTCH_SETTINGS, sounds: false },
+		settings: { ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled: true, sounds: false },
 		labels: {},
 		onOpen: vi.fn(),
 		onDisable: vi.fn(),

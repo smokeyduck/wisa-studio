@@ -636,6 +636,10 @@ export class SidecarPool {
 		sidecar.on("terminalFrame", (frame: RpcTerminalFrame) => {
 			forwardToWindow(win, IPC_EVENTS.TERMINAL_FRAME, { tabId: entry.tabId, frame });
 		});
+		// Invalidation keeps its owner even when another tab is selected.
+		sidecar.on("mcpServersChanged", () => {
+			forwardToWindow(win, IPC_EVENTS.MCP_SERVERS_CHANGED, { tabId: entry.tabId, payload: null });
+		});
 		// Settings are read at boot; the spare must not keep the ones a tab just changed.
 		sidecar.on("configUpdate", () => {
 			this.refreshSpare();

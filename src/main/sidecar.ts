@@ -250,6 +250,7 @@ export interface SidecarEvents {
 	btwFrame: (frame: RpcBtwFrame) => void;
 	modelCatalogUpdate: (frame: ModelCatalogUpdateFrame) => void;
 	commandsUpdate: (commands: unknown[]) => void;
+	mcpServersChanged: () => void;
 	sessionSettled: (frame: SessionSettledFrame) => void;
 	frame: (frame: OutboundFrame) => void;
 }
@@ -550,6 +551,12 @@ export class SidecarManager extends EventEmitter {
 		// Subagent frames
 		if (obj.type === "subagent_lifecycle" || obj.type === "subagent_progress" || obj.type === "subagent_event") {
 			this.emit("subagentFrame", obj as unknown as SubagentFrame);
+			this.emit("frame", obj);
+			return;
+		}
+
+		if (obj.type === "mcp_servers_changed") {
+			this.emit("mcpServersChanged");
 			this.emit("frame", obj);
 			return;
 		}

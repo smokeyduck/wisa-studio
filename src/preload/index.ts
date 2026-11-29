@@ -302,6 +302,8 @@ const api: OmpApi = {
 			subscribeTab<ModelCatalogUpdateFrame>(IPC_EVENTS.MODEL_CATALOG_UPDATE, callback),
 		onTabCommandsUpdate: (callback: (commands: AvailableCommand[], tabId: string) => void) =>
 			subscribeTab<AvailableCommand[]>(IPC_EVENTS.COMMANDS_UPDATE, callback),
+		onTabMcpServersChanged: (callback: (tabId: string) => void) =>
+			subscribeTab<null>(IPC_EVENTS.MCP_SERVERS_CHANGED, (_, tabId) => callback(tabId)),
 		onTabConfigUpdate: (callback: (frame: ConfigUpdateFrame, tabId: string) => void) =>
 			subscribeTab<ConfigUpdateFrame>(IPC_EVENTS.CONFIG_UPDATE, callback),
 		onTabPromptResult: (callback: (frame: PromptResultFrame, tabId: string) => void) =>

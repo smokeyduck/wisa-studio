@@ -50,7 +50,7 @@ export interface AgentNotchState {
 }
 
 export const DEFAULT_AGENT_NOTCH_SETTINGS: AgentNotchSettings = {
-	enabled: true,
+	enabled: false,
 	displays: "all",
 	showWhenIdle: true,
 	agents: ["wisa"],

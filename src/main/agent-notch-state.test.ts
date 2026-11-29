@@ -16,9 +16,11 @@ const request: ExtensionUIRequest = {
 describe("native notch protocol validation", () => {
 	it("normalizes persisted defaults without accepting arbitrary values", () => {
 		expect(normalizeAgentNotchSettings(undefined)).toEqual(DEFAULT_AGENT_NOTCH_SETTINGS);
+		expect(normalizeAgentNotchSettings(undefined).enabled).toBe(false);
+		expect(normalizeAgentNotchSettings({ enabled: true }).enabled).toBe(true);
 		expect(normalizeAgentNotchSettings({ enabled: "false", displays: "pointer", showWhenIdle: 1 })).toEqual({
 			...DEFAULT_AGENT_NOTCH_SETTINGS,
-			enabled: true,
+			enabled: false,
 			displays: "all",
 			showWhenIdle: true,
 		});

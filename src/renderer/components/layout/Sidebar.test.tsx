@@ -714,20 +714,6 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(signal().className).toContain("omp-signal-light--active");
 	});
 
-	it("lines every session title up under its group icon, with the status light in that slot", async () => {
-		installMockOmp([...LIST, session("/work/alpha/chat.jsonl", "/work/alpha", { kind: "chat" })]);
-		seedStores();
-		await mount(<Sidebar />);
-
-		expect(container.querySelectorAll("[data-sidebar-workspace-icon]").length).toBeGreaterThan(0);
-		const chatRow = container.querySelector('[data-session-group="__projectless__"] [data-session-kind="chat"]');
-		const groupedAgentRow = container.querySelector('[data-session-group="/work/alpha"] [data-session-kind="agent"]');
-		for (const row of [chatRow, groupedAgentRow]) {
-			expect(row).not.toBeNull();
-			expect(row?.querySelector("[data-sidebar-session-icon] .omp-signal-light")).not.toBeNull();
-		}
-	});
-
 	it("right-click on a workspace header opens workspace-specific actions, including keyboard reorder", async () => {
 		installMockOmp(LIST);
 		seedStores();

@@ -92,6 +92,61 @@ describe("live MCP state", () => {
 		expect(store.getState().data).toEqual([server]);
 	});
 
+	it("coalesces runtime invalidations for two consumers and keeps the subscription until both leave", async () => {
+		vi.useFakeTimers();
+		const command = vi.fn(async () => ok([server]));
+		const store = createMcpStore(command);
+		let invalidate = () => {};
+		const unsubscribe = vi.fn();
+		const subscribe = vi.fn((listener: () => void) => {
+			invalidate = listener;
+			return unsubscribe;
+		});
+		const first = store.getState().watch("session", subscribe);
+		const second = store.getState().watch("session", subscribe);
+		stops.push(first, second);
+		await vi.advanceTimersByTimeAsync(0);
+		command.mockResolvedValue(ok([{ ...server, status: "connecting", toolCount: 0 }]));
+		invalidate();
+		invalidate();
+		invalidate();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(subscribe).toHaveBeenCalledTimes(1);
+		expect(command).toHaveBeenCalledTimes(2);
+		expect(store.getState().data?.[0]).toMatchObject({ status: "connecting", toolCount: 0 });
+		first();
+		first();
+		expect(unsubscribe).not.toHaveBeenCalled();
+		command.mockResolvedValue(ok([{ ...server, toolCount: 7 }]));
+		invalidate();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(store.getState().data?.[0]).toMatchObject({ status: "connected", toolCount: 7 });
+		second();
+		expect(unsubscribe).toHaveBeenCalledTimes(1);
+		invalidate();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(command).toHaveBeenCalledTimes(3);
+	});
+
+	it("ignores queued invalidations and stale cleanup from a replaced session", async () => {
+		vi.useFakeTimers();
+		const command = vi.fn(async () => ok([server]));
+		const store = createMcpStore(command);
+		let invalidate = () => {};
+		const old = store.getState().watch("old", listener => {
+			invalidate = listener;
+			return () => {};
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		invalidate();
+		const current = store.getState().watch("current");
+		stops.push(current);
+		old();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(command).toHaveBeenCalledTimes(2);
+		expect(store.getState()).toMatchObject({ sessionKey: "current", data: [server] });
+	});
+
 	it("uses live transport state rather than historical errors, stored credentials, or registered tool count", () => {
 		expect(mcpServerState({ ...server, lastError: "Old error", authState: "expired" }).key).toBe("connected");
 		expect(mcpServerState({ ...server, status: "connecting", lastError: "Old error" }).key).toBe("connecting");

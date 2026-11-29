@@ -1529,7 +1529,9 @@ export const ru: Record<string, string> = {
 	"onboarding.provider.description": "Используйте свой аккаунт, API-ключ или собственный endpoint.",
 	"onboarding.provider.action": "Выбрать провайдера",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "Войдите через WISA. Копировать API-ключ не нужно.",
+	"onboarding.wisa.benefit": "Пополняйте по мере надобности, без автопродления",
+	"onboarding.wisa.description":
+		"Один предоплаченный кошелёк в донгах для разных моделей. Проверяйте цены до использования, без платы за обслуживание счёта.",
 	"onboarding.wisa.action": "Войти в WISA",
 	"onboarding.configReadFailed":
 		"Не удалось прочитать модели. Откройте «Другие провайдеры», чтобы исправить настройки.",
@@ -1888,13 +1890,13 @@ export const ru: Record<string, string> = {
 	"extPanel.action.reconnect": "Переподключить",
 	"extPanel.action.remove": "Удалить",
 	"extPanel.mcp.menu": "Действия с сервером",
-	"extPanel.mcp.removeConfirm": "Удалить {name} из конфигурации MCP проекта? Это действие нельзя отменить здесь.",
+	"extPanel.mcp.removeConfirm": "Удалить {name} из сохранённой конфигурации MCP? Это действие нельзя отменить здесь.",
 	"extPanel.hookToggleFailed": "Не удалось обновить Hook",
 	"extPanel.mcpActionFailed": "Не удалось выполнить действие MCP",
 	"extPanel.footer.hooks":
 		"Изменения Hooks сохраняются сразу, но применяются в следующей сессии - Hooks подключаются при запуске (без переподключения на лету).",
 	"extPanel.footer.mcp":
-		"Включение, выключение и переподключение MCP применяются сразу; при удалении сервер исключается из конфигурации проекта.",
+		"Включение, выключение и переподключение MCP применяются сразу; при удалении сервер исключается из сохранённой конфигурации.",
 	"extPanel.footer.commands":
 		"Пользовательские slash-команды из навыков, расширений, промптов MCP и файлов Markdown. Пока только для чтения.",
 	"extPanel.commands.source.custom": "пользовательский",

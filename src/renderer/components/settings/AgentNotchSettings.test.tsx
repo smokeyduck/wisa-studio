@@ -22,7 +22,7 @@ Object.assign(globalThis, {
 let root: Root | undefined;
 let container: globalThis.HTMLElement;
 const initial: AgentNotchState = {
-	settings: { ...DEFAULT_AGENT_NOTCH_SETTINGS },
+	settings: { ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled: true },
 	available: true,
 	error: null,
 };

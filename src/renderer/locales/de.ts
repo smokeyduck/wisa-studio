@@ -1558,7 +1558,9 @@ export const de: Record<string, string> = {
 		"Verwende dein eigenes Konto, deinen API-Schlüssel oder einen benutzerdefinierten Endpunkt.",
 	"onboarding.provider.action": "Anbieter auswählen",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "Melde dich mit WISA an. Du musst keinen API-Schlüssel kopieren.",
+	"onboarding.wisa.benefit": "Nach Bedarf aufladen, ohne automatische Verlängerung",
+	"onboarding.wisa.description":
+		"Ein VND-Prepaid-Guthaben für mehrere Modelle. Modellpreise vor der Nutzung einsehen, ohne Kontoführungsgebühren.",
 	"onboarding.wisa.action": "Bei WISA anmelden",
 	"onboarding.configReadFailed":
 		"Deine benutzerdefinierten Modelle konnten nicht gelesen werden. Öffne „Andere Anbieter“, um die Konfiguration zu reparieren.",
@@ -1931,13 +1933,13 @@ export const de: Record<string, string> = {
 	"extPanel.action.remove": "Entfernen",
 	"extPanel.mcp.menu": "Serveraktionen",
 	"extPanel.mcp.removeConfirm":
-		"{name} aus der MCP-Konfiguration des Projekts entfernen? Dies kann hier nicht rückgängig gemacht werden.",
+		"{name} aus der gespeicherten MCP-Konfiguration entfernen? Dies kann hier nicht rückgängig gemacht werden.",
 	"extPanel.hookToggleFailed": "Hook konnte nicht aktualisiert werden",
 	"extPanel.mcpActionFailed": "MCP-Aktion fehlgeschlagen",
 	"extPanel.footer.hooks":
 		"Änderungen an Hooks werden sofort gespeichert, gelten aber erst in der nächsten Sitzung. Hooks werden beim Start eingebunden und können nicht im laufenden Betrieb neu eingebunden werden.",
 	"extPanel.footer.mcp":
-		"Das Aktivieren, Deaktivieren und erneute Verbinden von MCP-Servern wirkt sich sofort aus. Beim Entfernen wird der Server aus der Projektkonfiguration gelöscht.",
+		"Das Aktivieren, Deaktivieren und erneute Verbinden von MCP-Servern wirkt sich sofort aus. Beim Entfernen wird der Server aus seiner gespeicherten Konfiguration gelöscht.",
 	"extPanel.footer.commands":
 		"Benutzerdefinierte Schrägstrichbefehle aus Fähigkeiten, Erweiterungen, MCP-Eingabeaufforderungen und Markdown-Dateien. Derzeit nur lesbar.",
 	"extPanel.commands.source.custom": "benutzerdefiniert",

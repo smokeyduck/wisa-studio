@@ -1542,7 +1542,9 @@ export const en: Record<string, string> = {
 	"onboarding.provider.description": "Use your own account, API key, or custom endpoint.",
 	"onboarding.provider.action": "Choose a provider",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "Sign in with WISA. No API key to copy.",
+	"onboarding.wisa.benefit": "Top up as needed, no auto-renewal",
+	"onboarding.wisa.description":
+		"One prepaid VND wallet for multiple models. Check model prices before use, with no account maintenance fees.",
 	"onboarding.wisa.action": "Sign in to WISA",
 	"onboarding.configReadFailed":
 		"Could not read your custom models. Open Other providers to repair the configuration.",
@@ -1921,12 +1923,12 @@ export const en: Record<string, string> = {
 	"extPanel.action.reconnect": "Reconnect",
 	"extPanel.action.remove": "Remove",
 	"extPanel.mcp.menu": "Server actions",
-	"extPanel.mcp.removeConfirm": "Remove {name} from the project MCP config? This cannot be undone here.",
+	"extPanel.mcp.removeConfirm": "Remove {name} from its MCP config? This cannot be undone here.",
 	"extPanel.hookToggleFailed": "Hook update failed",
 	"extPanel.mcpActionFailed": "MCP action failed",
 	"extPanel.footer.hooks": "Hook changes save now but apply next session - hooks bind at startup (no live rebind).",
 	"extPanel.footer.mcp":
-		"MCP enable/disable and reconnect apply live; remove deletes the server from the project config.",
+		"MCP enable/disable and reconnect apply live; remove deletes the server from its saved config.",
 	"extPanel.footer.commands":
 		"Custom slash commands from skills, extensions, MCP prompts, and markdown files. Read-only for now.",
 	"extPanel.commands.source.custom": "custom",

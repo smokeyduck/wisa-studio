@@ -1511,7 +1511,9 @@ export const vi: Record<string, string> = {
 	"onboarding.provider.description": "Dùng tài khoản, API key hoặc endpoint riêng của bạn.",
 	"onboarding.provider.action": "Chọn nhà cung cấp",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "Đăng nhập WISA, không cần sao chép API key.",
+	"onboarding.wisa.benefit": "Nạp theo nhu cầu, không tự gia hạn",
+	"onboarding.wisa.description":
+		"Một ví VNĐ trả trước cho nhiều model. Xem giá từng model trước khi dùng, không phí duy trì tài khoản.",
 	"onboarding.wisa.action": "Đăng nhập WISA",
 	"onboarding.configReadFailed": "Không đọc được mô hình tùy chỉnh. Mở Nhà cung cấp khác để sửa cấu hình.",
 	"onboarding.stillMissing": "Chưa có mô hình kết nối. Hoàn tất đăng nhập rồi kiểm tra lại.",
@@ -1871,12 +1873,12 @@ export const vi: Record<string, string> = {
 	"extPanel.action.reconnect": "Kết nối lại",
 	"extPanel.action.remove": "Gỡ",
 	"extPanel.mcp.menu": "Thao tác máy chủ",
-	"extPanel.mcp.removeConfirm": "Gỡ {name} khỏi cấu hình MCP của dự án? Không thể hoàn tác tại đây.",
+	"extPanel.mcp.removeConfirm": "Gỡ {name} khỏi cấu hình MCP đã lưu? Không thể hoàn tác tại đây.",
 	"extPanel.hookToggleFailed": "Cập nhật hook thất bại",
 	"extPanel.mcpActionFailed": "Thao tác MCP thất bại",
 	"extPanel.footer.hooks":
 		"Thay đổi hook được lưu ngay nhưng chỉ áp dụng ở phiên sau - hooks được gắn khi khởi động (không gắn lại trực tiếp).",
-	"extPanel.footer.mcp": "Bật/tắt MCP và kết nối lại áp dụng trực tiếp; gỡ sẽ xóa máy chủ khỏi cấu hình dự án.",
+	"extPanel.footer.mcp": "Bật/tắt MCP và kết nối lại áp dụng trực tiếp; gỡ sẽ xóa máy chủ khỏi cấu hình đã lưu.",
 	"extPanel.footer.commands":
 		"Lệnh slash tùy chỉnh từ kỹ năng, phần mở rộng, câu lệnh MCP và tệp Markdown. Hiện chỉ đọc.",
 	"extPanel.commands.source.custom": "tùy chỉnh",

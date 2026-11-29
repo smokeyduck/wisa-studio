@@ -104,7 +104,7 @@ function setup() {
 	const bridge = startNativeNotch({
 		pool,
 		windowManager,
-		readPreference: () => undefined,
+		readPreference: () => ({ enabled: true }),
 		labels: () => ({}),
 		onReady: () => {},
 		onSettings: () => {},

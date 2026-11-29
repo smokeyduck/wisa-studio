@@ -1526,7 +1526,9 @@ export const ja: Record<string, string> = {
 	"onboarding.provider.description": "ご自身のアカウント、APIキー、またはカスタムエンドポイントを使用します。",
 	"onboarding.provider.action": "プロバイダーを選択",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "WISAでサインインします。APIキーをコピーする必要はありません。",
+	"onboarding.wisa.benefit": "必要な分だけチャージ、自動更新なし",
+	"onboarding.wisa.description":
+		"複数のモデルを1つのベトナムドン建て前払いウォレットで利用。使用前にモデル別の料金を確認でき、口座維持手数料はかかりません。",
 	"onboarding.wisa.action": "WISAにサインイン",
 	"onboarding.configReadFailed":
 		"カスタムモデルを読み取れませんでした。「その他のプロバイダー」を開いて設定を修正してください。",
@@ -1891,13 +1893,13 @@ export const ja: Record<string, string> = {
 	"extPanel.action.reconnect": "再接続",
 	"extPanel.action.remove": "削除",
 	"extPanel.mcp.menu": "サーバー操作",
-	"extPanel.mcp.removeConfirm": "プロジェクトの MCP 設定から {name} を削除しますか？ここでは元に戻せません。",
+	"extPanel.mcp.removeConfirm": "保存された MCP 設定から {name} を削除しますか？ここでは元に戻せません。",
 	"extPanel.hookToggleFailed": "フックの更新に失敗しました",
 	"extPanel.mcpActionFailed": "MCP 操作に失敗しました",
 	"extPanel.footer.hooks":
 		"フックの変更はすぐに保存されますが、適用は次のセッションからです。フックは起動時に登録され、実行中は再登録されません。",
 	"extPanel.footer.mcp":
-		"MCP の有効化・無効化と再接続は即座に適用されます。削除すると、プロジェクト設定からサーバーが削除されます。",
+		"MCP の有効化・無効化と再接続は即座に適用されます。削除すると、保存された設定からサーバーが削除されます。",
 	"extPanel.footer.commands":
 		"スキル、拡張機能、MCP プロンプト、Markdown ファイルに由来するカスタムスラッシュコマンドです。現在は読み取り専用です。",
 	"extPanel.commands.source.custom": "カスタム",

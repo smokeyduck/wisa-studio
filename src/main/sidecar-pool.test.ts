@@ -158,6 +158,21 @@ function fakePool(): { pool: SidecarPool; sidecars: FakeSidecar[] } {
 	return { pool, sidecars };
 }
 
+describe("MCP runtime invalidation ownership", () => {
+	it("forwards one invalidation from the originating tab even while it is parked", () => {
+		const { pool, sidecars } = fakePool();
+		const fw = fakeWindow(1);
+		pool.acquire("/a", fw.win, "tab-a");
+		pool.acquire("/b", fw.win, "tab-b");
+		sidecars[1]?.emit("mcpServersChanged");
+		expect(fw.sentTo(IPC_EVENTS.MCP_SERVERS_CHANGED).map(s => s.data)).toEqual([{ tabId: "tab-b", payload: null }]);
+		pool.setActiveTab(fw.win, "tab-b");
+		sidecars[1]?.emit("mcpServersChanged");
+		expect(fw.sentTo(IPC_EVENTS.MCP_SERVERS_CHANGED)).toHaveLength(2);
+		pool.disposeAll();
+	});
+});
+
 describe("SidecarPool session kind", () => {
 	it("threads the spawn kind through the factory into TAB_STATUS payloads", () => {
 		const kinds: Array<"agent" | "chat" | undefined> = [];

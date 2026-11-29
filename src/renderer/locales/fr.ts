@@ -1560,7 +1560,9 @@ export const fr: Record<string, string> = {
 		"Utilisez votre propre compte, une clé API ou un point de terminaison personnalisé.",
 	"onboarding.provider.action": "Choisir un fournisseur",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "Connectez-vous avec WISA. Aucune clé API à copier.",
+	"onboarding.wisa.benefit": "Rechargez selon vos besoins, sans renouvellement automatique",
+	"onboarding.wisa.description":
+		"Un portefeuille prépayé en VND pour plusieurs modèles. Consultez les tarifs avant utilisation, sans frais de tenue de compte.",
 	"onboarding.wisa.action": "Se connecter à WISA",
 	"onboarding.configReadFailed":
 		"Impossible de lire vos modèles personnalisés. Ouvrez Autres fournisseurs pour corriger la configuration.",
@@ -1930,13 +1932,13 @@ export const fr: Record<string, string> = {
 	"extPanel.action.remove": "Supprimer",
 	"extPanel.mcp.menu": "Actions du serveur",
 	"extPanel.mcp.removeConfirm":
-		"Supprimer {name} de la configuration MCP du projet ? Cette action ne peut pas être annulée ici.",
+		"Supprimer {name} de sa configuration MCP enregistrée ? Cette action ne peut pas être annulée ici.",
 	"extPanel.hookToggleFailed": "Échec de la mise à jour du point d’accroche",
 	"extPanel.mcpActionFailed": "Échec de l’action MCP",
 	"extPanel.footer.hooks":
 		"Les modifications des points d’accroche sont enregistrées immédiatement, mais s’appliquent à la prochaine session : ils sont associés au démarrage (aucune réassociation à chaud).",
 	"extPanel.footer.mcp":
-		"L’activation, la désactivation et la reconnexion MCP s’appliquent immédiatement ; la suppression retire le serveur de la configuration du projet.",
+		"L’activation, la désactivation et la reconnexion MCP s’appliquent immédiatement ; la suppression retire le serveur de sa configuration enregistrée.",
 	"extPanel.footer.commands":
 		"Commandes personnalisées avec barre oblique issues des compétences, des extensions, des invites MCP et des fichiers Markdown. En lecture seule pour le moment.",
 	"extPanel.commands.source.custom": "personnalisé",

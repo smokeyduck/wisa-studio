@@ -2656,6 +2656,7 @@ export type OutboundFrame =
 	| HostUriCancelRequest
 	| SubagentFrame
 	| AvailableCommandsUpdateFrame
+	| { type: "mcp_servers_changed" }
 	| PromptResultFrame
 	| SessionSettledFrame
 	| CommandOutputFrame

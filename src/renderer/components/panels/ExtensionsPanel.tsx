@@ -288,13 +288,12 @@ function useRowMutation(refresh: () => Promise<void>, ready = true): RowMutation
 					toast({ variant: "error", title: errorTitle, message: res.error });
 					return;
 				}
-				// Fresh server state replaces the optimistic overlay.
-				await refresh();
 				clearOverride();
 			} catch (cause) {
 				clearOverride();
 				toast({ variant: "error", title: errorTitle, message: String(cause) });
 			} finally {
+				await refresh();
 				setBusyKey(null);
 			}
 		},
@@ -578,6 +577,7 @@ function McpTab({
 	// changes: a removed server's result must not leak onto a same-name
 	// re-add after the next refetch (state is keyed by name, not identity).
 	useEffect(() => {
+		if (rpc.data === null) return;
 		const names = new Set((rpc.data ?? []).map(s => s.name));
 		let phaseDirty = false;
 		for (const n of Object.keys(reauthPhaseRef.current)) {
@@ -661,14 +661,14 @@ function McpTab({
 				return;
 			}
 			if (!cancelling) toast({ variant: "success", message: t("mcp.reauth.ok", { name: server.name }) });
-			// Reload can change authState/toolCount — refetch rather than derive.
-			await rpc.refresh();
+			// Runtime connection state comes from the shared snapshot, not OAuth success.
 		} catch (cause) {
 			if (reauthPhaseRef.current[server.name] !== "cancelling") {
 				toast({ variant: "error", title: t("mcp.reauth.failed"), message: String(cause) });
 			}
 		} finally {
 			setReauthPhase(server.name, null);
+			await rpc.refresh();
 		}
 	};
 
@@ -717,8 +717,7 @@ function McpTab({
 			void runReauth(server);
 			return;
 		}
-		const next = action === "reconnect" ? null : action === "enable";
-		void mutation.run(server.name, next, () => tabRpc.mcpAction(server.name, action), t("extPanel.mcpActionFailed"));
+		void mutation.run(server.name, null, () => tabRpc.mcpAction(server.name, action), t("extPanel.mcpActionFailed"));
 	};
 
 	const handleConfirmRemove = (server: RpcMcpServerInfo): void => {
@@ -915,7 +914,14 @@ export function ExtensionSettingsPage({ tabId, query }: { tabId: TabId; query: s
 					<HooksTab embedded onQueryChange={onQueryChange} query={query} rpc={hooks} showSearch={false} />
 				)}
 				{tabId === "mcp" && (
-					<McpTab embedded onQueryChange={onQueryChange} query={query} rpc={mcp} showSearch={false} />
+					<McpTab
+						embedded
+						key={mcp.sessionKey}
+						onQueryChange={onQueryChange}
+						query={query}
+						rpc={mcp}
+						showSearch={false}
+					/>
 				)}
 				{tabId === "commands" && (
 					<CommandsTab embedded onQueryChange={onQueryChange} query={query} rpc={commands} showSearch={false} />
@@ -974,7 +980,7 @@ export function ExtensionsPanel({ open, onClose, initialTab = "hooks" }: Extensi
 					tabs={tabs}
 				/>
 				{tab === "hooks" && <HooksTab onQueryChange={setQuery} query={query} rpc={hooks} />}
-				{tab === "mcp" && <McpTab onQueryChange={setQuery} query={query} rpc={mcp} />}
+				{tab === "mcp" && <McpTab key={mcp.sessionKey} onQueryChange={setQuery} query={query} rpc={mcp} />}
 				{tab === "commands" && <CommandsTab onQueryChange={setQuery} query={query} rpc={commands} />}
 				<div className="shrink-0 border-t border-(--omp-border-muted) px-4 py-2 text-omp-xs text-(--omp-dim)">
 					{t(`extPanel.footer.${tab}`)}

@@ -1510,7 +1510,9 @@ export const ko: Record<string, string> = {
 	"onboarding.provider.description": "본인의 계정, API 키 또는 사용자 지정 엔드포인트를 사용하세요.",
 	"onboarding.provider.action": "제공업체 선택",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "WISA로 로그인하세요. API 키를 복사할 필요가 없습니다.",
+	"onboarding.wisa.benefit": "필요한 만큼 충전, 자동 갱신 없음",
+	"onboarding.wisa.description":
+		"하나의 베트남 동 선불 지갑으로 여러 모델을 이용하세요. 사용 전에 모델별 요금을 확인할 수 있으며 계정 유지 수수료가 없습니다.",
 	"onboarding.wisa.action": "WISA에 로그인",
 	"onboarding.configReadFailed": "사용자 지정 모델을 읽을 수 없습니다. '다른 제공업체'를 열어 구성을 수정하세요.",
 	"onboarding.stillMissing": "아직 연결된 모델이 없습니다. 로그인을 완료한 후 다시 확인하세요.",
@@ -1868,13 +1870,13 @@ export const ko: Record<string, string> = {
 	"extPanel.action.remove": "제거",
 	"extPanel.mcp.menu": "서버 작업",
 	"extPanel.mcp.removeConfirm":
-		"프로젝트 MCP 구성에서 {name}을(를) 제거하시겠습니까? 여기서는 이 작업을 되돌릴 수 없습니다.",
+		"저장된 MCP 구성에서 {name}을(를) 제거하시겠습니까? 여기서는 이 작업을 되돌릴 수 없습니다.",
 	"extPanel.hookToggleFailed": "훅 업데이트 실패",
 	"extPanel.mcpActionFailed": "MCP 작업 실패",
 	"extPanel.footer.hooks":
 		"훅 변경 사항은 지금 저장되지만 다음 세션부터 적용됩니다. 훅은 시작 시 연결되며 실행 중에는 다시 연결되지 않습니다.",
 	"extPanel.footer.mcp":
-		"MCP 활성화/비활성화 및 재연결은 즉시 적용됩니다. 제거하면 프로젝트 설정에서 서버가 삭제됩니다.",
+		"MCP 활성화/비활성화 및 재연결은 즉시 적용됩니다. 제거하면 저장된 설정에서 서버가 삭제됩니다.",
 	"extPanel.footer.commands":
 		"스킬, 확장 프로그램, MCP 프롬프트 및 마크다운 파일에서 제공하는 사용자 지정 슬래시 명령입니다. 현재는 읽기 전용입니다.",
 	"extPanel.commands.source.custom": "사용자 지정",

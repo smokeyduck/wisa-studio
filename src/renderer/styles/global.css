@@ -746,22 +746,9 @@ kbd,
 	pointer-events: none;
 }
 
-/* Group headers show their icon at rest and the disclosure chevron on hover. */
-.omp-sidebar-group-icon > svg {
-	transition:
-		opacity var(--omp-motion-fast) var(--omp-ease),
-		transform var(--omp-motion-fast) var(--omp-ease);
-}
-
-.omp-sidebar-group-icon > .omp-disclosure-chevron,
-.omp-sidebar-workspace-row:hover .omp-sidebar-group-icon > svg:first-child,
-.omp-sidebar-workspace-row:has(:focus-visible) .omp-sidebar-group-icon > svg:first-child {
-	opacity: 0;
-}
-
-.omp-sidebar-workspace-row:hover .omp-sidebar-group-icon > .omp-disclosure-chevron,
-.omp-sidebar-workspace-row:has(:focus-visible) .omp-sidebar-group-icon > .omp-disclosure-chevron {
-	opacity: 1;
+/* Workspace disclosure stays visible; opening a group only rotates its arrow. */
+.omp-sidebar-group-icon > .omp-disclosure-chevron {
+	transition: transform var(--omp-motion-fast) var(--omp-ease);
 }
 
 /* A freshly opened group eases its rows in instead of snapping. */
@@ -785,6 +772,9 @@ kbd,
 }
 
 .omp-sidebar-group-content {
+	margin-inline: 20px 4px;
+	padding-inline-start: 4px;
+	border-inline-start: 1px solid var(--omp-border-muted);
 	min-height: 0;
 	overflow: hidden;
 	contain: paint;

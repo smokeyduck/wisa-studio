@@ -20,7 +20,7 @@ export interface McpStore {
 	error: string | null;
 	loading: boolean;
 	refresh: () => Promise<void>;
-	watch: (sessionKey: string) => () => void;
+	watch: (sessionKey: string, subscribe?: (invalidate: () => void) => () => void) => () => void;
 	reset: () => void;
 }
 
@@ -32,6 +32,7 @@ export function createMcpStore(command: TabCommand = activeTabCommand) {
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let pending: Promise<void> | null = null;
 	let dirty = false;
+	let stopEvents: (() => void) | undefined;
 	return createStore<McpStore>((set, get) => ({
 		data: null,
 		sessionKey: "",
@@ -68,7 +69,7 @@ export function createMcpStore(command: TabCommand = activeTabCommand) {
 			pending = request;
 			return request;
 		},
-		watch: sessionKey => {
+		watch: (sessionKey, subscribe) => {
 			if (key !== sessionKey) {
 				get().reset();
 				key = sessionKey;
@@ -76,13 +77,27 @@ export function createMcpStore(command: TabCommand = activeTabCommand) {
 			}
 			const mine = epoch;
 			if (watchers++ === 0) {
+				let queued = false;
+				stopEvents = subscribe?.(() => {
+					if (queued || mine !== epoch) return;
+					queued = true;
+					queueMicrotask(() => {
+						queued = false;
+						if (mine === epoch) void get().refresh();
+					});
+				});
 				void get().refresh();
 				timer = setInterval(() => {
 					if (!pending) void get().refresh();
 				}, 1000);
 			}
+			let stopped = false;
 			return () => {
-				if (mine !== epoch || --watchers !== 0) return;
+				if (stopped || mine !== epoch) return;
+				stopped = true;
+				if (--watchers !== 0) return;
+				stopEvents?.();
+				stopEvents = undefined;
 				clearInterval(timer);
 				timer = undefined;
 				++epoch;
@@ -92,6 +107,8 @@ export function createMcpStore(command: TabCommand = activeTabCommand) {
 		},
 		reset: () => {
 			++epoch;
+			stopEvents?.();
+			stopEvents = undefined;
 			clearInterval(timer);
 			timer = undefined;
 			pending = null;

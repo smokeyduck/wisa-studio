@@ -1158,7 +1158,7 @@ export function Sidebar() {
 						))}
 					</>
 				)}
-				{/* The status slot lines titles up under the group icon; idle rows leave it empty. */}
+				{/* A fixed signal slot keeps sibling session titles aligned. */}
 				<span data-sidebar-session-icon className="mr-2 flex w-4 shrink-0 justify-center">
 					{disclosure && !selecting && (
 						// The sidebar has no free column for a chevron: the signal slot
@@ -1394,17 +1394,17 @@ export function Sidebar() {
 				aria-expanded={!collapsedState}
 				className="flex min-h-8 min-w-0 flex-1 items-center text-left"
 			>
-				<span className="omp-sidebar-group-icon relative mr-2 flex size-4 shrink-0 items-center justify-center">
+				<span className="omp-sidebar-group-icon mr-2 flex w-8 shrink-0 items-center gap-1">
+					<ChevronRight
+						aria-hidden="true"
+						size={12}
+						className={cx("omp-disclosure-chevron shrink-0 text-(--omp-dim)", !collapsedState && "rotate-90")}
+					/>
 					<Icon
 						aria-hidden="true"
 						data-sidebar-workspace-icon={id.startsWith("__") ? undefined : true}
-						size={15}
-						strokeWidth={1.75}
-					/>
-					<ChevronRight
-						aria-hidden="true"
-						size={13}
-						className={cx("omp-disclosure-chevron absolute", !collapsedState && "rotate-90")}
+						size={16}
+						strokeWidth={1.5}
 					/>
 				</span>
 				{pinned && (

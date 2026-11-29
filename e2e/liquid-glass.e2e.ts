@@ -140,7 +140,7 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 	await expect(sidebar).toBeVisible();
 	await expect(sidebar).not.toHaveCSS("background-image", "none");
 	for (const row of [workspaceRow, sessionRow]) {
-		await expectRestingGlass(row, theme);
+		await expect(row).toHaveCSS("background-image", "none");
 		await expect(row).toHaveCSS("backdrop-filter", "none");
 	}
 	const geometry = await sidebar.evaluate(node => {
@@ -152,20 +152,21 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 		});
 	});
 	expect(geometry).toBe(true);
+	const workspaceBounds = await workspaceRow.boundingBox();
+	const sessionBounds = await sessionRow.boundingBox();
+	if (!workspaceBounds || !sessionBounds) throw new Error("Missing sidebar hierarchy bounds");
+	expect(sessionBounds.x - workspaceBounds.x).toBeGreaterThanOrEqual(24);
+	expect(sessionBounds.width).toBeLessThan(workspaceBounds.width - 24);
+	expect(sessionBounds.x + sessionBounds.width).toBeLessThan(workspaceBounds.x + workspaceBounds.width);
 	await expect(memoryGroup.locator(":scope > button")).toHaveCount(2);
 	await expect(memoryGroup.locator("button button")).toHaveCount(0);
 	for (const button of await memoryGroup.locator(":scope > button").all()) {
 		await expect(button).toHaveCSS("background-image", "none");
 		await expect(button).toHaveCSS("box-shadow", "none");
 	}
-	await expect
-		.poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
-		.toEqual({
-			width: 1280,
-			height: 900,
-		});
+	const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
 	await page.screenshot({
-		path: `test-results/liquid-glass-${theme}-sidebar-rest-1280x900.png`,
+		path: `test-results/liquid-glass-${theme}-sidebar-rest-${viewport.width}x${viewport.height}.png`,
 		scale: "css",
 		animations: "disabled",
 	});
@@ -457,8 +458,9 @@ for (const theme of ["dark", "light"] as const) {
 		});
 	});
 
-	test(`Sidebar Liquid Glass has resting optics and separate pin actions in ${theme} mode`, async () => {
+	test(`Sidebar hierarchy and shared glass preserve keyboard actions in ${theme} mode`, async () => {
 		await withGlassWorkspace(theme, async page => {
+			await page.setViewportSize({ width: 1682, height: 1192 });
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
 			const composer = page.locator(".omp-composer-box");
@@ -476,7 +478,7 @@ for (const theme of ["dark", "light"] as const) {
 			if (!indexBounds) throw new Error("Tool index is missing");
 			expect(indexBounds.width).toBe(360);
 			expect(indexBounds.x).toBeGreaterThanOrEqual(8);
-			expect(indexBounds.x + indexBounds.width).toBeLessThanOrEqual(1272);
+			expect(indexBounds.x + indexBounds.width).toBeLessThanOrEqual(1674);
 			expect(await toolIndex.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
 			expect(await toolIndex.evaluate(panel => panel.scrollTop)).toBe(0);
 			expect(await projectsHeader.boundingBox()).toEqual(projectPosition);

@@ -136,6 +136,7 @@ export const IPC_EVENTS = {
 	SUBAGENT_FRAME: "subagent:frame",
 	/** Available commands updated */
 	COMMANDS_UPDATE: "commands:update",
+	MCP_SERVERS_CHANGED: "mcp:servers-changed",
 	/** Agent config changed (set_setting, slash-command config edits) */
 	CONFIG_UPDATE: "config:update",
 	/** Deferred result for locally handled extension slash commands */
@@ -1642,6 +1643,7 @@ export interface OmpApi {
 		onTabBtwFrame(callback: (frame: RpcBtwFrame, tabId: string) => void): () => void;
 		onTabModelCatalogUpdate(callback: (frame: ModelCatalogUpdateFrame, tabId: string) => void): () => void;
 		onTabCommandsUpdate(callback: (commands: AvailableCommand[], tabId: string) => void): () => void;
+		onTabMcpServersChanged(callback: (tabId: string) => void): () => void;
 		onTabConfigUpdate(callback: (payload: ConfigUpdateFrame, tabId: string) => void): () => void;
 		onTabPromptResult(callback: (frame: PromptResultFrame, tabId: string) => void): () => void;
 		onTabCommandOutput(callback: (frame: CommandOutputFrame, tabId: string) => void): () => void;

@@ -1552,7 +1552,9 @@ export const es: Record<string, string> = {
 	"onboarding.provider.description": "Usa tu propia cuenta, clave de API o punto de conexión personalizado.",
 	"onboarding.provider.action": "Elige un proveedor",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.description": "Inicia sesión con WISA. Sin tener que copiar ninguna clave de API.",
+	"onboarding.wisa.benefit": "Recarga a tu ritmo, sin renovación automática",
+	"onboarding.wisa.description":
+		"Un monedero prepago en VND para varios modelos. Consulta los precios antes de usar, sin comisiones de mantenimiento de cuenta.",
 	"onboarding.wisa.action": "Iniciar sesión en WISA",
 	"onboarding.configReadFailed":
 		"No se pudieron leer tus modelos personalizados. Abre Otros proveedores para corregir la configuración.",
@@ -1920,13 +1922,13 @@ export const es: Record<string, string> = {
 	"extPanel.action.remove": "Quitar",
 	"extPanel.mcp.menu": "Acciones del servidor",
 	"extPanel.mcp.removeConfirm":
-		"¿Quieres eliminar {name} de la configuración MCP del proyecto? Esta acción no se puede deshacer desde aquí.",
+		"¿Quieres eliminar {name} de su configuración MCP guardada? Esta acción no se puede deshacer desde aquí.",
 	"extPanel.hookToggleFailed": "Error al actualizar el hook",
 	"extPanel.mcpActionFailed": "Error en la acción de MCP",
 	"extPanel.footer.hooks":
 		"Los cambios en los hooks se guardan ahora, pero se aplicarán en la próxima sesión: los hooks se vinculan al iniciar (no se vuelven a vincular en tiempo real).",
 	"extPanel.footer.mcp":
-		"La activación, desactivación y reconexión de MCP se aplican en tiempo real; al eliminarlo, el servidor se borra de la configuración del proyecto.",
+		"La activación, desactivación y reconexión de MCP se aplican en tiempo real; al eliminarlo, el servidor se borra de su configuración guardada.",
 	"extPanel.footer.commands":
 		"Comandos de barra personalizados de habilidades, extensiones, prompts de MCP y archivos Markdown. Por ahora, son de solo lectura.",
 	"extPanel.commands.source.custom": "personalizado",
