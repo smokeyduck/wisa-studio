@@ -10,10 +10,10 @@ GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một
 
 | Nền tảng | Gói |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.10-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.10) |
-| macOS Intel | `wisa-studio-1.1.10-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.10) |
-| Windows x64 | [`wisa-studio-1.1.10-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.10/wisa-studio-1.1.10-setup.exe) |
-| Linux x64 | [`wisa-studio-1.1.10.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.10/wisa-studio-1.1.10.AppImage) |
+| macOS Apple Silicon | `wisa-studio-1.1.11-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
+| macOS Intel | `wisa-studio-1.1.11-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
+| Windows x64 | [`wisa-studio-1.1.11-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11-setup.exe) |
+| Linux x64 | [`wisa-studio-1.1.11.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11.AppImage) |
 
 [Tất cả bản phát hành](https://github.com/smokeyduck/wisa-studio/releases) · [Hướng dẫn cài đặt](docs/vi/cai-dat.md)
 
@@ -21,9 +21,9 @@ Bản macOS được ký ad-hoc (chưa notarize) và bản Windows chưa ký, n�
 
 **Yêu cầu Windows:** Windows 10 x64 phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
 
-### Có gì mới trong 1.1.10
+### Có gì mới trong 1.1.11
 
-Nâng Core lên 19.3.0, giữ cách ly profile và các tích hợp Wisa. Browser Use mở cửa sổ đầy đủ, ưu tiên Chrome đã cài với hồ sơ riêng, giữ đăng nhập giữa các phiên và vẫn có Chromium đóng gói khi Chrome không có. Thiết lập mục tiêu dùng phỏng vấn `ask`, không hiển thị chỉ dẫn nội bộ. Thanh suy luận có sơ đồ tín hiệu trực tiếp, không mất bản xem trước khi mở phản hồi. Actions dựng và kiểm chứng candidate bất biến trên `main`, chỉ đưa đúng revision đã đạt gate lên bản phát hành. Xem [changelog](CHANGELOG.md#1110---2026-11-29).
+Cuộc hội thoại dài tải lịch sử theo từng đợt, giữ vị trí đọc và không chồng chữ khi streaming. Giảm snapshot Notch lặp, giải phóng listener khi đóng tab và tránh đăng ký playback cho video không hoạt động. Plugin và các mục mở rộng nằm chung trong Danh mục công cụ, giữ quyền xác nhận và bản nháp. Thêm 16 theme video với bảng màu đầy đủ, tự nhận ngôn ngữ và hỗ trợ mười ngôn ngữ giao diện. Giữ Core ổn định 19.3.0 với các bản vá Wisa. Xem [changelog](CHANGELOG.md#1111---2026-11-30).
 
 ## Lấy API key
 

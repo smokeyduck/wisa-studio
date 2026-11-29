@@ -7,6 +7,10 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+## [1.1.11] - 2026-11-30
+
+Core source: `smokeyduck/oh-my-pi@fc74f5908d3372f9169dcb6e813d44a1ec41d715` (stable Core 19.3.0 with WISA patches; synchronized against upstream `v19.3.0`).
+
 - Avoid duplicate Notch snapshots for a single tool/run event batch and skip snapshot construction when no native helper can receive it. Release closed-tab listeners immediately instead of retaining disposed sidecars until the window closes.
 - Keep inactive community-video cards free of playback observers and global visibility/motion listeners without changing their first frame, source quality or active playback.
 - Detect the interface language automatically unless explicitly selected, expand desktop and native translations to ten languages, and localize Skills and cache-usage labels consistently.

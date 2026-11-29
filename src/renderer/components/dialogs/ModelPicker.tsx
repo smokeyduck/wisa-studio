@@ -537,9 +537,7 @@ export function ModelPicker() {
 												size={14}
 											/>
 											<BrandIcon className="shrink-0 text-(--omp-text)" size={16} />
-											<span className="truncate text-omp-md font-bold text-(--omp-text)">
-												{label}
-											</span>
+											<span className="truncate text-omp-md font-bold text-(--omp-text)">{label}</span>
 											{!expanded &&
 												models.some(
 													model => current?.provider === model.provider && current.id === model.id,

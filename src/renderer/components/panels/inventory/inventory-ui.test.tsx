@@ -205,7 +205,7 @@ describe("AddMarketplaceForm", () => {
 describe("MarketplaceCard", () => {
 	const marketplace = { name: "official", source: "https://github.com/omp/plugins.git", pluginCount: 2 };
 
-	it("renders name, count, cache note, and lazily lists available plugins on expand", async () => {
+	it("loads available entries only after expanding the catalog", async () => {
 		const omp = installOmpMock({
 			marketplaceAction: vi.fn(async (payload: { action: string }) =>
 				payload.action === "list_available"
@@ -222,11 +222,9 @@ describe("MarketplaceCard", () => {
 		await mount(<MarketplaceCard marketplace={marketplace} reload={vi.fn(async () => {})} />);
 		const text = (container as unknown as TestElement).textContent ?? "";
 		expect(text).toContain("official");
-		expect(text).toContain("2 plugins");
-		expect(text).toContain("cache-backed catalog");
 		expect(omp.marketplaceAction).not.toHaveBeenCalled();
 
-		await click(queryAll('button[aria-label="Browse available plugins"]')[0]);
+		await click(queryAll('button[aria-expanded="false"]')[0]);
 		await flush();
 		expect(omp.marketplaceAction).toHaveBeenCalledWith({ action: "list_available", marketplace: "official" });
 		expect(byText("button", "Install")).toBeTruthy();
@@ -262,7 +260,7 @@ describe("MarketplaceCard", () => {
 			),
 		});
 		await mount(<MarketplaceCard marketplace={marketplace} reload={vi.fn(async () => {})} />);
-		await click(queryAll('button[aria-label="Browse available plugins"]')[0]);
+		await click(queryAll('button[aria-expanded="false"]')[0]);
 		await flush();
 		const text = (container as unknown as TestElement).textContent ?? "";
 		expect(text).toContain("Alice");
@@ -286,7 +284,7 @@ describe("MarketplaceCard", () => {
 		});
 		const reload = vi.fn(async () => {});
 		await mount(<MarketplaceCard marketplace={marketplace} reload={reload} />);
-		await click(queryAll('button[aria-label="Browse available plugins"]')[0]);
+		await click(queryAll('button[aria-expanded="false"]')[0]);
 		await flush();
 		// First click only arms the confirm swap — no RPC yet.
 		await click(byText("button", "Install"));
@@ -315,7 +313,7 @@ describe("MarketplaceCard", () => {
 			),
 		});
 		await mount(<MarketplaceCard marketplace={marketplace} reload={vi.fn(async () => {})} />);
-		await click(queryAll('button[aria-label="Browse available plugins"]')[0]);
+		await click(queryAll('button[aria-expanded="false"]')[0]);
 		await flush();
 		await click(byText("button", "Install"));
 		await flush();

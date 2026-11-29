@@ -305,15 +305,13 @@ describe("TabBar", () => {
 		const extensions = sessionRuntimeStore<ExtensionUiStore>("t1", "extensionUi")!;
 		const plan = sessionRuntimeStore<PlanApprovalStore>("t0", "planApproval")!;
 		await act(async () =>
-			extensions
-				.getState()
-				.pushRequest({
-					type: "extension_ui_request",
-					id: "status",
-					method: "setStatus",
-					statusKey: "info",
-					statusText: "Working",
-				}),
+			extensions.getState().pushRequest({
+				type: "extension_ui_request",
+				id: "status",
+				method: "setStatus",
+				statusKey: "info",
+				statusText: "Working",
+			}),
 		);
 		expect(container.querySelectorAll("[data-needs-reply]")).toHaveLength(0);
 		await act(async () =>
@@ -335,15 +333,13 @@ describe("TabBar", () => {
 		await act(async () => replaceTabRuntime("t0"));
 		expect(container.querySelector(".omp-tab-attention-jump")).toBeNull();
 		await act(async () =>
-			sessionRuntimeStore<ExtensionUiStore>("t0", "extensionUi")!
-				.getState()
-				.pushRequest({
-					type: "extension_ui_request",
-					id: "new-question",
-					method: "confirm",
-					title: "Continue?",
-					message: "Confirm the next action",
-				}),
+			sessionRuntimeStore<ExtensionUiStore>("t0", "extensionUi")!.getState().pushRequest({
+				type: "extension_ui_request",
+				id: "new-question",
+				method: "confirm",
+				title: "Continue?",
+				message: "Confirm the next action",
+			}),
 		);
 		expect(chips()[0].getAttribute("data-needs-reply")).toBe("true");
 		await act(async () =>

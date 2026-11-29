@@ -10,10 +10,10 @@ Vietnamese-first desktop GUI for oh-my-pi (omp) — an install-and-go coding age
 
 | Platform | Package |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.10-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.10) |
-| macOS Intel | `wisa-studio-1.1.10-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.10) |
-| Windows x64 | [`wisa-studio-1.1.10-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.10/wisa-studio-1.1.10-setup.exe) |
-| Linux x64 | [`wisa-studio-1.1.10.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.10/wisa-studio-1.1.10.AppImage) |
+| macOS Apple Silicon | `wisa-studio-1.1.11-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
+| macOS Intel | `wisa-studio-1.1.11-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
+| Windows x64 | [`wisa-studio-1.1.11-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11-setup.exe) |
+| Linux x64 | [`wisa-studio-1.1.11.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11.AppImage) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
@@ -21,9 +21,9 @@ macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, 
 
 **Windows requirements:** Windows 10 x64 version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
-### What's new in 1.1.10
+### What's new in 1.1.11
 
-Upgrade Core to 19.3.0 while preserving Wisa profile isolation and integrations. Browser Use opens a full window, prefers installed Chrome with a separate profile, retains sign-in across sessions and keeps bundled Chromium available when Chrome is absent. Goal setup uses an `ask` interview without exposing internal instructions. The reasoning slider gains a live signal diagram and retains its preview while feedback is open. Actions build and native-verify immutable candidates on `main`, promoting only the exact revision that passed every gate. See the [changelog](CHANGELOG.md#1110---2026-11-29).
+Long conversations load history in batches, preserve the reading position and avoid overlapping streaming text. Remove duplicate Notch snapshots, release closed-tab listeners and avoid playback subscriptions for inactive videos. Plugins and their navigation live together in the Tool index, preserving consent and drafts. Add 16 video themes with complete palettes, automatic language detection and ten interface languages. Retain stable Core 19.3.0 with Wisa patches. See the [changelog](CHANGELOG.md#1111---2026-11-30).
 
 ## Get an API key
 

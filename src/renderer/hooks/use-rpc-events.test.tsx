@@ -1028,7 +1028,10 @@ describe("useRpcEvents non-transcript frames", () => {
 		await act(async () => {
 			emitCommandOutput({ type: "command_output", text: "Enabled models: gpt-5.6" });
 			emitCommandOutput({ type: "command_output", text: "Compaction complete." });
-			emitCommandOutput({ type: "command_output", text: "Compaction complete. Tokens: 194693 -> 32316 (saved 162377)." });
+			emitCommandOutput({
+				type: "command_output",
+				text: "Compaction complete. Tokens: 194693 -> 32316 (saved 162377).",
+			});
 			emitCommandOutput({ type: "command_output", text: "Compaction failed: model unavailable" });
 		});
 
@@ -1045,7 +1048,10 @@ describe("useRpcEvents non-transcript frames", () => {
 
 		await act(async () => {
 			emitCommandOutput({ type: "command_output", text: "Compaction complete." });
-			emitCommandOutput({ type: "command_output", text: "Compaction complete. Tokens: 71718 -> 24776 (saved 46942)." });
+			emitCommandOutput({
+				type: "command_output",
+				text: "Compaction complete. Tokens: 71718 -> 24776 (saved 46942).",
+			});
 			emitCommandOutput({ type: "command_output", text: error });
 		});
 
