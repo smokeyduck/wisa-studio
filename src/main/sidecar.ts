@@ -683,7 +683,11 @@ export class SidecarManager extends EventEmitter {
 				// long-lived commands (dev servers) there.
 				if (!this.#options.runPolicy?.hostToolsOnly) {
 					void this.#rpcClient
-						.command({ type: "terminal_configure", interactiveCommands: true, agentTools: this.#terminalAgentTools })
+						.command({
+							type: "terminal_configure",
+							interactiveCommands: true,
+							agentTools: this.#terminalAgentTools,
+						})
 						.catch(() => {});
 				}
 			}

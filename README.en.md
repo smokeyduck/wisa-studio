@@ -10,10 +10,10 @@ Vietnamese-first desktop GUI for oh-my-pi (omp) — an install-and-go coding age
 
 | Platform | Package |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.11-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
-| macOS Intel | `wisa-studio-1.1.11-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
-| Windows x64 | [`wisa-studio-1.1.11-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11-setup.exe) |
-| Linux x64 | [`wisa-studio-1.1.11.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11.AppImage) |
+| macOS Apple Silicon | `wisa-studio-1.1.12-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
+| macOS Intel | `wisa-studio-1.1.12-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
+| Windows x64 | [`wisa-studio-1.1.12-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-setup.exe) |
+| Linux x64 | [`wisa-studio-1.1.12.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12.AppImage) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
@@ -21,9 +21,9 @@ macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, 
 
 **Windows requirements:** Windows 10 x64 version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
-### What's new in 1.1.11
+### What's new in 1.1.12
 
-Long conversations load history in batches, preserve the reading position and avoid overlapping streaming text. Remove duplicate Notch snapshots, release closed-tab listeners and avoid playback subscriptions for inactive videos. Plugins and their navigation live together in the Tool index, preserving consent and drafts. Add 16 video themes with complete palettes, automatic language detection and ten interface languages. Retain stable Core 19.3.0 with Wisa patches. See the [changelog](CHANGELOG.md#1111---2026-11-30).
+MCP picks up configuration and OAuth changes in running sessions, reconnects against current settings and reports the actual connection error. Settings and Overview keep status and tool counts in sync. Refine project navigation with narrower inset session rows and clearer workspace hierarchy. NotchIsland starts disabled when no choice is saved; onboarding explains top-up-as-needed with no auto-renewal. Retain stable Core 19.3.0 with Wisa patches. See the [changelog](CHANGELOG.md#1112---2026-11-30).
 
 ## Get an API key
 

@@ -10,10 +10,10 @@ GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một
 
 | Nền tảng | Gói |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.11-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
-| macOS Intel | `wisa-studio-1.1.11-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.11) |
-| Windows x64 | [`wisa-studio-1.1.11-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11-setup.exe) |
-| Linux x64 | [`wisa-studio-1.1.11.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.11/wisa-studio-1.1.11.AppImage) |
+| macOS Apple Silicon | `wisa-studio-1.1.12-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
+| macOS Intel | `wisa-studio-1.1.12-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
+| Windows x64 | [`wisa-studio-1.1.12-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-setup.exe) |
+| Linux x64 | [`wisa-studio-1.1.12.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12.AppImage) |
 
 [Tất cả bản phát hành](https://github.com/smokeyduck/wisa-studio/releases) · [Hướng dẫn cài đặt](docs/vi/cai-dat.md)
 
@@ -21,9 +21,9 @@ Bản macOS được ký ad-hoc (chưa notarize) và bản Windows chưa ký, n�
 
 **Yêu cầu Windows:** Windows 10 x64 phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
 
-### Có gì mới trong 1.1.11
+### Có gì mới trong 1.1.12
 
-Cuộc hội thoại dài tải lịch sử theo từng đợt, giữ vị trí đọc và không chồng chữ khi streaming. Giảm snapshot Notch lặp, giải phóng listener khi đóng tab và tránh đăng ký playback cho video không hoạt động. Plugin và các mục mở rộng nằm chung trong Danh mục công cụ, giữ quyền xác nhận và bản nháp. Thêm 16 theme video với bảng màu đầy đủ, tự nhận ngôn ngữ và hỗ trợ mười ngôn ngữ giao diện. Giữ Core ổn định 19.3.0 với các bản vá Wisa. Xem [changelog](CHANGELOG.md#1111---2026-11-30).
+MCP nhận cấu hình và OAuth mới ngay trong phiên đang chạy, reconnect theo cấu hình hiện tại và hiển thị nguyên nhân lỗi thực. Cài đặt và Tổng quan đồng bộ trạng thái cùng số công cụ. Sidebar làm rõ phân cấp dự án–phiên với hàng phiên thụt vào và hẹp hơn. NotchIsland mặc định tắt khi chưa lưu lựa chọn; onboarding giải thích nạp theo nhu cầu, không tự gia hạn. Giữ Core ổn định 19.3.0 với các bản vá Wisa. Xem [changelog](CHANGELOG.md#1112---2026-11-30).
 
 ## Lấy API key
 

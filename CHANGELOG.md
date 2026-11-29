@@ -7,6 +7,16 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+## [1.1.12] - 2026-11-30
+
+Core source: `smokeyduck/oh-my-pi@593c443145a740801a16afee414309f559b4ef9f` (stable Core 19.3.0 with WISA patches; synchronized against upstream `v19.3.0`).
+
+- Apply personal and project MCP configuration changes to running sessions, pick up newly saved OAuth credentials, and reconnect against the current configuration without restarting Wisa. Keep existing project policies and tool restrictions.
+- Keep MCP status and tool counts synchronized between Settings and Overview, including background sessions. Show the actual connection error when reconnect fails instead of a generic instruction to inspect logs.
+- Refine project navigation with clearer workspace/session hierarchy, narrower inset session rows and quieter shared surfaces while preserving selection, pinning, branches, drag targets and keyboard actions.
+- Start NotchIsland disabled when no preference has been saved; preserve explicitly saved choices.
+- Explain WISA's top-up-as-needed and no-auto-renewal benefits during onboarding without claiming an unverified price advantage over every provider.
+
 ## [1.1.11] - 2026-11-30
 
 Core source: `smokeyduck/oh-my-pi@fc74f5908d3372f9169dcb6e813d44a1ec41d715` (stable Core 19.3.0 with WISA patches; synchronized against upstream `v19.3.0`).
