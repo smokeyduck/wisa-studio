@@ -13,6 +13,8 @@ Core source: `smokeyduck/oh-my-pi@305f0a29d9504f10b1b6f31adeab61ef8c8b3c20` (Cor
 
 - Update Vietnamese and Russian settings and enum-option translations for the Core 19.3.0 schema.
 
+- Finish quitting after browser-profile cleanup without re-entering Electron's current `will-quit` event, fixing clean shutdown and restart on macOS.
+
 - Show guided command activation and the user's initial prompt instead of internal interview instructions, including persisted legacy goal kickoffs. Update Core's goal interview to use `ask` forms when available, preserving tool restrictions and cancellation.
 
 - Present goal setup as a conversation starter backed by Core's `/guided-goal` interview, with an optional initial idea, Enter to send and Shift+Enter for newlines. Keep goal creation with the agent after clarification, and retain the existing controls for established goals.

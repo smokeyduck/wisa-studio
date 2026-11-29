@@ -587,6 +587,8 @@ app.on("will-quit", event => {
 	event.preventDefault();
 	void browserUseShutdown.finally(() => {
 		browserUseShutdown = undefined;
-		app.quit();
+		// A resolved cleanup promise can run before Electron unwinds will-quit.
+		// Resume on the next turn, like the before-quit gate, not reentrantly.
+		setImmediate(() => app.quit());
 	});
 });
