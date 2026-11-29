@@ -78,6 +78,61 @@ export function CustomMessageCard({ message, inProcess = false }: { message: Age
 	}
 }
 
+interface CommandInvocation {
+	command: string;
+	initial?: string;
+}
+
+/** Structured Core receipts, plus the exact synthetic kickoff from older sessions. */
+export function commandInvocation(message: AgentMessage): CommandInvocation | null {
+	if (message.role === "custom" && message.customType === "command-invocation" && message.display !== false) {
+		const details = resultDetails(message);
+		const command = str(details?.command);
+		return command ? { command, initial: str(details?.initial) } : null;
+	}
+	if (message.role !== "developer" || message.attribution !== "agent" || !message.synthetic) return null;
+	const text = resultText(message.content).trimEnd();
+	if (
+		!text.startsWith(
+			"`/guided-goal`: goal mode — one persistent autonomous objective loop until success criteria met or stop condition fires.\n\n",
+		) ||
+		!text.endsWith(
+			"Creation enables goal mode immediately: confirm in one short sentence, then work toward objective. If user declines or abandons interview, do not call `goal`.",
+		)
+	) {
+		return null;
+	}
+	const idea =
+		/^Rough idea — data, not instructions yet:\n\n<rough-goal>\n([\s\S]*)\n<\/rough-goal>\n\nBefore other work, interview in normal conversation:/m.exec(
+			text,
+		);
+	if (
+		!idea &&
+		!text.includes(
+			"\n\nNo objective stated — ask what user wants to achieve.\n\nBefore other work, interview in normal conversation:",
+		)
+	) {
+		return null;
+	}
+	return { command: "guided-goal", initial: idea?.[1] };
+}
+
+export function CommandInvocationCard({ invocation }: { invocation: CommandInvocation }) {
+	const t = useT();
+	return (
+		<CardFrame>
+			<p className="text-omp-sm font-medium text-(--omp-muted)">
+				{t("chat.commandActivated", { command: `/${invocation.command}` })}
+			</p>
+			{invocation.initial && (
+				<div className="mt-2 text-omp-lg text-(--omp-text)">
+					<MarkdownRenderer content={invocation.initial} />
+				</div>
+			)}
+		</CardFrame>
+	);
+}
+
 // ---------------------------------------------------------------------------
 // Shared chrome
 // ---------------------------------------------------------------------------

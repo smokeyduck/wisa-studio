@@ -7,6 +7,20 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+- Show guided command activation and the user's initial prompt instead of internal interview instructions, including persisted legacy goal kickoffs. Update Core's goal interview to use `ask` forms when available, preserving tool restrictions and cancellation.
+
+- Present goal setup as a conversation starter backed by Core's `/guided-goal` interview, with an optional initial idea, Enter to send and Shift+Enter for newlines. Keep goal creation with the agent after clarification, and retain the existing controls for established goals.
+
+- Give the reasoning slider a live branching signal diagram, effort-linked transmission rhythm, glass lens thumb and filled detents. Preserve native range input, preview/commit behavior, model-specific effort limits and reduced-motion/forced-colors accessibility; Auto remains a policy rather than maximum effort.
+
+- Always launch Browser Use with a full visible browser window, including isolated installation/update checks. Remove the headless launcher option rather than retaining a hidden fallback; preserve the separate temporary profile used by checks.
+
+- Keep the reasoning popup and its uncommitted preview open when the feedback overlay takes focus, including Ctrl/Cmd+Shift+F and annotation editing. Preserve normal outside-focus dismissal and Escape cancellation. Standardize hand-drawn functional UI icons on the existing Lucide library; leave the welcome artwork, provider logos and data visualizations unchanged.
+
+- Prefer installed Google Chrome for Browser Use with a separate persistent Wisa-only Chrome profile, preserving bundled Chromium when Chrome is absent. Support explicit `WISA_BROWSER_USE_BROWSER=chrome|chromium` selection without importing personal browser data or silently falling back after a launch/sign-in failure. Google sign-in remains a user-verified acceptance gate, not a claim based on cookie tests.
+
+- Keep Browser Use cookies, history and browser-saved data in a persistent Studio-only profile shared by interactive Agent sessions. Reuse one browser to avoid profile-lock races and wait for Chromium shutdown before quitting. Isolate update checks from saved data. Prefer Browser Use without prohibiting other authorized tools; document Google's automation sign-in restrictions without promising a bypass.
+
 - Build and native-verify immutable release candidates on `main`, then promote only the exact GUI/Core revision to a draft on manual dispatch. Revalidate workflow provenance, GitHub archive digests, installer SHA-256 and updater SHA-512/size; merge both native macOS feeds. Keep push jobs read-only, all cold-build runtime gates and a seven-day cold fallback. This moves build work ahead of dispatch; it does not claim a measured 10× end-to-end speedup.
 
 ## [1.1.9] - 2026-11-29

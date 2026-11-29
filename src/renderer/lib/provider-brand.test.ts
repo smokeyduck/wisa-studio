@@ -37,6 +37,7 @@ describe("manufacturer artwork", () => {
 		label => {
 			const markup = renderToStaticMarkup(createElement(manufacturerIcon(label)));
 			expect(markup).toContain('data-brand="generic"');
+			expect(markup).toContain("lucide-box");
 		},
 	);
 });

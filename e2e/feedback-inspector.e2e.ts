@@ -100,6 +100,30 @@ test("native APIs, session changes, BTW history and image paste stay usable acro
 		await expectMonochromeLogo();
 		await composer.fill("Keep this unsent draft.");
 		await page.screenshot({ path: "test-results/feedback-composer-dark.png", animations: "disabled" });
+		const thinkingTrigger = page.locator('[data-tour="thinking"]');
+		const thinking = page.locator(".omp-thinking-slider-panel");
+		for (const modifier of ["Control", "Meta"]) {
+			await thinkingTrigger.click();
+			await expect(thinking.getByRole("slider")).toBeFocused();
+			await page.keyboard.press(`${modifier}+Shift+f`);
+			const feedback = page.getByRole("button", { name: "Exit", exact: true });
+			await expect(feedback).toBeVisible();
+			await expect(thinkingTrigger).toHaveAttribute("aria-expanded", "true");
+			await expect(thinking).toBeVisible();
+			await thinking.getByText(vi["input.thinking.label"], { exact: true }).click();
+			const annotation = page.getByPlaceholder("What should change?", { exact: true });
+			await expect(annotation).toBeFocused();
+			await annotation.fill("Keep this reasoning popup open while I annotate it.");
+			await expect(thinkingTrigger).toHaveAttribute("aria-expanded", "true");
+			await page.screenshot({ path: `test-results/feedback-thinking-${modifier}.png`, animations: "disabled" });
+			await annotation.press("Escape");
+			await expect(annotation).toHaveCount(0);
+			await expect(thinkingTrigger).toHaveAttribute("aria-expanded", "true");
+			await feedback.click();
+			await thinking.getByRole("slider").focus();
+			await composer.focus();
+			await expect(thinkingTrigger).toHaveAttribute("aria-expanded", "false");
+		}
 		await page.getByRole("button", { name: vi["titlebar.togglePanel"], exact: true }).click();
 		const inspector = page.locator(".omp-inspector");
 		await inspector.getByRole("button", { name: vi["panel.tabs.diff"], exact: true }).click();

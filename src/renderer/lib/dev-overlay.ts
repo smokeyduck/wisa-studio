@@ -36,6 +36,13 @@ function isOverlayNode(node: unknown): boolean {
 	);
 }
 
+/** Also used for a blur's destination: its event path belongs to the control losing focus. */
+export function isDevOverlayTarget(target: EventTarget | null): boolean {
+	if (typeof target !== "object" || target === null) return false;
+	if (isOverlayNode(target)) return true;
+	return typeof (target as Element).closest === "function" && !!(target as Element).closest(DEV_OVERLAY_SELECTOR);
+}
+
 /** True when the event originated inside the Agentation overlay. */
 export function isDevOverlayEvent(event: Event): boolean {
 	if (typeof event.composedPath === "function") {
@@ -43,8 +50,5 @@ export function isDevOverlayEvent(event: Event): boolean {
 			if (isOverlayNode(node)) return true;
 		}
 	}
-	const target = event.target;
-	if (typeof target !== "object" || target === null) return false;
-	if (isOverlayNode(target)) return true;
-	return typeof (target as Element).closest === "function" && !!(target as Element).closest(DEV_OVERLAY_SELECTOR);
+	return isDevOverlayTarget(event.target);
 }

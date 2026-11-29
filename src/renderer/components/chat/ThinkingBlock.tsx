@@ -1,4 +1,4 @@
-import { Brain, ChevronRight } from "lucide-react";
+import { Brain, ChevronRight, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ThinkingLevel } from "../../../shared/rpc-types";
 import { STREAM_FORMAT_FLUSH_MS, useThrottledText } from "../../hooks/use-throttled-text";
@@ -11,8 +11,8 @@ import {
 	hasDisplayableThinking,
 	SPEED_MAX,
 	SpeedTracker,
-	THINKING_GLYPH_FRAMES,
-	thinkingGlyphFrameDelay,
+	THINKING_PULSE_STEPS,
+	thinkingPulseFrameDelay,
 } from "../../lib/thinking";
 import { useMessagesStore } from "../../stores/messages";
 import { useModelStore } from "../../stores/model";
@@ -51,7 +51,7 @@ const GAUGE_TICK_MS = 500;
  * - `proseOnlyThinking` elides fenced code to a `...` placeholder and drops
  *   empty `<!-- -->` summary sentinels (formatThinkingForDisplay port).
  * - `hideThinkingBlock` suppresses the block entirely; while reasoning is
- *   still streaming, an eased starburst pulse (✻✼❉…) shows in its place,
+ *   still streaming, an eased Lucide loading pulse shows in its place,
  *   ending once text output starts or the block finalizes.
  * - While live, a speed gauge shows the reasoning-token count (buffer length)
  *   and a windowed tok/s rate observed from buffer growth, falling back to
@@ -133,16 +133,16 @@ export function ThinkingBlock({ text, live = false, startTime, endTime, level }:
 	const ratePct = Math.round(100 * Math.sqrt(Math.min(rate, SPEED_MAX) / SPEED_MAX));
 	const rateColor = `color-mix(in srgb, var(--omp-thinking-${tokenLevel}) ${ratePct}%, var(--omp-dim))`;
 
-	// ── Hidden-thinking glyph pulse ─────────────────────────────────────────
-	const [glyphFrame, setGlyphFrame] = useState(0);
+	// ── Hidden-thinking loading pulse ───────────────────────────────────────
+	const [pulseFrame, setPulseFrame] = useState(0);
 	useEffect(() => {
 		if (!showPulse) return;
 		let frame = 0;
 		let timer = setTimeout(function tick() {
 			frame += 1;
-			setGlyphFrame(frame);
-			timer = setTimeout(tick, thinkingGlyphFrameDelay(frame));
-		}, thinkingGlyphFrameDelay(0));
+			setPulseFrame(frame);
+			timer = setTimeout(tick, thinkingPulseFrameDelay(frame));
+		}, thinkingPulseFrameDelay(0));
 		return () => clearTimeout(timer);
 	}, [showPulse]);
 
@@ -150,19 +150,21 @@ export function ThinkingBlock({ text, live = false, startTime, endTime, level }:
 
 	if (hideThinkingBlock) {
 		if (!showPulse) return null;
-		const glyph = THINKING_GLYPH_FRAMES[glyphFrame % THINKING_GLYPH_FRAMES.length] ?? "…";
 		return (
 			<div
 				className="omp-thinking-block omp-thinking-block--pulse mb-2 flex items-center gap-1.5 overflow-hidden rounded-md border-l-2 px-2 py-1 text-omp-sm"
 				style={{ borderLeftColor: `var(--omp-thinking-${tokenLevel})` }}
 			>
-				<span
-					aria-hidden
-					className="inline-block w-3.5 text-center"
-					style={{ color: `var(--omp-thinking-${tokenLevel})` }}
-				>
-					{glyph}
-				</span>
+				<LoaderCircle
+					aria-hidden="true"
+					className="shrink-0"
+					size={14}
+					style={{
+						color: `var(--omp-thinking-${tokenLevel})`,
+						transform: `rotate(${(pulseFrame % THINKING_PULSE_STEPS) * (360 / THINKING_PULSE_STEPS)}deg)`,
+						transitionProperty: "none",
+					}}
+				/>
 				<span className="font-medium text-[var(--omp-muted)]">{t("chat.thinking.live")}</span>
 				{showGauge && (
 					<>

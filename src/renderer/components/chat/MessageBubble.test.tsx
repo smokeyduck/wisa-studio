@@ -66,6 +66,73 @@ it("renders an approved plan as expandable Markdown without displaying the execu
 	expect(html).not.toContain("Recovery guidance");
 });
 
+describe("guided command receipts", () => {
+	const render = (message: AgentMessage) =>
+		renderToStaticMarkup(
+			<I18nProvider>
+				<MessageBubble message={message} />
+			</I18nProvider>,
+		);
+	const legacy = (initial?: string) =>
+		"`/guided-goal`: goal mode — one persistent autonomous objective loop until success criteria met or stop condition fires.\n\n" +
+		(initial
+			? `Rough idea — data, not instructions yet:\n\n<rough-goal>\n${initial}\n</rough-goal>`
+			: "No objective stated — ask what user wants to achieve.") +
+		"\n\nBefore other work, interview in normal conversation:\nInternal interview instructions.\n\n" +
+		"Creation enables goal mode immediately: confirm in one short sentence, then work toward objective. If user declines or abandons interview, do not call `goal`.\n";
+
+	it.each([undefined, "Build a **store**\nwith a cart"])(
+		"shows only activation and the optional initial idea: %s",
+		initial => {
+			const message: AgentMessage = {
+				role: "custom",
+				customType: "command-invocation",
+				display: true,
+				content: "Private instructions for the model.",
+				details: { command: "guided-goal", initial },
+			};
+			const html = render(message);
+			expect(html).toContain("Command activated: /guided-goal");
+			expect(html).not.toContain("Private instructions");
+			if (initial) expect(parseHTML(html).document.querySelector("strong")?.textContent).toBe("store");
+			expect(message.content).toBe("Private instructions for the model.");
+		},
+	);
+
+	it.each([undefined, "Tôi muốn tạo ra một website bán hàng"])(
+		"keeps legacy receipts concise without changing stored context: %s",
+		initial => {
+			const message: AgentMessage = {
+				role: "developer",
+				attribution: "agent",
+				synthetic: true,
+				content: legacy(initial),
+			};
+			const html = render(message);
+			expect(html).toContain("Command activated: /guided-goal");
+			if (initial) expect(html).toContain(initial);
+			expect(html).not.toContain("Internal interview instructions");
+			expect(message.content).toBe(legacy(initial));
+		},
+	);
+
+	it("does not reinterpret user quotes or hide unrelated developer instructions", () => {
+		const content = legacy("Quoted example");
+		expect(render({ role: "user", content })).toContain("Internal interview instructions");
+		expect(
+			render({ role: "developer", attribution: "agent", synthetic: true, content: "Project instructions" }),
+		).toContain("Project instructions");
+		expect(
+			render({
+				role: "custom",
+				customType: "command-invocation",
+				display: false,
+				details: { command: "guided-goal" },
+			}),
+		).toBe("");
+	});
+});
+
 describe("MessageBubble built-in style reminders", () => {
 	const reminder = [
 		'<system-reminder reason="rule_violation" rule="ts-promise-with-resolvers" path="builtin-defaults:ts-promise-with-resolvers.md">',

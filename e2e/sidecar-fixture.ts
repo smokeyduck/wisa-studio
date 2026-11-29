@@ -459,9 +459,21 @@ if (process.argv.includes("stats")) {
 			case "get_goal":
 				ok({ enabled: false, status: "none" });
 				break;
-			case "guided_goal":
+			case "guided_goal": {
+				const message: AgentMessage = {
+					role: "custom",
+					customType: "command-invocation",
+					content: "Internal interview instructions must not appear in chat.",
+					display: true,
+					attribution: "agent",
+					details: { command: "guided-goal", initial: command.initial },
+					timestamp: Date.now(),
+				};
+				messages.push(message);
+				write({ type: "message_end", message });
 				ok({ started: true });
 				break;
+			}
 			case "get_loop_mode":
 				ok(loopMode);
 				break;

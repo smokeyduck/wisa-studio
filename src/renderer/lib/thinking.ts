@@ -135,25 +135,20 @@ export function hasDisplayableThinking(
 	return formattedText.trim().length > 0 && canonicalizeThinking(text).length > 0;
 }
 
-/**
- * Frames for the hidden-thinking pulse shown while reasoning streams with the
- * block suppressed (TUI THINKING_DOTS_FRAMES). A single fixed-width starburst
- * cycles through facets so the indicator animates in place.
- */
-export const THINKING_GLYPH_FRAMES = ["✻", "✼", "❉", "❊", "✺", "✹", "✸", "✶"] as const;
+/** Number of steps in the hidden-thinking loading pulse's rotation. */
+export const THINKING_PULSE_STEPS = 8;
 
-/** Pulse cadence bounds (ms) · see {@link thinkingGlyphFrameDelay}. */
-export const THINKING_GLYPH_FRAME_MS_MIN = 70;
-export const THINKING_GLYPH_FRAME_MS_MAX = 230;
+const THINKING_PULSE_FRAME_MS_MIN = 70;
+const THINKING_PULSE_FRAME_MS_MAX = 230;
 
 /**
  * Eased dwell (ms) for a pulse frame: a raised cosine over the 8-frame cycle,
  * continuous across the wrap, so the rotation breathes (quickest at cycle
  * start, slowest at midpoint) instead of ticking at one fixed rate.
  */
-export function thinkingGlyphFrameDelay(frame: number): number {
-	const phase = (1 - Math.cos((2 * Math.PI * frame) / THINKING_GLYPH_FRAMES.length)) / 2;
-	return THINKING_GLYPH_FRAME_MS_MIN + (THINKING_GLYPH_FRAME_MS_MAX - THINKING_GLYPH_FRAME_MS_MIN) * phase;
+export function thinkingPulseFrameDelay(frame: number): number {
+	const phase = (1 - Math.cos((2 * Math.PI * frame) / THINKING_PULSE_STEPS)) / 2;
+	return THINKING_PULSE_FRAME_MS_MIN + (THINKING_PULSE_FRAME_MS_MAX - THINKING_PULSE_FRAME_MS_MIN) * phase;
 }
 
 /** Rolling window (ms) over which streaming-rate observations are averaged. */

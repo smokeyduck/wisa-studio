@@ -1,5 +1,5 @@
 /** Session-scoped controls in an independent, non-modal right sidebar. */
-import { RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUp, MessageCircle, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
 	AgentSessionEvent,
@@ -546,31 +546,65 @@ function GoalStartForm({ rpc, onStarted }: { rpc: ModeRpc<RpcGoalState>; onStart
 		}
 	};
 	return (
-		<div className="flex flex-col gap-4">
-			<TextArea
-				autoGrow
-				label={t("modesPanel.goal.objectiveLabel")}
-				onChange={event => setObjective(event.target.value)}
-				placeholder={t("modesPanel.goal.guidedPlaceholder")}
-				rows={5}
-				value={objective}
-				disabled={pending}
-			/>
-			<p className="text-omp-sm leading-relaxed text-(--omp-muted)">{t("modesPanel.goal.guidedHint")}</p>
+		<form
+			className="flex flex-col gap-4"
+			onSubmit={event => {
+				event.preventDefault();
+				void start();
+			}}
+		>
+			<div className="flex items-center gap-2 text-omp-sm text-(--omp-muted)">
+				<MessageCircle aria-hidden size={16} className="text-(--omp-accent)" />
+				<span>{t("cmd.guidedGoal")}</span>
+			</div>
+			<div className="flex flex-col gap-2">
+				<h3 className="text-omp-lg font-semibold text-(--omp-text)">{t("modesPanel.goal.guidedQuestion")}</h3>
+				<p className="text-omp-sm leading-relaxed text-(--omp-muted)">{t("modesPanel.goal.guidedHint")}</p>
+			</div>
+			<div className="rounded-2xl border border-(--wisa-glass-edge) bg-(--wisa-glass-clear-background) p-2 shadow-(--omp-shadow-sm) focus-within:border-(--omp-input-focus-border)">
+				<TextArea
+					autoGrow
+					aria-label={t("modesPanel.goal.guidedInputLabel")}
+					className="border-0 bg-transparent shadow-none focus:shadow-none"
+					onChange={event => setObjective(event.target.value)}
+					onKeyDown={event => {
+						if (
+							event.key !== "Enter" ||
+							event.shiftKey ||
+							event.ctrlKey ||
+							event.metaKey ||
+							event.altKey ||
+							isImeKeyEvent(event)
+						) {
+							return;
+						}
+						event.preventDefault();
+						void start();
+					}}
+					placeholder={t("modesPanel.goal.guidedPlaceholder")}
+					rows={3}
+					value={objective}
+					disabled={pending}
+				/>
+				<div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-2">
+					<code className="text-omp-xs text-(--omp-dim)">/guided-goal</code>
+					<Button
+						disabled={pending || !rpc.ready || streaming}
+						loading={pending}
+						trailingIcon={<ArrowUp aria-hidden size={14} />}
+						type="submit"
+						variant="primary"
+					>
+						{t(pending ? "modesPanel.goal.guidedBusy" : "modesPanel.goal.guidedStart")}
+					</Button>
+				</div>
+			</div>
 			{error && (
 				<p role="alert" className="text-omp-sm text-(--omp-error)">
 					{error}
 				</p>
 			)}
-			<Button
-				disabled={pending || !rpc.ready || streaming}
-				loading={pending}
-				onClick={() => void start()}
-				variant="primary"
-			>
-				{t(pending ? "modesPanel.goal.guidedBusy" : "modesPanel.goal.guidedStart")}
-			</Button>
-		</div>
+		</form>
 	);
 }
 
@@ -587,7 +621,9 @@ function GoalTab({ rpc, onStarted }: { rpc: ModeRpc<RpcGoalState>; onStarted: ()
 		>
 			{state && (
 				<div className="flex flex-col gap-4">
-					<p className="text-omp-sm leading-relaxed text-(--omp-muted)">{t("modesPanel.goal.desc")}</p>
+					{state.enabled && (
+						<p className="text-omp-sm leading-relaxed text-(--omp-muted)">{t("modesPanel.goal.desc")}</p>
+					)}
 					{state.enabled ? (
 						<GoalEnabledView rpc={rpc} state={state} />
 					) : (

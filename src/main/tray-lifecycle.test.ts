@@ -20,7 +20,7 @@ vi.mock("./app-quit", () => ({ isQuitting: () => mocks.quitting }));
 vi.mock("./i18n", () => ({ getMainLanguage: () => "en" }));
 vi.mock("./runtime-log", () => ({ writeRuntimeLog: mocks.log }));
 
-import { createTray, destroyTray } from "./tray";
+import { createTray, destroyTray, setTrayState } from "./tray";
 
 class TrayIcon extends EventEmitter {
 	destroyed = false;
@@ -75,6 +75,39 @@ afterEach(() => {
 });
 
 describe("tray background lifecycle", () => {
+	it.each([true, false])("uses native checkboxes for Fast Mode (%s) and the active workspace", fastMode => {
+		setup();
+		setTrayState({
+			status: "idle",
+			language: "en",
+			cwd: "/w/alpha",
+			projectName: "alpha",
+			modelId: "model",
+			thinkingLevel: "medium",
+			fastMode,
+			approvalMode: "write",
+			contextPercent: null,
+			contextTokens: null,
+			workspaces: [
+				{ cwd: "/w/alpha", name: "alpha", current: true },
+				{ cwd: "/w/beta", name: "beta", current: false },
+			],
+			quotas: [],
+			quotasAt: 0,
+		});
+		expect(template).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ label: "Fast Mode", type: "checkbox", checked: fastMode, enabled: false }),
+				expect.objectContaining({
+					submenu: expect.arrayContaining([
+						expect.objectContaining({ label: "alpha", type: "checkbox", checked: true, enabled: false }),
+						expect.objectContaining({ label: "beta", type: "checkbox", checked: false, enabled: true }),
+					]),
+				}),
+			]),
+		);
+	});
+
 	it("restores hidden or minimized windows through the shared focus path", () => {
 		const { manager, win, available } = setup();
 		expect(available()).toBe(true);

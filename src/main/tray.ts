@@ -152,8 +152,10 @@ function buildContextMenu(windowManager: WindowManager, state: TrayState | null)
 		const model = state.modelId || t(lang, "noModel");
 		template.push({ label: `${model} - ${t(lang, "thinking")} ${state.thinkingLevel}`, enabled: false });
 		const approval = `${t(lang, "approval")}: ${approvalLabel(lang, state.approvalMode)}`;
-		const fast = state.fastMode === null ? "" : `${t(lang, "fastMode")}: ${state.fastMode ? "✓" : "-"} - `;
-		template.push({ label: `${fast}${approval}`, enabled: false });
+		template.push({ label: approval, enabled: false });
+		if (state.fastMode !== null) {
+			template.push({ label: t(lang, "fastMode"), type: "checkbox", checked: state.fastMode, enabled: false });
+		}
 		// Usage / token consumption (read-only). The percent is absent — never 0 —
 		// for a model whose context window Core does not know.
 		if (state.contextPercent !== null || state.contextTokens !== null) {
@@ -176,7 +178,9 @@ function buildContextMenu(windowManager: WindowManager, state: TrayState | null)
 
 	// Workspace jumping.
 	const workspaceItems: Electron.MenuItemConstructorOptions[] = (state?.workspaces ?? []).map(ws => ({
-		label: `${ws.current ? "✓ " : ""}${ws.name}`,
+		label: ws.name,
+		type: "checkbox",
+		checked: ws.current,
 		enabled: !ws.current,
 		click: () => send(windowManager, "switch-project", { cwd: ws.cwd }),
 	}));

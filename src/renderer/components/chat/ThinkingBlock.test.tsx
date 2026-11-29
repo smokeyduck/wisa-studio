@@ -103,6 +103,18 @@ describe("ThinkingBlock", () => {
 		expect(container.querySelector(".omp-thinking-pulse")).toBeNull();
 	});
 
+	it("uses a decorative library icon for hidden live reasoning and stops when output starts", async () => {
+		useSettingsStore.setState({ hideThinkingBlock: true });
+		useMessagesStore.setState({ streamingThinking: "Planning", streamingText: "" });
+		await mount(<ThinkingBlock live />);
+		const pulse = container.querySelector(".omp-thinking-block--pulse");
+		expect(pulse).not.toBeNull();
+		expect(pulse?.querySelector('svg.lucide[aria-hidden="true"]')).not.toBeNull();
+		expect(pulse?.textContent).toContain("Thinking");
+		await act(async () => useMessagesStore.setState({ streamingText: "Answer" }));
+		expect(container.querySelector(".omp-thinking-block--pulse")).toBeNull();
+	});
+
 	it("keeps live reasoning collapsed after clicking its footer and receiving more text", async () => {
 		useUiStore.getState().setThinkingExpanded(true);
 		useMessagesStore.setState({ streamingThinking: "First phase" });

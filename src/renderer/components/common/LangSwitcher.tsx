@@ -8,7 +8,7 @@
  * Mount point: the sidebar footer.
  */
 
-import { Globe } from "lucide-react";
+import { Check, Globe } from "lucide-react";
 import { useState } from "react";
 import { LANGUAGES, languageDetails } from "../../../shared/languages";
 import { cx } from "../../lib/format";
@@ -56,7 +56,7 @@ export function LangSwitcher({ className }: LangSwitcherProps) {
 					items={LANGUAGES.map(language => ({
 						id: language.id,
 						label: language.name,
-						hint: language.id === lang ? "✓" : undefined,
+						icon: language.id === lang ? Check : undefined,
 						onSelect: () => {
 							setLang(language.id);
 							setAnchor(null);

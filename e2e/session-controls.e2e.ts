@@ -25,20 +25,27 @@ for (const language of ["vi", "en"] as const) {
 			OMP_GUI_TEST_RECORD: record,
 		};
 		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-		const app = await electron.launch({ args: [path.resolve("out/main/index.js")], env });
+		const app = await electron.launch({ args: [path.resolve(".")], env });
 		const commands = async (): Promise<RpcCommand[]> =>
 			(await fs.readFile(record, "utf8"))
 				.trim()
 				.split("\n")
 				.map(line => JSON.parse(line) as RpcCommand);
 		try {
-			const page = await app.firstWindow();
+			const mainPage = () =>
+				app
+					.windows()
+					.find(page => !page.isClosed() && new URL(page.url()).pathname.endsWith("/renderer/index.html"));
+			await expect.poll(() => mainPage() !== undefined).toBe(true);
+			const page = mainPage();
+			if (!page) throw new Error("Main renderer did not open");
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
 			await expect
 				.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status)
 				.toBe("ready");
-			await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 900));
+			const mainWindow = await app.browserWindow(page);
+			await mainWindow.evaluate(window => window.setContentSize(1280, 900));
 			const trigger = page.locator("[data-session-controls-trigger]");
 			const controls = page.getByRole("complementary", { name: t["modesPanel.title"], exact: true });
 			const composer = page.locator(".omp-composer-box textarea");
@@ -60,6 +67,19 @@ for (const language of ["vi", "en"] as const) {
 			await expect(
 				controls.getByRole("button", { name: t["modesPanel.goal.guidedStart"], exact: true }),
 			).toBeEnabled();
+			await expect(
+				controls.getByRole("heading", { name: t["modesPanel.goal.guidedQuestion"], exact: true }),
+			).toBeVisible();
+			await controls.getByRole("button", { name: t["modesPanel.goal.guidedStart"], exact: true }).click();
+			await expect(controls).toHaveCount(0);
+			await expect
+				.poll(async () =>
+					(await commands()).some(command => command.type === "guided_goal" && command.initial === undefined),
+				)
+				.toBe(true);
+			await expect(composer).toHaveValue("Keep this draft");
+			await trigger.click();
+			await expect(controls).toBeVisible();
 			await expect
 				.poll(() =>
 					page.locator(".omp-session-pane[data-active='true']").evaluate(node => {
@@ -94,8 +114,16 @@ for (const language of ["vi", "en"] as const) {
 			await expect(inspector).toHaveAttribute("data-motion", "idle");
 			const inspectorBounds = await inspector.boundingBox();
 			await controls.getByRole("tab", { name: t["modesPanel.tabs.goal"], exact: true }).click();
-			await controls.locator("textarea").fill("Ship reliable sync");
-			await controls.getByRole("button", { name: t["modesPanel.goal.guidedStart"], exact: true }).click();
+			const idea = controls.getByRole("textbox", { name: t["modesPanel.goal.guidedInputLabel"], exact: true });
+			await idea.fill("Ship reliable sync");
+			await idea.press("Shift+Enter");
+			await idea.press("a");
+			await expect(idea).toHaveValue("Ship reliable sync\na");
+			await idea.dispatchEvent("keydown", { key: "Enter", code: "Enter", isComposing: true });
+			await expect(idea).toBeVisible();
+			expect((await commands()).filter(command => command.type === "guided_goal")).toHaveLength(1);
+			await idea.fill("Ship reliable sync");
+			await idea.press("Enter");
 			await expect(controls).toHaveCount(0);
 			await expect
 				.poll(async () =>
@@ -104,12 +132,19 @@ for (const language of ["vi", "en"] as const) {
 					),
 				)
 				.toBe(true);
+			await expect(
+				page.getByText(t["chat.commandActivated"].replace("{command}", "/guided-goal"), { exact: true }),
+			).toHaveCount(2);
+			await expect(page.locator(".omp-transcript-content").getByText("Ship reliable sync", { exact: true })).toBeVisible();
+			await expect(
+				page.getByText("Internal interview instructions must not appear in chat.", { exact: true }),
+			).toHaveCount(0);
 			await expect(inspector).toBeVisible();
 			expect(await inspector.boundingBox()).toEqual(inspectorBounds);
 			await expect(composer).toHaveValue("Draft remains editable");
 			expect((await commands()).some(command => command.type === "set_goal")).toBe(false);
 			await page.getByRole("button", { name: t["titlebar.togglePanel"], exact: true }).click();
-			await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 720));
+			await mainWindow.evaluate(window => window.setContentSize(800, 720));
 			const compact = page.locator("[data-run-settings-overflow-trigger]");
 			if (await compact.isVisible()) await compact.click();
 			await trigger.click();

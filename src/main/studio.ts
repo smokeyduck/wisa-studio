@@ -162,6 +162,7 @@ let browserUse: BrowserUseHost | undefined;
 let notchApps: NotchApps | undefined;
 let notchCustomize: NotchCustomizeHost | undefined;
 let browserUseUpdateTimer: NodeJS.Timeout | undefined;
+let browserUseShutdown: Promise<void> | undefined;
 
 function errorMessage(value: unknown): { message: string; stack?: string } {
 	if (value instanceof Error) return { message: value.message, stack: value.stack };
@@ -564,7 +565,7 @@ installQuitGuard(
 	() => (sidecarPool ? sidecarPool.tabInventory() : []),
 	() => {
 		clearInterval(browserUseUpdateTimer);
-		browserUse?.dispose();
+		browserUseShutdown = browserUse?.dispose();
 		notchCustomize?.dispose();
 		notchApps?.dispose();
 		schedulerHost?.dispose();
@@ -579,3 +580,13 @@ installQuitGuard(
 	},
 	() => schedulerHost?.scheduler.liveRunCount ?? 0,
 );
+
+// Flush Chromium's saved profile before Electron exits, including development restarts.
+app.on("will-quit", event => {
+	if (!browserUseShutdown) return;
+	event.preventDefault();
+	void browserUseShutdown.finally(() => {
+		browserUseShutdown = undefined;
+		app.quit();
+	});
+});

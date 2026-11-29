@@ -39,7 +39,12 @@ import { FileAttachmentCard } from "../common/FileAttachmentCard";
 import { ZoomableImage } from "../common/ImageViewer";
 import { TechnicalDetails } from "../common/TechnicalDetails";
 import { type RunningIndicator, ToolCard } from "../tools/ToolCard";
-import { CustomMessageCard, isCustomMessageCardType } from "./CustomMessageCard";
+import {
+	CommandInvocationCard,
+	CustomMessageCard,
+	commandInvocation,
+	isCustomMessageCardType,
+} from "./CustomMessageCard";
 import { matchTodoReminder, transcriptMessageContent } from "./chat-stream-utils";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { useReadOnlyTranscript } from "./transcript-mode";
@@ -511,6 +516,8 @@ export const MessageBubble = memo(function MessageBubble({
 	const isStreaming = useSessionStore(state => state.isStreaming);
 	// A subagent page: copy stays, edit and branch would act on the main session.
 	const readOnly = useReadOnlyTranscript();
+	const invocation = commandInvocation(message);
+	if (invocation) return <CommandInvocationCard invocation={invocation} />;
 	if (message.role === "bashExecution" || message.role === "pythonExecution") {
 		return <ExecutionBubble message={message} />;
 	}

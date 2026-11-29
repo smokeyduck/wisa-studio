@@ -1,12 +1,12 @@
 /** Composer reasoning slider. Only the active model's verified selectors are offered. */
 
 import { Brain, ChevronDown } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RpcThinkingLevelState, ThinkingLevel } from "../../../shared/rpc-types";
 import { refreshModelState } from "../../hooks/session-hydration";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
-import { isDevOverlayEvent } from "../../lib/dev-overlay";
+import { isDevOverlayEvent, isDevOverlayTarget } from "../../lib/dev-overlay";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
@@ -28,6 +28,14 @@ const THEMED_LEVELS: Record<string, true> = {
 	high: true,
 	xhigh: true,
 };
+
+/** Paired branches of the reasoning diagram, revealed from the trunk outwards. */
+const REASONING_BRANCHES = [
+	{ left: "M128 44H20", right: "M160 44H268", x: 20, y: 44 },
+	{ left: "M128 44H110L91 25H46", right: "M160 44H178L197 25H242", x: 46, y: 25 },
+	{ left: "M128 44H102L81 66H34", right: "M160 44H186L207 66H254", x: 34, y: 66 },
+	{ left: "M128 44H118L94 10H80", right: "M160 44H170L194 10H208", x: 80, y: 10 },
+] as const;
 
 export function ThinkingControl() {
 	const t = useT();
@@ -106,7 +114,7 @@ export function ThinkingControl() {
 			setOpen(false);
 		};
 		const onKey = (event: KeyboardEvent) => {
-			if (isImeKeyEvent(event)) return;
+			if (isDevOverlayEvent(event) || isImeKeyEvent(event)) return;
 			if (event.key !== "Escape") return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -146,6 +154,15 @@ export function ThinkingControl() {
 	};
 	const preview = draft && options.includes(draft) ? draft : (current ?? options[0]);
 	const previewIndex = preview ? options.indexOf(preview) : 0;
+	const fixedEfforts = options.filter(level => level !== "auto" && level !== "off");
+	// Auto is a policy, not the strongest effort on the model's ladder.
+	const previewStrength =
+		preview === "off"
+			? 0
+			: preview === "auto"
+				? 0.5
+				: (fixedEfforts.indexOf(preview) + 1) / Math.max(1, fixedEfforts.length);
+	const previewColor = preview && THEMED_LEVELS[preview] ? `var(--omp-thinking-${preview})` : "var(--omp-accent)";
 	const commit = () => {
 		const level = draftRef.current;
 		const context = gestureRef.current;
@@ -234,17 +251,24 @@ export function ThinkingControl() {
 				? createPortal(
 						<div
 							ref={menuRef}
-							style={{
-								left: pos.left,
-								bottom: pos.bottom,
-								width: "min(320px, calc(100vw - 24px))",
-								maxHeight: "calc(100vh - 24px)",
-							}}
+							style={
+								{
+									left: pos.left,
+									bottom: pos.bottom,
+									width: "min(320px, calc(100vw - 24px))",
+									maxHeight: `calc(100vh - ${pos.bottom + 12}px)`,
+									"--thinking-color": previewColor,
+									"--thinking-fill": `${(previewIndex / Math.max(1, options.length - 1)) * 100}%`,
+									"--thinking-strength": previewStrength,
+									"--thinking-tempo": `${5 - previewStrength * 2.5}s`,
+								} as CSSProperties
+							}
 							aria-hidden={closing || undefined}
 							role="dialog"
 							aria-labelledby={titleId}
 							tabIndex={-1}
 							onBlur={event => {
+								if (isDevOverlayTarget(event.relatedTarget)) return;
 								if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
 									commit();
 									setOpen(false);
@@ -268,11 +292,7 @@ export function ThinkingControl() {
 									<div className="flex items-baseline justify-between gap-3">
 										<span
 											className="font-mono text-lg font-semibold"
-											style={{
-												color: THEMED_LEVELS[preview]
-													? `var(--omp-thinking-${preview})`
-													: "var(--omp-accent)",
-											}}
+											style={{ color: previewColor }}
 										>
 											{t(`input.thinking.name.${preview}`)}
 										</span>
@@ -286,71 +306,106 @@ export function ThinkingControl() {
 									>
 										{t(`input.thinking.level.${preview}`)}
 									</p>
-									<input
-										ref={rangeRef}
-										type="range"
-										min={0}
-										max={Math.max(0, options.length - 1)}
-										step={1}
-										value={previewIndex}
-										disabled={pending || options.length === 1}
-										aria-label={t("input.thinking.label")}
-										aria-valuetext={t(`input.thinking.name.${preview}`)}
-										aria-describedby={descriptionId}
-										className="omp-thinking-range my-3 block h-6 w-full cursor-pointer accent-[var(--omp-accent)] disabled:cursor-default disabled:opacity-50"
-										onPointerDown={event => {
-											beginGesture();
-											event.currentTarget.setPointerCapture(event.pointerId);
-										}}
-										onInput={event => {
-											beginGesture();
-											const level = options[Number(event.currentTarget.value)];
-											draftRef.current = level;
-											setDraft(level);
-										}}
-										onPointerUp={commit}
-										onPointerCancel={() => {
-											draftRef.current = undefined;
-											gestureRef.current = undefined;
-											setDraft(undefined);
-										}}
-										onKeyDown={event => {
-											if (isImeKeyEvent(event)) return;
-											if (
-												[
-													"ArrowLeft",
-													"ArrowRight",
-													"ArrowUp",
-													"ArrowDown",
-													"Home",
-													"End",
-													"PageUp",
-													"PageDown",
-												].includes(event.key)
-											)
+									<div className="omp-thinking-neural" data-mode={preview} aria-hidden="true">
+										<svg viewBox="0 0 288 88" fill="none" role="presentation">
+											{REASONING_BRANCHES.map((branch, index) => (
+												<g
+													key={branch.left}
+													className="omp-thinking-branch"
+													data-active={previewStrength > index / REASONING_BRANCHES.length}
+												>
+													<path d={branch.left} />
+													<path d={branch.right} />
+													{[branch.left, branch.right].map(path => (
+														<path
+															key={path}
+															d={path}
+															pathLength={1}
+															className="omp-thinking-signal"
+															style={{ animationDelay: `${index * -0.65}s` }}
+														/>
+													))}
+													<circle cx={branch.x} cy={branch.y} r={2.5} />
+													<circle cx={288 - branch.x} cy={branch.y} r={2.5} />
+												</g>
+											))}
+										</svg>
+										<div className="omp-thinking-core">
+											<Brain size={24} strokeWidth={1.4} />
+										</div>
+									</div>
+									<div className="omp-thinking-instrument">
+										<input
+											ref={rangeRef}
+											type="range"
+											min={0}
+											max={Math.max(0, options.length - 1)}
+											step={1}
+											value={previewIndex}
+											disabled={pending || options.length === 1}
+											aria-label={t("input.thinking.label")}
+											aria-valuetext={t(`input.thinking.name.${preview}`)}
+											aria-describedby={descriptionId}
+											className="omp-thinking-range block w-full disabled:cursor-default disabled:opacity-50"
+											onPointerDown={event => {
 												beginGesture();
-											if (event.key === "Enter") {
-												event.preventDefault();
-												commit();
-											}
-										}}
-										onKeyUp={event => {
-											if (isImeKeyEvent(event)) return;
-											if (
-												[
-													"ArrowLeft",
-													"ArrowRight",
-													"ArrowUp",
-													"ArrowDown",
-													"Home",
-													"End",
-													"PageUp",
-													"PageDown",
-												].includes(event.key)
-											)
-												commit();
-										}}
-									/>
+												event.currentTarget.setPointerCapture(event.pointerId);
+											}}
+											onInput={event => {
+												beginGesture();
+												const level = options[Number(event.currentTarget.value)];
+												draftRef.current = level;
+												setDraft(level);
+											}}
+											onPointerUp={commit}
+											onPointerCancel={() => {
+												draftRef.current = undefined;
+												gestureRef.current = undefined;
+												setDraft(undefined);
+											}}
+											onKeyDown={event => {
+												if (isImeKeyEvent(event)) return;
+												if (
+													[
+														"ArrowLeft",
+														"ArrowRight",
+														"ArrowUp",
+														"ArrowDown",
+														"Home",
+														"End",
+														"PageUp",
+														"PageDown",
+													].includes(event.key)
+												)
+													beginGesture();
+												if (event.key === "Enter") {
+													event.preventDefault();
+													commit();
+												}
+											}}
+											onKeyUp={event => {
+												if (isImeKeyEvent(event)) return;
+												if (
+													[
+														"ArrowLeft",
+														"ArrowRight",
+														"ArrowUp",
+														"ArrowDown",
+														"Home",
+														"End",
+														"PageUp",
+														"PageDown",
+													].includes(event.key)
+												)
+													commit();
+											}}
+										/>
+										<div className="omp-thinking-ticks" aria-hidden="true">
+											{options.map((level, index) => (
+												<span key={level} data-active={index <= previewIndex} />
+											))}
+										</div>
+									</div>
 									<div
 										aria-hidden="true"
 										className="flex justify-between gap-2 text-omp-xs text-[var(--omp-dim)]"

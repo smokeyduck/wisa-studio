@@ -1,4 +1,4 @@
-import { Radio, Send, SquareTerminal, Users } from "lucide-react";
+import { Radio, RotateCw, Send, SquareTerminal, Users } from "lucide-react";
 import { OutputText } from "../../lib/ansi";
 import { cx, formatDuration, resultText } from "../../lib/format";
 import { translate, useT } from "../../lib/i18n";
@@ -419,7 +419,10 @@ export function HubRenderer({ args, result, isError, isPartial, partialResult }:
 								</span>
 							)}
 							{proc.restartCount != null && (
-								<span className="text-omp-xs text-[var(--omp-dim)]">↻ {proc.restartCount}</span>
+								<span className="inline-flex items-center gap-1 text-omp-xs text-[var(--omp-dim)]">
+									<RotateCw aria-hidden="true" size={11} />
+									{proc.restartCount}
+								</span>
 							)}
 							{proc.state && (
 								<span className="ml-auto text-omp-xs text-[var(--omp-dim)]">{stateLabel(proc.state)}</span>

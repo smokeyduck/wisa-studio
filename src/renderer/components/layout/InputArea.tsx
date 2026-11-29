@@ -4,6 +4,7 @@ import {
 	ChevronDown,
 	ClipboardList,
 	History,
+	Lightbulb,
 	ListEnd,
 	Loader2,
 	Mic,
@@ -1101,7 +1102,10 @@ export function InputArea() {
 						)}
 
 						{argHint && (
-							<div className="px-3.5 pb-1 font-mono text-omp-sm text-[var(--omp-dim)]">💡 {argHint}</div>
+							<div className="flex items-center gap-1 px-3.5 pb-1 font-mono text-omp-sm text-[var(--omp-dim)]">
+								<Lightbulb aria-hidden="true" className="shrink-0" size={12} />
+								{argHint}
+							</div>
 						)}
 
 						{collabReadOnly && (

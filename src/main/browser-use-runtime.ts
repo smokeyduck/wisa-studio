@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { promisify } from "node:util";
 
@@ -19,6 +19,21 @@ interface Manifest {
 export interface BrowserUseInstallation {
 	version: string;
 	packages: string;
+}
+
+function chromeExecutable(): string | undefined {
+	const candidates =
+		process.platform === "darwin"
+			? [
+					"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+					join(homedir(), "Applications", "Google Chrome.app", "Contents", "MacOS", "Google Chrome"),
+				]
+			: windows
+				? [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA]
+						.filter((root): root is string => !!root && isAbsolute(root))
+						.map(root => join(root, "Google", "Chrome", "Application", "chrome.exe"))
+				: ["/opt/google/chrome/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/google-chrome"];
+	return candidates.find(candidate => statSync(candidate, { throwIfNoEntry: false })?.isFile());
 }
 
 function readObject(path: string): Record<string, unknown> | undefined {
@@ -178,8 +193,38 @@ export class BrowserUseRuntime {
 	spawn(installation: BrowserUseInstallation) {
 		const cwd = this.#privateDirectory();
 		try {
+			const selection = process.env.WISA_BROWSER_USE_BROWSER;
+			if (selection !== undefined && selection !== "chrome" && selection !== "chromium")
+				throw new Error("WISA_BROWSER_USE_BROWSER must be chrome or chromium.");
+			const chrome = selection === "chromium" ? undefined : chromeExecutable();
+			if (selection === "chrome" && !chrome)
+				throw new Error("Google Chrome is not installed. Install Chrome to use the dedicated Wisa Chrome profile.");
+			const profile = join(this.#updateRoot, chrome ? "chrome-profile" : "profile");
+			const home = join(this.#updateRoot, "home");
+			mkdirSync(profile, { recursive: true, mode: 0o700 });
+			mkdirSync(home, { recursive: true, mode: 0o700 });
+			mkdirSync(join(profile, "Default"), { recursive: true, mode: 0o700 });
+			try {
+				// Session restore retains session cookies too; never overwrite saved browser preferences.
+				writeFileSync(
+					join(profile, "Default", "Preferences"),
+					JSON.stringify({ session: { restore_on_startup: 1 } }),
+					{
+						flag: "wx",
+						mode: 0o600,
+					},
+				);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+			}
 			const { python, args, env } = this.#worker(installation, cwd);
-			const child = spawn(python, args, { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+			if (chrome) args[args.length - 1] = chrome;
+			const child = spawn(python, args, {
+				cwd,
+				env: { ...env, HOME: home, USERPROFILE: home, WISA_BROWSER_USER_DATA_DIR: profile },
+				windowsHide: true,
+				stdio: ["pipe", "pipe", "pipe"],
+			});
 			child.once("close", () => void rm(cwd, { recursive: true, force: true }).catch(() => {}));
 			return child;
 		} catch (error) {
@@ -188,7 +233,7 @@ export class BrowserUseRuntime {
 		}
 	}
 
-	/** Keep a validated installation immutable: an already opened tab pins its own package path. */
+	/** An open browser pins its validated package path until it exits. */
 	checkForUpdate(): Promise<string | undefined> {
 		this.#update ??= this.#checkForUpdate().finally(() => { this.#update = undefined; });
 		return this.#update;

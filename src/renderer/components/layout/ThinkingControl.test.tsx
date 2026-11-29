@@ -447,6 +447,42 @@ describe("ThinkingControl", () => {
 		expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe("false");
 	});
 
+	it.each(["host", "portal"])("keeps the preview while focus moves into the feedback %s", async kind => {
+		installMockOmp();
+		useModelStore.setState({
+			thinkingLevel: "low",
+			thinkingConfigured: "low",
+			availableThinkingSelectors: ["low", "high"],
+		});
+		await mount(<ThinkingControl />);
+		const trigger = buttonWithMono(labelFor("low"));
+		if (!trigger) throw new Error("trigger missing");
+		await act(async () => click(trigger));
+		await act(async () => inputLevel(1));
+		const overlay = document.createElement(kind === "host" ? "agentation-toolbar" : "div");
+		if (kind === "portal") overlay.setAttribute("data-agentation-portal", "");
+		const editor = document.createElement("textarea");
+		overlay.appendChild(editor);
+		document.body.appendChild(overlay);
+		const blur = new Event("focusout", { bubbles: true });
+		Object.defineProperty(blur, "relatedTarget", { value: kind === "host" ? overlay : editor });
+		await act(async () => slider().dispatchEvent(blur));
+		expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe("true");
+		expect(slider().getAttribute("aria-valuetext")).toBe(labelFor("high"));
+		expect(setThinkingLevelMock).not.toHaveBeenCalled();
+		const escapeEvent = new Event("keydown", { bubbles: true, cancelable: true });
+		Object.defineProperty(escapeEvent, "key", { value: "Escape" });
+		await act(async () => editor.dispatchEvent(escapeEvent));
+		expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe("true");
+		const outside = document.createElement("button");
+		document.body.appendChild(outside);
+		const leave = new Event("focusout", { bubbles: true });
+		Object.defineProperty(leave, "relatedTarget", { value: outside });
+		await act(async () => slider().dispatchEvent(leave));
+		expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe("false");
+		expect(setThinkingLevelMock).toHaveBeenCalledExactlyOnceWith("high");
+	});
+
 	it("locks the slider until the authoritative receipt and then allows another adjustment", async () => {
 		installMockOmp();
 		const receipt = Promise.withResolvers<RpcResponse>();

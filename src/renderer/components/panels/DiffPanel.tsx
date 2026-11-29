@@ -12,6 +12,7 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+	Check,
 	ChevronDown,
 	ChevronRight,
 	ChevronsDownUp,
@@ -590,8 +591,7 @@ export function DiffPanel() {
 						id: `diff-mode-${entry.id}`,
 						label: t(`diffPanel.mode.${entry.id}`),
 						description: t(`diffPanel.mode.${entry.id}Description`),
-						icon: entry.icon,
-						hint: entry.id === mode ? "✓" : undefined,
+						icon: entry.id === mode ? Check : entry.icon,
 						onSelect: () => {
 							setMode(entry.id);
 							setScopeMenu(null);

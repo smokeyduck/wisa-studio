@@ -6,7 +6,16 @@
  * tab's sidecar via the pr_* RPCs; the store re-probes on open.
  */
 
-import { GitPullRequest, GitPullRequestDraft, Plus, RefreshCw } from "lucide-react";
+import {
+	Check,
+	Circle,
+	GitPullRequest,
+	GitPullRequestDraft,
+	type LucideIcon,
+	Plus,
+	RefreshCw,
+	X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import type { RpcPrListItem } from "../../../shared/rpc-types";
 import { avatarHue, cx, formatTimeAgo } from "../../lib/format";
@@ -17,12 +26,12 @@ import { Button, Modal, Spinner, Tabs } from "../common";
 import { PrCreateDialog } from "./pr/PrCreateDialog";
 import { PrDetailPane } from "./pr/PrDetailPane";
 
-function checksBadge(item: RpcPrListItem): { glyph: string; className: string } {
+function checksBadge(item: RpcPrListItem): { Icon: LucideIcon; className: string } {
 	const { success, failure, pending } = item.checks;
-	if (failure > 0) return { glyph: "✗", className: "text-(--omp-error)" };
-	if (pending > 0) return { glyph: "●", className: "text-(--omp-warning)" };
-	if (success > 0) return { glyph: "✓", className: "text-(--omp-success)" };
-	return { glyph: "○", className: "text-(--omp-dim)" };
+	if (failure > 0) return { Icon: X, className: "text-(--omp-error)" };
+	if (pending > 0) return { Icon: Circle, className: "fill-current text-(--omp-warning)" };
+	if (success > 0) return { Icon: Check, className: "text-(--omp-success)" };
+	return { Icon: Circle, className: "text-(--omp-dim)" };
 }
 
 function PrListRow({ item, active, onSelect }: { item: RpcPrListItem; active: boolean; onSelect: () => void }) {
@@ -37,7 +46,7 @@ function PrListRow({ item, active, onSelect }: { item: RpcPrListItem; active: bo
 			)}
 		>
 			<span className="flex items-center gap-1.5">
-				<span className={cx("w-3 shrink-0 text-center text-omp-sm", badge.className)}>{badge.glyph}</span>
+				<badge.Icon aria-hidden="true" className={cx("shrink-0", badge.className)} size={12} />
 				<span className="shrink-0 text-omp-sm text-(--omp-dim)">#{item.number}</span>
 				{item.isDraft && <GitPullRequestDraft size={11} className="shrink-0 text-(--omp-muted)" />}
 				<span className="min-w-0 flex-1 truncate text-omp-md text-(--omp-text)">{item.title}</span>

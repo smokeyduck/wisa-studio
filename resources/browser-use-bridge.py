@@ -1,5 +1,6 @@
 """WISA's private stdio adapter to the unmodified Browser Use Python package."""
 
+import contextlib
 import asyncio
 import base64
 import io
@@ -7,9 +8,102 @@ import json
 import os
 import sys
 import re
+import subprocess
+import time
 from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import urlsplit
+from websockets.sync.client import connect
+
+
+def close_chromium(address):
+    # A random, loopback-only browser websocket is a capability for this browser,
+    # unlike a remembered PID that could have been reused after it exited.
+    with contextlib.suppress(Exception):
+        with connect(address, open_timeout=2, close_timeout=1) as socket:
+            socket.send(json.dumps({'id': 1, 'method': 'Browser.close'}))
+            socket.recv(timeout=2)
+
+
+if len(sys.argv) == 3 and sys.argv[1] == '--watch-browser':
+    # EOF also arrives on parent crash/SIGKILL. No inherited browser or user profile.
+    sys.stdin.buffer.read()
+    close_chromium(sys.argv[2])
+    sys.exit(0)
+
+
+class PersistentChromium:
+    def __init__(self, executable, directory):
+        self.executable = executable
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.process = None
+        self.watchdog = None
+        self.address = None
+
+    def start(self):
+        port_file = self.directory / 'DevToolsActivePort'
+        port_file.unlink(missing_ok=True)
+        # Browser Use's local launcher always supplies about:blank. Chrome then
+        # skips startup-session restoration, even with restore_on_startup saved.
+        # Own only the launch; attach through Browser Use's supported CDP API.
+        args = [self.executable, f'--user-data-dir={self.directory}',
+                '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
+                '--restore-last-session', '--no-first-run', '--no-default-browser-check', '--disable-sync']
+        args += ['--allow-pre-commit-input', '--disable-background-timer-throttling',
+                 '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']
+        if sys.platform.startswith('linux') and (
+                os.geteuid() == 0 or Path('/.dockerenv').exists() or Path('/run/.containerenv').exists()):
+            args.append('--no-sandbox')
+        # Match Browser Use's dedicated-profile key storage. Never request keys
+        # from the user's personal browser; these files require OS account protection.
+        if sys.platform == 'darwin':
+            args.append('--use-mock-keychain')
+        elif sys.platform.startswith('linux'):
+            args.append('--password-store=basic')
+        log = Path('chromium.log')
+        with log.open('wb') as stderr:
+            self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                            stderr=stderr, start_new_session=os.name != 'nt')
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError('Chromium exited at start: ' + log.read_text(errors='replace')[-600:])
+            try:
+                port, route = port_file.read_text().splitlines()[:2]
+                if port.isdecimal() and 0 < int(port) < 65536 and route.startswith('/devtools/browser/'):
+                    self.address = f'ws://127.0.0.1:{port}{route}'
+                    self.watchdog = subprocess.Popen(
+                        [sys.executable, '-s', '-P', '-B', '-X', 'utf8', str(Path(__file__).resolve()),
+                         '--watch-browser', self.address], stdin=subprocess.PIPE,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        start_new_session=os.name != 'nt')
+                    return self.address
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.05)
+        raise RuntimeError('Chromium did not open its private DevTools port within 20 seconds.')
+
+    def stop(self):
+        if self.address:
+            close_chromium(self.address)
+        if self.process is not None and self.process.poll() is None:
+            try:
+                self.process.wait(4)
+            except subprocess.TimeoutExpired:
+                self.process.terminate()
+                try:
+                    self.process.wait(1)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+        if self.watchdog is not None:
+            self.watchdog.stdin.close()
+            try:
+                self.watchdog.wait(4)
+            except subprocess.TimeoutExpired:
+                self.watchdog.kill()
+                self.watchdog.wait()
 
 # Only framed replies travel through stdout. Upstream logging stays on stderr.
 output = sys.stdout
@@ -42,19 +136,32 @@ def node_id(params):
 
 
 class Session:
-    def __init__(self, executable, *, headless):
-        self.browser = Browser('chromium', executable_path=executable, headless=headless, live_view=False)
+    def __init__(self, executable, *, user_data_dir):
+        self.local = PersistentChromium(executable, user_data_dir)
+        self.browser = None
         self.ax = None
 
     async def start(self):
+        if self.browser is None:
+            try:
+                address = await asyncio.to_thread(self.local.start)
+                self.browser = Browser(cdp_url=address, live_view=False)
+            except Exception:
+                await asyncio.to_thread(self.local.stop)
+                raise
         env = await self.browser.start()
         harness_cloud.route(env['BU_NAME'])
-        if not self.browser.headless:
-            helpers.activate_tab(helpers.current_tab())
+        helpers.activate_tab(helpers.current_tab())
         self.ax = AxHelpers(helpers.cdp, log=lambda _: None)
 
     async def stop(self):
-        await self.browser.stop()
+        try:
+            if self.browser is not None:
+                await self.browser.stop()
+        finally:
+            await asyncio.to_thread(self.local.stop)
+            self.browser = None
+            self.ax = None
 
     def run(self, params):
         action = params.get('action')
@@ -142,7 +249,10 @@ def send(reply):
 async def main():
     executable = sys.argv[1]
     check = sys.argv[2] if len(sys.argv) == 3 else None
-    session = Session(executable, headless=check is not None)
+    # Every launch has a full browser window, including installation checks.
+    # Checks use a temporary profile and never mutate or lock the saved profile.
+    session = Session(executable,
+                      user_data_dir=str(Path.cwd() / 'profile') if check else os.environ['WISA_BROWSER_USER_DATA_DIR'])
     try:
         if check:
             if version('browser-use') != check:
@@ -164,6 +274,8 @@ async def main():
         while raw := await asyncio.to_thread(sys.stdin.buffer.readline, 262144):
             request = json.loads(raw)
             try:
+                if session.local.process is not None and session.local.process.poll() is not None:
+                    await session.stop()
                 if session.ax is None:
                     await session.start()
                 result = await asyncio.to_thread(session.run, request['arguments'])

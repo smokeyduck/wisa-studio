@@ -1,3 +1,4 @@
+import { Box } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 
 interface BrandIconProps extends SVGProps<SVGSVGElement> {
@@ -25,9 +26,9 @@ function brandMark(key: string, paths: readonly string[]) {
 	return Mark;
 }
 
-const GenericMark = brandMark("generic", [
-	"M12 2 2 7.5v9L12 22l10-5.5v-9L12 2Zm0 2.3 7.7 4.2L12 12.7 4.3 8.5 12 4.3ZM4 10.6l7 3.8v4.8l-7-3.8v-4.8Zm16 0v4.8l-7 3.8v-4.8l7-3.8Z",
-]);
+const GenericMark = ({ size = 16, ...props }: BrandIconProps) => (
+	<Box aria-hidden="true" focusable="false" size={size} {...props} data-brand="generic" />
+);
 
 // Monochrome SVG paths from Lobe Icons (MIT), see NOTICE for revision and license.
 const BRANDS: readonly {

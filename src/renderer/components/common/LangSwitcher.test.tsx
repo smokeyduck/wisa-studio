@@ -122,7 +122,9 @@ describe("LangSwitcher", () => {
 		});
 		await flush();
 		const choices = [...document.querySelectorAll('[role="menuitem"]')];
-		expect(choices.map(choice => choice.textContent)).toEqual(["English✓", "Русский", "中文", "ไทย", "Tiếng Việt"]);
+		expect(choices.map(choice => choice.textContent)).toEqual(["English", "Русский", "中文", "ไทย", "Tiếng Việt"]);
+		expect(choices[0].querySelector("svg.lucide-check")).not.toBeNull();
+		expect(choices.slice(1).every(choice => !choice.querySelector("svg.lucide-check"))).toBe(true);
 		await act(async () => {
 			choices[1].dispatchEvent(new Event("click", { bubbles: true }));
 		});
