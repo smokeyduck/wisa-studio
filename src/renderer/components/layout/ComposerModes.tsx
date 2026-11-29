@@ -1,5 +1,5 @@
 import { ClipboardList, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { RpcResponse, RpcSessionState } from "../../../shared/rpc-types";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -145,6 +145,7 @@ export function SessionModeOptions() {
 					/>
 					<MoreRow
 						label={t("cmd.prewalk")}
+						description={t("input.more.prewalkHint")}
 						checked={prewalk}
 						onToggle={() => void update(() => rpc.setPrewalk(!prewalk), "prewalk")}
 					/>
@@ -173,16 +174,39 @@ export function SessionModeOptions() {
 	);
 }
 
-function MoreRow({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) {
+function MoreRow({
+	label,
+	description,
+	checked,
+	onToggle,
+}: {
+	label: string;
+	description?: string;
+	checked: boolean;
+	onToggle: () => void;
+}) {
+	const descriptionId = useId();
 	return (
 		<button
 			type="button"
 			onClick={onToggle}
 			role="switch"
 			aria-checked={checked}
+			aria-label={label}
+			aria-describedby={description ? descriptionId : undefined}
 			className="omp-pressable flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-omp-md font-medium text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
 		>
-			<span className="min-w-0 break-words">{label}</span>
+			<span className="min-w-0 break-words">
+				<span className="block">{label}</span>
+				{description && (
+					<span
+						id={descriptionId}
+						className="mt-1 block text-omp-sm font-normal leading-relaxed text-(--omp-muted)"
+					>
+						{description}
+					</span>
+				)}
+			</span>
 			<span
 				className={cx(
 					"relative h-4 w-7 shrink-0 rounded-full transition-colors",

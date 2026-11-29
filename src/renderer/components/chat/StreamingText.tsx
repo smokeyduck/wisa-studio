@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { STREAM_FORMAT_FLUSH_MS, useThrottledText } from "../../hooks/use-throttled-text";
 import { MarkdownRenderer } from "../../lib/markdown";
-import { presentStreamingTail, segmentStreamingMarkdown } from "../../lib/streaming-markdown";
+import { createStreamingMarkdownSegmenter, presentStreamingTail } from "../../lib/streaming-markdown";
 import { useMessagesStore } from "../../stores/messages";
 
 /** Past this many tail characters, re-parsing every frame costs more than the cadence buys. */
@@ -41,7 +41,8 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
 	const interval = tailLength.current > LARGE_TAIL_CHARS ? LARGE_TAIL_FLUSH_MS : STREAM_FORMAT_FLUSH_MS;
 	const throttled = useThrottledText(content, throttle ? interval : 0);
 	const text = throttle ? throttled : content;
-	const segments = useMemo(() => segmentStreamingMarkdown(text), [text]);
+	const segment = useMemo(createStreamingMarkdownSegmenter, []);
+	const segments = useMemo(() => segment(text), [segment, text]);
 	const tail = useMemo(() => presentStreamingTail(segments.tail), [segments.tail]);
 	const rootRef = useRef<HTMLDivElement>(null);
 

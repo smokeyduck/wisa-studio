@@ -202,20 +202,30 @@ const STATUS_TEXT: readonly ThemeTokenKey[] = [
 ];
 
 /** Text tokens and the surface each one sits on (drawn over `over` when translucent). */
-const PAIRS: readonly { fg: ThemeTokenKey; bg: ThemeTokenKey; over?: ThemeTokenKey }[] = [
-	{ fg: "--omp-titlebar-text", bg: "--omp-titlebar-bg" },
-	{ fg: "--omp-btn-primary-text", bg: "--omp-btn-primary-bg" },
-	{ fg: "--omp-btn-secondary-text", bg: "--omp-btn-secondary-bg" },
-	{ fg: "--omp-btn-danger-text", bg: "--omp-btn-danger-bg" },
-	{ fg: "--omp-toast-text", bg: "--omp-toast-bg" },
-	{ fg: "--omp-badge-text", bg: "--omp-badge-bg" },
-	{ fg: "--omp-selection-text", bg: "--omp-selection-bg" },
-	{ fg: "--omp-panel-header", bg: "--omp-panel-bg" },
-	{ fg: "--omp-diff-added", bg: "--omp-diff-added-bg", over: "--omp-code-bg" },
-	{ fg: "--omp-diff-removed", bg: "--omp-diff-removed-bg", over: "--omp-code-bg" },
-	...STATUS_TEXT.map(fg => ({ fg, bg: "--omp-status-bg" as const })),
-	...THEME_TOKEN_KEYS.filter(key => key.startsWith("--omp-syntax-")).map(fg => ({ fg, bg: "--omp-code-bg" as const })),
-];
+type ContrastPair = { fg: ThemeTokenKey; bg: ThemeTokenKey; over?: ThemeTokenKey };
+let cachedContrastPairs: readonly ContrastPair[] | undefined;
+
+/** themes.ts also calls this generator; defer registry access until both modules have initialized. */
+function contrastPairs(): readonly ContrastPair[] {
+	cachedContrastPairs ??= [
+		{ fg: "--omp-titlebar-text", bg: "--omp-titlebar-bg" },
+		{ fg: "--omp-btn-primary-text", bg: "--omp-btn-primary-bg" },
+		{ fg: "--omp-btn-secondary-text", bg: "--omp-btn-secondary-bg" },
+		{ fg: "--omp-btn-danger-text", bg: "--omp-btn-danger-bg" },
+		{ fg: "--omp-toast-text", bg: "--omp-toast-bg" },
+		{ fg: "--omp-badge-text", bg: "--omp-badge-bg" },
+		{ fg: "--omp-selection-text", bg: "--omp-selection-bg" },
+		{ fg: "--omp-panel-header", bg: "--omp-panel-bg" },
+		{ fg: "--omp-diff-added", bg: "--omp-diff-added-bg", over: "--omp-code-bg" },
+		{ fg: "--omp-diff-removed", bg: "--omp-diff-removed-bg", over: "--omp-code-bg" },
+		...STATUS_TEXT.map(fg => ({ fg, bg: "--omp-status-bg" as const })),
+		...THEME_TOKEN_KEYS.filter(key => key.startsWith("--omp-syntax-")).map(fg => ({
+			fg,
+			bg: "--omp-code-bg" as const,
+		})),
+	];
+	return cachedContrastPairs;
+}
 
 const AA = 4.5;
 /** Below this chroma a token counts as gray: it follows the background-to-text line fully. */
@@ -526,7 +536,7 @@ export function generateTheme(start: ThemeBase, picks: ThemePicks): GeneratedThe
 			TEXT_SURFACES.map(bg => ({ bg })),
 		);
 	}
-	for (const { fg, bg, over } of PAIRS) fix(fg, [{ bg, over }]);
+	for (const { fg, bg, over } of contrastPairs()) fix(fg, [{ bg, over }]);
 
 	return { extends: base.extends, scheme: picks.background ? schemeOf(bg1) : base.scheme, tokens };
 }

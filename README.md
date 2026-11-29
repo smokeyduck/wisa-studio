@@ -53,7 +53,7 @@ Không bắt buộc: bạn vẫn có thể dùng Anthropic, OpenAI, DeepSeek, Op
 Phần đọc file, chạy lệnh, sửa mã, gọi tool, MCP và Skills do agent oh-my-pi đảm nhiệm. WISA STUDIO đóng gói agent từ commit của fork WISA ghi trong [`sidecar-source.json`](sidecar-source.json); fork có các thay đổi dành cho ứng dụng. Bản desktop còn có:
 
 - **Tên và nhận diện:** WISA STUDIO thay cho tên cũ trong tiêu đề cửa sổ, tray, hộp thoại cấp quyền của macOS, tên file cài đặt.
-- **Tiếng Việt mặc định:** giao diện có 5 ngôn ngữ (Tiếng Việt, English, 中文, Русский, ไทย), bản này mở ra là tiếng Việt.
+- **10 ngôn ngữ:** Tiếng Việt, English, 中文, Русский, ไทย, 日本語, 한국어, Français, Deutsch và Español. Mặc định **Tự phát hiện** theo ngôn ngữ hệ thống được hỗ trợ đầu tiên; lựa chọn thủ công đã lưu vẫn được giữ nguyên.
 - **Cổng WISA:** provider `wisa` được tạo sẵn, xuất hiện đầu tiên trong onboarding.
 - **Bản phát hành:** trỏ về repo này.
 
@@ -67,7 +67,8 @@ Dữ liệu của WISA STUDIO nằm riêng ở `~/.wisa-studio/agent` (không ph
 - **Không gian làm việc:** cây thư mục, tab file, sửa và lưu bằng `⌘S`, xem Markdown ở dạng nguồn hoặc đã render, xem diff và log.
 - **Tác vụ định kỳ:** cron hoặc interval, chạy nền, có lịch sử chạy, báo cáo và bước xác minh.
 - **Tổng quan phiên:** ngữ cảnh theo nhóm, chi phí, cache, tốc độ, subagent và MCP server đang chạy.
-- **MCP, Skills, plugin, hook:** quản lý trong Cài đặt, không cần sửa JSON bằng tay.
+- **MCP, Skills, gói Agent, hook:** quản lý trong Cài đặt, không cần sửa JSON bằng tay.
+- **Phân công mô hình không cần Jev:** gán mô hình cố định cho Tác vụ con, Nhanh, Suy luận và các vai trò khác trong **Vai trò mô hình**. **Chưa gán riêng** nghĩa là Core dùng cấu hình Agent, ưu tiên từ danh mục hoặc mô hình của phiên tùy tính năng, không phải AI tự chọn cho mỗi yêu cầu. Vai trò chỉ áp dụng khi được gọi; không buộc mô hình chính tự chia việc hay gọi tác nhân con.
 - **Jev / TypeSafe:** kết nối TypeSafe hoặc nhập API key ngay trong **Vai trò mô hình**, chọn Judge gốc từ danh mục rồi bấm **Bật định tuyến Jev**. Core định tuyến tác nhân con chưa ghim mô hình giữa các model chat đã được cho phép; không thay model chat/Default. Bật tùy chọn sẽ gửi một đoạn mô tả công việc đến TypeSafe, không gửi lịch sử hội thoại hay ngữ cảnh chung. Tắt định tuyến vẫn giữ key và vai trò Judge.
 - **SSH host, theme tuỳ chỉnh, command palette, chế độ giọng nói, cộng tác qua relay.**
 - **Chế độ Làm việc:** mặc định cho phép đọc, tìm kiếm, theo dõi tác vụ và điều khiển màn hình nền mà không bật shell hay trình chạy mã đa dụng. Cài đặt **Máy tính** dùng chung và yêu cầu phê duyệt thao tác vẫn áp dụng.
@@ -85,6 +86,8 @@ Tên hiển thị mới là **Wisa** (`Wisa.app` trên macOS, `Wisa.exe` trên W
 ### Tai thỏ và chạy nền
 
 **Cài đặt → Tai thỏ** có trang riêng bằng cả năm ngôn ngữ. macOS dùng giao diện native tùy biến từ [Notch Island](https://github.com/MANISH007700/notch-island), mã nguồn MIT tại commit `6217ed2360ad4c0887abc725f9cd9e6e2ea02427`; Windows/Linux dùng thanh nổi Electron riêng. Không tải hoặc chạy bản cập nhật Notch độc lập.
+
+Tai thỏ mặc định theo dõi từng phiên Wisa, tách rõ **nguồn phiên** với **nhà cung cấp/mô hình** thực tế (kể cả qua gateway). Phiên cần phản hồi và phiên lỗi lên trước; đang chạy, thử lại, nén ngữ cảnh, hoàn tất và đang nghỉ có trạng thái riêng. Thẻ hiện dự án, hoạt động hoặc lỗi gần nhất và thời gian chạy khi có dữ liệu; bấm **Mở phiên** để trở lại đúng tab. Tổng quan dùng số phiên/mô hình thực, không giả lập quota của Claude/Codex hay suy đoán provider từ tên mô hình.
 
 Trình thiết kế cho thêm/xóa/sắp xếp tiện ích **Phiên, Đồng hồ, Ghi chú, Hoạt động**, chỉnh tiêu đề/nội dung, màu nền/chữ/nhấn, chiều rộng, độ đục, bo góc, số thẻ hiển thị và hành vi rê chuột/phê duyệt/âm thanh/phím tắt. Chỉnh sửa là bản nháp cho tới khi bấm **Lưu cấu hình**; có thể bỏ thay đổi. Xem trước chỉ mô tả bố cục, không tạo dữ liệu phiên giả. Yêu cầu duyệt vẫn truy cập được khi bố cục không có tiện ích Phiên.
 
@@ -110,7 +113,9 @@ Thanh bên phải phủ lên khung đang chọn. **Shift+Tab** đổi chế đ�
 
 ### Công cụ trong Work và Coding
 
-Coding dùng cấu hình công cụ và `edit.mode` / `edit.modelVariants` của Core. Studio không còn đọc tùy chọn Hồ sơ công cụ cũ của GUI. Work dùng bộ công cụ gọn hơn và bật `computer` mặc định; `computer.enabled: false`, yêu cầu phê duyệt và `--no-tools` vẫn có hiệu lực.
+Coding dùng cấu hình công cụ và `edit.mode` / `edit.modelVariants` của Core. Studio không còn đọc tùy chọn Hồ sơ công cụ cũ của GUI. Work có các công cụ đọc/sửa/ghi tệp, `bash`, `eval`, tìm kiếm và `computer`: ưu tiên công cụ tệp và lệnh cho xử lý dữ liệu, chạy chương trình và công việc không cần giao diện; dùng computer use cho tương tác ứng dụng, điều khiển GUI và kiểm tra trực quan. Work bật `computer` mặc định nhưng không bắt buộc dùng nó; `computer.enabled: false`, yêu cầu phê duyệt và `--no-tools` vẫn có hiệu lực.
+
+Computer trong Wisa dùng chế độ phê duyệt chung: mặc định **Full access**, không hỏi lại cho từng thao tác đọc, click, gõ hay sửa giao diện, kể cả lời gọi qua bridge hoặc Agent con. Cấu hình phê duyệt/chặn do người dùng đặt, thư mục hạn chế, giới hạn công cụ, quyền hệ điều hành và xác nhận an toàn bắt buộc của nhà cung cấp vẫn có hiệu lực.
 
 `task.judgeRouting` tắt mặc định. Khi bật, Judge native đã cấu hình có thể nhận một đoạn trích giới hạn của từng nhiệm vụ subagent chưa ghim, không nhận bản ghi hội thoại cha. Judge chỉ được chọn tuyến đã cấp quyền. Lựa chọn ghim và cách phân giải mặc định của Core vẫn có hiệu lực.
 
@@ -139,6 +144,27 @@ Agent ưu tiên Browser Use, không bắt buộc dùng độc quyền: có thể
 Studio kiểm tra bản ổn định mới nhất của gói Python Browser Use trên GitHub khi mở app và mỗi ngày app còn chạy. Nếu cài đặt và kiểm thử Chromium thành công, lần mở trình duyệt sau khi trình duyệt hiện tại đã thoát dùng gói mới; trình duyệt đang mở tiếp tục dùng gói cũ. Kiểm thử cập nhật dùng hồ sơ tạm, không chạm hồ sơ đã lưu. Cập nhật này không thay phiên bản Chromium đóng gói; Chromium được cập nhật cùng bản Studio. Không cần cài Python hay tải Chromium ở lần chạy đầu. Nếu mất mạng hoặc bản mới lỗi, Studio giữ nguyên bản đang hoạt động.
 
 Để chạy ngoại tuyến hoặc kiểm thử với phiên bản cố định, mở Studio với `WISA_BROWSER_USE_AUTO_UPDATE=0`. Thiết lập này chỉ tắt cập nhật Browser Use, không tắt công cụ duyệt web.
+
+### Plugin mở rộng giao diện Wisa
+
+**Plugin** thêm panel bên cạnh cuộc hội thoại, mục sidebar, view riêng và component vào các vị trí `workspace.header`, `workspace.footer`, `sidebar.footer`. Đây là SDK giao diện của Wisa, tách biệt với **Gói Agent** bên dưới.
+
+Mở **Danh mục công cụ → Plugin** để nhập gói `.wisa-app-plugin.json`, xem quyền mạng, bật/tắt hoặc gỡ. Các mục giao diện do Plugin đã bật đóng góp cũng nằm trong danh mục này. Cài, cập nhật và bật lại cần xác nhận; tắt sẽ thu hồi bridge ngay. Plugin không nhận API key, lịch sử trò chuyện, công cụ Agent hay quyền truy cập file của Studio. Dữ liệu riêng không được mã hóa; chỉ cài mã bạn tin cậy.
+
+Gõ `/customize-plugin <ý tưởng>` trong thẻ Agent/Làm việc để nhờ tạo **Plugin giao diện**. Không có ý tưởng kèm theo thì lệnh mở trình quản lý và bật công cụ tạo Plugin cho phiên đó; `off` thu hồi công cụ. Agent chỉ lưu bản nháp: bạn xem manifest/HTML, chọn cài và xác nhận native. Có thể tạo ví dụ Quick notes và xuất gói nguồn ngay trong trình quản lý. Luồng Gói Agent dùng lệnh riêng `/customize-agent-pack`.
+
+Xem [SDK Plugin và hướng dẫn tạo gói](docs/vi/app-plugins.md), [kiểu TypeScript](sdk/app-plugins/index.d.ts) và [ví dụ Workbench Notes](examples/plugins/workbench).
+
+### Tự tạo và chia sẻ gói Agent
+
+**Gói Agent** chứa Skills, MCP, lệnh, agent, hooks hoặc mã extension chạy trong Core. **Xưởng gói Agent** cho phép tạo bản nháp có phiên bản, xem từng tệp nguồn, áp dụng cho Agent và xuất/nhập gói cộng đồng. Đây không phải SDK plugin mở rộng giao diện Wisa: không đăng ký panel, mục sidebar hay component Studio.
+
+- `/customize-agent-pack`: bật công cụ soạn gói Agent cho phiên hiện tại và mở xưởng.
+- `/customize-agent-pack <ý tưởng>`: bật công cụ và gửi yêu cầu tạo bản nháp cho Agent.
+- `/customize-agent-pack off`: thu hồi công cụ; không gỡ gói đã cài.
+- **Gói Agent → Tạo gói Agent → Tạo ví dụ**: tạo Quick Brief, xem nguồn, áp dụng rồi dùng `/quick-brief:quick-brief`.
+
+Agent không tự áp dụng bản nháp. Apply cần xác nhận native; extensions/hooks/MCP có thể chạy với quyền tài khoản người dùng, **không phải sandbox**. Các thành phần khai báo được nạp lại bằng Core; mã thực thi có thể cần restart Agent của thẻ, không cần khởi động lại Wisa. Export chỉ lưu source qua hộp thoại hệ điều hành; import chỉ tạo bản nháp chưa thực thi. Định dạng gói tương thích giữ nguyên; lệnh tác giả là `/customize-agent-pack`. Xem [hướng dẫn và giới hạn gói Agent](docs/vi/plugin-studio.md).
 
 ## Cài đặt
 
@@ -213,6 +239,13 @@ Main và preload cũng được theo dõi thay đổi; khi chúng được dựn
 Giao diện dùng vật liệu Liquid Glass từ [OpenGlass UI](https://github.com/moekoelueker/open-glass-ui) (MIT, ghim phiên bản trong `package.json`). `src/renderer/lib/liquid-glass.ts` tạo token một lần lúc khởi động; `src/renderer/styles/liquid-glass.css` ánh xạ chúng vào design system chung. Thêm màn hình bằng các primitive/class hiện có, không thêm blur theo từng hàng. Màu theo theme hiện tại; chế độ giảm độ trong suốt và tương phản cao dùng vật liệu đặc, không blur.
 
 Ghi đè chỉ dành cho phát triển, chỉ với bản chưa đóng gói: `OMP_BUNDLED_OMP=<path>` chạy binary đó thay cho `resources/omp`, và `OMP_SIDECAR=source` chạy mã nguồn coding-agent của monorepo qua bun. Bản đóng gói bỏ qua cả hai. App không kiểm tra rằng bản ghi đè hiểu `PI_CONFIG_SOURCES` / `PI_PROJECT_CONFIG_DIR` hay profile cách ly; dùng chúng là trách nhiệm của bạn.
+
+### Website sản phẩm
+
+`site/` là mã nguồn landing page tĩnh. Chạy `bun run build:site` để dựng `dist/site/`, rồi phục vụ thư mục đó bằng HTTP để xem thử. Không mở trực tiếp HTML nguồn: GSAP được bundle và token OpenGlass, ảnh tối ưu cùng font Inter cục bộ được tạo ở bước build. `bun test site/site.test.js` kiểm tra cách chọn đúng tệp tải từ GitHub Releases; thiếu API hoặc JavaScript vẫn có liên kết tới Releases.
+
+Workflow Pages dựng và xuất bản `dist/site/`; không đưa mã test hay dependencies lên website. Metadata, FAQ có dữ liệu cấu trúc, `sitemap.xml`, `llms.txt` và `llms-full.txt` dùng cùng thông tin sản phẩm. Các tệp này không bảo đảm xếp hạng hoặc xuất hiện trong câu trả lời AI. `robots.txt` dưới project path chỉ mang tính tham khảo vì crawler đọc robots ở gốc host; trang điều khiển điện thoại có `noindex` riêng.
+
 
 ## Đóng gói và phát hành
 

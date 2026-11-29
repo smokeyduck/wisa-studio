@@ -10,6 +10,23 @@ const panel = document.getElementById("panel")!;
 let state: NotchPanelState | null = null;
 const selections = new Map<string, Record<string, string[]>>();
 const clocks: HTMLElement[] = [];
+const elapsed: Array<{ element: HTMLElement; start: number }> = [];
+const agentNames = {
+	wisa: "Wisa",
+	claude: "Claude Code",
+	codex: "Codex",
+	cursor: "Cursor",
+	gemini: "Gemini CLI",
+	copilot: "GitHub Copilot",
+	opencode: "OpenCode",
+	custom: "",
+};
+function updateElapsed(): void {
+	for (const { element, start } of elapsed) {
+		const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
+		element.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+	}
+}
 function node<K extends keyof HTMLElementTagNameMap>(
 	tag: K,
 	text?: string,
@@ -97,16 +114,17 @@ function render(next: NotchPanelState): void {
 	panel.replaceChildren();
 	clocks.length = 0;
 	panel.className = next.expanded ? "expanded" : "collapsed";
+	elapsed.length = 0;
 	panel.style.setProperty("--background", next.settings.background);
 	panel.style.setProperty("--foreground", next.settings.foreground);
 	panel.style.setProperty("--accent", next.settings.accent);
 	panel.style.setProperty("--radius", `${next.settings.radius}px`);
 	panel.style.setProperty("--opacity", String(next.settings.opacity));
 	const header = node("header");
-	const count = next.sessions.filter(session => session.waiting).length;
+	const count = next.sessions.filter(session => session.waiting || session.failed).length;
 	const running = next.sessions.filter(session => session.running).length;
 	const title = button(
-		`${label("title")} · ${count ? `${label("waiting")} ${count}` : running ? `${label("working")} ${running}` : label("done")}`,
+		`Wisa · ${count ? `${label("needsAttention")} ${count}` : running ? `${label("working")} ${running}` : `${label("sessions")} ${next.sessions.length}`}`,
 		{ type: next.expanded ? "collapse" : "expand" },
 		"summary",
 	);
@@ -119,6 +137,17 @@ function render(next: NotchPanelState): void {
 	panel.append(header);
 	if (!next.expanded) return;
 	const content = node("div", undefined, "content");
+	if (next.sessions.length) {
+		const overview = node("div", undefined, "overview");
+		overview.append(node("span", `${next.sessions.length} ${label("sessions")}`));
+		if (running) overview.append(node("span", `${running} ${label("working")}`));
+		if (count) overview.append(node("span", `${count} ${label("needsAttention")}`, "attention"));
+		const models = new Set(
+			next.sessions.filter(session => session.model).map(session => `${session.provider}/${session.model}`),
+		);
+		if (models.size) overview.append(node("span", `${models.size} ${label("models")}`));
+		content.append(overview);
+	}
 	const identities = new Set(next.requests.map(request => request.identity));
 	for (const identity of selections.keys()) if (!identities.has(identity)) selections.delete(identity);
 	// Requests remain reachable even when the builder intentionally has no widgets.
@@ -136,13 +165,9 @@ function render(next: NotchPanelState): void {
 		} else if (widget.kind === "note") section.append(node("p", widget.text, "note"));
 		else if (widget.kind === "activity") {
 			if (!widget.title) section.append(node("h2", label("activity")));
-			for (const key of ["working", "waiting", "done"] as const) {
+			for (const key of ["working", "waiting", "failed", "done", "idle"] as const) {
 				const count = next.sessions.filter(session =>
-					key === "working"
-						? session.running
-						: key === "waiting"
-							? session.waiting
-							: !session.running && !session.failed && !session.waiting,
+					key === "working" ? session.running : session.phase === key,
 				).length;
 				section.append(node("p", `${label(key)} · ${count}`, "activity"));
 			}
@@ -150,27 +175,40 @@ function render(next: NotchPanelState): void {
 			if (!next.sessions.length) section.append(node("p", label("empty"), "muted"));
 			// maxCards controls the visible viewport, not loss of access to older sessions.
 			const list = node("div", undefined, "sessions");
-			list.style.maxHeight = `${next.settings.maxCards * 112}px`;
+			list.style.maxHeight = `${next.settings.maxCards * 168}px`;
 			for (const session of next.sessions) {
-				const card = node("article", undefined, "card session");
+				const card = node("article", undefined, `card session ${session.phase}`);
 				const line = node("div", undefined, "session-title");
-				line.append(
-					node("strong", session.title),
-					node(
-						"span",
-						session.failed
-							? label("failed")
-							: session.waiting
-								? label("waiting")
-								: session.running
-									? label("working")
-									: label("done"),
-						"status",
-					),
-				);
-				card.append(line, node("small", `${session.agent} · ${session.cwd}`, "muted"));
-				if (session.tool || session.preview) card.append(node("p", session.tool || session.preview, "preview"));
-				card.append(button(label("open"), { type: "open", sessionId: session.id }));
+				line.append(node("strong", session.title), node("span", label(session.phase), "status"));
+				card.append(line);
+				const identity = node("div", undefined, "identity muted");
+				for (const [key, value] of [
+					["source", agentNames[session.agent]],
+					["provider", session.provider],
+					["model", session.model],
+				]) {
+					if (!value) continue;
+					const item = node("span", value);
+					item.title = `${label(key)}: ${value}`;
+					identity.append(item);
+				}
+				card.append(identity);
+				if (session.cwd) {
+					const project = node("small", session.cwd, "project muted");
+					project.title = session.cwd;
+					card.append(project);
+				}
+				const detail = session.detail || (session.running ? session.tool : session.preview);
+				if (detail) card.append(node("p", detail, "preview"));
+				const controls = node("div", undefined, "session-actions");
+				controls.append(button(label("open"), { type: "open", sessionId: session.id }));
+				if (session.running && session.startedAt !== null) {
+					const timer = node("time", undefined, "elapsed muted");
+					timer.title = label("elapsed");
+					elapsed.push({ element: timer, start: session.startedAt });
+					controls.append(timer);
+				}
+				card.append(controls);
 				list.append(card);
 			}
 			section.append(list);
@@ -179,6 +217,7 @@ function render(next: NotchPanelState): void {
 	}
 	panel.append(content);
 	content.scrollTop = scroll;
+	updateElapsed();
 	if (focusedOption) {
 		const input = panel.querySelectorAll("input")[focusedOption.index];
 		if (input?.name === focusedOption.name) input.focus({ preventScroll: true });
@@ -194,6 +233,7 @@ const unsubscribe = window.notchPanel.events(render);
 void window.notchPanel.get().then(render);
 const timer = setInterval(() => {
 	for (const clock of clocks) clock.textContent = new Date().toLocaleTimeString();
+	updateElapsed();
 }, 1000);
 window.addEventListener("beforeunload", () => {
 	unsubscribe();

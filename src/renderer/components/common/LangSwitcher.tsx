@@ -20,7 +20,7 @@ export interface LangSwitcherProps {
 }
 
 export function LangSwitcher({ className }: LangSwitcherProps) {
-	const { lang, setLang } = useLang();
+	const { lang, preference, setLang } = useLang();
 	const t = useT();
 	const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
 	return (
@@ -53,15 +53,26 @@ export function LangSwitcher({ className }: LangSwitcherProps) {
 					y={anchor.y}
 					placement="above"
 					onClose={() => setAnchor(null)}
-					items={LANGUAGES.map(language => ({
-						id: language.id,
-						label: language.name,
-						icon: language.id === lang ? Check : undefined,
-						onSelect: () => {
-							setLang(language.id);
-							setAnchor(null);
+					items={[
+						{
+							id: "auto",
+							label: t("lang.auto"),
+							icon: preference === "auto" ? Check : undefined,
+							onSelect: () => {
+								setLang("auto");
+								setAnchor(null);
+							},
 						},
-					}))}
+						...LANGUAGES.map(language => ({
+							id: language.id,
+							label: language.name,
+							icon: language.id === preference ? Check : undefined,
+							onSelect: () => {
+								setLang(language.id);
+								setAnchor(null);
+							},
+						})),
+					]}
 				/>
 			)}
 		</>

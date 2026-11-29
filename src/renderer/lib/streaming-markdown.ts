@@ -159,6 +159,34 @@ export function segmentStreamingMarkdown(text: string): StreamingMarkdownSegment
 	};
 }
 
+/** Reuse immutable blocks on append; replacements restart from the full source. */
+export function createStreamingMarkdownSegmenter(): (text: string) => StreamingMarkdownSegments {
+	let previousText = "";
+	let previous: StreamingMarkdownSegments = { blocks: [], tail: "", tailStart: 0 };
+	return text => {
+		if (text === previousText) return previous;
+		const start = previous.tailStart;
+		if (start === 0 || !text.startsWith(previousText)) {
+			previous = segmentStreamingMarkdown(text);
+		} else {
+			// Every promotion leaves fence, math and list state at their initial
+			// values, so the unfinished suffix can be segmented independently.
+			const suffix = segmentStreamingMarkdown(text.slice(start));
+			previous = {
+				blocks: suffix.blocks.length
+					? previous.blocks.concat(
+							suffix.blocks.map(block => ({ end: start + block.end, content: block.content })),
+						)
+					: previous.blocks,
+				tail: suffix.tail,
+				tailStart: start + suffix.tailStart,
+			};
+		}
+		previousText = text;
+		return previous;
+	};
+}
+
 export interface StreamingTailPresentation {
 	/** Markdown that renders cleanly now: unfinished constructs are closed or held back. */
 	markdown: string;

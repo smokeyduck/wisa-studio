@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 18px; background: var(--wisa-background); color: var(--wisa-foreground); font: 14px/1.5 system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; }
+h1 { margin: 0 0 4px; font-size: 22px; }
+p { margin: 0 0 14px; color: var(--wisa-muted); }
+nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+button, textarea { font: inherit; color: inherit; border: 1px solid var(--wisa-border); background: transparent; border-radius: 6px; }
+button { padding: 5px 10px; cursor: pointer; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--wisa-accent); outline-offset: 2px; }
+textarea { width: 100%; min-height: 180px; padding: 10px; resize: vertical; }
+label { display: block; margin-bottom: 6px; }
+.actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+output { color: var(--wisa-muted); }
+body[data-compact] { padding: 8px 12px; }
+body[data-compact] main { display: flex; align-items: center; gap: 10px; min-height: 42px; }
+body[data-compact] h1 { font-size: 13px; white-space: nowrap; }
+body[data-compact] p, body[data-compact] #editor, body[data-compact] .actions, body[data-compact] #board-link, body[data-compact] #close-link { display: none; }
+body[data-compact] nav { margin: 0; flex-wrap: nowrap; }
+body[data-compact] #state { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Workbench Notes</h1><p>Your scratchpad inside Wisa. No account, network access or Agent permissions.</p></header>
+<nav aria-label="Workbench navigation">
+<button id="board-link" type="button" disabled>Open board</button>
+<button id="panel-link" type="button" disabled>Open panel</button>
+<button id="close-link" type="button" disabled>Back to Wisa</button>
+</nav>
+<section id="editor">
+<label for="note">Notes</label>
+<textarea id="note" placeholder="Capture your own workflow, ideas or next steps…" disabled></textarea>
+<div class="actions"><button id="save" type="button" disabled>Save notes</button><button id="refresh" type="button" disabled>Reload notes</button><output id="saved" role="status"></output></div>
+</section>
+<output id="state" role="status">Connecting to Wisa…</output>
+</main>
+<script>
+(async () => {
+  const state = document.getElementById('state');
+  try {
+    await wisa.ready;
+    const context = await wisa.context.get();
+    const compact = context.surface.kind === 'component';
+    document.body.toggleAttribute('data-compact', compact);
+    const note = document.getElementById('note');
+    const saved = document.getElementById('saved');
+    const showContext = value => { state.textContent = value.surfaceId + ' · ' + value.language; };
+    showContext(context);
+    wisa.onContextChanged(showContext);
+    const load = async () => { note.value = (await wisa.storage.get('note')) || ''; saved.textContent = 'Loaded'; };
+    document.getElementById('save').onclick = async () => {
+      try { await wisa.storage.set('note', note.value); saved.textContent = 'Saved'; }
+      catch (error) { saved.textContent = error.message; }
+    };
+    document.getElementById('refresh').onclick = () => load().catch(error => { saved.textContent = error.message; });
+    document.getElementById('board-link').onclick = () => wisa.ui.open('board').catch(error => { state.textContent = error.message; });
+    document.getElementById('panel-link').onclick = () => wisa.ui.open('panel').catch(error => { state.textContent = error.message; });
+    document.getElementById('close-link').onclick = () => wisa.ui.close();
+    if (!compact) await load();
+    document.querySelectorAll('button, textarea').forEach(control => { control.disabled = false; });
+  } catch (error) { state.textContent = error.message; }
+})();
+</script>
+</body>
+</html>

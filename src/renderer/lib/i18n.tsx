@@ -1,7 +1,12 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { detectLanguage } from "../../shared/language-detect";
-import { isLanguage, type Language, languageDetails } from "../../shared/languages";
+import { isLanguagePreference, type Language, type LanguagePreference, languageDetails } from "../../shared/languages";
+import { de } from "../locales/de";
 import { en } from "../locales/en";
+import { es } from "../locales/es";
+import { fr } from "../locales/fr";
+import { ja } from "../locales/ja";
+import { ko } from "../locales/ko";
 import { ru } from "../locales/ru";
 import { th } from "../locales/th";
 import { vi } from "../locales/vi";
@@ -10,19 +15,19 @@ import { zh } from "../locales/zh";
 export type Locale = Record<string, string>;
 export type Lang = Language;
 
-const LOCALES: Record<Lang, Locale> = { en, ru, th, vi, zh };
+const LOCALES: Record<Lang, Locale> = { en, ru, th, vi, zh, ja, ko, fr, de, es };
 const LANG_KEY = "omp.lang";
 
-function readStoredLanguage(): Lang | undefined {
+function readStoredLanguage(): LanguagePreference | undefined {
 	try {
 		const stored = localStorage.getItem(LANG_KEY);
-		return isLanguage(stored) ? stored : undefined;
+		return isLanguagePreference(stored) ? stored : undefined;
 	} catch {
 		return undefined;
 	}
 }
 
-function storeLanguage(lang: Lang): void {
+function storeLanguage(lang: LanguagePreference): void {
 	try {
 		localStorage.setItem(LANG_KEY, lang);
 	} catch {
@@ -30,25 +35,25 @@ function storeLanguage(lang: Lang): void {
 	}
 }
 
-/** IANA zone for detection; empty when `Intl` refuses (some locked-down runtimes). */
-function resolvedTimeZone(): string | undefined {
-	try {
-		return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
-	} catch {
-		return undefined;
+function detectCurrentLanguage(): Lang {
+	if (typeof window !== "undefined") {
+		if (window.omp?.systemLanguage) return window.omp.systemLanguage;
+		if (!window.omp?.initialLanguagePreference && window.omp?.initialLanguage) return window.omp.initialLanguage;
 	}
+	return typeof navigator === "undefined"
+		? "en"
+		: detectLanguage({ locale: navigator.language, locales: navigator.languages });
+}
+
+function resolveLanguage(preference: LanguagePreference): Lang {
+	return preference === "auto" ? detectCurrentLanguage() : preference;
 }
 
 export function getCurrentLanguage(): Lang {
 	const stored = readStoredLanguage();
-	if (stored) return stored;
+	if (stored) return resolveLanguage(stored);
 	if (typeof window !== "undefined" && window.omp?.initialLanguage) return window.omp.initialLanguage;
-	if (typeof navigator === "undefined") return "en";
-	return detectLanguage({
-		locale: navigator.language,
-		locales: navigator.languages,
-		timeZone: resolvedTimeZone(),
-	});
+	return detectCurrentLanguage();
 }
 
 export function getFormattingLocale(): string {
@@ -77,16 +82,22 @@ export function translate(key: string, params?: Record<string, string | number>)
 
 interface I18nContextValue {
 	lang: Lang;
-	setLang: (lang: Lang) => void;
+	preference: LanguagePreference;
+	setLang: (preference: LanguagePreference) => void;
 	t: (key: string, params?: Record<string, string | number>) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-	const [lang, setLangState] = useState<Lang>(() =>
-		typeof window === "undefined" ? getCurrentLanguage() : (window.omp?.initialLanguage ?? getCurrentLanguage()),
-	);
+	const [selection, setSelection] = useState(() => {
+		const preference =
+			(typeof window !== "undefined" ? window.omp?.initialLanguagePreference : undefined) ??
+			readStoredLanguage() ??
+			"auto";
+		return { preference, lang: resolveLanguage(preference) };
+	});
+	const { lang, preference } = selection;
 	const userSelected = useRef(false);
 
 	useEffect(() => {
@@ -97,18 +108,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 		const unsubscribe = prefs.onLanguageChanged?.(value => {
 			userSelected.current = true;
 			storeLanguage(value);
-			setLangState(value);
+			setSelection({ preference: value, lang: resolveLanguage(value) });
 		});
 		void prefs
 			.get("language")
 			.then(value => {
 				if (cancelled || userSelected.current) return;
-				if (isLanguage(value)) {
+				if (isLanguagePreference(value)) {
+					// Cache the preference, not the automatically resolved language.
 					storeLanguage(value);
-					setLangState(value);
-				} else if (window.omp.initialLanguage) {
-					storeLanguage(window.omp.initialLanguage);
+					setSelection({ preference: value, lang: resolveLanguage(value) });
 				} else if (stored) {
+					setSelection({ preference: stored, lang: resolveLanguage(stored) });
 					void prefs.set("language", stored).catch(() => {});
 				}
 			})
@@ -122,18 +133,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		document.documentElement.lang = lang;
 		const onStorage = (event: StorageEvent) => {
-			if (event.key === LANG_KEY && isLanguage(event.newValue)) {
+			if (event.key === LANG_KEY && (event.newValue === null || isLanguagePreference(event.newValue))) {
 				userSelected.current = true;
-				setLangState(event.newValue);
+				const next = event.newValue ?? "auto";
+				setSelection({ preference: next, lang: resolveLanguage(next) });
 			}
 		};
 		window.addEventListener("storage", onStorage);
 		return () => window.removeEventListener("storage", onStorage);
 	}, [lang]);
 
-	const setLang = useCallback((next: Lang) => {
+	const setLang = useCallback((next: LanguagePreference) => {
 		userSelected.current = true;
-		setLangState(next);
+		setSelection({ preference: next, lang: resolveLanguage(next) });
 		storeLanguage(next);
 		void window.omp?.prefs?.set("language", next).catch(() => {});
 	}, []);
@@ -143,7 +155,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 		[lang],
 	);
 
-	const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
+	const value = useMemo(() => ({ lang, preference, setLang, t }), [lang, preference, setLang, t]);
 
 	return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
@@ -154,8 +166,12 @@ export function useT(): (key: string, params?: Record<string, string | number>) 
 	return ctx.t;
 }
 
-export function useLang(): { lang: Lang; setLang: (lang: Lang) => void } {
+export function useLang(): {
+	lang: Lang;
+	preference: LanguagePreference;
+	setLang: (preference: LanguagePreference) => void;
+} {
 	const ctx = useContext(I18nContext);
 	if (!ctx) throw new Error("useLang must be used within I18nProvider");
-	return { lang: ctx.lang, setLang: ctx.setLang };
+	return { lang: ctx.lang, preference: ctx.preference, setLang: ctx.setLang };
 }

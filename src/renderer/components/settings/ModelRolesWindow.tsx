@@ -6,6 +6,7 @@ import {
 	useCallback,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -24,6 +25,10 @@ import { JevRoutingSection } from "./JevRoutingSection";
 
 type ThinkingSelector = ThinkingLevel | "auto";
 type Translate = (k: string, p?: Record<string, string | number>) => string;
+
+const PICKER_MAX_HEIGHT = 288;
+const PICKER_GAP = 4;
+const PICKER_INSET = 8;
 
 const BUILTIN_ROLES: Record<string, true> = {
 	default: true,
@@ -104,7 +109,52 @@ function RoleRow({
 	const rootRef = useRef<HTMLDivElement>(null);
 	const searchRef = useRef<HTMLInputElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
+	const pickerRef = useRef<HTMLDivElement>(null);
+	const [placement, setPlacement] = useState<{ top: number; maxHeight: number } | null>(null);
 	const listId = useId();
+
+	useLayoutEffect(() => {
+		const trigger = triggerRef.current;
+		const picker = pickerRef.current;
+		const root = rootRef.current;
+		if (!open || !trigger || !picker || !root) return;
+		const place = () => {
+			const anchor = trigger.getBoundingClientRect();
+			let top = PICKER_INSET;
+			let bottom = (window.innerHeight ?? 0) - PICKER_INSET;
+			// Absolute menus are also clipped by scrolling dialog/page bodies.
+			for (let parent = trigger.parentElement; parent; parent = parent.parentElement) {
+				const overflow = window.getComputedStyle?.(parent).overflowY;
+				if (!overflow || !/(auto|scroll|hidden|clip)/.test(overflow)) continue;
+				const rect = parent.getBoundingClientRect();
+				top = Math.max(top, rect.top + parent.clientTop + PICKER_INSET);
+				bottom = Math.min(bottom, rect.top + parent.clientTop + parent.clientHeight - PICKER_INSET);
+			}
+			const upperEdge = Math.min(bottom, anchor.top - PICKER_GAP);
+			const lowerEdge = Math.max(top, anchor.bottom + PICKER_GAP);
+			const above = Math.max(0, upperEdge - top);
+			const below = Math.max(0, bottom - lowerEdge);
+			const height = Math.min(PICKER_MAX_HEIGHT, picker.scrollHeight + picker.offsetHeight - picker.clientHeight);
+			const opensAbove = height > below && above > below;
+			const maxHeight = Math.min(PICKER_MAX_HEIGHT, opensAbove ? above : below);
+			const pickerTop =
+				(opensAbove ? upperEdge - Math.min(height, maxHeight) : lowerEdge) - root.getBoundingClientRect().top;
+			setPlacement(current =>
+				current?.top === pickerTop && current.maxHeight === maxHeight ? current : { top: pickerTop, maxHeight },
+			);
+		};
+		place();
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+		observer?.observe(trigger);
+		observer?.observe(picker);
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, true);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("resize", place);
+			window.removeEventListener("scroll", place, true);
+		};
+	}, [open]);
 
 	const moveOptionFocus = useCallback((direction: -1 | 1, edge?: "first" | "last") => {
 		const options = rootRef.current
@@ -194,7 +244,7 @@ function RoleRow({
 						setOpen(value => !value);
 					}}
 					ref={triggerRef}
-					title={!sidecarReady ? t("modelRoles.notConnected") : (role.model ?? t("modelRoles.default"))}
+					title={!sidecarReady ? t("modelRoles.notConnected") : (role.model ?? t("modelRoles.unassignedHelp"))}
 					type="button"
 				>
 					<span className="min-w-0 flex-1 truncate">{currentLabel}</span>
@@ -202,9 +252,15 @@ function RoleRow({
 				</button>
 				{open && (
 					<div
-						className="absolute inset-x-0 z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-[var(--omp-border)] bg-[var(--omp-panel-bg)] p-1 shadow-[var(--omp-shadow-lg)]"
+						className="absolute inset-x-0 z-30 w-full overflow-y-auto rounded-lg border border-[var(--omp-border)] bg-[var(--omp-panel-bg)] p-1 shadow-[var(--omp-shadow-lg)]"
 						id={listId}
 						role="listbox"
+						ref={pickerRef}
+						style={{
+							top: placement?.top,
+							maxHeight: placement?.maxHeight,
+							visibility: placement ? undefined : "hidden",
+						}}
 					>
 						<div className="flex items-center gap-1 border-b border-[var(--omp-border-muted)] px-2 py-1">
 							<Search className="shrink-0 text-[var(--omp-dim)]" size={12} />
@@ -431,7 +487,10 @@ export function ModelRolesWindow() {
 	return (
 		<Modal dockable open={open} onClose={close} title={t("modelRoles.title")} size="lg">
 			<div className="flex min-w-0 flex-col gap-3" data-tour="roles">
-				<JevRoutingSection open={open} roles={roles} onRefresh={load} />
+				<div className="flex flex-col gap-2 text-omp-sm leading-relaxed text-[var(--omp-muted)]">
+					<p>{t("modelRoles.assignmentHelp")}</p>
+					<p>{t("modelRoles.unassignedHelp")}</p>
+				</div>
 				<div className="flex items-center justify-between">
 					<span className="omp-section-label">{t("modelRoles.header")}</span>
 					<Button
@@ -489,6 +548,7 @@ export function ModelRolesWindow() {
 						</dl>
 					</details>
 				</AsyncSection>
+				<JevRoutingSection open={open} roles={roles} onRefresh={load} />
 			</div>
 		</Modal>
 	);

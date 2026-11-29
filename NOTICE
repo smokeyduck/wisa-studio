@@ -124,6 +124,55 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Community video themes
+-----------------------
+The fourteen offline video works in resources/community-themes are separately
+licensed media, not WISA-created artwork or part of the WinSell license scope.
+Their original titles, source/download URLs, processing details, byte sizes
+and SHA-256 checksums are preserved in community-themes/NOTICE.txt inside
+the installed app resources (resources/community-themes/NOTICE.txt in source).
+
+- Black Marble 2016 (Rotating Globe): NASA's Goddard Space Flight Center;
+  Miguel Román (NASA/GSFC), scientist; Joshua Stevens (SSAI), image processing
+  and animation. https://svs.gsfc.nasa.gov/30878/
+- Solar Wind Animations (fast loop): NASA Goddard/CIL/Bailee DesRocher.
+  https://svs.gsfc.nasa.gov/14892/
+  These two NASA visualizations are public domain. NASA's policy explicitly
+  permits downloading, use and redistribution: https://svs.gsfc.nasa.gov/help/
+- Mengerzugendlossequenz 2880p60 20200226 color CRF04;
+  Test360Grad20201007 8K 2600-2700 20201012 LOOP;
+  TheBoxEndlosschleife 4500p60 20200313 color CRF04:
+  all by PantheraLeo1359531, CC BY 4.0.
+  https://commons.wikimedia.org/wiki/File:Mengerzugendlossequenz_2880p60_20200226_color_CRF04.webm
+  https://commons.wikimedia.org/wiki/File:Test360Grad20201007_8K_2600-2700_20201012_LOOP.webm
+  https://commons.wikimedia.org/wiki/File:TheBoxEndlosschleife_4500p60_20200313_color_CRF04.webm
+  License: https://creativecommons.org/licenses/by/4.0/
+- Turing Chips Water Drops Endless Loop: FritzchensFritz, CC BY 3.0.
+  https://www.youtube.com/watch?v=P3Dj-No0wjM
+  License evidence: https://commons.wikimedia.org/wiki/File:Turing_Chips_Water_Drops_Endless_Loop.webm
+  License: https://creativecommons.org/licenses/by/3.0/
+
+Five files are unchanged Wikimedia Commons 1080p VP9 transcodes. Turing Chips
+Water Drops Endless Loop is a full-length 720p H.264 re-encode with audio
+removed; no imagery was redrawn, cut, reordered or retimed. Full CC BY 4.0
+and CC BY 3.0 license texts ship alongside the videos. These media remain
+available under their own licenses, without extra WISA restrictions.
+Eight additional original seamless loops by ImmerGround (Coral bloom, Split
+cells, Frost, Indigo drop, Magenta smoke, Gold bleed, Sunrise ink and Waves,
+Arctic) are released under CC0 1.0 Universal:
+https://immerground.com/loops
+https://creativecommons.org/publicdomain/zero/1.0/
+These are unchanged, silent 640x360 website preview MP4s supplied by their
+creator. Their exact URLs, byte sizes and SHA-256 checksums are recorded in
+resources/community-themes/NOTICE.txt; CC0-1.0.txt preserves the legal text.
+
+Cyberpunk 2077 and Grand Theft Auto VI media are NOT bundled. Any explicitly
+selected personal-use download stays in the user's profile and remains subject
+to its upstream terms. Personal download permission is not a redistribution
+license. Source URLs and rights limitations are recorded in the media notice.
+WISA claims no game affiliation, endorsement or additional usage rights.
+Credit does not imply endorsement, affiliation or a trademark license.
+
 Trademarks and affiliation
 --------------------------
 WISA STUDIO is not affiliated with, endorsed by, or sponsored by Anthropic,

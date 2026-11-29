@@ -5,10 +5,9 @@ import { GUI_DISPLAY_LEGACY_PATHS } from "../../lib/display-preferences";
  * SettingsWindow.tsx.
  */
 
+import { LANGUAGES } from "../../../shared/languages";
 import type { SettingEntry } from "../../../shared/rpc-types";
-import { RU_SETTINGS } from "./schema-ru";
-import { VI_SETTINGS } from "./schema-vi";
-import { ZH_SETTINGS } from "./schema-zh";
+import { settingTranslation } from "./schema-localization";
 
 /**
  * Client-evaluable visibility gates, mirroring the TUI's CONDITIONS table
@@ -53,6 +52,8 @@ const TERMINAL_DISPLAY_SETTINGS = new Set([
 	"theme.light",
 	"tui.tight",
 	"tui.spinnerInterval",
+	// The interactive terminal owns this scheduler; Electron paints independently.
+	"tui.maxFps",
 	"colorBlindMode",
 	"spelling.typoDetection",
 	"spelling.autocomplete",
@@ -168,25 +169,14 @@ export function resolveSettingsTarget(target: string | null | undefined): {
 	return { tab: RESOURCES_TAB_ID, resourceTab };
 }
 
-/** Search the displayed Chinese labels as well as wire paths and English metadata. */
+/** Search translated labels alongside wire paths and English metadata. */
 export function matchesSettingSearch(entry: SettingEntry, query: string): boolean {
-	const zh = ZH_SETTINGS[entry.path];
-	const ru = RU_SETTINGS[entry.path];
-	const vi = VI_SETTINGS[entry.path];
-	const haystack = [
-		entry.path,
-		entry.label,
-		entry.description,
-		zh?.label,
-		zh?.description,
-		ru?.label,
-		ru?.description,
-		vi?.label,
-		vi?.description,
-	]
-		.join(" ")
-		.normalize("NFKC")
-		.toLowerCase();
+	let text = `${entry.path} ${entry.label ?? ""} ${entry.description ?? ""}`;
+	for (const { id } of LANGUAGES) {
+		const translated = settingTranslation(id, entry.path);
+		if (translated) text += ` ${translated.label ?? ""} ${translated.description ?? ""}`;
+	}
+	const haystack = text.normalize("NFKC").toLowerCase();
 	return query
 		.normalize("NFKC")
 		.toLowerCase()

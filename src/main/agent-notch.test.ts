@@ -74,6 +74,12 @@ function setup() {
 			title: "Same",
 			cwd: "/project",
 			running: true,
+			provider: "custom",
+			model: "Actual RPC Model",
+			phase: "working" as const,
+			detail: "Safe detail",
+			updatedAt: 1234,
+			startedAt: 1200,
 			tools: ["Computer Use"],
 			preview: "",
 			requests: [],
@@ -83,8 +89,9 @@ function setup() {
 	const unsubscribe = vi.fn();
 	const send = vi.fn();
 	const focus = vi.fn((_id: number) => true);
+	const readSessions = vi.fn(() => sessions);
 	const pool = {
-		notchSessions: () => sessions,
+		notchSessions: readSessions,
 		subscribeNotch: (value: () => void) => {
 			listener = value;
 			return unsubscribe;
@@ -116,6 +123,11 @@ function setup() {
 		send,
 		focus,
 		unsubscribe,
+		readSessions,
+		changeModel: () => {
+			sessions[0]!.model = "Next RPC Model";
+			listener();
+		},
 		publish: () => listener(),
 		clear: () => {
 			sessions = [];
@@ -125,6 +137,18 @@ function setup() {
 }
 
 describe("Notch native helper lifecycle", () => {
+	it.each(["launching", "disabled", "missing", "unsupported"])(
+		"does not build pool snapshots for 1,000 notifications while %s",
+		state => {
+			vi.stubGlobal("process", { ...process, platform: state === "unsupported" ? "linux" : "darwin" });
+			if (state === "missing") mocks.exists.mockReturnValueOnce(false);
+			const { bridge, publish, readSessions } = setup();
+			if (state === "disabled") bridge.configure({ ...bridge.getState().settings, enabled: false });
+			readSessions.mockClear();
+			for (let index = 0; index < 1_000; index++) publish();
+			expect(readSessions).not.toHaveBeenCalled();
+		},
+	);
 	it("reports unsupported platforms without spawning a helper", () => {
 		vi.stubGlobal("process", { ...process, platform: "linux" });
 		const { bridge } = setup();
@@ -140,7 +164,7 @@ describe("Notch native helper lifecycle", () => {
 	});
 	it("starts isolated per-display helpers and snapshots only after ready; repeated state does not storm sockets", () => {
 		vi.stubGlobal("process", { ...process, platform: "darwin" });
-		const { bridge, children, connections, publish, focus, unsubscribe } = setup();
+		const { bridge, children, connections, publish, changeModel, focus, unsubscribe } = setup();
 		expect(mocks.spawn).toHaveBeenCalledTimes(2);
 		expect(mocks.spawn.mock.calls[0]![2].env).toMatchObject({
 			HOME: "/private/profile/notch-island-home",
@@ -158,10 +182,21 @@ describe("Notch native helper lifecycle", () => {
 			running: true,
 			tool_name: "Computer Use",
 			session_id: "a",
+			_agent: "wisa",
+			provider: "custom",
+			model: "Actual RPC Model",
+			status: "working",
+			detail: "Safe detail",
+			updated_at: 1234,
+			started_at: 1200,
 		});
 		publish();
 		publish();
 		expect(connections).toHaveLength(1);
+		changeModel();
+		expect(connections).toHaveLength(2);
+		connections[1]!.emit("connect");
+		expect(JSON.parse(mocks.write.mock.calls.at(-1)![0])).toMatchObject({ model: "Next RPC Model", _agent: "wisa" });
 		expect(focus).not.toHaveBeenCalled();
 		children[0]!.stdout.emit("data", Buffer.from('{"type":"open","sessionId":"a"}\n'));
 		expect(focus).toHaveBeenCalledWith(1);

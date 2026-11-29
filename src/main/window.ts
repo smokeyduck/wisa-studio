@@ -21,7 +21,7 @@ import { type CaptionColors, IPC_EVENTS, type RunProgressState, type SessionKind
 import { isQuitting, quitRisk, requestQuit } from "./app-quit";
 import { editableContextMenuTemplate } from "./editable-context-menu";
 import { setWindowFileDrafts } from "./file-draft-guard";
-import { getMainLanguage, mainT } from "./i18n";
+import { getMainLanguage, getMainLanguagePreference, getSystemLanguage, mainT } from "./i18n";
 import {
 	type ApplicationResourceIdentity,
 	applicationResourcesChanged,
@@ -152,7 +152,11 @@ export class WindowManager {
 				sandbox: true,
 				spellcheck: true,
 				preload: join(__dirname, "../preload/index.cjs"),
-				additionalArguments: [`--wisa-initial-language=${getMainLanguage()}`],
+				additionalArguments: [
+					`--wisa-initial-language=${getMainLanguage()}`,
+					`--wisa-language-preference=${getMainLanguagePreference() ?? ""}`,
+					`--wisa-system-language=${getSystemLanguage()}`,
+				],
 			},
 		});
 
@@ -188,6 +192,17 @@ export class WindowManager {
 		// Keep the privileged preload attached only to the desktop shell. Links
 		// and dropped documents must not replace it with arbitrary page content.
 		win.webContents.on("will-navigate", event => event.preventDefault());
+		// A Plugin document cannot replace itself with another Plugin while retaining
+		// the original frame's MessagePort capabilities. Host-driven remounts create a new frame.
+		win.webContents.on("will-frame-navigate", event => {
+			if (event.isMainFrame || event.initiator === win.webContents.mainFrame) return;
+			if (
+				event.frame?.url.startsWith("wisa-plugin:") ||
+				event.initiator?.url.startsWith("wisa-plugin:") ||
+				event.url.startsWith("wisa-plugin:")
+			)
+				event.preventDefault();
+		});
 
 		// Closing the shell leaves drafts, tabs and their sidecars alive. Only
 		// an approved app quit destroys windows (the global guard owns prompts).

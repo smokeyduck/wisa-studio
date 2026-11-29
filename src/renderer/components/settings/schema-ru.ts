@@ -54,8 +54,8 @@ export const RU_GROUP_TITLES: Record<string, string> = {
 	Isolation: "Изоляция",
 	Subagents: "Субагенты",
 	Modes: "Режимы",
-	Skills: "Skills",
-	"Commands & Skills": "Команды и Skills",
+	Skills: "Навыки",
+	"Commands & Skills": "Команды и навыки",
 	Extensions: "Расширения",
 	"IDA Pro": "IDA Pro",
 	Speech: "Речь",
@@ -438,7 +438,7 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"marketplace.autoUpdate": {
 		label: "Автообновление Marketplace",
-		description: "Проверять обновления Plugins при запуске",
+		description: "Проверять обновления пакетов агента при запуске",
 	},
 	"startup.changelogMode": {
 		label: "Список изменений при запуске",
@@ -593,9 +593,9 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 			"Добавлять дерево каталогов рабочей области в системный промпт. ВНИМАНИЕ: при изменении файлов это может нарушить кеширование промптов между сессиями.",
 	},
 	skillful: {
-		label: "Перечислять Skills в промпте",
+		label: "Перечислять навыки в промпте",
 		description:
-			"Перечислять доступные Skills в системном промпте. Отключите, чтобы сэкономить контекст; параметр можно менять для каждой сессии командой /skillful",
+			"Перечислять доступные навыки в системном промпте. Отключите, чтобы сэкономить контекст; параметр можно менять для каждой сессии командой /skillful",
 	},
 	personality: {
 		label: "Стиль общения",
@@ -1152,7 +1152,7 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 	"autolearn.enabled": {
 		label: "Auto-Learn (экспериментальная функция)",
 		description:
-			"После остановки агента предложить сохранить выводы в памяти и создать или улучшить изолированные управляемые Skills",
+			"После остановки агента предложить сохранить выводы в памяти и создать или улучшить изолированные управляемые навыки",
 	},
 	"autolearn.autoContinue": {
 		label: "Автоматически запускать сбор при остановке",
@@ -2111,16 +2111,16 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "disabledExtensions",
 	},
 	"skills.registryUrl": {
-		label: "Реестр Skills",
+		label: "Реестр навыков",
 		description:
-			"Реестр Skillshare, который команда `omp skill` использует для установки, поиска и публикации Skills (https://host[:port])",
+			"Реестр Skillshare, который команда `omp skill` использует для установки, поиска и публикации навыков (https://host[:port])",
 	},
 	"skills.enabled": {
 		label: "skills.enabled",
 	},
 	"skills.enableSkillCommands": {
-		label: "Команды Skill",
-		description: "Зарегистрировать Skills как команды /skill:name",
+		label: "Команды навыков",
+		description: "Зарегистрировать навыки как команды /skill:name",
 	},
 	"skills.enableCodexUser": {
 		label: "skills.enableCodexUser",

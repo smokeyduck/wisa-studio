@@ -24,7 +24,11 @@ const SESSION_REPLACING_COMMANDS: Record<string, true> = { new: true, clear: tru
 // directly executable text command, or command discovery has not completed.
 // `drop` is a GUI alias for `delete`, no longer advertised by Core.
 const GUI_CONFIRMATION_COMMANDS = new Set(["share", "live", "btw", "delete", "drop"]);
-const GUI_NATIVE_COMMANDS: Record<string, true> = { "customize-notch": true };
+const GUI_NATIVE_COMMANDS: Record<string, true> = {
+	"customize-notch": true,
+	"customize-plugin": true,
+	"customize-agent-pack": true,
+};
 
 export type ComposerSubmit =
 	/** Session-replacing command while busy — draft stays, warning toasted. */

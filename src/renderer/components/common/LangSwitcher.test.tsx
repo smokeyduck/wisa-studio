@@ -8,7 +8,7 @@ import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Language } from "../../../shared/languages";
+import { LANGUAGES, type Language, type LanguagePreference } from "../../../shared/languages";
 import { I18nProvider } from "../../lib/i18n";
 import { LangSwitcher } from "./LangSwitcher";
 
@@ -68,7 +68,7 @@ afterEach(async () => {
 
 describe("LangSwitcher", () => {
 	it("receives language changes from another window without echoing writes", async () => {
-		let receive: ((language: Language) => void) | undefined;
+		let receive: ((language: LanguagePreference) => void) | undefined;
 		let unsubscribed = false;
 		const writes: unknown[] = [];
 		const store: Record<string, string> = {};
@@ -86,7 +86,7 @@ describe("LangSwitcher", () => {
 					set: async (...args: unknown[]) => {
 						writes.push(args);
 					},
-					onLanguageChanged: (callback: (language: Language) => void) => {
+					onLanguageChanged: (callback: (language: LanguagePreference) => void) => {
 						receive = callback;
 						return () => {
 							unsubscribed = true;
@@ -103,6 +103,9 @@ describe("LangSwitcher", () => {
 			expect(document.querySelector("button")?.textContent).toContain("RU");
 			expect(store["omp.lang"]).toBe("ru");
 			expect(document.documentElement.lang).toBe("ru");
+			await act(async () => receive?.("auto"));
+			expect(document.querySelector("button")?.textContent).toContain("EN");
+			expect(store["omp.lang"]).toBe("auto");
 			expect(writes).toEqual([]);
 			await act(async () => root?.unmount());
 			root = undefined;
@@ -122,11 +125,14 @@ describe("LangSwitcher", () => {
 		});
 		await flush();
 		const choices = [...document.querySelectorAll('[role="menuitem"]')];
-		expect(choices.map(choice => choice.textContent)).toEqual(["English", "Русский", "中文", "ไทย", "Tiếng Việt"]);
+		expect(choices.map(choice => choice.textContent)).toEqual([
+			"Auto-detect",
+			...LANGUAGES.map(language => language.name),
+		]);
 		expect(choices[0].querySelector("svg.lucide-check")).not.toBeNull();
 		expect(choices.slice(1).every(choice => !choice.querySelector("svg.lucide-check"))).toBe(true);
 		await act(async () => {
-			choices[1].dispatchEvent(new Event("click", { bubbles: true }));
+			choices[2].dispatchEvent(new Event("click", { bubbles: true }));
 		});
 		expect(button.textContent).toContain("RU");
 		expect(document.documentElement.lang).toBe("ru");
@@ -137,7 +143,7 @@ describe("LangSwitcher", () => {
 		});
 		await flush();
 		await act(async () => {
-			document.querySelectorAll('[role="menuitem"]')[2].dispatchEvent(new Event("click", { bubbles: true }));
+			document.querySelectorAll('[role="menuitem"]')[3].dispatchEvent(new Event("click", { bubbles: true }));
 		});
 		expect(button.textContent).toContain("中文");
 	});
@@ -147,6 +153,11 @@ describe("LangSwitcher", () => {
 		["ru", "RU"],
 		["th", "TH"],
 		["vi", "VI"],
+		["ja", "JA"],
+		["ko", "KO"],
+		["fr", "FR"],
+		["de", "DE"],
+		["es", "ES"],
 	])("rehydrates the persisted language %s", async (language, label) => {
 		// I18nProvider reads the LANG_KEY at mount; install a stub store first.
 		const store: Record<string, string> = { "omp.lang": language };
@@ -168,7 +179,7 @@ describe("LangSwitcher", () => {
 	});
 
 	it("hydrates a main-process preference without overwriting it from the inferred renderer language", async () => {
-		const store: Record<string, string> = {};
+		const store: Record<string, string> = { "omp.lang": "vi" };
 		const writes: Array<{ key: string; value: unknown }> = [];
 		globals.localStorage = {
 			getItem: (key: string) => store[key] ?? null,
@@ -205,7 +216,47 @@ describe("LangSwitcher", () => {
 		}
 	});
 
-	it("renders the native language before preferences load without saving it as a manual choice", async () => {
+	it("preserves an explicit legacy choice when native preferences are unset", async () => {
+		const store: Record<string, string> = { "omp.lang": "ru" };
+		const writes: unknown[] = [];
+		globals.localStorage = {
+			getItem: (key: string) => store[key] ?? null,
+			setItem: (key: string, value: string) => {
+				store[key] = value;
+			},
+		};
+		Object.defineProperty(window, "omp", {
+			configurable: true,
+			value: {
+				initialLanguage: "en",
+				prefs: {
+					get: async () => undefined,
+					set: async (...args: unknown[]) => {
+						writes.push(args);
+					},
+				},
+			},
+		});
+		try {
+			await mountSwitcher();
+			expect(document.querySelector("button")?.textContent).toContain("RU");
+			expect(document.documentElement.lang).toBe("ru");
+			expect(store["omp.lang"]).toBe("ru");
+			expect(writes).toEqual([["language", "ru"]]);
+		} finally {
+			Reflect.deleteProperty(window, "omp");
+			delete globals.localStorage;
+		}
+	});
+
+	it.each(["en", "vi"] as const)("renders native %s without persisting an automatic choice", async language => {
+		const store: Record<string, string> = {};
+		globals.localStorage = {
+			getItem: (key: string) => store[key] ?? null,
+			setItem: (key: string, value: string) => {
+				store[key] = value;
+			},
+		};
 		const writes: Array<{ key: string; value: unknown }> = [];
 		const preference = Promise.withResolvers<unknown>();
 		const bridgeWindow = window as unknown as {
@@ -218,7 +269,7 @@ describe("LangSwitcher", () => {
 			};
 		};
 		bridgeWindow.omp = {
-			initialLanguage: "vi",
+			initialLanguage: language,
 			prefs: {
 				get: () => preference.promise,
 				set: async (key, value) => {
@@ -228,11 +279,102 @@ describe("LangSwitcher", () => {
 		};
 		try {
 			await mountSwitcher();
-			expect(document.querySelector("button")?.textContent).toContain("VI");
+			expect(document.querySelector("button")?.textContent).toContain(language === "en" ? "EN" : "VI");
 			await act(async () => preference.resolve(undefined));
+			expect(store).toEqual({});
+			expect(writes).toEqual([]);
+			await act(async () => root?.unmount());
+			root = undefined;
+			bridgeWindow.omp.initialLanguage = "en";
+			await mountSwitcher();
+			expect(document.querySelector("button")?.textContent).toContain("EN");
+			expect(store).toEqual({});
 			expect(writes).toEqual([]);
 		} finally {
 			delete bridgeWindow.omp;
+			delete globals.localStorage;
+		}
+	});
+
+	it("returns to automatic detection and keeps that preference on remount", async () => {
+		const store: Record<string, string> = { "omp.lang": "zh" };
+		const writes: unknown[] = [];
+		globals.localStorage = {
+			getItem: (key: string) => store[key] ?? null,
+			setItem: (key: string, value: string) => {
+				store[key] = value;
+			},
+		};
+		const bridge = {
+			initialLanguage: "zh",
+			initialLanguagePreference: "zh",
+			systemLanguage: "vi",
+			prefs: {
+				get: async () => store["omp.lang"],
+				set: async (...args: unknown[]) => {
+					writes.push(args);
+				},
+			},
+		};
+		Object.defineProperty(window, "omp", { configurable: true, value: bridge });
+		try {
+			await mountSwitcher();
+			const button = document.querySelector("button") as unknown as TestElement;
+			await act(async () => {
+				button.dispatchEvent(new Event("click", { bubbles: true }));
+			});
+			await flush();
+			await act(async () => {
+				document.querySelectorAll('[role="menuitem"]')[0].dispatchEvent(new Event("click", { bubbles: true }));
+			});
+			expect(button.textContent).toContain("VI");
+			expect(document.documentElement.lang).toBe("vi");
+			expect(store["omp.lang"]).toBe("auto");
+			expect(writes).toEqual([["language", "auto"]]);
+			await act(async () => root?.unmount());
+			root = undefined;
+			bridge.initialLanguagePreference = "auto";
+			bridge.initialLanguage = "vi";
+			await mountSwitcher();
+			expect(document.querySelector("button")?.textContent).toContain("VI");
+			expect(writes).toEqual([["language", "auto"]]);
+		} finally {
+			Reflect.deleteProperty(window, "omp");
+			delete globals.localStorage;
+		}
+	});
+
+	it("does not migrate stale local language over a saved automatic preference", async () => {
+		const store: Record<string, string> = { "omp.lang": "vi" };
+		const writes: unknown[] = [];
+		globals.localStorage = {
+			getItem: (key: string) => store[key] ?? null,
+			setItem: (key: string, value: string) => {
+				store[key] = value;
+			},
+		};
+		Object.defineProperty(window, "omp", {
+			configurable: true,
+			value: {
+				initialLanguage: "fr",
+				initialLanguagePreference: "auto",
+				systemLanguage: "fr",
+				prefs: {
+					get: async () => "auto",
+					set: async (...args: unknown[]) => {
+						writes.push(args);
+					},
+				},
+			},
+		});
+		try {
+			await mountSwitcher();
+			expect(document.documentElement.lang).toBe("fr");
+			expect(store["omp.lang"]).toBe("auto");
+			expect(writes).toEqual([]);
+		} finally {
+			Reflect.deleteProperty(window, "omp");
+			delete globals.localStorage;
 		}
 	});
 });

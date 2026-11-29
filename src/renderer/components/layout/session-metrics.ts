@@ -6,6 +6,33 @@ interface TimeRange {
 	end: number;
 }
 
+/** Keep tool payload deltas out of duration subscribers; only timing changes matter. */
+export function createToolTimingSelector() {
+	type Timing = Pick<ToolEntry, "startTime" | "endTime">;
+	let previousTools: ReadonlyMap<string, Timing> | undefined;
+	let timings: ReadonlyMap<string, Timing> = new Map();
+	return ({ activeTools }: { activeTools: ReadonlyMap<string, Timing> }): ReadonlyMap<string, Timing> => {
+		if (activeTools === previousTools) return timings;
+		previousTools = activeTools;
+		let unchanged = activeTools.size === timings.size;
+		if (unchanged) {
+			for (const [key, tool] of activeTools) {
+				const previous = timings.get(key);
+				if (!previous || previous.startTime !== tool.startTime || previous.endTime !== tool.endTime) {
+					unchanged = false;
+					break;
+				}
+			}
+		}
+		if (!unchanged) {
+			timings = new Map(
+				Array.from(activeTools, ([key, tool]) => [key, { startTime: tool.startTime, endTime: tool.endTime }]),
+			);
+		}
+		return timings;
+	};
+}
+
 function timestampMs(value: unknown): number | null {
 	if (typeof value === "number" && Number.isFinite(value)) return value;
 	if (typeof value !== "string") return null;
@@ -18,11 +45,17 @@ function addRange(ranges: TimeRange[], start: number | null, end: number | null)
 	ranges.push({ start, end });
 }
 
-/** Cache reads divided by every prompt token eligible for caching. */
-export function sessionCacheHitPercent(stats: SessionStats | null): number | null {
+/** Journal-wide cache shares, matching the toolbar's token/cost scope. Output is not cache-eligible. */
+export function sessionCacheUsage(stats: SessionStats | null) {
 	if (!stats) return null;
-	const denominator = stats.tokens.input + stats.tokens.cacheRead + stats.tokens.cacheWrite;
-	return denominator > 0 ? (stats.tokens.cacheRead / denominator) * 100 : 0;
+	const tokens = stats.history ?? stats.tokens;
+	const input = tokens.input + tokens.cacheRead + tokens.cacheWrite;
+	return {
+		read: tokens.cacheRead,
+		write: tokens.cacheWrite,
+		readPercent: input > 0 ? (tokens.cacheRead / input) * 100 : null,
+		writePercent: input > 0 ? (tokens.cacheWrite / input) * 100 : null,
+	};
 }
 
 /** Prepare settled activity once; live ticks only measure its overlap with ongoing work. */

@@ -13,7 +13,13 @@ function seedActiveTab(kind: "agent" | "chat"): void {
 
 afterEach(() => {
 	useTabsStore.getState().reset();
-	useUiStore.setState({ panelTab: "files", panelVisible: false, diffScope: "repository", defaultPanelTab: "diff" });
+	useUiStore.setState({
+		panelTab: "files",
+		panelVisible: false,
+		panelOwnerTabId: null,
+		diffScope: "repository",
+		defaultPanelTab: "files",
+	});
 });
 
 describe("setPanelTab chat clamp", () => {
@@ -60,9 +66,8 @@ describe("openChanges", () => {
 });
 
 describe("togglePanel", () => {
-	// The bare toggle opens on the Panel default (Changes out of the box), whatever
-	// tab was last open; closing must not disturb the tab a link set.
-	it("opens on the Panel default, in an agent or a chat tab, and closes without changing the tab", () => {
+	// The bare toggle follows the saved Panel default rather than the last open tab.
+	it("preserves an explicit Changes default, clamps chat tabs, and closes without changing the tab", () => {
 		for (const kind of ["agent", "chat"] as const) {
 			seedActiveTab(kind);
 			useUiStore.setState({ panelTab: "files", panelVisible: false, defaultPanelTab: "diff" });
@@ -70,19 +75,34 @@ describe("togglePanel", () => {
 			// A chat tab cannot show Changes, so it opens the drawer on Files.
 			expect(useUiStore.getState()).toMatchObject({
 				panelVisible: true,
+				panelOwnerTabId: "t0",
 				panelTab: kind === "chat" ? "files" : "diff",
 			});
 
 			useUiStore.setState({ panelTab: "files" });
 			useUiStore.getState().togglePanel();
-			expect(useUiStore.getState()).toMatchObject({ panelVisible: false, panelTab: "files" });
+			expect(useUiStore.getState()).toMatchObject({ panelVisible: false, panelOwnerTabId: null, panelTab: "files" });
 		}
 	});
 
-	it("follows a Files default", () => {
+	it("opens Files by default for agent and chat tabs", () => {
+		expect(useUiStore.getInitialState()).toMatchObject({ panelTab: "files", defaultPanelTab: "files" });
+		for (const kind of ["agent", "chat"] as const) {
+			seedActiveTab(kind);
+			useUiStore.setState({ panelTab: "overview", panelVisible: false });
+			useUiStore.getState().togglePanel();
+			expect(useUiStore.getState()).toMatchObject({ panelVisible: true, panelOwnerTabId: "t0", panelTab: "files" });
+		}
+	});
+
+	it("moves the inspector to the active tab when another tab owns it", () => {
 		seedActiveTab("agent");
-		useUiStore.setState({ panelTab: "diff", panelVisible: false, defaultPanelTab: "files" });
+		useTabsStore.setState(state => ({
+			tabs: [...state.tabs, { id: "t1", cwd: "/other", status: "ready", kind: "agent", unreadDone: false }],
+			activeTabId: "t1",
+		}));
+		useUiStore.setState({ panelTab: "diff", panelVisible: true, panelOwnerTabId: "t0" });
 		useUiStore.getState().togglePanel();
-		expect(useUiStore.getState()).toMatchObject({ panelVisible: true, panelTab: "files" });
+		expect(useUiStore.getState()).toMatchObject({ panelVisible: true, panelOwnerTabId: "t1", panelTab: "files" });
 	});
 });

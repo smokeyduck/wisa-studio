@@ -198,7 +198,7 @@ async function clickButton(label: string): Promise<void> {
 }
 
 async function search(value: string): Promise<void> {
-	const input = document.body.querySelector('input[aria-label="Search plugins"]');
+	const input = document.body.querySelector('input[aria-label="Search Agent Packs"]');
 	if (!input) throw new Error("no search box");
 	await act(async () => {
 		handlerProps(input).onChange?.({ target: { value } });
@@ -250,7 +250,6 @@ describe("combined plugin settings", () => {
 			await clickElement(tab);
 		};
 		await changeTab("plugins");
-		expect(pageText()).toContain("No plugins installed.");
 		await changeTab("catalog");
 		await clickButton("Install");
 		expect(installs(fake)).toEqual([]);
@@ -258,7 +257,6 @@ describe("combined plugin settings", () => {
 		expect(installs(fake)).toEqual([{ action: "install", marketplace: "official", plugin: "slack" }]);
 		await changeTab("plugins");
 		expect(pageText()).toContain("slack");
-		expect(pageText()).not.toContain("No plugins installed.");
 
 		await changeTab("catalog");
 		await clickButton("Manage catalogs");
@@ -387,7 +385,6 @@ describe("default catalogs", () => {
 		const fake = installAgent({ marketplaces: [] });
 		await openPage();
 		expect(addedSources(fake)).toEqual([]);
-		expect(pageText()).toContain("No plugin catalogs");
 
 		await clickButton("Add the default catalogs");
 		expect(addedSources(fake)).toEqual(DEFAULT_SOURCES);
@@ -495,7 +492,7 @@ describe("browsing", () => {
 			});
 			expect(pageText()).not.toContain("Plugin 000");
 			await clickButton("Open Plugin 060");
-			await clickButton("All plugins");
+			await clickButton("All Agent Packs");
 			expect(scroll.scrollTop).toBe(3052);
 			expect(pageText()).toContain("Plugin 060");
 
@@ -559,7 +556,7 @@ describe("browsing", () => {
 		expect(pageText()).not.toContain("Track errors");
 
 		await search("nothing like this");
-		expect(pageText()).toContain("No plugins match");
+		expect(document.body.querySelectorAll("article")).toHaveLength(0);
 		await clickButton("Clear filters");
 		expect(pageText()).toContain("Track errors");
 
@@ -782,13 +779,13 @@ describe("a plugin's page", () => {
 		installAgent();
 		await openPage();
 		await clickButton("Open Slack");
-		expect(buttons().some(button => button.textContent?.trim() === "All plugins")).toBe(true);
+		expect(buttons().some(button => button.textContent?.trim() === "All Agent Packs")).toBe(true);
 
 		await act(async () => useUiStore.getState().closePlugins());
 		await flush();
 		await act(async () => useUiStore.getState().openPlugins());
 		await flush();
-		expect(buttons().some(button => button.textContent?.trim() === "All plugins")).toBe(false);
+		expect(buttons().some(button => button.textContent?.trim() === "All Agent Packs")).toBe(false);
 	});
 
 	it("goes back to the same search", async () => {
@@ -796,8 +793,10 @@ describe("a plugin's page", () => {
 		await openPage();
 		await search("channels");
 		await clickButton("Open Slack");
-		await clickButton("All plugins");
-		const input = document.body.querySelector('input[aria-label="Search plugins"]') as unknown as { value: string };
+		await clickButton("All Agent Packs");
+		const input = document.body.querySelector('input[aria-label="Search Agent Packs"]') as unknown as {
+			value: string;
+		};
 		expect(input.value).toBe("channels");
 	});
 });

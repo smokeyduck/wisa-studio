@@ -12,7 +12,15 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { de } from "./de";
 import { en } from "./en";
+import { es } from "./es";
+import { fr } from "./fr";
+import { ja } from "./ja";
+import { ko } from "./ko";
+import { ru } from "./ru";
+import { th } from "./th";
+import { vi } from "./vi";
 import { zh } from "./zh";
 
 /** Namespaces completed or extended in the i18n-switcher wave. */
@@ -131,6 +139,67 @@ describe("locale parity", () => {
 			if (ALLOW_IDENTICAL[key]) continue;
 			if (!LATIN_LETTER.test(proseOf(en[key]))) continue;
 			expect(zh[key], `zh["${key}"] duplicates the English source`).not.toBe(en[key]);
+		}
+	});
+});
+
+describe("localized skill terminology", () => {
+	const locales = { en, vi, zh, ru, th };
+	const labels = { en: "Skills", vi: "Kỹ năng", zh: "技能", ru: "Навыки", th: "ทักษะ" };
+
+	it("uses the native label in navigation and entry points", () => {
+		for (const language of Object.keys(locales) as Array<keyof typeof locales>) {
+			for (const key of [
+				"titlebar.skills",
+				"cmd.skills",
+				"settings.tabs.skills",
+				"settings.skills.title",
+				"memory.tab.skills",
+				"plugins.effects.skills",
+				"input.commandGroup.skill",
+			] as const) {
+				expect(locales[language][key], `${language} ${key}`).toBe(labels[language]);
+			}
+		}
+	});
+
+	it("does not leave English skill prose outside the English locale", () => {
+		for (const language of ["vi", "zh", "ru", "th"] as const) {
+			for (const [key, value] of Object.entries(locales[language])) {
+				const prose = value.replace(/`[^`]*`|\{\w+\}|SKILL\.md|skills\.sh|\/skills?[^\s,;。)]*/g, "");
+				expect(prose, `${language} ${key}`).not.toMatch(/\bskills?\b/i);
+			}
+		}
+	});
+});
+
+describe.each(Object.entries({ ja, ko, fr, de, es }))("complete %s interface", (language, locale) => {
+	it("covers the full UI without losing parameters", () => {
+		expect(Object.keys(locale).sort()).toEqual(Object.keys(en).sort());
+		const parameters = (text: string) =>
+			[...text.matchAll(/\{(\w+)\}/g)]
+				.map(match => match[1])
+				.filter(name => name !== "plural" && !name.endsWith("Plural"))
+				.sort();
+		const problems: string[] = [];
+		for (const [key, source] of Object.entries(en)) {
+			const value = locale[key];
+			if (!value?.trim()) problems.push(`${key}: empty translation`);
+			else if (JSON.stringify(parameters(value)) !== JSON.stringify(parameters(source)))
+				problems.push(`${key}: parameters differ`);
+		}
+		expect(problems, language).toEqual([]);
+	});
+
+	it("translates navigation, Skills, preferences and automatic selection", () => {
+		for (const key of [
+			"common.save",
+			"lang.auto",
+			"titlebar.skills",
+			"titlebar.skillsHint",
+			"settings.tabs.skills",
+		]) {
+			expect(locale[key], `${language} ${key}`).not.toBe(en[key]);
 		}
 	});
 });

@@ -10,6 +10,8 @@
 
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { AvailableCommand, RpcResponse } from "../../shared/rpc-types";
+import { useAppPluginsStore } from "../stores/app-plugins";
+import { usePluginStudioStore } from "../stores/plugin-studio";
 import { useSessionStore } from "../stores/session";
 import {
 	deleteSessionRuntime,
@@ -107,6 +109,37 @@ const guiOnly = (name: string): AvailableCommand => ({
 	textModeExecutable: false,
 });
 describe("planComposerSubmit", () => {
+	it.each(["customize-plugin", "customize-agent-pack"])("handles /%s on/off locally before discovery", async name => {
+		const omp = installMockOmp();
+		const customize = vi.fn(async (_tabId: string, enabled: boolean) => ({ enabled }));
+		const unrelated = vi.fn();
+		Object.assign(
+			omp,
+			name === "customize-plugin"
+				? { appPlugins: { customize }, pluginStudio: { customize: unrelated } }
+				: { pluginStudio: { customize }, appPlugins: { customize: unrelated } },
+		);
+		registerSessionRuntime({ tabId: "plugin-submit", command: vi.fn(async () => success({})), stores: new Map() });
+		setFocusedSessionRuntime("plugin-submit");
+		try {
+			for (const message of [`/${name}`, `/${name} off`]) {
+				expect(
+					planComposerSubmit({ message, images: [], isStreaming: true, mode: "prompt", commands: [] }),
+				).toEqual({ kind: "handled" });
+			}
+			await Promise.resolve();
+			expect(customize.mock.calls).toEqual([
+				["plugin-submit", true],
+				["plugin-submit", false],
+			]);
+			expect(unrelated).not.toHaveBeenCalled();
+			expect(omp.rpc.prompt).not.toHaveBeenCalled();
+		} finally {
+			deleteSessionRuntime("plugin-submit");
+			useAppPluginsStore.getState().close();
+			usePluginStudioStore.getState().close();
+		}
+	});
 	it("handles customize-notch on/off locally before discovery, even while streaming", async () => {
 		const omp = installMockOmp();
 		const customize = vi.fn(async (_tabId: string, enabled: boolean) => ({ enabled }));

@@ -4,7 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta
 			http-equiv="Content-Security-Policy"
-			content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: wisa-wallpaper:; media-src 'self' blob: wisa-wallpaper:; connect-src 'self'; worker-src 'self' blob:"
+			content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: wisa-wallpaper:; media-src 'self' blob: wisa-wallpaper:; connect-src 'self'; worker-src 'self' blob:; frame-src wisa-plugin:"
 		/>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<link rel="icon" type="image/png" sizes="32x32" href="./wisa-icon-32.png" />
@@ -16,6 +16,11 @@
 			   before this style is parsed; inline wins until applyTheme clears it. */
 			html {
 				background: #f5f4f1;
+			}
+			@media (prefers-color-scheme: dark) {
+				html {
+					background: #171716;
+				}
 			}
 		</style>
 	</head>

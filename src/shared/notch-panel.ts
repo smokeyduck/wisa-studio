@@ -1,5 +1,6 @@
 import type { AgentNotchSettings, NotchAgent } from "./agent-notch";
 import { NOTCH_AGENTS } from "./agent-notch";
+import type { NotchSessionPhase } from "./notch-session";
 
 export const NOTCH_PANEL_CHANNELS = {
 	get: "notch-panel:get",
@@ -31,6 +32,12 @@ export interface PanelSession {
 	waiting: boolean;
 	tool: string;
 	preview: string;
+	phase: NotchSessionPhase;
+	provider: string;
+	model: string;
+	detail: string;
+	updatedAt: number;
+	startedAt: number | null;
 }
 export interface NotchPanelState {
 	settings: AgentNotchSettings;
@@ -69,6 +76,11 @@ export interface PanelEvent {
 	questions: PanelQuestion[] | null;
 	supported: boolean;
 	always: boolean;
+	phase: NotchSessionPhase | null;
+	provider: string;
+	model: string;
+	updatedAt: number | null;
+	startedAt: number | null;
 }
 const EVENTS: Record<string, true> = {
 	WisaSnapshot: true,
@@ -85,6 +97,9 @@ const EVENTS: Record<string, true> = {
 const record = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown, max = 12000): string => (typeof value === "string" ? value.slice(0, max) : "");
+const phases: readonly string[] = ["idle", "working", "waiting", "retrying", "compacting", "done", "failed"];
+const timestamp = (value: unknown): number | null =>
+	typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 253402300799000 ? value : null;
 /** Copies only the supported wire fields; arbitrary hook payloads never cross into the renderer. */
 export function parsePanelEvent(value: unknown): PanelEvent | null {
 	if (
@@ -139,10 +154,13 @@ export function parsePanelEvent(value: unknown): PanelEvent | null {
 	}
 	const requestId = text(value._request_id, 1024);
 	if (value.hook_event_name === "PermissionRequest" && (!requestId || requestId !== value._request_id)) return null;
-	const detail = [text(input.command), text(input.description), text(input.diff), text(value.message)]
-		.filter(Boolean)
-		.join("\n")
-		.slice(0, 24000);
+	const detail =
+		value.hook_event_name === "WisaSnapshot"
+			? text(value.detail, 400)
+			: [text(input.command), text(input.description), text(input.diff), text(value.message)]
+					.filter(Boolean)
+					.join("\n")
+					.slice(0, 24000);
 	return {
 		kind: value.hook_event_name,
 		sessionId: value.session_id,
@@ -157,6 +175,12 @@ export function parsePanelEvent(value: unknown): PanelEvent | null {
 		questions,
 		supported: tool !== "AskUserQuestion" || questions !== null,
 		always: Array.isArray(value.permission_suggestions) && value.permission_suggestions.length > 0,
+		phase:
+			typeof value.status === "string" && phases.includes(value.status) ? (value.status as NotchSessionPhase) : null,
+		provider: text(value.provider, 256),
+		model: text(value.model, 512),
+		updatedAt: timestamp(value.updated_at),
+		startedAt: timestamp(value.started_at),
 	};
 }
 export function validPanelAnswer(request: PanelRequest, value: unknown): value is Record<string, string> {

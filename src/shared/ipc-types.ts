@@ -4,13 +4,16 @@
  */
 
 import type { AgentNotchApi } from "./agent-notch";
+import type { AppPluginsApi } from "./app-plugins";
 import type { CollabAutoStartMode, CollabPhoneEntry, CollabPhoneSnapshot } from "./collab-phone";
 import type { DocumentPreviewResult } from "./document-preview";
-import type { Language } from "./languages";
+import type { Language, LanguagePreference } from "./languages";
 import type { LaunchProfile } from "./launch-profile";
 import type { SessionModelOverride } from "./model-restore";
+import type { NetworkStatus } from "./network-status";
 import type { NotchAppsApi } from "./notch-apps";
 import type { PluginEffects } from "./plugin-effects";
+import type { PluginStudioApi } from "./plugin-studio";
 import type { RunReport } from "./scheduler-types";
 import type {
 	IpcSkillsCommunityCatalogResult,
@@ -295,6 +298,7 @@ export const IPC_COMMANDS = {
 	PHONE_HUB_STATE: "phone-hub:state",
 	WALLPAPER_GET: "wallpaper:get",
 	WALLPAPER_CHOOSE: "wallpaper:choose",
+	WALLPAPER_SELECT_COMMUNITY: "wallpaper:select-community",
 	WALLPAPER_CLEAR: "wallpaper:clear",
 	/** Get GUI preferences */
 	PREFS_GET: "prefs:get",
@@ -1346,11 +1350,17 @@ export interface CaptionColors {
 export interface OmpApi {
 	notch: AgentNotchApi;
 	notchApps: NotchAppsApi;
+	pluginStudio: PluginStudioApi;
+	appPlugins: AppPluginsApi;
 	wallpaper: WallpaperApi;
 	/** `process.platform`: which window controls sit over the header. */
 	platform: string;
 	/** Native startup language, resolved before the first renderer paint. */
 	initialLanguage?: Language;
+	/** Saved choice, absent for legacy/new profiles; automatic detection is not a manual language. */
+	initialLanguagePreference?: LanguagePreference;
+	/** OS detection independent of the saved choice, for switching back to automatic. */
+	systemLanguage?: Language;
 	windowChrome: {
 		isFullScreen(): Promise<boolean>;
 		onFullScreenChange(callback: (fullScreen: boolean) => void): () => void;
@@ -1735,6 +1745,9 @@ export interface OmpApi {
 	};
 	system: {
 		info(): Promise<SystemInfo>;
+		/** Consent-gated ASN lookup; never includes public IP or location. */
+		networkStatus(): Promise<NetworkStatus>;
+		onNetworkStatusChanged(callback: () => void): () => void;
 		openExternal(url: string): Promise<void>;
 		fetchRemoteImage(url: string): Promise<string | null>;
 		/** Open a file in the system editor; relative paths resolve against the workspace. */
@@ -1806,7 +1819,7 @@ export interface OmpApi {
 		get(key?: string): Promise<unknown>;
 		set(key: string, value: unknown): Promise<void>;
 		resetSettings(): Promise<"restarting" | "busy" | "offline" | "saved">;
-		onLanguageChanged(callback: (language: Language) => void): () => void;
+		onLanguageChanged(callback: (preference: LanguagePreference) => void): () => void;
 		/** Fires in every window after any window saves shortcut changes. */
 		onKeymapChanged(callback: () => void): () => void;
 		windowToggleStatus(): Promise<IpcWindowToggleStatus>;

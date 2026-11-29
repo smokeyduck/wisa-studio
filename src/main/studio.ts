@@ -9,8 +9,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, desktopCapturer, nativeImage, session, webContents } from "electron";
 import Store from "electron-store";
+import { APP_PLUGINS_CHANNELS } from "../shared/app-plugins";
 import type { SessionKind } from "../shared/ipc-types";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
+import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
+import { AppPluginAuthoring } from "./app-plugin-authoring";
+import { registerAppPluginHost } from "./app-plugin-host";
 import { installQuitGuard, requestQuit } from "./app-quit";
 import { BROWSER_USE_TOOL, BrowserUseHost } from "./browser-use-host";
 import { BrowserUseRuntime } from "./browser-use-runtime";
@@ -30,6 +34,7 @@ import { createMenu } from "./menu";
 import { NotchApps } from "./notch-apps";
 import { NotchCustomizeHost } from "./notch-customize-host";
 import { PhoneHub } from "./phone-hub";
+import { PluginStudio } from "./plugin-studio";
 import { dropUnsupportedProxies, type ProxyResolution, resolveProxyForSpawn } from "./proxy-env";
 import { writeRuntimeLog } from "./runtime-log";
 import { SchedulerHost } from "./scheduler/host";
@@ -299,7 +304,31 @@ app.whenReady().then(() => {
 		},
 	});
 	notchApps = apps;
-	const customize = new NotchCustomizeHost((args, owner, signal) => apps.execute(args, owner, signal));
+	// Load draft storage only on first use; a corrupt draft store must not block Studio startup.
+	let pluginStudio: PluginStudio | undefined;
+	const getPluginStudio = () => {
+		pluginStudio ??= new PluginStudio(join(app.getPath("userData"), "plugin-studio"), snapshot => {
+			for (const win of windowManager.getAllWindows()) {
+				if (!win.isDestroyed()) win.webContents.send(PLUGIN_STUDIO_CHANNELS.changed, snapshot);
+			}
+		});
+		return pluginStudio;
+	};
+	const appPluginDrafts = new AppPluginAuthoring(join(app.getPath("userData"), "app-plugin-drafts"), snapshot => {
+		for (const win of windowManager.getAllWindows()) {
+			if (!win.isDestroyed()) win.webContents.send(APP_PLUGINS_CHANNELS.draftsChanged, snapshot);
+		}
+	});
+	const customize = new NotchCustomizeHost(
+		(args, owner, signal) => apps.execute(args, owner, signal),
+		(args, signal) => {
+			signal.throwIfAborted();
+			if (!["list", "read", "save", "example", "rollback"].includes(String(args.action)))
+				throw new Error("Plugin authoring tools cannot install, export, import or delete plugins");
+			return getPluginStudio().execute(args);
+		},
+		(args, signal) => appPluginDrafts.execute(args, signal),
+	);
 	notchCustomize = customize;
 	if (app.isPackaged && process.env.WISA_BROWSER_USE_AUTO_UPDATE !== "0") {
 		const checkBrowserUpdate = () => {
@@ -486,6 +515,22 @@ app.whenReady().then(() => {
 		browserUse: browserHost,
 		notchApps: apps,
 		notchCustomize: customize,
+		getPluginStudio,
+	});
+	registerAppPluginHost({
+		directory: join(app.getPath("userData"), "app-plugins"),
+		windows: () => windowManager.getAllWindows(),
+		authoring: {
+			drafts: appPluginDrafts,
+			authorize: (owner, tabId) => {
+				const sidecar = sidecarPool.sidecarForTab(owner, tabId);
+				if (!sidecar?.allowsInteractiveHostTools)
+					throw new Error("Plugin authoring tab is not owned or interactive");
+				const current = customize.sessionGuard(tabId);
+				return () => sidecarPool.sidecarForTab(owner, tabId) === sidecar && current();
+			},
+			customize: (tabId, enabled) => customize.setEnabled(tabId, enabled, "app-plugin"),
+		},
 	});
 	schedulerHost?.start();
 

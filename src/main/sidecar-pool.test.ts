@@ -3,7 +3,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { BrowserWindow } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { IPC_EVENTS, type IpcTabStatusPayload, type IpcTabWorktree } from "../shared/ipc-types";
-import type { RpcCommand, RpcResponse, SessionInfoUpdateFrame, SidecarStatus } from "../shared/rpc-types";
+import type {
+	RpcCommand,
+	RpcResponse,
+	RpcSessionState,
+	SessionInfoUpdateFrame,
+	SidecarStatus,
+} from "../shared/rpc-types";
 import { notchResponse } from "./agent-notch-state";
 import type { SidecarManager } from "./sidecar";
 import { SidecarPool } from "./sidecar-pool";
@@ -111,6 +117,7 @@ interface FakeWindow {
 	sent: Array<{ channel: string; data: unknown }>;
 	close(): void;
 	sentTo(channel: string): Array<{ channel: string; data: unknown }>;
+	closedListeners(): number;
 }
 
 /** Minimal BrowserWindow stand-in: captured sends + a triggerable "closed". */
@@ -127,10 +134,12 @@ function fakeWindow(id: number): FakeWindow {
 		},
 		isDestroyed: () => destroyed,
 		once: (event: string, listener: () => void) => emitter.once(event, listener),
+		off: (event: string, listener: () => void) => emitter.off(event, listener),
 	} as unknown as BrowserWindow;
 	return {
 		win,
 		sent,
+		closedListeners: () => emitter.listenerCount("closed"),
 		close: () => {
 			destroyed = true;
 			emitter.emit("closed");
@@ -326,7 +335,13 @@ describe("SidecarPool tabs", () => {
 		const outcomes = () =>
 			fw.sentTo(IPC_EVENTS.TAB_STATUS).map(s => {
 				const data = s.data as IpcTabStatusPayload;
-				return [data.status, data.attention, data.attentionDetail, data.retry?.attempt ?? data.retry, data.settledRun];
+				return [
+					data.status,
+					data.attention,
+					data.attentionDetail,
+					data.retry?.attempt ?? data.retry,
+					data.settledRun,
+				];
 			});
 
 		b?.emit("events", [
@@ -832,6 +847,7 @@ describe("SidecarPool session ownership (F-OWN)", () => {
 		expect(response?.success).toBe(true);
 		expect(sidecar?.rpcCommands).toEqual([
 			{ type: "set_session_name", name: "Renamed", sessionPath: "/sessions/s.jsonl" },
+			{ type: "get_state" },
 		]);
 
 		sidecar?.emitAgentEvents(["agent_start"]);
@@ -1070,7 +1086,9 @@ describe("workspace_peer", () => {
 		expect(call(a, "status").error).toBe(true);
 		split();
 		b.emitAgentEvents(["agent_start"]);
-		b.emit("events", [{ type: "tool_execution_start", toolCallId: "tool", toolName: "read", args: { path: "private" } }]);
+		b.emit("events", [
+			{ type: "tool_execution_start", toolCallId: "tool", toolName: "read", args: { path: "private" } },
+		]);
 		expect(JSON.parse(call(a, "status").text)).toEqual({
 			sessionId: "second",
 			title: "Reviewer",
@@ -1490,6 +1508,28 @@ describe("parked partial message continuity", () => {
 	});
 });
 
+describe("SidecarPool released tab retention", () => {
+	it("detaches closed-window listeners after 100 tab open/close cycles", () => {
+		const { pool } = fakePool();
+		const fw = fakeWindow(1);
+		for (let index = 0; index < 100; index++) {
+			pool.acquire("/a", fw.win, `tab-${index}`);
+			pool.releaseTab(`tab-${index}`);
+		}
+		expect(pool.size).toBe(0);
+		expect(fw.closedListeners()).toBe(0);
+		pool.acquire("/a", fw.win, "remaining");
+		expect(fw.closedListeners()).toBe(1);
+		fw.close();
+		expect(pool.size).toBe(0);
+		const nextWindow = fakeWindow(2);
+		pool.acquire("/a", nextWindow.win, "shutdown");
+		expect(nextWindow.closedListeners()).toBe(1);
+		pool.disposeAll();
+		expect(nextWindow.closedListeners()).toBe(0);
+	});
+});
+
 describe("Notch request origin and single-use responses", () => {
 	it("approves only the captured tab with repeated titles; mirrored displays race once", () => {
 		const { pool, sidecars } = fakePool();
@@ -1587,6 +1627,32 @@ describe("Notch request origin and single-use responses", () => {
 		}
 	});
 
+	it("publishes one complete Notch snapshot per lifecycle event batch", () => {
+		const { pool, sidecars } = fakePool();
+		const fw = fakeWindow(1);
+		pool.acquire("/a", fw.win, "a");
+		const sidecar = sidecars[0]!;
+		sidecar.emitStatus("ready");
+		const snapshots: Array<{ phase: string | undefined; tools: string[] }> = [];
+		const unsubscribe = pool.subscribeNotch(() => {
+			const session = pool.notchSessions()[0]!;
+			snapshots.push({ phase: session.phase, tools: session.tools });
+		});
+		for (let index = 0; index < 100; index++) {
+			sidecar.emit("events", [
+				{ type: "agent_start" },
+				{ type: "tool_execution_start", toolCallId: "tool", toolName: "read", args: {} },
+			]);
+			sidecar.emit("events", [{ type: "tool_execution_end", toolCallId: "tool" }, { type: "agent_end" }]);
+		}
+		expect(snapshots).toHaveLength(200);
+		expect(snapshots.slice(0, 2)).toEqual([
+			{ phase: "working", tools: ["read"] },
+			{ phase: "done", tools: [] },
+		]);
+		unsubscribe();
+	});
+
 	it("publishes Computer Use and completed assistant previews, not individual text deltas", () => {
 		const { pool, sidecars } = fakePool();
 		const fw = fakeWindow(1);
@@ -1616,6 +1682,148 @@ describe("Notch request origin and single-use responses", () => {
 		]);
 		expect(pool.notchSessions()[0]!.preview).toBe("Complete");
 		unsubscribe();
+	});
+});
+
+describe("Notch session facts", () => {
+	function setup() {
+		const { pool, sidecars } = fakePool();
+		const window = fakeWindow(1).win;
+		pool.acquire("/a", window, "a");
+		const sidecar = sidecars[0]!;
+		sidecar.emitStatus("ready");
+		sidecar.emitSessionInfo({ sessionId: "session-a" });
+		return { pool, sidecar, window, snapshot: () => pool.notchSessions()[0]! };
+	}
+	it("hydrates live work from actual RPC state without inventing completion from message count", () => {
+		const { pool, sidecar, snapshot } = setup();
+		const state = {
+			sessionId: "session-a",
+			isStreaming: true,
+			isCompacting: false,
+			messageCount: 20,
+		} as RpcSessionState;
+		pool.noteNotchState("a", state);
+		expect(snapshot()).toMatchObject({ phase: "working", startedAt: null });
+		pool.noteNotchState("a", { ...state, isStreaming: false, isCompacting: true });
+		expect(snapshot().phase).toBe("compacting");
+		pool.noteNotchState("a", { ...state, isStreaming: false });
+		expect(snapshot().phase).toBe("idle");
+		sidecar.emitAgentEvents(["agent_start", "agent_end"]);
+		pool.noteNotchState("a", state);
+		expect(snapshot().phase).toBe("done");
+	});
+	it("keeps never-run idle, terminal done, retry and maintenance distinct with stable timers", () => {
+		const { sidecar, snapshot } = setup();
+		expect(snapshot()).toMatchObject({ phase: "idle", startedAt: null });
+		const idleTime = snapshot().updatedAt;
+		expect(snapshot().updatedAt).toBe(idleTime);
+		sidecar.emitAgentEvents(["agent_start"]);
+		const startedAt = snapshot().startedAt;
+		expect(snapshot()).toMatchObject({ phase: "working", startedAt });
+		sidecar.emit("events", [
+			{ type: "auto_retry_start", attempt: 1, maxAttempts: 2, delayMs: 20, errorMessage: "busy" },
+		]);
+		expect(snapshot()).toMatchObject({ phase: "retrying", startedAt });
+		sidecar.emitAgentEvents(["agent_start"]);
+		expect(snapshot().startedAt).toBe(startedAt);
+		sidecar.emit("events", [{ type: "auto_retry_end", success: true }]);
+		sidecar.emit("events", [{ type: "agent_end", isTerminal: false }]);
+		expect(snapshot().phase).toBe("idle");
+		sidecar.emit("events", [{ type: "agent_end", isTerminal: true, messages: [] }]);
+		expect(snapshot().phase).toBe("done");
+		sidecar.emitAgentEvents(["auto_compaction_start"]);
+		expect(snapshot().phase).toBe("compacting");
+		sidecar.emitAgentEvents(["auto_compaction_end"]);
+		sidecar.emit("events", [{ type: "manual_compaction_start", mode: "handoff" }]);
+		expect(snapshot().phase).toBe("compacting");
+		sidecar.emitAgentEvents(["manual_compaction_end"]);
+		expect(snapshot().phase).toBe("done");
+	});
+	it("preserves failures without a preview, bounds/redacts details, and prioritizes pending approval", () => {
+		const { sidecar, snapshot } = setup();
+		sidecar.emitAgentEvents(["agent_start"]);
+		sidecar.emit("events", [
+			{
+				type: "agent_end",
+				messages: [
+					{
+						role: "assistant",
+						content: [],
+						stopReason: "error",
+						errorMessage: `Bearer private-token token=private-secret https://user:pass@host/?key=secret ${"x".repeat(500)}`,
+					},
+				],
+			},
+		]);
+		expect(snapshot().phase).toBe("failed");
+		expect(snapshot().detail!.length).toBeLessThanOrEqual(400);
+		expect(snapshot().detail).not.toMatch(/private-token|private-secret|user:pass|key=secret/);
+		sidecar.emitExtensionUi("approve");
+		expect(snapshot().phase).toBe("waiting");
+		const request = snapshot().requests[0]!;
+		request.respond({ type: "extension_ui_response", id: "approve", confirmed: false });
+		expect(snapshot().phase).toBe("failed");
+		sidecar.emit("events", [{ type: "agent_end", messages: [] }]);
+		expect(snapshot().phase).toBe("failed");
+	});
+	it("uses only RPC provider/model and rejects stale epochs across switch, restart and release", () => {
+		const { pool, sidecar, snapshot } = setup();
+		const state = {
+			sessionId: "session-a",
+			model: { provider: "custom", id: "m1", name: "Model One" },
+		} as RpcSessionState;
+		pool.noteNotchState("a", state);
+		expect(snapshot()).toMatchObject({ provider: "custom", model: "Model One" });
+		const epoch = pool.notchStateEpoch("a");
+		const finish = pool.beginPeerSessionChange("a")!;
+		pool.noteNotchState("a", state, epoch);
+		expect(snapshot().provider).toBeUndefined();
+		sidecar.emitSessionInfo({ sessionId: "session-b" });
+		finish(true);
+		pool.noteNotchState("a", state);
+		expect(snapshot().model).toBeUndefined();
+		pool.noteNotchState("a", {
+			...state,
+			sessionId: "session-b",
+			model: { ...state.model!, provider: "google", name: "Gemini" },
+		});
+		expect(snapshot()).toMatchObject({ provider: "google", model: "Gemini" });
+		pool.noteNotchState("a", { ...state, sessionId: "session-b", model: null });
+		expect(snapshot().provider).toBeUndefined();
+		sidecar.emitStatus("restarting");
+		sidecar.emitStatus("ready");
+		expect(snapshot()).toMatchObject({ phase: "idle", startedAt: null });
+		expect(snapshot().model).toBeUndefined();
+		pool.disposeAll();
+		pool.noteNotchState("a", state);
+		expect(pool.notchSessions()).toEqual([]);
+	});
+	it("coalesces model/fallback/config invalidations in a parked tab without querying for tools", async () => {
+		const { pool, sidecar, window, snapshot } = setup();
+		pool.acquire("/b", window, "b");
+		pool.setActiveTab(window, "b");
+		const command = vi.spyOn(sidecar.rpcClient, "command").mockResolvedValue({
+			type: "response",
+			command: "get_state",
+			success: true,
+			data: { sessionId: "session-a", model: { provider: "anthropic", id: "claude", name: "Claude" } },
+		});
+		sidecar.emit("events", [
+			{ type: "model_changed" },
+			{ type: "retry_fallback_succeeded", model: "not-authoritative", role: "default" },
+		]);
+		sidecar.emit("configUpdate", {});
+		const first = Promise.withResolvers<void>();
+		queueMicrotask(first.resolve);
+		await first.promise;
+		const second = Promise.withResolvers<void>();
+		queueMicrotask(second.resolve);
+		await second.promise;
+		expect(command).toHaveBeenCalledTimes(1);
+		expect(snapshot()).toMatchObject({ provider: "anthropic", model: "Claude" });
+		sidecar.emit("events", [{ type: "tool_execution_start", toolCallId: "t", toolName: "gemini", args: {} }]);
+		expect(command).toHaveBeenCalledTimes(1);
 	});
 });
 

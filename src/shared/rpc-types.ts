@@ -1338,7 +1338,13 @@ export interface RpcMemoryOverview {
 	knowledge:
 		| { source: "local"; vaultEnabled: boolean }
 		| { source: "obsidian"; vault: string; status: "disabled" | "unavailable" }
-		| { source: "obsidian"; vault: string; status: "ready"; notes: RpcMemoryListEntry[]; lessons: RpcMemoryListEntry[] };
+		| {
+				source: "obsidian";
+				vault: string;
+				status: "ready";
+				notes: RpcMemoryListEntry[];
+				lessons: RpcMemoryListEntry[];
+		  };
 	summary: string;
 	full: string;
 	playbooks: Array<{ name: string; description: string; content: string }>;
@@ -1357,12 +1363,11 @@ export interface RpcMemoryOverview {
 
 export type RpcMemoryEdit =
 	| { kind: "knowledge-source"; vault: string | null; previous: string | null }
-	| ({ kind: "knowledge-entry"; vault: string } &
-		(
+	| ({ kind: "knowledge-entry"; vault: string } & (
 			| { action: "add"; entryKind: "note" | "lesson"; text: string }
 			| { action: "update"; line: string; text: string }
 			| { action: "delete"; line: string }
-		))
+	  ))
 	| { kind: "note"; action: "add"; text: string }
 	| { kind: "note" | "lesson"; action: "update"; line: string; text: string; context?: string }
 	| { kind: "note" | "lesson"; action: "delete"; line: string }
@@ -2591,6 +2596,8 @@ export interface SessionStats {
 		acuCost: number;
 	};
 	routedModels?: Record<string, number>;
+	/** Models with recorded usage throughout the journal, including pre-compaction history. */
+	usedModels?: Array<{ provider: string; model: string }>;
 	contextUsage?: ContextUsage;
 	/** What the next request finds in the prompt cache (`/session`'s Prompt Cache section); absent when omp cannot tell. */
 	promptCache?: PromptCacheStatus;

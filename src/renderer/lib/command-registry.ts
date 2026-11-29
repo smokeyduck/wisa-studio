@@ -32,9 +32,11 @@ import type {
 } from "../../shared/rpc-types";
 import { hydrateSession, hydrateTabSession } from "../hooks/use-rpc-events";
 import { newSessionNow } from "../hooks/use-session-switch";
+import { useAppPluginsStore } from "../stores/app-plugins";
 import { openHandoffDialog } from "../stores/fork-handoff";
 import { useMessagesStore } from "../stores/messages";
 import { useModelStore } from "../stores/model";
+import { usePluginStudioStore } from "../stores/plugin-studio";
 import { useSchedulerStore } from "../stores/scheduler";
 import { type SessionStore, useSessionStore } from "../stores/session";
 import { useSettingsStore } from "../stores/settings";
@@ -1642,6 +1644,62 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 						},
 					},
 	});
+	for (const appPlugin of [true, false])
+		add({
+			name: appPlugin ? "customize-plugin" : "customize-agent-pack",
+			label: t(appPlugin ? "cmd.customizePlugin" : "cmd.customizeAgentPack"),
+			description: t(appPlugin ? "cmd.customizePlugin.desc" : "cmd.customizeAgentPack.desc"),
+			category: "extensions",
+			affordance:
+				ctx.tabKind === "chat"
+					? { kind: "unavailable", reason: t("unavailable.chatSession") }
+					: {
+							kind: "action",
+							run: async args => {
+								if (!runtime || sessionRuntime(runtime.tabId) !== runtime)
+									throw new Error(t("app.actionFailed"));
+								const generation = runtime.sessionGeneration;
+								const session = sessionRuntimeStore<SessionStore>(runtime.tabId, "session");
+								const sessionId = session?.getState().sessionId;
+								const request = args?.trim() ?? "";
+								const enabled = request.toLowerCase() !== "off";
+								const result = await (appPlugin ? window.omp.appPlugins : window.omp.pluginStudio).customize(
+									runtime.tabId,
+									enabled,
+								);
+								if (
+									sessionRuntime(runtime.tabId) !== runtime ||
+									runtime.sessionGeneration !== generation ||
+									session?.getState().sessionId !== sessionId
+								)
+									throw new Error(t("app.actionFailed"));
+								toast({
+									variant: "info",
+									message: t(
+										appPlugin
+											? result.enabled
+												? "appPlugins.customizeEnabled"
+												: "appPlugins.customizeDisabled"
+											: result.enabled
+												? "pluginStudio.enabled"
+												: "pluginStudio.disabled",
+									),
+								});
+								if (!result.enabled) return;
+								if (request && request.toLowerCase() !== "on") {
+									if (appPlugin) useAppPluginsStore.getState().close();
+									else usePluginStudioStore.getState().close();
+									const response = await boundRpc.prompt(
+										t(appPlugin ? "appPlugins.request" : "pluginStudio.request", { request }),
+									);
+									if (!response.success) throw new Error(response.error ?? t("app.actionFailed"));
+								} else if (appPlugin) {
+									useUiStore.getState().returnToConversation();
+									useAppPluginsStore.getState().showManager(runtime.tabId);
+								} else usePluginStudioStore.getState().show(runtime.tabId);
+							},
+						},
+		});
 
 	// ═══════════════════════════════════════════════════════════════════
 	// NATIVE INTERACTIVE SURFACES
@@ -2046,7 +2104,7 @@ function isLegacyBrowserCommand(command: AvailableCommand): boolean {
  */
 export function withGuiNativeCommands(commands: AvailableCommand[]): AvailableCommand[] {
 	const supported = commands.filter(command => !isLegacyBrowserCommand(command));
-	for (const name of ["goal", "phone", "tutorial", "customize-notch"]) {
+	for (const name of ["goal", "phone", "tutorial", "customize-notch", "customize-plugin", "customize-agent-pack"]) {
 		if (
 			supported.some(
 				command => command.name === name || command.aliases?.some(alias => alias.toLowerCase() === name),

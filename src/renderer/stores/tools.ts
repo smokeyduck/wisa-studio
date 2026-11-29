@@ -331,6 +331,20 @@ export const createToolsStore = () => {
 						runningEntryKeyByCallId.delete(event.toolCallId);
 						break;
 					}
+					case "agent_end": {
+						if (event.isTerminal === false) break;
+						const endTime = Date.now();
+						for (const [key, entry] of tools ?? get().activeTools) {
+							if (entry.status === "pending" || entry.status === "running") {
+								writable().set(key, { ...entry, status: "aborted", endTime });
+							}
+						}
+						if (unnamedStreamKeys.size > 0) dropUnnamedStreamEntries(writable());
+						streamEntryKeysByIndex.clear();
+						queuedExecutionKeysByCallId.clear();
+						runningEntryKeyByCallId.clear();
+						break;
+					}
 					default:
 						break;
 				}

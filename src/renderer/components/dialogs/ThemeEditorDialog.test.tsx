@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, type Mock, vi } from "vitest";
 import type { IpcSaveCustomThemeRequest, IpcSaveCustomThemeResult } from "../../../shared/ipc-types";
 import { I18nProvider } from "../../lib/i18n";
 import { componentColor } from "../../lib/theme-generator";
-import { customTheme, setCustomThemes, THEMES } from "../../lib/themes";
+import { customTheme, resolveThemeSelection, setCustomThemes, THEMES } from "../../lib/themes";
 import { loadCustomThemes, useCustomThemesStore } from "../../stores/custom-themes";
 import { useToastStore } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
@@ -44,6 +44,7 @@ let root: Root;
 let save: Mock<(request: IpcSaveCustomThemeRequest) => Promise<IpcSaveCustomThemeResult>>;
 let trash: Mock;
 let prefsSet: Mock;
+let prefsGet: Mock;
 
 async function flush(): Promise<void> {
 	await act(async () => {
@@ -121,8 +122,9 @@ beforeEach(() => {
 	});
 	trash = vi.fn(async () => ({ ok: true, themes: { dir: "/themes", files: [] } }));
 	prefsSet = vi.fn(async () => {});
+	prefsGet = vi.fn(async () => "dark");
 	(window as unknown as { omp: unknown }).omp = {
-		prefs: { get: vi.fn(async () => "dark"), set: prefsSet },
+		prefs: { get: prefsGet, set: prefsSet },
 		themes: { save, delete: trash },
 	};
 	useToastStore.setState({ toasts: [] });
@@ -156,6 +158,18 @@ it("saves a new theme as the tokens it changes and puts it on screen", async () 
 	expect(customTheme("custom:my-theme")?.tokens["--omp-accent"]).toBe("#e06c75");
 	expect(prefsSet).toHaveBeenCalledWith("themeName", "custom:my-theme");
 	expect(useUiStore.getState().themeEditor).toBeNull();
+});
+
+it("starts a new custom theme from the complete community palette", async () => {
+	prefsGet.mockResolvedValue("community:earth-at-night");
+	const expected = resolveThemeSelection("community:earth-at-night");
+	useUiStore.setState({ themeEditor: { selection: null } });
+	await mount();
+	expect(field("Accent").value).toBe(componentColor(expected.tokens, "accent"));
+	await click(buttons("Save theme")[0]);
+	expect(save).toHaveBeenCalledTimes(1);
+	expect(customTheme("custom:my-theme")?.tokens).toEqual(expected.tokens);
+	expect(prefsSet).toHaveBeenCalledWith("themeName", "custom:my-theme");
 });
 
 it("changes a saved theme in its own file and deletes it only after asking", async () => {

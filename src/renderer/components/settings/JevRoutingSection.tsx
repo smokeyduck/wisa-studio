@@ -159,6 +159,7 @@ export function JevRoutingSection({ open, roles, onRefresh }: JevRoutingSectionP
 				)}
 				<p className="text-omp-sm text-[var(--omp-muted)]">{t("modelRoles.jev.description")}</p>
 			</div>
+			<p className="text-omp-sm leading-relaxed text-[var(--omp-muted)]">{t("modelRoles.jev.alternative")}</p>
 			{/* Keep sign-in reachable without expanding technical details. */}
 			<div hidden={provider?.authenticated}>
 				{provider ? (

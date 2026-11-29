@@ -37,6 +37,7 @@ export const NOTCH_TAB_ID = "notch";
 export const ADVANCED_TAB_ID = "advanced";
 export const SHORTCUTS_TAB_ID = "shortcuts";
 export const APP_HELP_TAB_ID = "app-help";
+export const ABOUT_TAB_ID = "about";
 
 export const MANAGEMENT_TAB_IDS = new Set([
 	SKILLS_TAB_ID,
@@ -59,6 +60,7 @@ export function isAgentSchemaTab(tab: string, schema: { tabs: { id: string }[] }
 		tab !== SHORTCUTS_TAB_ID &&
 		tab !== NOTCH_TAB_ID &&
 		tab !== APP_HELP_TAB_ID &&
+		tab !== ABOUT_TAB_ID &&
 		tab !== ADVANCED_TAB_ID
 	);
 }
@@ -101,7 +103,7 @@ export function buildSettingsNavGroups(
 			items: [
 				{ id: SKILLS_TAB_ID, label: "Skills" },
 				{ id: MCP_TAB_ID, label: "MCP" },
-				{ id: RESOURCES_TAB_ID, label: "Plugins & resources" },
+				{ id: RESOURCES_TAB_ID, label: "Agent Packs & resources" },
 				{ id: HOOKS_TAB_ID, label: "Hooks" },
 				{ id: COMMANDS_TAB_ID, label: "Commands" },
 			],
@@ -131,6 +133,7 @@ export function buildSettingsNavGroups(
 		if (!schema?.entries.some(entry => entry.tab === tab.id && isSettingSupportedInGui(entry))) continue;
 		groups.find(group => group.id === (owners[tab.id] ?? "system"))?.items.push(tab);
 	}
+	groups.find(group => group.id === "system")?.items.push({ id: ABOUT_TAB_ID, label: "About & author" });
 	return groups.filter(group => group.items.length > 0);
 }
 
@@ -210,6 +213,11 @@ export const GUI_SETTING_SEARCH_ITEMS = [
 		aliases: "notifications notify focused focus 通知 聚焦 前台 уведомления фокус",
 	},
 	{
+		id: "networkLookup",
+		labelKey: "settings.gui.networkLookup",
+		aliases: "network ISP ASN provider VNPT Viettel FPT internet privacy nhà mạng 网络 运营商 сеть провайдер เครือข่าย",
+	},
+	{
 		id: "agentNotch",
 		tabId: NOTCH_TAB_ID,
 		labelKey: "notch.title",
@@ -220,11 +228,6 @@ export const GUI_SETTING_SEARCH_ITEMS = [
 		id: "thinkingExpanded",
 		labelKey: "settings.gui.thinkingExpanded",
 		aliases: "thinkingExpanded reasoning thinking 思考 推理",
-	},
-	{
-		id: "transcriptDetail",
-		labelKey: "settings.gui.transcriptDetail",
-		aliases: "transcriptDetail tools detail transcript 对话 工具 过程",
 	},
 	{ id: "lineNumbers", labelKey: "codeblock.lineNumbers", aliases: "codeLineNumbers code lines 代码 行号" },
 	{
@@ -242,6 +245,13 @@ export const GUI_SETTING_SEARCH_ITEMS = [
 			"keymapOverrides keymapDisabled keyboard shortcuts hotkeys keybindings keys 快捷键 键盘 按键 горячие клавиши сочетания",
 	},
 	...APP_HELP_DESTINATIONS.map(item => ({ ...item, tabId: APP_HELP_TAB_ID })),
+	{
+		id: "about",
+		tabId: ABOUT_TAB_ID,
+		labelKey: "settings.tabs.about",
+		aliases:
+			"about author profile github smokeyduck facebook quochung.truong.1910 donate donation coffee cafe ca phe giới thiệu tác giả hồ sơ cà phê 介绍 作者 捐赠 咖啡 автор профиль поддержать кофе ผู้พัฒนา กาแฟ",
+	},
 	{
 		id: "launch",
 		tabId: ADVANCED_TAB_ID,

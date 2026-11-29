@@ -1,4 +1,14 @@
 import type { Language } from "../../../shared/languages";
+import { DE_GROUP_TITLES, DE_SETTINGS } from "./schema-de";
+import { ES_GROUP_TITLES, ES_SETTINGS } from "./schema-es";
+import { FR_GROUP_TITLES, FR_SETTINGS } from "./schema-fr";
+import { JA_GROUP_TITLES, JA_SETTINGS } from "./schema-ja";
+import { KO_GROUP_TITLES, KO_SETTINGS } from "./schema-ko";
+import { DE_SCHEMA_OPTION_TEXT } from "./schema-option-de";
+import { ES_SCHEMA_OPTION_TEXT } from "./schema-option-es";
+import { FR_SCHEMA_OPTION_TEXT } from "./schema-option-fr";
+import { JA_SCHEMA_OPTION_TEXT } from "./schema-option-ja";
+import { KO_SCHEMA_OPTION_TEXT } from "./schema-option-ko";
 import { RU_SCHEMA_OPTION_TEXT } from "./schema-option-ru";
 import { VI_SCHEMA_OPTION_TEXT } from "./schema-option-vi";
 import { ZH_SCHEMA_OPTION_TEXT } from "./schema-option-zh";
@@ -6,10 +16,63 @@ import { RU_GROUP_TITLES, RU_SETTINGS } from "./schema-ru";
 import { VI_GROUP_TITLES, VI_SETTINGS } from "./schema-vi";
 import { ZH_GROUP_TITLES, ZH_SETTINGS } from "./schema-zh";
 
+const ADDED_TRANSLATIONS = {
+	de: { settings: DE_SETTINGS, groups: DE_GROUP_TITLES, options: DE_SCHEMA_OPTION_TEXT },
+	es: { settings: ES_SETTINGS, groups: ES_GROUP_TITLES, options: ES_SCHEMA_OPTION_TEXT },
+	fr: { settings: FR_SETTINGS, groups: FR_GROUP_TITLES, options: FR_SCHEMA_OPTION_TEXT },
+	ja: { settings: JA_SETTINGS, groups: JA_GROUP_TITLES, options: JA_SCHEMA_OPTION_TEXT },
+	ko: { settings: KO_SETTINGS, groups: KO_GROUP_TITLES, options: KO_SCHEMA_OPTION_TEXT },
+};
+
+function addedTranslation(language: Language) {
+	return language === "de" || language === "es" || language === "fr" || language === "ja" || language === "ko"
+		? ADDED_TRANSLATIONS[language]
+		: undefined;
+}
+
+const TH_SKILL_SETTINGS: Record<string, { label: string; description: string }> = {
+	skillful: {
+		label: "แสดงรายการทักษะในพรอมต์",
+		description: "แสดงทักษะที่ใช้ได้ในพรอมต์ระบบ ปิดเพื่อประหยัดบริบท และเปลี่ยนแยกตามเซสชันได้ด้วย /skillful",
+	},
+	"skills.registryUrl": {
+		label: "รีจิสทรีทักษะ",
+		description: "รีจิสทรี Skillshare ที่คำสั่ง `omp skill` ใช้ติดตั้ง ค้นหา และเผยแพร่ทักษะ (https://host[:port])",
+	},
+	"skills.enabled": { label: "เปิดใช้ทักษะ", description: "เปิดหรือปิดการค้นหาและโหลดทักษะ" },
+	"skills.enableSkillCommands": { label: "คำสั่งทักษะ", description: "ลงทะเบียนทักษะเป็นคำสั่ง /skill:name" },
+	"skills.enableCodexUser": { label: "ทักษะผู้ใช้ Codex", description: "โหลดทักษะจาก ~/.codex/skills" },
+	"skills.enableClaudeUser": { label: "ทักษะผู้ใช้ Claude", description: "โหลดทักษะจาก ~/.claude/skills" },
+	"skills.enableClaudeProject": { label: "ทักษะโปรเจกต์ Claude", description: "โหลดทักษะจาก .claude/skills" },
+	"skills.enablePiUser": { label: "ทักษะผู้ใช้ Pi", description: "โหลดทักษะจาก ~/.omp/agent/skills" },
+	"skills.enablePiProject": { label: "ทักษะโปรเจกต์ Pi", description: "โหลดทักษะจาก .omp/skills" },
+	"skills.enableAgentsUser": {
+		label: "ทักษะผู้ใช้ Agent",
+		description: "โหลดทักษะจาก ~/.agent/skills และ ~/.agents/skills",
+	},
+	"skills.enableAgentsProject": {
+		label: "ทักษะโปรเจกต์ Agent",
+		description: "โหลดทักษะจาก .agent/skills และ .agents/skills",
+	},
+	"skills.customDirectories": { label: "โฟลเดอร์ทักษะเพิ่มเติม", description: "โฟลเดอร์กำหนดเองที่จะค้นหาทักษะเพิ่มเติม" },
+	"skills.ignoredSkills": { label: "ทักษะที่ไม่โหลด", description: "ไม่โหลดทักษะที่ชื่อตรงกับรูปแบบ glob เหล่านี้" },
+	"skills.includeSkills": {
+		label: "โหลดเฉพาะทักษะที่เลือก",
+		description: "เมื่อระบุรายการ จะโหลดเฉพาะทักษะที่ชื่อตรงกับรูปแบบ glob เหล่านี้",
+	},
+	"autolearn.enabled": {
+		label: "เรียนรู้อัตโนมัติ (ทดลอง)",
+		description: "หลังเอเจนต์หยุด เสนอให้บันทึกบทเรียนในหน่วยความจำ และสร้างหรือปรับปรุงทักษะที่ระบบจัดการแยกไว้",
+	},
+};
+
 export function settingTranslation(language: Language, path: string) {
+	const added = addedTranslation(language);
+	if (added) return added.settings[path];
 	if (language === "ru") return RU_SETTINGS[path];
 	if (language === "vi") return VI_SETTINGS[path];
 	if (language === "zh") return ZH_SETTINGS[path];
+	if (language === "th" && TH_SKILL_SETTINGS[path]) return TH_SKILL_SETTINGS[path];
 	if (path === "speech.enabled") {
 		return language === "th"
 			? { label: "อ่านออกเสียง", description: "อ่านคำตอบที่ส่งเข้ามาใหม่บนอุปกรณ์นี้" }
@@ -17,8 +80,15 @@ export function settingTranslation(language: Language, path: string) {
 	}
 	if (path === "speech.mode") {
 		return language === "th"
-			? { label: "โหมดการอ่านออกเสียง", description: "ทั้งหมด = ข้อความผู้ช่วยและผลลัพธ์เครื่องมือ; ผู้ช่วย = เฉพาะข้อความผู้ช่วย; ข้อความสุดท้าย = เมื่อจบรอบ" }
-			: { label: "Read-aloud mode", description: "All: assistant messages and tool results. Assistant: assistant messages only. Final: the last assistant message at the end of the run." };
+			? {
+					label: "โหมดการอ่านออกเสียง",
+					description: "ทั้งหมด = ข้อความผู้ช่วยและผลลัพธ์เครื่องมือ; ผู้ช่วย = เฉพาะข้อความผู้ช่วย; ข้อความสุดท้าย = เมื่อจบรอบ",
+				}
+			: {
+					label: "Read-aloud mode",
+					description:
+						"All: assistant messages and tool results. Assistant: assistant messages only. Final: the last assistant message at the end of the run.",
+				};
 	}
 	if (path === "speech.voice") {
 		return language === "th"
@@ -33,7 +103,11 @@ export function settingTranslation(language: Language, path: string) {
 	if (path === "stt.language") {
 		return language === "th"
 			? { label: "ภาษาการถอดเสียง", description: "ใช้ vi สำหรับภาษาเวียดนาม หรือเว้นว่างให้โมเดลตรวจจับภาษาเอง" }
-			: { label: "Dictation language", description: "Use vi for Vietnamese, or clear the input to request language detection. English-only models ignore this setting." };
+			: {
+					label: "Dictation language",
+					description:
+						"Use vi for Vietnamese, or clear the input to request language detection. English-only models ignore this setting.",
+				};
 	}
 	if (language === "th" && path === "task.judgeRouting") {
 		return {
@@ -52,6 +126,10 @@ export function settingTranslation(language: Language, path: string) {
 }
 
 export function schemaGroupTitle(language: Language, title: string): string {
+	const added = addedTranslation(language);
+	if (added) return added.groups[title] ?? title;
+	if (language === "th" && title === "Skills") return "ทักษะ";
+	if (language === "th" && title === "Commands & Skills") return "คำสั่งและทักษะ";
 	const titles =
 		language === "ru"
 			? RU_GROUP_TITLES
@@ -64,6 +142,8 @@ export function schemaGroupTitle(language: Language, title: string): string {
 }
 
 export function schemaOptionText(language: Language, text: string): string {
+	const added = addedTranslation(language);
+	if (added) return added.options[text] ?? text;
 	if (text === "All (messages + thinking)" && (language === "en" || language === "th"))
 		return language === "th" ? "ทั้งหมด (ข้อความและผลลัพธ์เครื่องมือ)" : "All (messages + tool results)";
 	const options =

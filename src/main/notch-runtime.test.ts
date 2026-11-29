@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AGENT_NOTCH_SETTINGS } from "../shared/agent-notch";
 import { startAgentNotch } from "./notch-runtime";
-import type { SidecarPool } from "./sidecar-pool";
+import type { NotchPoolSession, SidecarPool } from "./sidecar-pool";
 import type { WindowManager } from "./window";
 
 const mocks = vi.hoisted(() => ({
@@ -42,13 +42,13 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.clearAllMocks();
 });
-function setup() {
+function setup(sessions: NotchPoolSession[] = []) {
 	vi.stubGlobal("process", { ...process, platform: "win32" });
 	let update = () => {};
 	const writePreference = vi.fn();
 	const windowManager = { getAllWindows: () => [] } as unknown as WindowManager;
 	const pool = {
-		notchSessions: () => [],
+		notchSessions: () => sessions,
 		subscribeNotch: (callback: () => void) => {
 			update = callback;
 			return () => {};
@@ -129,5 +129,90 @@ describe("notch runtime approval ownership", () => {
 		expect(() => runtime.configure({ enabled: false })).toThrow("disk full");
 		expect(runtime.getState().settings.enabled).toBe(true);
 		expect(mocks.configure).not.toHaveBeenCalled();
+	});
+});
+
+describe("notch runtime session snapshots", () => {
+	it("propagates authoritative Wisa facts and deduplicates metadata changes", () => {
+		const session: NotchPoolSession = {
+			tabId: "wisa-a",
+			windowId: 1,
+			title: "Session",
+			cwd: "/project",
+			running: false,
+			tools: [],
+			preview: "",
+			requests: [],
+			provider: "google",
+			model: "Gemini",
+			phase: "failed",
+			detail: "Provider unavailable",
+			updatedAt: 120,
+			startedAt: 100,
+		};
+		const { update } = setup([session]);
+		expect(mocks.send).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				hook_event_name: "WisaSnapshot",
+				_agent: "wisa",
+				provider: "google",
+				model: "Gemini",
+				status: "failed",
+				detail: "Provider unavailable",
+				updated_at: 120,
+				started_at: 100,
+			}),
+		);
+		const count = mocks.send.mock.calls.length;
+		update();
+		expect(mocks.send).toHaveBeenCalledTimes(count);
+		session.model = "New Model";
+		update();
+		expect(mocks.send).toHaveBeenCalledTimes(count + 1);
+		expect(mocks.send).toHaveBeenLastCalledWith(expect.objectContaining({ model: "New Model", _agent: "wisa" }));
+	});
+	it.each([
+		["StopFailure", "failed"],
+		["Stop", "done"],
+		["SessionStart", "idle"],
+		["PermissionRequest", "waiting"],
+		["Notification", "waiting"],
+	])("preserves external %s status and metadata when replayed", (hook, status) => {
+		const { runtime } = setup();
+		mocks.event!({
+			_agent: "custom",
+			session_id: "external",
+			hook_event_name: hook,
+			model: "External Model",
+			detail: "Safe",
+		});
+		runtime.setCustomActive(true);
+		runtime.setCustomActive(false);
+		expect(mocks.send).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				hook_event_name: "WisaSnapshot",
+				_agent: "custom",
+				status,
+				model: "External Model",
+				detail: "Safe",
+			}),
+			undefined,
+		);
+	});
+	it("replays explicit external status rather than inferring completion from running=false", () => {
+		const { runtime } = setup();
+		mocks.event!({
+			_agent: "custom",
+			session_id: "external",
+			hook_event_name: "WisaSnapshot",
+			status: "failed",
+			running: false,
+		});
+		runtime.setCustomActive(true);
+		runtime.setCustomActive(false);
+		expect(mocks.send).toHaveBeenLastCalledWith(
+			expect.objectContaining({ status: "failed", running: false }),
+			undefined,
+		);
 	});
 });

@@ -137,7 +137,7 @@ export const VI_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"1000 lines": "1000 dòng",
 	Stable: "Ổn định",
 	Canary: "Canary",
-	"Don't check for plugin updates": "Không kiểm tra cập nhật Plugins",
+	"Don't check for plugin updates": "Không kiểm tra cập nhật gói Agent",
 	Notify: "Thông báo",
 	"Check on startup and notify when updates are available": "Kiểm tra khi khởi động và thông báo khi có bản cập nhật",
 	"Check on startup and auto-install updates": "Kiểm tra khi khởi động và tự động cài đặt bản cập nhật",

@@ -12,6 +12,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 	const project = path.join(profile, "project");
 	await fs.mkdir(userData, { recursive: true });
 	await fs.mkdir(project);
+	await fs.writeFile(path.join(project, "inspector-project.txt"), "Active project files\n");
 	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));
 	const env = {
 		...process.env,
@@ -21,20 +22,75 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-	const app = await electron.launch({ args: [path.resolve("out/main/index.js"), project], env });
+	const app = await electron.launch({ args: [".", project], env });
 	try {
-		const page = await app.firstWindow();
+		await expect
+			.poll(
+				() =>
+					app
+						.windows()
+						.some(page => !page.isClosed() && new URL(page.url()).pathname.endsWith("/renderer/index.html")),
+				{ timeout: 30_000 },
+			)
+			.toBe(true);
+		const page = app
+			.windows()
+			.find(page => !page.isClosed() && new URL(page.url()).pathname.endsWith("/renderer/index.html"));
+		if (!page) throw new Error("Studio main renderer did not open");
+		const mainWindow = await app.browserWindow(page);
 		const errors: string[] = [];
 		page.on("pageerror", error => errors.push(error.message));
 		await page.waitForFunction(() => window.omp?.rpc != null);
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
-		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 900));
+		await mainWindow.evaluate(window => window.setContentSize(1280, 900));
 		const firstTab = (await page.evaluate(() => window.omp.tabs.list()))[0].tabId;
+		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		const initialInspector = page.locator('.omp-session-pane[data-active="true"] .omp-inspector');
+		await expect(initialInspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(initialInspector.locator('[data-tree-id="file:inspector-project.txt"]')).toBeVisible();
+		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		await page.evaluate(() => window.omp.prefs.set("defaultPanelTab", "diff"));
+		await page.reload();
+		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		await expect(initialInspector.getByRole("button", { name: "Changes", exact: true })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		await page.evaluate(() => window.omp.prefs.set("defaultPanelTab", "files"));
+		await page.reload();
 		await page.getByRole("button", { name: "New Chat Tab", exact: true }).click();
 		await expect.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).length).toBe(2);
 		const pane = page.locator('.omp-session-pane[data-active="true"]');
 		const conversation = pane.locator(".omp-session-conversation");
 		const inspector = pane.locator(".omp-inspector");
+		await page.evaluate(() => window.omp.rpc.prompt("fixture todo continuation"));
+		const todo = pane.locator("[data-todo-ribbon]");
+		await expect(todo).toBeVisible();
+		const expectTodoBounds = async () => {
+			await expect(conversation.locator("[data-todo-ribbon]")).toHaveCount(1);
+			const trigger = todo.locator(":scope > button");
+			await trigger.focus();
+			await expect(trigger).toHaveAttribute("aria-expanded", "true");
+			await expect
+				.poll(() =>
+					todo.evaluate(node => {
+						const chat = node.closest(".omp-session-conversation")?.getBoundingClientRect();
+						if (!chat) return false;
+						return [node, node.querySelector(":scope > div")].every(element => {
+							if (!element) return false;
+							const bounds = element.getBoundingClientRect();
+							return bounds.left >= chat.left - 1 && bounds.right <= chat.right + 1;
+						});
+					}),
+				)
+				.toBe(true);
+			await trigger.press("Escape");
+			await expect(trigger).toHaveAttribute("aria-expanded", "false");
+		};
 		const geometry = () =>
 			pane.evaluate(node => {
 				const chat = node.querySelector(".omp-session-conversation")?.getBoundingClientRect();
@@ -49,6 +105,11 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		const closedWidth = await conversation.evaluate(node => node.getBoundingClientRect().width);
 		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
 		await expect(inspector).toBeVisible();
+		await expect(inspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(inspector.locator('[data-tree-id="file:inspector-project.txt"]')).toBeVisible();
 		await expect(inspector).toHaveAttribute("data-layout", "docked");
 		await expect
 			.poll(async () => {
@@ -58,6 +119,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 				);
 			})
 			.toBe(true);
+		await expectTodoBounds();
 		await page.screenshot({ path: "test-results/inspector-docked.png", animations: "disabled" });
 		const divider = inspector.getByRole("separator");
 		await divider.focus();
@@ -80,7 +142,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await divider.press("ArrowLeft");
 		const savedWidth = await divider.getAttribute("aria-valuenow");
 		await expect.poll(() => page.evaluate(() => window.omp.prefs.get("gui.panelWidth"))).toBe(Number(savedWidth));
-		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 900));
+		await mainWindow.evaluate(window => window.setContentSize(800, 900));
 		await expect
 			.poll(async () => {
 				const bounds = await geometry();
@@ -91,8 +153,9 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect(inspector).toHaveAttribute("data-layout", "overlay");
 		await expect(inspector).toHaveCSS("backdrop-filter", "none");
 		await expect(inspector).toHaveCSS("background-color", /^rgb\(\d+, \d+, \d+\)$/);
+		await expectTodoBounds();
 		await page.screenshot({ path: "test-results/inspector-narrow.png", animations: "disabled" });
-		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 900));
+		await mainWindow.evaluate(window => window.setContentSize(1280, 900));
 		await expect
 			.poll(async () => {
 				const bounds = await geometry();
@@ -107,6 +170,11 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect(page.locator(".omp-session-pane")).toHaveCount(2);
 		await pane.getByRole("button", { name: "Right sidebar", exact: true }).click();
 		await expect(inspector).toBeVisible();
+		await expect(inspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		await expect(inspector.locator('[data-tree-id="file:inspector-project.txt"]')).toBeVisible();
 		await expect
 			.poll(async () => {
 				const bounds = await geometry();
@@ -117,6 +185,11 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await inspector.getByRole("button", { name: "Overview", exact: true }).click();
 		await expect(inspector.locator(".omp-overview-scroll")).toBeVisible();
 		await expect(inspector).toHaveAttribute("data-layout", "overlay");
+		await expect(page.locator('.omp-session-pane[data-active="false"] [data-todo-ribbon]')).toHaveCount(1);
+		await expect(todo).toHaveCount(0);
+		await page.evaluate(() => window.omp.rpc.prompt("fixture todo continuation"));
+		await expect(todo).toBeVisible();
+		await expectTodoBounds();
 		const platform = await page.locator("html").getAttribute("data-platform");
 		for (const value of ["darwin", "win32", "linux"]) {
 			await page.locator("html").evaluate((node, value) => node.setAttribute("data-platform", value), value);

@@ -3,6 +3,33 @@ import Foundation
 
 enum Status { case idle, working, waiting, done, failed }
 
+enum WisaSessionPhase: String {
+    case idle, working, waiting, retrying, compacting, done, failed
+
+    var status: Status {
+        switch self {
+        case .idle: .idle
+        case .working, .retrying, .compacting: .working
+        case .waiting: .waiting
+        case .done: .done
+        case .failed: .failed
+        }
+    }
+}
+
+// Snapshot fields are display metadata, never credentials or external transcript paths.
+func snapshotText(_ value: Any?, limit: Int) -> String? {
+    guard let text = value as? String else { return nil }
+    let bounded = String(text.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines)
+    return bounded.isEmpty ? nil : bounded
+}
+
+func snapshotDate(_ value: Any?) -> Date? {
+    guard !(value is Bool), let milliseconds = value as? Double,
+          milliseconds.isFinite, milliseconds >= 0, milliseconds <= 253_402_300_799_000 else { return nil }
+    return Date(timeIntervalSince1970: milliseconds / 1000)
+}
+
 struct Pending {
     let tool: String
     let detail: String
@@ -43,6 +70,34 @@ struct Session: Identifiable {
     var pending: Pending?
     var snapshotStatus: Status?
     var snapshotTool: String?
+    var provider: String?
+    var model: String?
+    var phase: WisaSessionPhase?
+    var snapshotDetail: String?
+    var startedAt: Date?
+
+    var phaseKey: String {
+        if pending != nil || status == .waiting { return "waiting" }
+        if status == .working, let phase, phase.status == .working { return phase.rawValue }
+        switch status {
+        case .idle: return "idle"
+        case .working: return "working"
+        case .waiting: return "waiting"
+        case .done: return "done"
+        case .failed: return "failed"
+        }
+    }
+
+    var attentionPriority: Int {
+        if pending != nil || status == .waiting { return 0 }
+        switch status {
+        case .waiting: return 0
+        case .failed: return 1
+        case .working: return 2
+        case .done: return 3
+        case .idle: return 4
+        }
+    }
 
     var project: String { (cwd as NSString).lastPathComponent }
     var terminalName: String? {
@@ -136,7 +191,10 @@ final class Store: ObservableObject {
     // Sessions that need you first, then the most recently active.
     var ordered: [Session] {
         sessions.values.sorted {
-            ($0.status == .waiting ? 1 : 0, $0.updated) > ($1.status == .waiting ? 1 : 0, $1.updated)
+            if wisaMode, $0.attentionPriority != $1.attentionPriority { return $0.attentionPriority < $1.attentionPriority }
+            if !wisaMode, ($0.status == .waiting) != ($1.status == .waiting) { return $0.status == .waiting }
+            if $0.updated != $1.updated { return $0.updated > $1.updated }
+            return $0.id < $1.id
         }
     }
 
@@ -180,25 +238,31 @@ final class Store: ObservableObject {
         hidden.remove(id)
         let isNew = sessions[id] == nil
         var s = sessions[id] ?? Session(id: id)
-        s.cwd = e["cwd"] as? String ?? s.cwd
+        s.cwd = wisaMode ? (snapshotText(e["cwd"], limit: 4_096) ?? s.cwd) : (e["cwd"] as? String ?? s.cwd)
         if !wisaMode {
             s.transcriptPath = e["transcript_path"] as? String ?? s.transcriptPath
             if let t = e["_terminal"] as? [String: Any], !t.isEmpty { s.terminal = t }
             if let pid = e["_agent_pid"] as? Int { s.agentPID = Int32(pid); watchExit(Int32(pid)) }
         }
         if let agent = e["_agent"] as? String { s.agent = agent }
-        if let title = e["_title"] as? String { s.title = title }  // agents without a transcript title (OpenCode)
-        s.updated = Date()
+        if let title = e["_title"] as? String { s.title = wisaMode ? snapshotText(title, limit: 300) : title }
+        if name != "WisaSnapshot" || !wisaMode { s.updated = Date() }
 
         switch name {
         case "WisaSnapshot" where wisaMode:
-            if let message = e["last_assistant_message"] as? String { s.lastMessage = message }
-            s.snapshotStatus = e["running"] as? Bool == true ? .working : .done
-            s.snapshotTool = e["tool_name"] as? String
+            if let message = e["last_assistant_message"] as? String { s.lastMessage = String(message.prefix(8_000)) }
+            s.provider = snapshotText(e["provider"], limit: 120)
+            s.model = snapshotText(e["model"], limit: 160)
+            s.phase = (e["status"] as? String).flatMap(WisaSessionPhase.init(rawValue:))
+            s.snapshotStatus = s.phase?.status ?? (e["running"] as? Bool == true ? .working : .idle)
+            s.snapshotTool = snapshotText(e["tool_name"], limit: 160)
+            s.snapshotDetail = snapshotText(e["detail"], limit: 1_000)
+            if let updated = snapshotDate(e["updated_at"]) { s.updated = updated }
+            if e.keys.contains("started_at") { s.startedAt = snapshotDate(e["started_at"]) }
             if s.pending == nil {
-                s.status = s.snapshotStatus ?? .done
+                s.status = s.snapshotStatus ?? .idle
                 s.tool = s.snapshotTool
-                s.activity = nil
+                s.activity = s.snapshotDetail
             }
         case "SessionStart":
             s.status = .idle
@@ -216,6 +280,8 @@ final class Store: ObservableObject {
         case "PermissionRequest":
             dropPending(&s)
             let tool = e["tool_name"] as? String ?? "Tool"
+            s.tool = tool
+            s.activity = nil
             let input = e["tool_input"] as? [String: Any] ?? [:]
             let questions = tool == "AskUserQuestion" ? parseQuestions(input) : []
             if !Pref.on(Pref.approveInNotch) || (tool == "AskUserQuestion" && questions.isEmpty) {
@@ -410,7 +476,7 @@ final class Store: ObservableObject {
             s.status = wisaMode ? (s.snapshotStatus ?? .working) : .working
             if wisaMode {
                 s.tool = s.snapshotTool
-                s.activity = nil
+                s.activity = s.snapshotDetail
             }
             self.sessions[session] = s
             if !self.sessions.values.contains(where: { $0.pending != nil }) { self.expanded = false }

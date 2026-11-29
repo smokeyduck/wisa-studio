@@ -26,11 +26,17 @@ struct IslandView: View {
     @State private var showingSettings = false
     @AppStorage(Pref.showUsage) private var showUsage = true
     @State private var widgetHeights: [String: CGFloat] = [:]
+    @State private var summaryHeight: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(spacing: 0) {
             island
             Spacer(minLength: 0)
+        }
+        .transaction { transaction in
+            if reduceMotion { transaction.animation = nil; transaction.disablesAnimations = true }
         }
         .frame(width: canvasSize.width, height: canvasSize.height)
         .foregroundStyle(wisaMode ? wisaColor(store.configuration.foreground) : .white)
@@ -52,7 +58,7 @@ struct IslandView: View {
             }
         }
         .padding(.horizontal, ear)
-        .background(wisaMode ? wisaColor(store.configuration.background).opacity(store.configuration.opacity) : Color.black)
+        .background(wisaMode ? wisaColor(store.configuration.background).opacity(reduceTransparency ? 1 : store.configuration.opacity) : Color.black)
         .clipShape(NotchShape(ear: ear, radius: expanded ? (wisaMode ? store.configuration.radius : 26) : 11))
         // A hairline around the open island, excluding the hardware notch.
         .overlay(NotchShape(ear: ear, radius: expanded ? (wisaMode ? store.configuration.radius : 26) : 11).stroke(Color.white.opacity(expanded ? 0.09 : 0), lineWidth: 1)
@@ -65,27 +71,44 @@ struct IslandView: View {
             hit.rect = $0
             onHitChange()
         }
-        .animation(spring, value: expanded)
+        .animation(reduceMotion ? nil : spring, value: expanded)
     }
 
     // MARK: Collapsed: wings either side of the notch
 
     var collapsedContent: some View {
         let sessions = store.ordered
-        let wing: CGFloat = sessions.isEmpty ? 0 : 38
-        let top = sessions.max { $0.status.rank < $1.status.rank }
+        let top = wisaMode ? sessions.first : sessions.max { $0.status.rank < $1.status.rank }
         let waiting = sessions.filter { $0.status == .waiting }.count
+        let working = sessions.filter { $0.status == .working }.count
+        let failed = sessions.filter { $0.status == .failed }.count
+        let wing: CGFloat = sessions.isEmpty ? 0 : (wisaMode ? 140 : 38)
         return HStack(spacing: 0) {
             if let top {
-                StatusIcon(status: top.status, size: 15).frame(width: wing)
+                if wisaMode {
+                    HStack(spacing: 6) {
+                        StatusIcon(status: top.status, size: 13)
+                        Text("\(waiting + failed > 0 ? waiting + failed : working > 0 ? working : sessions.count) \(store.configuration.label(waiting + failed > 0 ? "needsAttention" : working > 0 ? "working" : "sessions", fallback: "Sessions"))")
+                            .font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    }
+                    .padding(.horizontal, 8).frame(width: wing)
+                } else {
+                    StatusIcon(status: top.status, size: 15).frame(width: wing)
+                }
             }
+            // Always reserve the physical camera region, even with long model names.
             Color.clear.frame(width: notch.width)
-            if !sessions.isEmpty {
-                Text("\(waiting > 0 ? waiting : sessions.count)")
-                    .font(.system(size: 12.5, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(waiting > 0 ? Status.waiting.color : Color.white.opacity(0.85))
-                    .contentTransition(.numericText())
-                    .frame(width: wing)
+            if let top {
+                if wisaMode {
+                    Text([agentName(top.agent), top.model ?? top.provider].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                        .padding(.horizontal, 8).frame(width: wing)
+                } else {
+                    Text("\(waiting > 0 ? waiting : sessions.count)")
+                        .font(.system(size: 12.5, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(waiting > 0 ? Status.waiting.color : Color.white.opacity(0.85))
+                        .contentTransition(.numericText()).frame(width: wing)
+                }
             }
         }
         .frame(height: notch.height)
@@ -109,9 +132,12 @@ struct IslandView: View {
             } else if wisaMode {
                 ScrollView(.vertical) {
                     VStack(spacing: 10) {
+                        WisaSessionSummary(store: store)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { summaryHeight = $0 }
                         if !store.configuration.widgets.contains(where: { $0.kind == "sessions" }) {
                             ForEach(store.ordered.filter { $0.pending != nil }) { session in
                                 SessionCard(session: session, store: store)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeights[session.id] = $0 }
                             }
                         }
                         ForEach(store.configuration.widgets) { widget in
@@ -162,18 +188,28 @@ struct IslandView: View {
         .overlay(alignment: .bottom) {
             if !wisaMode && !showingSettings && !store.sessions.isEmpty { bottomHandle }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: layoutKey)
-        .animation(.easeOut(duration: 0.18), value: showingSettings)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.86), value: layoutKey)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showingSettings)
     }
 
     var maxListHeight: CGFloat { canvasSize.height - notch.height - 120 }
 
     var shownListHeight: CGFloat {
         if wisaMode {
+            let hasSessions = store.configuration.widgets.contains { $0.kind == "sessions" }
             let widgetLimit = store.configuration.widgets.reduce(CGFloat(0)) { height, widget in
-                height + (widget.kind == "sessions" ? min(widgetHeights[widget.id] ?? 120, firstCardsHeight + (widget.title.isEmpty ? 0 : 30)) : (widgetHeights[widget.id] ?? 80)) + 10
+                let measured = widgetHeights[widget.id] ?? 120
+                let cap: CGFloat
+                if widget.kind == "sessions", store.ordered.count > store.configuration.maxCards {
+                    let allCards = store.ordered.reduce(CGFloat(0)) { $0 + (cardHeights[$1.id] ?? 120) } + CGFloat(max(0, store.ordered.count - 1)) * 10
+                    cap = firstCardsHeight + max(0, measured - allCards)
+                } else {
+                    cap = measured
+                }
+                return height + cap + 10
             }
-            return min(listHeight, max(widgetLimit, store.sessions.values.contains(where: { $0.pending != nil }) ? firstCardsHeight : 0), maxListHeight)
+            let approvals: CGFloat = hasSessions ? 0 : store.ordered.filter { $0.pending != nil }.prefix(store.configuration.maxCards).reduce(CGFloat(0)) { $0 + (cardHeights[$1.id] ?? 160) + 10 }
+            return min(listHeight, summaryHeight + 10 + widgetLimit + approvals, maxListHeight)
         }
         return min(listHeight, listCap > 0 ? CGFloat(listCap) : firstCardsHeight, maxListHeight)
     }
@@ -210,13 +246,13 @@ struct IslandView: View {
     var firstCardsHeight: CGFloat {
         let cardCount = wisaMode ? store.configuration.maxCards : visibleCards
         let shown = store.ordered.prefix(cardCount)
-        guard store.ordered.count > cardCount else { return .infinity }
-        return shown.reduce(0) { $0 + (cardHeights[$1.id] ?? 0) } + CGFloat(shown.count - 1) * 10
+        guard !shown.isEmpty else { return 0 }
+        return shown.reduce(0) { $0 + (cardHeights[$1.id] ?? 120) } + CGFloat(shown.count - 1) * 10
     }
 
     // Anything that changes a card's size or order animates.
     var layoutKey: [String] {
-        store.ordered.map { "\($0.id)|\($0.status)|\($0.pending != nil)|\($0.activity ?? "")|\($0.title ?? "")" }
+        store.ordered.map { "\($0.id)|\($0.status)|\($0.pending != nil)|\($0.activity ?? "")|\($0.title ?? "")|\($0.provider ?? "")|\($0.model ?? "")|\($0.phaseKey)|\($0.lastMessage?.count ?? 0)|\($0.startedAt?.timeIntervalSince1970 ?? 0)" }
     }
 
     var header: some View {
@@ -224,6 +260,12 @@ struct IslandView: View {
             Group {
                 if showingSettings {
                     Text("Settings").font(.system(size: 13, weight: .semibold)).padding(.leading, 12)
+                } else if wisaMode {
+                    HStack(spacing: 7) {
+                        Text(agentName("wisa")).font(.system(size: 13, weight: .semibold))
+                        Text("\(store.sessions.count) \(store.configuration.label("sessions", fallback: "Sessions"))")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }.lineLimit(1)
                 } else if showUsage, !shownLimits.isEmpty {
                     ViewThatFits(in: .horizontal) {
                         LimitsGroup(rows: shownLimits, bar: 40, height: notch.height - 6)
@@ -369,6 +411,7 @@ struct SessionCard: View {
     let session: Session
     @ObservedObject var store: Store
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var foreground: Color { wisaMode ? wisaColor(store.configuration.foreground) : .white }
 
     var body: some View {
@@ -376,19 +419,36 @@ struct SessionCard: View {
             HStack(spacing: 12) {
                 AgentAvatar(session: session)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(Text(title).font(.system(size: 13.5, weight: .semibold)))   \(Text(subtitle).font(.system(size: 12)).foregroundStyle(foreground.opacity(0.42)))")
-                        .lineLimit(1)
-                    activityLine
+                    if wisaMode {
+                        Text(title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                        Text(session.project).font(.system(size: 11.5)).foregroundStyle(foreground.opacity(0.65)).lineLimit(1).truncationMode(.middle)
+                        Text([agentName(session.agent), session.provider, session.model].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 11)).foregroundStyle(foreground.opacity(0.7)).lineLimit(1)
+                            .accessibilityLabel("\(store.configuration.label("source", fallback: "Source")): \(agentName(session.agent)); \(store.configuration.label("provider", fallback: "Provider")): \(session.provider ?? "—"); \(store.configuration.label("model", fallback: "Model")): \(session.model ?? "—")")
+                        activityLine
+                        if session.status == .working, let started = session.startedAt {
+                            HStack(spacing: 4) {
+                                Text(store.configuration.label("elapsed", fallback: "Elapsed"))
+                                Text(started, style: .timer).monospacedDigit()
+                            }.font(.system(size: 11)).foregroundStyle(foreground.opacity(0.65))
+                        }
+                    } else {
+                        Text("\(Text(title).font(.system(size: 13.5, weight: .semibold)))   \(Text(subtitle).font(.system(size: 12)).foregroundStyle(foreground.opacity(0.42)))")
+                            .lineLimit(1)
+                        activityLine
+                    }
                 }
                 Spacer(minLength: 8)
                 // One tight group on the right: hide, time, status, jump.
                 HStack(spacing: 8) {
-                    if hovering {
+                    if hovering || wisaMode {
                         IconButton(symbol: "xmark", help: wisaMode ? store.configuration.label("hideSession", fallback: "Hide session") : "Hide this session") { store.archive(session.id) }
                             .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     }
-                    TimelineView(.periodic(from: .now, by: 30)) { _ in
-                        Text(ago(session.updated)).font(.system(size: 12).monospacedDigit()).foregroundStyle(foreground.opacity(0.45))
+                    if !wisaMode {
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in
+                            Text(ago(session.updated)).font(.system(size: 12).monospacedDigit()).foregroundStyle(foreground.opacity(0.45))
+                        }
                     }
                     StatusPill(session: session, configuration: store.configuration)
                     JumpButton(help: wisaMode ? store.configuration.label("open", fallback: "Open session") : (session.terminalName.map { "Jump to \($0)" } ?? "Jump to the terminal")) {
@@ -399,7 +459,7 @@ struct SessionCard: View {
             }
 
             // The reply of a finished turn, under the text column.
-            if session.status != .working, session.activity == nil, session.pending == nil, let message = session.lastMessage {
+            if session.status != .working, (session.activity == nil || wisaMode), session.pending == nil, let message = session.lastMessage {
                 Text(markdown(message)).font(.system(size: 12)).foregroundStyle(foreground.opacity(0.72))
                     .lineLimit(2).lineSpacing(2)
                     .padding(.leading, 46)
@@ -437,7 +497,7 @@ struct SessionCard: View {
         if let tool = session.tool, session.status == .working || session.status == .waiting {
             Text("\(Text(toolLabel(tool)).fontWeight(.semibold).foregroundStyle(foreground.opacity(0.85)))  \(Text(session.activity ?? "").foregroundStyle(foreground.opacity(0.5)))")
                 .font(mono).lineLimit(1).truncationMode(.middle)
-                .shimmer(session.status == .working)
+                .shimmer(!wisaMode && !reduceMotion && session.status == .working)
         } else if let activity = session.activity {
             Text(activity).font(mono).foregroundStyle(foreground.opacity(0.55)).lineLimit(1)
         } else if session.title != nil, let prompt = session.lastPrompt {
@@ -551,7 +611,7 @@ struct StatusPill: View {
 
     var label: String {
         if wisaMode {
-            return configuration.label(session.status == .working ? "working" : session.status == .waiting ? "waiting" : session.status == .done ? "done" : session.status == .failed ? "failed" : "idle", fallback: "Notch")
+            return configuration.label(session.phaseKey, fallback: session.phaseKey.capitalized)
         }
         switch session.status {
         case .working: return "Working"
@@ -594,19 +654,25 @@ struct JumpButton: View {
 struct CardSurface: View {
     let status: Status
     let hovering: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let lively = status != .idle
+        let lively = !wisaMode && status != .idle
         ZStack {
-            shape.fill(LinearGradient(colors: [frost.opacity(hovering ? 0.13 : 0.08), frost.opacity(hovering ? 0.08 : 0.035)],
-                                      startPoint: .top, endPoint: .bottom))
+            if wisaMode {
+                shape.fill(reduceTransparency ? Color(white: 0.12) : Color.white.opacity(hovering ? 0.09 : 0.055))
+            } else {
+                shape.fill(LinearGradient(colors: [frost.opacity(hovering ? 0.13 : 0.08), frost.opacity(hovering ? 0.08 : 0.035)],
+                                          startPoint: .top, endPoint: .bottom))
+            }
             if lively {
                 shape.fill(RadialGradient(colors: [status.color.opacity(0.08), .clear], center: .topLeading, startRadius: 0, endRadius: 220))
             }
             shape.strokeBorder(LinearGradient(
                 colors: lively ? [status.color.opacity(0.32), status.color.opacity(0.04)]
-                               : [frost.opacity(hovering ? 0.28 : 0.13), frost.opacity(hovering ? 0.1 : 0.02)],
+                               : [frost.opacity(contrast == .increased ? 0.45 : hovering ? 0.28 : 0.16), frost.opacity(contrast == .increased ? 0.3 : 0.07)],
                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
     }
@@ -797,6 +863,7 @@ struct OptionRow: View {
 struct StatusIcon: View {
     let status: Status
     var size: CGFloat = 14
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -805,10 +872,11 @@ struct StatusIcon: View {
                 case .working:
                     ZStack {
                         Circle().strokeBorder(status.color.opacity(0.4), lineWidth: 1.5)
-                        Pulse { Circle().fill(status.color).padding(size * 0.26) }
+                        if reduceMotion || wisaMode { Circle().fill(status.color).padding(size * 0.26) }
+                        else { Pulse { Circle().fill(status.color).padding(size * 0.26) } }
                     }
                 case .waiting:
-                    Badge(symbol: "exclamationmark", color: status.color, size: size, pulsing: true)
+                    Badge(symbol: "exclamationmark", color: status.color, size: size, pulsing: !reduceMotion && !wisaMode)
                 case .done:
                     Badge(symbol: "checkmark", color: status.color, size: size)
                 case .failed:
@@ -821,7 +889,7 @@ struct StatusIcon: View {
             .transition(.scale(scale: 0.4).combined(with: .opacity))
         }
         .frame(width: size, height: size)
-        .animation(.spring(response: 0.35, dampingFraction: 0.55), value: status)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: status)
     }
 }
 

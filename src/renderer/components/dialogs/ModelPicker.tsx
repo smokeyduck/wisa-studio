@@ -27,7 +27,7 @@ import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { modelLabel } from "../../lib/model-label";
 import { manufacturerLabel } from "../../lib/model-manufacturer";
-import { rememberModelPick } from "../../lib/model-preference";
+import { markModelSelectionIntent, rememberModelPick } from "../../lib/model-preference";
 import { manufacturerIcon, providerLabel } from "../../lib/provider-brand";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
@@ -364,6 +364,7 @@ export function ModelPicker() {
 
 	const select = async (provider: string, modelId: string) => {
 		if (!sidecarReady || switching !== null) return;
+		markModelSelectionIntent();
 		const key = modelKey(provider, modelId);
 		setSwitching(key);
 		try {

@@ -4,8 +4,19 @@
  * key silently falls back to whatever the previous theme left on <html>.
  */
 
-import { describe, expect, it } from "vitest";
-import { resolveTokenColor, THEME_TOKEN_KEYS, THEMES, type ThemeTokenKey, TRANSCRIPT_OVERLAY_VARS } from "./themes";
+import { describe, expect, it, vi } from "vitest";
+import { COMMUNITY_THEMES } from "../../shared/community-themes";
+import {
+	getPersistedThemeSelection,
+	isCommunityThemeSelection,
+	isThemeSelection,
+	resolveThemeSelection,
+	resolveTokenColor,
+	THEME_TOKEN_KEYS,
+	THEMES,
+	type ThemeTokenKey,
+	TRANSCRIPT_OVERLAY_VARS,
+} from "./themes";
 
 describe("theme registry", () => {
 	it("defines every canonical token on every theme", () => {
@@ -92,6 +103,69 @@ describe("theme registry", () => {
 				expect(hue < 260 || hue > 320, `${name} ${key} hue ${hue}`).toBe(true);
 			}
 		}
+	});
+});
+
+describe("community palettes", () => {
+	it.each(["registry", "generator"] as const)("initializes with %s imported first", async first => {
+		// Static imports cannot exercise both fresh-module loading orders for this cycle regression.
+		vi.resetModules();
+		if (first === "registry") await import("./themes");
+		else await import("./theme-generator");
+		const registry = await import("./themes");
+		const generator = await import("./theme-generator");
+		const theme = registry.resolveThemeSelection("community:earth-at-night");
+		expect(theme.tokens["--omp-bg-primary"]).toBe(COMMUNITY_THEMES[0].palette.background);
+		expect(generator.generateTheme({ extends: "dark", ...registry.THEMES.dark }, {}).tokens).toEqual(
+			registry.THEMES.dark.tokens,
+		);
+	});
+
+	it("resolves every catalog entry to a complete, cached theme", () => {
+		for (const entry of COMMUNITY_THEMES) {
+			const selection = `community:${entry.id}` as const;
+			expect(isThemeSelection(selection)).toBe(true);
+			expect(isCommunityThemeSelection(selection)).toBe(true);
+			const theme = resolveThemeSelection(selection);
+			expect(resolveThemeSelection(selection)).toBe(theme);
+			expect(theme.label).toBe(entry.name);
+			expect(Object.keys(theme.tokens).sort()).toEqual([...THEME_TOKEN_KEYS].sort());
+			expect(theme.tokens["--omp-bg-primary"]).toBe(entry.palette.background);
+			for (const value of Object.values(entry.palette)) expect(value).toMatch(/^#[0-9a-f]{6}$/i);
+		}
+	});
+
+	it("gives each scene its own chrome, syntax and status colors, not just a swatch", () => {
+		for (const key of [
+			"--omp-bg-primary",
+			"--omp-text",
+			"--omp-accent",
+			"--omp-sidebar-bg",
+			"--omp-titlebar-bg",
+			"--omp-input-bg",
+			"--omp-syntax-keyword",
+			"--omp-status-model",
+		] as const) {
+			const earth = resolveTokenColor(resolveThemeSelection("community:earth-at-night"), key);
+			const solar = resolveTokenColor(resolveThemeSelection("community:solar-wind"), key);
+			expect(earth, key).not.toBe(solar);
+		}
+		const palettes = COMMUNITY_THEMES.map(entry =>
+			JSON.stringify(resolveThemeSelection(`community:${entry.id}`).tokens),
+		);
+		expect(new Set(palettes).size).toBe(COMMUNITY_THEMES.length);
+	});
+
+	it("keeps a persisted community ID and respects explicit standard or custom choices", async () => {
+		for (const entry of COMMUNITY_THEMES) {
+			const selection = `community:${entry.id}` as const;
+			expect(await getPersistedThemeSelection({ themeName: selection, theme: "light" })).toBe(selection);
+		}
+		expect(await getPersistedThemeSelection({ themeName: "nord", theme: "dark" })).toBe("nord");
+		expect(await getPersistedThemeSelection({ themeName: "custom:mine", theme: "dark" })).toBe("custom:mine");
+		expect(isThemeSelection("community:")).toBe(false);
+		expect(isThemeSelection("community:missing-video")).toBe(false);
+		expect(await getPersistedThemeSelection({ themeName: "community:missing-video", theme: "light" })).toBe("light");
 	});
 });
 

@@ -18,6 +18,7 @@ const unsubscribe = vi.fn();
 const get = vi.fn<WallpaperApi["get"]>();
 const choose = vi.fn<WallpaperApi["choose"]>();
 const clear = vi.fn<WallpaperApi["clear"]>();
+const selectCommunity = vi.fn<WallpaperApi["selectCommunity"]>();
 let dispose: (() => void) | undefined;
 let root: Root | undefined;
 let container: HTMLDivElement;
@@ -33,6 +34,7 @@ beforeEach(() => {
 				get,
 				choose,
 				clear,
+				selectCommunity,
 				onChanged: (callback: typeof changed) => {
 					changed = callback;
 					return unsubscribe;
@@ -124,6 +126,29 @@ describe("wallpaper synchronization", () => {
 			error: "wallpaper.chooseFailed",
 		});
 		expect(useToastStore.getState().toasts[0].message).toBe(translate("wallpaper.chooseFailed"));
+	});
+
+	it("applies a community selection without a native picker and keeps pushed identity", async () => {
+		const community = { ...video, communityThemeId: "test-community" };
+		dispose = startWallpaperSync();
+		selectCommunity.mockImplementationOnce(async () => {
+			changed(community);
+			return community;
+		});
+		expect(await useWallpaperStore.getState().selectCommunity("test-community")).toBe(true);
+		expect(useWallpaperStore.getState().wallpaper).toEqual(community);
+		expect(choose).not.toHaveBeenCalled();
+	});
+
+	it("keeps the previous media when a community selection fails", async () => {
+		useWallpaperStore.setState({ wallpaper: image });
+		selectCommunity.mockRejectedValueOnce(new Error("media missing"));
+		expect(await useWallpaperStore.getState().selectCommunity("test-community")).toBe(false);
+		expect(useWallpaperStore.getState()).toMatchObject({
+			wallpaper: image,
+			busy: false,
+			error: "wallpaper.chooseFailed",
+		});
 	});
 
 	it("does not call a missing wallpaper handler an unsupported media error", async () => {

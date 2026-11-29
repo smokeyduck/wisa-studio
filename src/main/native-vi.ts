@@ -1,6 +1,28 @@
 import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 export const VI_MAIN_TEXT: Record<MainTextKey, string> = {
+	"appPlugins.exportTitle": "Xuất gói mã nguồn Plugin",
+	"appPlugins.importTitle": "Nhập Plugin cho Wisa",
+	"appPlugins.confirmTitle": "Wisa — Quyền của Plugin",
+	"appPlugins.installMessage": "Cài và bật {name}?",
+	"appPlugins.installDetail":
+		"Tác giả (tự khai báo): {author}\nPhiên bản: {version}\nVị trí giao diện:\n{surfaces}\n\nCác địa chỉ mạng được phép:\n{origins}\n\nPlugin chạy cách ly với giao diện Wisa, không truy cập thông tin đăng nhập Agent, tệp hay lệnh shell. Plugin có thể gửi dữ liệu tới các địa chỉ trên. Dữ liệu riêng của Plugin không được mã hóa. Bản cập nhật thay thế bản đã cài và cần xác nhận lại. Chỉ cài mã nguồn bạn tin cậy.",
+	"appPlugins.install": "Cài và bật",
+	"appPlugins.enableMessage": "Bật {name}?",
+	"appPlugins.removeMessage": "Gỡ bỏ {name}?",
+	"appPlugins.removeDetail":
+		"Thao tác này gỡ Plugin và dữ liệu đã lưu của nó. Không ảnh hưởng hội thoại hay Gói Agent.",
+	"appPlugins.remove": "Gỡ Plugin",
+	"appPlugins.cancel": "Hủy",
+	"pluginStudio.confirmTitle": "Wisa — Kiểm tra gói Agent",
+	"pluginStudio.applyMessage": "Cài và kích hoạt {name}?",
+	"pluginStudio.applyDetail":
+		"Gói Agent: {id}\nPhiên bản: {revision}\n\nTệp:\n{files}\n\nTệp thực thi/cấu hình:\n{executable}\n\nCài vào hồ sơ người dùng Wisa, có thể dùng trên các dự án. Extension của Agent, hooks và MCP có thể chạy mã với quyền tài khoản của bạn; KHÔNG có sandbox. Kỹ năng có thể tác động đến Agent. Chỉ áp dụng mã nguồn bạn tin cậy. Thay đổi mã thực thi có thể khởi động lại Agent của thẻ này nhưng giữ hội thoại.",
+	"pluginStudio.apply": "Cài và kích hoạt",
+	"pluginStudio.cancel": "Hủy",
+	"pluginStudio.exportTitle": "Xuất mã nguồn gói Agent",
+	"pluginStudio.importTitle": "Nhập mã nguồn gói Agent để kiểm tra",
+	"pluginStudio.bundle": "Gói mã nguồn Agent",
 	"notchApp.storeError": "Không thể truy cập kho mini-app. Tệp gốc được giữ nguyên. {detail}",
 	"notchApp.confirmTitle": "WISA STUDIO — Quyền mini-app",
 	"notchApp.apply": "Kích hoạt mini-app",
@@ -36,6 +58,15 @@ export const VI_MAIN_TEXT: Record<MainTextKey, string> = {
 	"notch.mute": "Tắt âm thanh",
 	"notch.unmute": "Bật âm thanh",
 	"notch.send": "Gửi",
+	"notch.retrying": "Đang thử lại",
+	"notch.compacting": "Đang nén ngữ cảnh",
+	"notch.sessions": "Phiên",
+	"notch.needsAttention": "Cần xử lý",
+	"notch.models": "Mô hình",
+	"notch.elapsed": "Đã chạy",
+	"notch.source": "Nguồn",
+	"notch.provider": "Nhà cung cấp",
+	"notch.model": "Mô hình",
 	"dialog.openProject": "Mở dự án",
 	"wallpaper.pick": "Chọn hình nền",
 	"wallpaper.media": "Ảnh và video",
@@ -70,7 +101,7 @@ export const VI_MAIN_TEXT: Record<MainTextKey, string> = {
 	"menu.agentHub": "Agent Hub",
 	"menu.memory": "Bộ nhớ",
 	"menu.extensions": "Tiện ích mở rộng",
-	"menu.inventory": "Plugins & Tài nguyên",
+	"menu.inventory": "Gói Agent & Tài nguyên",
 	"menu.modes": "Chế độ",
 	"menu.modelRoles": "Vai trò mô hình",
 	"crash.body":

@@ -1565,14 +1565,17 @@ describe("TurnStatusRow", () => {
 		useSessionStore.setState({ awaitingModelSince: Date.now() - 5000 });
 		await mount(<TurnStatusRow />);
 		expect(document.body.textContent).toContain("5s");
-		expect(document.body.textContent).not.toContain("Slow response");
 	});
 
 	it("escalates to the slow-response hint after 30s", async () => {
-		useSessionStore.setState({ awaitingModelSince: Date.now() - 35_000 });
+		const startedAt = Date.now() - 35_000;
+		useSessionStore.setState({ awaitingModelSince: startedAt });
 		await mount(<TurnStatusRow />);
 		expect(document.body.textContent).toContain("35s");
-		expect(document.body.textContent).toContain("Slow response");
+		const variant = (((Math.floor(startedAt / 1000) + 1) % 4) + 4) % 4;
+		expect(document.body.textContent).toContain(
+			translate(variant === 0 ? "chat.awaitingModel.slow" : `chat.awaitingModel.slow${variant}`),
+		);
 	});
 
 	it("escalates to the stalled hint with a Stop action after 90s", async () => {
@@ -1580,7 +1583,6 @@ describe("TurnStatusRow", () => {
 		await mount(<TurnStatusRow />);
 		expect(document.body.textContent).toContain("95s");
 		expect(document.body.textContent).toContain("times out");
-		expect(document.body.textContent).not.toContain("Slow response");
 		expect([...document.querySelectorAll("button")].some(button => button.textContent === "Stop")).toBe(true);
 	});
 

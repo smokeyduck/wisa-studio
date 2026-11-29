@@ -12,6 +12,7 @@ import type { BtwHistoryRecord, RpcResponse, SubagentSnapshot } from "../../../s
 import { I18nProvider } from "../../lib/i18n";
 import { useBtwStore } from "../../stores/btw";
 import { useMcpStore } from "../../stores/mcp";
+import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { useSubagentsStore } from "../../stores/subagents";
 import { useTabsStore } from "../../stores/tabs";
@@ -33,9 +34,16 @@ Object.assign(globalThis as Record<string, unknown>, {
 
 const ok = (command: string, data: unknown): RpcResponse => ({ type: "response", command, success: true, data });
 
+const defaultSessionStats = async () =>
+	ok("get_session_stats", {
+		sessionId: "s1",
+		tokens: { input: 100, cacheRead: 300, cacheWrite: 100, output: 20 },
+	});
+
 const rpc = {
 	getContextReport: vi.fn(async () => ok("get_context_report", { contextWindow: 0, model: "" })),
 	getSettings: vi.fn(async () => ok("get_settings", { values: {} })),
+	getSessionStats: vi.fn(defaultSessionStats),
 	getGitStatus: vi.fn(async () =>
 		ok("get_git_status", { isRepo: true, branch: "main", staged: 0, unstaged: 0, untracked: 0 }),
 	),
@@ -68,8 +76,10 @@ const rpc = {
 	),
 };
 const configListeners = new Set<() => void>();
+const openPath = vi.fn(async () => ({ ok: true }));
 (window as unknown as Record<string, unknown>).omp = {
 	rpc,
+	system: { openPath },
 	events: {
 		onConfigUpdate: (callback: () => void) => {
 			configListeners.add(callback);
@@ -117,8 +127,10 @@ afterEach(async () => {
 	container?.remove();
 	vi.clearAllMocks();
 	rpc.getMcpServers.mockReset();
+	rpc.getSessionStats.mockReset().mockImplementation(defaultSessionStats);
 	useTabsStore.getState().reset();
 	useSessionStore.getState().reset();
+	useModelStore.getState().reset();
 	useMcpStore.getState().reset();
 	useSubagentsStore.getState().reset();
 	useTodoStore.getState().reset();
@@ -196,8 +208,8 @@ describe("OverviewPanel", () => {
 
 	it("opens separate Settings targets for Plugins and MCP", async () => {
 		await mount("agent");
-		const managePlugins = [...(card("Plugins")?.querySelectorAll("button") ?? [])].find(
-			button => button.textContent === "Manage Plugins",
+		const managePlugins = [...(card("Agent Packs")?.querySelectorAll("button") ?? [])].find(
+			button => button.textContent === "Manage Agent Packs",
 		);
 		const manageMcp = [...(card("MCP servers")?.querySelectorAll("button") ?? [])].find(
 			button => button.textContent === "Manage MCP",
@@ -218,6 +230,93 @@ describe("OverviewPanel", () => {
 		expect(rpc.getGitChanges).not.toHaveBeenCalled();
 		expect(rpc.getGitStatus).not.toHaveBeenCalled();
 		expect(rpc.getMcpServers).not.toHaveBeenCalled();
+	});
+
+	it("opens the exact session folder in the default file manager and disables the action without a folder", async () => {
+		await mount("chat");
+		const button = card("Workspace")?.querySelector<HTMLButtonElement>('button[aria-label="Open folder"]');
+		await act(async () => button?.click());
+		expect(openPath).toHaveBeenCalledWith("/Users/someone/work");
+		await act(async () => useSessionStore.setState({ cwd: "" }));
+		expect(button?.disabled).toBe(true);
+	});
+
+	it("separates the selected model from journal usage, keeps same-id providers distinct and clears usage on switch", async () => {
+		useModelStore.setState({
+			model: { provider: "chosen", id: "unused", name: "Selected only" },
+			availableModels: [{ provider: "first", id: "used", name: "Previous model" }],
+		});
+		rpc.getSessionStats.mockResolvedValue(
+			ok("get_session_stats", {
+				sessionId: "s1",
+				tokens: {},
+				usedModels: [
+					{ provider: "first", model: "used" },
+					{ provider: "second", model: "used" },
+				],
+			}),
+		);
+		await mount("chat");
+		const workspace = card("Workspace");
+		expect(workspace?.querySelector('[aria-label="Primary model"]')?.textContent).toContain("Selected only");
+		const usage = workspace?.querySelector('[aria-label="Used in this session"]');
+		expect(usage?.textContent).not.toContain("Selected only");
+		expect(usage?.querySelectorAll("li")[0]?.textContent).toBe("Previous modelfirst");
+		expect(usage?.querySelectorAll("li")[1]?.textContent).toBe("Usedsecond");
+		expect([...(usage?.querySelectorAll("li") ?? [])].map(row => row.getAttribute("title"))).toEqual([
+			"first/used",
+			"second/used",
+		]);
+		rpc.getSessionStats.mockResolvedValue(ok("get_session_stats", { sessionId: "s2", tokens: {}, usedModels: [] }));
+		await act(async () => useSessionStore.setState({ sessionId: "s2" }));
+		expect(usage?.textContent).toContain("No models used yet");
+		expect(usage?.textContent).not.toContain("Previous model");
+	});
+
+	it.each([
+		{ name: undefined, expected: "DeepSeek V4.1 Flash" },
+		{ name: "deepseek-v4.1-flash", expected: "DeepSeek V4.1 Flash" },
+		{ name: "DeepSeek Flash (catalog)", expected: "DeepSeek Flash (catalog)" },
+	])("labels the primary model with $expected when its catalog name is $name", async ({ name, expected }) => {
+		useModelStore.setState({ model: { provider: "deepseek", id: "deepseek-v4.1-flash", name } });
+		await mount("chat");
+		const primary = card("Workspace")?.querySelector('[aria-label="Primary model"] .omp-workspace-model');
+		expect(primary?.querySelector("span")?.textContent).toBe(expected);
+		expect(primary?.getAttribute("title")).toBe("deepseek/deepseek-v4.1-flash");
+		expect(primary?.querySelector(".omp-workspace-provider")?.textContent).toBe("deepseek");
+	});
+
+	it("prettifies used models with missing or echoed catalog names and models absent from the catalog", async () => {
+		useModelStore.setState({
+			availableModels: [
+				{ provider: "echo", id: "deepseek-v4.1-flash", name: "deepseek-v4.1-flash" },
+				{ provider: "unnamed", id: "minimax-m3.1-flash" },
+				{ provider: "other", id: "qwen3-vl", name: "Wrong provider's name" },
+			],
+		});
+		rpc.getSessionStats.mockResolvedValue(
+			ok("get_session_stats", {
+				sessionId: "s1",
+				tokens: {},
+				usedModels: [
+					{ provider: "echo", model: "deepseek-v4.1-flash" },
+					{ provider: "unnamed", model: "minimax-m3.1-flash" },
+					{ provider: "missing", model: "qwen3-vl" },
+				],
+			}),
+		);
+		await mount("chat");
+		const used = [...(card("Workspace")?.querySelectorAll('[aria-label="Used in this session"] li') ?? [])];
+		expect(used.map(row => row.querySelector("span")?.textContent)).toEqual([
+			"DeepSeek V4.1 Flash",
+			"MiniMax M3.1 Flash",
+			"Qwen3 VL",
+		]);
+		expect(used.map(row => row.getAttribute("title"))).toEqual([
+			"echo/deepseek-v4.1-flash",
+			"unnamed/minimax-m3.1-flash",
+			"missing/qwen3-vl",
+		]);
 	});
 
 	it("counts live work, folds extra subagents away, and opens a running side question", async () => {
@@ -264,5 +363,84 @@ describe("OverviewPanel", () => {
 		await act(async () => question?.click());
 		expect(useUiStore.getState()).toMatchObject({ panelTab: "btw", panelVisible: true });
 		expect(useBtwStore.getState().selectedId).toBe("q1");
+	});
+
+	it("shows cache shares even before a context capacity reading exists and clears them on session switch", async () => {
+		await mount("chat");
+		const context = card("Context");
+		expect(context?.textContent).toContain("No context reading yet");
+		expect(context?.querySelector("[data-session-cache]")?.textContent).toContain("60.0%");
+		expect(context?.querySelector("[data-session-cache]")?.textContent).toContain("20.0%");
+		rpc.getSessionStats.mockImplementationOnce(() => new Promise(() => {}));
+		await act(async () => useSessionStore.setState({ sessionId: "s2" }));
+		expect(context?.querySelector("[data-session-cache]")?.textContent).not.toContain("60.0%");
+		expect(context?.querySelector("[data-session-cache]")?.textContent).not.toContain("20.0%");
+	});
+
+	it("shows actual todo progress and a bounded timeline around the current task", async () => {
+		useSessionStore.setState({ isStreaming: true });
+		useTodoStore.getState().setPhases([
+			{
+				name: "Implement",
+				tasks: Array.from({ length: 8 }, (_, index) => ({
+					content: `Step ${index + 1}`,
+					status: index < 4 ? "completed" : index === 4 ? "in_progress" : "pending",
+				})),
+			},
+		]);
+		await mount("chat");
+		const running = card("Running");
+		expect(running?.querySelector(".omp-overview-run-hero")?.getAttribute("data-state")).toBe("working");
+		expect(running?.querySelector("progress")?.getAttribute("value")).toBe("4");
+		expect(running?.querySelector("progress")?.getAttribute("max")).toBe("8");
+		expect(running?.textContent).toContain("50%");
+		expect(running?.querySelectorAll(".omp-overview-run-timeline > li")).toHaveLength(3);
+		expect(running?.querySelector(".omp-overview-run-timeline")?.textContent).toBe(
+			"ImplementStep 4ImplementStep 5ImplementStep 6",
+		);
+		expect(running?.querySelector('[data-state="working"] .omp-overview-run-task')?.textContent).toContain("Step 5");
+		await act(async () => useSessionStore.setState({ isStreaming: false }));
+		expect(running?.querySelector(".omp-overview-run-hero")?.getAttribute("data-state")).toBe("idle");
+		expect(running?.querySelectorAll('.omp-overview-run-timeline > li[data-state="working"]')).toHaveLength(0);
+	});
+
+	it("does not turn a saved in-progress task into running work and distinguishes completed todos", async () => {
+		useTodoStore.getState().setPhases([{ name: "Build", tasks: [{ content: "Saved task", status: "in_progress" }] }]);
+		await mount("chat");
+		const running = card("Running");
+		expect(running?.querySelector(".omp-overview-run-hero")?.getAttribute("data-state")).toBe("idle");
+		expect(running?.textContent).toContain("Nothing running");
+		expect(running?.querySelector(".omp-overview-run-timeline > li")?.getAttribute("data-state")).toBe("pending");
+		await act(async () =>
+			useTodoStore
+				.getState()
+				.setPhases([{ name: "Build", tasks: [{ content: "Saved task", status: "completed" }] }]),
+		);
+		expect(running?.querySelector(".omp-overview-run-hero")?.getAttribute("data-state")).toBe("completed");
+		expect(running?.querySelector("progress")?.getAttribute("value")).toBe("1");
+		expect(running?.textContent).toContain("100%");
+		expect(running?.textContent).not.toContain("Agent is working");
+	});
+
+	it("prioritizes compaction and counts overflow side questions without rendering completed ones", async () => {
+		useSessionStore.setState({ isCompacting: true });
+		useBtwStore.setState({
+			records: Array.from({ length: 5 }, (_, index) => ({
+				id: `q${index}`,
+				leafId: null,
+				question: `Question ${index}`,
+				answer: "",
+				status: index === 4 ? "complete" : "running",
+				createdAt: 1,
+				updatedAt: 1,
+			})),
+		});
+		await mount("chat");
+		const running = card("Running");
+		expect(running?.querySelector(".omp-overview-run-headline")?.textContent).toBe("Compacting context");
+		expect(running?.querySelectorAll(".omp-overview-run-question")).toHaveLength(3);
+		expect(running?.querySelector(".omp-overview-run-count")?.textContent).toBe("4");
+		expect(running?.textContent).toContain("+1 more");
+		expect(running?.textContent).not.toContain("Question 4");
 	});
 });

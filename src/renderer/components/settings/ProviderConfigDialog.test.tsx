@@ -179,6 +179,7 @@ afterEach(async () => {
 	deleteProvider.mockClear();
 	listProviders.mockReset();
 	listProviders.mockResolvedValue([]);
+	vi.restoreAllMocks();
 });
 
 describe("ProviderConfigDialog", () => {

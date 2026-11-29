@@ -53,7 +53,7 @@ Optional: Anthropic, OpenAI, DeepSeek, OpenRouter, Gemini and anything else the 
 The oh-my-pi agent reads files, runs commands, edits code and calls tools, MCP and Skills. WISA STUDIO bundles the agent from the WISA fork commit pinned in [`sidecar-source.json`](sidecar-source.json); the fork includes changes for the app. The desktop app also adds:
 
 - **Name and identity:** Wisa in window titles, the tray and permission prompts; release artifact names remain `wisa-studio-*`.
-- **Vietnamese by default:** five interface languages (Tiếng Việt, English, 中文, Русский, ไทย); this build opens in Vietnamese.
+- **10 interface languages:** Tiếng Việt, English, 中文, Русский, ไทย, 日本語, 한국어, Français, Deutsch and Español. **Auto-detect** is the default and follows the first supported system language; saved manual choices are preserved.
 - **WISA gateway:** the `wisa` provider is pre-seeded and offered first in onboarding.
 - **Releases:** published from this repository.
 
@@ -102,6 +102,8 @@ The right sidebar overlays the selected pane. **Shift+Tab** changes Plan mode in
 
 Coding uses the Core tool configuration and `edit.mode` / `edit.modelVariants`. Studio no longer reads the old GUI Tool Profiles preferences. Work uses a smaller tool set with `computer` on by default; `computer.enabled: false`, tool approvals and `--no-tools` still apply.
 
+Computer in Wisa follows the common tool approval mode: **Full access** by default, without a separate prompt for each inspection, click, keystroke or UI mutation, including bridge and subagent calls. Explicit approval/deny policies, restricted folders, tool ceilings, operating-system permissions and mandatory provider safety confirmations still apply.
+
 `task.judgeRouting` is off by default. Turning it on allows the configured native Judge to see a bounded excerpt of each unpinned subagent assignment, not the parent transcript. It can only choose an already approved route. Explicit pins and the normal Core fallback still apply.
 
 ### Project Knowledge in Obsidian
@@ -132,6 +134,16 @@ Studio ships the official [Browser Use](https://github.com/browser-use/browser-u
 Studio checks GitHub for the latest stable release at startup and each day it remains open. After the install and a Chromium check succeed, new agent sessions use the upgrade; existing sessions keep their version. You do not need Python or a Chromium download on first launch. Offline or failed updates leave the working version in place.
 
 For offline or deterministic runs, start Studio with `WISA_BROWSER_USE_AUTO_UPDATE=0` to disable Browser Use updates without disabling browsing.
+
+### Extend Wisa with application Plugins
+
+**Plugins** add a conversation-side panel, sidebar entry, dedicated view or components at `workspace.header`, `workspace.footer` and `sidebar.footer`. This public UI SDK is separate from Agent Packs, which extend the agent rather than the Studio interface.
+
+Open **Tool index → Plugins** to import a `.wisa-app-plugin.json` source package, inspect network permissions, enable/disable or remove it. Enabled Plugins' navigation entries also appear in this index. Installation, updates and re-enabling require confirmation. Disabling revokes the bridge immediately. Plugins receive no Studio API keys, conversation history, agent tools or host filesystem access. Plugin storage is not encrypted; install only source you trust.
+
+Use `/customize-plugin <idea>` in an Agent/Work tab to create an **application UI Plugin**. With no idea, the command enables authoring for that session and opens the manager; `off` revokes authoring. The agent saves a draft only: review its manifest/HTML, install and confirm through the native dialog. The manager also creates a Quick notes example and exports source packages. The separate Agent Pack workflow uses `/customize-agent-pack`.
+
+See the [SDK guide](docs/vi/app-plugins.md), [TypeScript declarations](sdk/app-plugins/index.d.ts) and [Workbench Notes example](examples/plugins/workbench).
 
 ## Install
 

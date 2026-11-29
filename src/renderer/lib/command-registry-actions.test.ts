@@ -6,7 +6,9 @@
  * Exercises buildCommandMenu directly with a mocked window.omp.rpc.
  */
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
-import { useSessionStore } from "../stores/session";
+import { useAppPluginsStore } from "../stores/app-plugins";
+import { usePluginStudioStore } from "../stores/plugin-studio";
+import { createSessionStore, useSessionStore } from "../stores/session";
 import {
 	deleteSessionRuntime,
 	registerSessionRuntime,
@@ -159,6 +161,83 @@ describe("one-shot action wiring", () => {
 		} finally {
 			deleteSessionRuntime("notch-origin");
 			deleteSessionRuntime("notch-other");
+		}
+	});
+	it.each([true, false])(
+		"routes app Plugin=%s ideas to the original session and rejects replaced sessions",
+		async appPlugin => {
+			const customize = vi.fn(async (_tabId: string, enabled: boolean) => ({ enabled }));
+			const unrelated = vi.fn();
+			Object.assign(
+				window.omp,
+				appPlugin
+					? { appPlugins: { customize }, pluginStudio: { customize: unrelated } }
+					: { pluginStudio: { customize }, appPlugins: { customize: unrelated } },
+			);
+			const originCommand = vi.fn(async () => ok());
+			const otherCommand = vi.fn(async () => ok());
+			const origin = registerSessionRuntime({
+				tabId: "plugin-origin",
+				command: originCommand,
+				stores: new Map(),
+				sessionGeneration: 0,
+			});
+			registerSessionRuntime({ tabId: "plugin-other", command: otherCommand, stores: new Map() });
+			try {
+				setFocusedSessionRuntime("plugin-origin");
+				const action = wired(appPlugin ? "customize-plugin" : "customize-agent-pack");
+				if (action.kind !== "action") throw new Error("Missing plugin action");
+				setFocusedSessionRuntime("plugin-other");
+				await action.run("on");
+				if (appPlugin) expect(useAppPluginsStore.getState().managerTabId).toBe("plugin-origin");
+				else expect(usePluginStudioStore.getState().tabId).toBe("plugin-origin");
+				await action.run("off");
+				expect(customize).toHaveBeenLastCalledWith("plugin-origin", false);
+				await action.run("Create a project brief");
+				expect(originCommand).toHaveBeenCalledWith(
+					expect.objectContaining({ type: "prompt", message: expect.stringContaining("Create a project brief") }),
+					undefined,
+				);
+				expect(otherCommand).not.toHaveBeenCalled();
+				expect(unrelated).not.toHaveBeenCalled();
+				const pending = Promise.withResolvers<{ enabled: boolean }>();
+				customize.mockImplementationOnce(() => pending.promise);
+				const running = action.run("Must not reach the replacement session");
+				origin.sessionGeneration = 1;
+				pending.resolve({ enabled: true });
+				await expect(running).rejects.toThrow();
+				expect(originCommand).toHaveBeenCalledTimes(1);
+			} finally {
+				deleteSessionRuntime("plugin-origin");
+				deleteSessionRuntime("plugin-other");
+				usePluginStudioStore.getState().close();
+				useAppPluginsStore.getState().close();
+			}
+		},
+	);
+	it.each(["customize-plugin", "customize-agent-pack"])("disables /%s in chat sessions", name => {
+		ctx = { ...ctx, tabKind: "chat" };
+		expect(wired(name).kind).toBe("unavailable");
+	});
+	it("rejects a changed session id after the App Plugin grant returns", async () => {
+		const pending = Promise.withResolvers<{ enabled: boolean }>();
+		const customize = vi.fn(() => pending.promise);
+		Object.assign(window.omp, { appPlugins: { customize } });
+		const command = vi.fn(async () => ok());
+		const session = createSessionStore();
+		session.setState({ sessionId: "before" });
+		registerSessionRuntime({ tabId: "plugin-id", command, stores: new Map([["session", session]]) });
+		try {
+			setFocusedSessionRuntime("plugin-id");
+			const action = wired("customize-plugin");
+			if (action.kind !== "action") throw new Error("Missing action");
+			const running = action.run("Do not deliver to replacement");
+			session.setState({ sessionId: "after" });
+			pending.resolve({ enabled: true });
+			await expect(running).rejects.toThrow();
+			expect(command).not.toHaveBeenCalled();
+		} finally {
+			deleteSessionRuntime("plugin-id");
 		}
 	});
 	it("offers /goal as an optional-argument action that opens the goal sidebar without starting an interview", async () => {

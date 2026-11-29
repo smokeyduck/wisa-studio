@@ -91,7 +91,6 @@ describe("CapabilitiesHome", () => {
 		expect(html).toContain("Debug Tools");
 		expect(html).toContain("Side Question");
 		expect(html).toContain("Export HTML");
-		expect(html).toContain("Plugin Marketplace");
 		expect(html).toContain("Updates");
 	});
 
@@ -159,6 +158,7 @@ describe("GUI settings visibility", () => {
 			"theme.light",
 			"tui.tight",
 			"tui.spinnerInterval",
+			"tui.maxFps",
 			"colorBlindMode",
 			"display.showTokenUsage",
 			"display.collapseCompacted",
@@ -199,6 +199,7 @@ describe("GUI settings visibility", () => {
 		expect(isAgentSchemaTab("skills", null)).toBe(false);
 		expect(isAgentSchemaTab("app-help", null)).toBe(false);
 		expect(isAgentSchemaTab("notch", null)).toBe(false);
+		expect(isAgentSchemaTab("about", null)).toBe(false);
 	});
 
 	it("registers App & help and one shortcut editor without turning capabilities into a Settings page", () => {
@@ -207,6 +208,12 @@ describe("GUI settings visibility", () => {
 		expect(pages.filter(id => id === "shortcuts")).toHaveLength(1);
 		expect(pages.filter(id => id === "notch")).toHaveLength(1);
 		expect(pages).not.toContain("capabilities");
+		expect(pages.at(-1)).toBe("about");
+		const futurePages = buildSettingsNavGroups({
+			tabs: [{ id: "future", label: "Future agent settings" }],
+			entries: [{ path: "future.enabled", tab: "future" }],
+		}).flatMap(group => group.items.map(item => item.id));
+		expect(futurePages.indexOf("future")).toBeLessThan(futurePages.indexOf("about"));
 	});
 
 	it("explains why cached schema controls are locked while the sidecar is down", () => {
@@ -390,6 +397,50 @@ describe("SchemaTabContent zh translations", () => {
 });
 
 describe("SettingsWindow", () => {
+	it("opens and reopens Settings without a conversation detail option or preference writes", async () => {
+		const { document, window, HTMLElement } = parseHTML("<html><body></body></html>");
+		const prefsSet = vi.fn(async (_key: string, _value: unknown) => undefined);
+		vi.stubGlobal("document", document);
+		vi.stubGlobal(
+			"window",
+			Object.assign(window, {
+				omp: {
+					initialLanguage: "en",
+					prefs: { get: async () => undefined, set: prefsSet },
+					events: { onConfigUpdate: () => () => {} },
+				},
+			}),
+		);
+		vi.stubGlobal("HTMLElement", HTMLElement);
+		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+		const root = createRoot(document.body as unknown as Element);
+		try {
+			await act(async () => {
+				useUiStore.getState().openSettings();
+				root.render(
+					<I18nProvider>
+						<SettingsWindow />
+					</I18nProvider>,
+				);
+			});
+			expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).not.toBeNull();
+			expect(document.querySelector("#setting-gui-thinkingExpanded")).not.toBeNull();
+			expect(document.querySelector("#setting-gui-transcriptDetail")).toBeNull();
+			expect(document.querySelector('input[name="transcriptDetail"]')).toBeNull();
+			expect(document.body.textContent).not.toContain("Conversation detail");
+			expect(prefsSet).not.toHaveBeenCalled();
+			await act(async () => useUiStore.getState().closeSettings());
+			expect(document.querySelector('[role="dialog"]')).toBeNull();
+			await act(async () => useUiStore.getState().openSettings());
+			expect(document.querySelector('[role="dialog"][aria-label="Settings"]')).not.toBeNull();
+			expect(document.querySelector('input[name="transcriptDetail"]')).toBeNull();
+			expect(prefsSet).not.toHaveBeenCalled();
+		} finally {
+			await act(async () => root.unmount());
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("finds App & help and closes Settings when opening each external destination", async () => {
 		const { document, window, HTMLElement, Event } = parseHTML("<html><body></body></html>");
 		vi.stubGlobal("document", document);
@@ -440,6 +491,60 @@ describe("SettingsWindow", () => {
 			await act(async () => root.unmount());
 			useUiStore.getState().returnToConversation();
 			useUiStore.getState().closeFeedback();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("opens author profiles and the coffee contact without an agent connection", async () => {
+		const { document, window, HTMLElement, Event } = parseHTML("<html><body></body></html>");
+		const openExternal = vi.fn(async (_url: string) => undefined);
+		vi.stubGlobal("document", document);
+		vi.stubGlobal(
+			"window",
+			Object.assign(window, {
+				omp: {
+					initialLanguage: "en",
+					prefs: { get: async () => undefined },
+					events: { onConfigUpdate: () => () => {} },
+					system: { openExternal },
+				},
+			}),
+		);
+		vi.stubGlobal("HTMLElement", HTMLElement);
+		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+		const root = createRoot(document.body as unknown as Element);
+		try {
+			await act(async () => {
+				useUiStore.getState().openSettings("about");
+				root.render(
+					<I18nProvider>
+						<SettingsWindow />
+					</I18nProvider>,
+				);
+			});
+			expect(document.querySelector("h1")?.textContent).toBe("About & author");
+			expect(document.querySelector("#setting-gui-about")?.textContent).toContain("Hưng (smokeyduck)");
+			expect(document.querySelector("#setting-gui-about")?.textContent).toContain("founder of Công Ty TNHH WinSell");
+			expect(document.querySelector('[data-settings-connection-notice="true"]')).toBeNull();
+			expect(openExternal).not.toHaveBeenCalled();
+			for (const [label, url] of [
+				["GitHub profile", "https://github.com/smokeyduck"],
+				["Facebook profile", "https://www.facebook.com/quochung.truong.1910"],
+				["Wisa on GitHub", "https://github.com/smokeyduck/wisa-studio"],
+				["Message me on Facebook", "https://www.facebook.com/quochung.truong.1910"],
+			]) {
+				const button = [...document.querySelectorAll("button")].find(
+					item => (item.getAttribute("aria-label") ?? item.textContent) === label,
+				);
+				if (!button) throw new Error(`Missing author link: ${label}`);
+				await act(async () => {
+					button.dispatchEvent(new Event("click", { bubbles: true }));
+				});
+				expect(openExternal).toHaveBeenLastCalledWith(url);
+				expect(useUiStore.getState().settingsOpen).toBe(true);
+			}
+		} finally {
+			await act(async () => root.unmount());
 			vi.unstubAllGlobals();
 		}
 	});

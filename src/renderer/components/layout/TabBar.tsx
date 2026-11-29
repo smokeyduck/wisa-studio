@@ -20,6 +20,7 @@ import {
 	GitBranchPlus,
 	MessageCircle,
 	MessageCirclePlus,
+	MessageCircleQuestion,
 	MoreHorizontal,
 	PanelRight,
 	Plus,
@@ -40,6 +41,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useAwaitingConfirmationTabIds } from "../../hooks/use-awaiting-confirmation";
 import { useSessionList } from "../../hooks/use-session-list";
 import { basename, cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -50,6 +52,7 @@ import { scrollStripOnWheel } from "../../lib/strip-scroll";
 import { type LiveTabRuntime, performTabClose, tabNeedsCloseConfirm } from "../../lib/tab-close";
 import { tabSignalPresentation } from "../../lib/tab-signal";
 import { useAgentPagesStore } from "../../stores/agent-pages";
+import { useAppPluginsStore } from "../../stores/app-plugins";
 import type { ComposerStore } from "../../stores/composer";
 import { useComposerStore } from "../../stores/composer";
 import type { MessagesStore } from "../../stores/messages";
@@ -107,6 +110,7 @@ function TabChip({
 	workspaceLabel,
 	width,
 	paired,
+	needsReply,
 	dropProps,
 	confirmingClose,
 	closeNeedsConfirm,
@@ -124,6 +128,7 @@ function TabChip({
 	width: TabWidth;
 	/** A half of a merged split-pair chip: the pair draws the frame and takes drops. */
 	paired: boolean;
+	needsReply: boolean;
 	/** Reorder drop target wiring for a single chip (a pair's frame takes it instead). */
 	dropProps?: ChipDropProps;
 	confirmingClose: boolean;
@@ -135,6 +140,7 @@ function TabChip({
 	onKeyboardNavigate: (key: string) => void;
 }) {
 	const t = useT();
+	const waitingLabel = t("tabs.needsReply");
 	const switchTab = useTabsStore(s => s.switchTab);
 	const closable = useTabsStore(s => s.tabs.length > 1);
 	// The active tab's live stream state sharpens the signal between status pushes.
@@ -142,9 +148,10 @@ function TabChip({
 		active ? s.isStreaming || s.isCompacting || s.isBackgroundCompacting : false,
 	);
 	const signal = tabSignalPresentation(tab, activeRuntime);
-	const signalLabel = t(signal.labelKey);
+	const signalLabel = needsReply ? waitingLabel : t(signal.labelKey);
 	const selected = active;
 	const select = () => {
+		useAppPluginsStore.getState().close();
 		if (useAgentPagesStore.getState().shown[tab.id]) useAgentPagesStore.getState().show(tab.id, null);
 		void switchTab(tab.id);
 	};
@@ -156,6 +163,7 @@ function TabChip({
 			draggable
 			aria-selected={selected}
 			tabIndex={active ? 0 : -1}
+			data-needs-reply={needsReply || undefined}
 			data-tab-unit={paired ? undefined : ""}
 			{...dropProps}
 			onClick={select}
@@ -182,11 +190,12 @@ function TabChip({
 					onKeyboardNavigate(event.key);
 				}
 			}}
-			title={`${label} - ${workspaceLabel}${tab.worktree ? ` - ${tab.worktree.branch}` : ""}`}
+			title={`${label} - ${workspaceLabel}${tab.worktree ? ` - ${tab.worktree.branch}` : ""}${needsReply ? ` - ${waitingLabel}` : ""}`}
 			className={cx(
 				"no-drag group relative flex shrink cursor-pointer items-center gap-2 overflow-hidden text-omp-md select-none",
 				CHIP_WIDTH[width],
 				paired ? "h-7 rounded-md px-2" : "omp-tab-unit h-8 rounded-lg px-3",
+				needsReply && "omp-tab-attention",
 				selected
 					? "bg-[var(--omp-selected-bg)] font-medium text-[var(--omp-text)]"
 					: visible || active
@@ -196,14 +205,18 @@ function TabChip({
 						: "text-[var(--omp-muted)] hover:bg-[var(--omp-sidebar-item-hover)] hover:text-[var(--omp-text)]",
 			)}
 		>
-			<span
-				role="img"
-				aria-label={signalLabel}
-				title={signalLabel}
-				className={cx("omp-signal-light omp-tab-signal", signal.active && "omp-signal-light--active")}
-				data-idle={(!signal.active && signal.color === "var(--omp-dim)") || undefined}
-				style={{ color: signal.color }}
-			/>
+			{needsReply ? (
+				<MessageCircleQuestion size={14} className="omp-tab-attention-icon shrink-0" aria-label={signalLabel} />
+			) : (
+				<span
+					role="img"
+					aria-label={signalLabel}
+					title={signalLabel}
+					className={cx("omp-signal-light omp-tab-signal", signal.active && "omp-signal-light--active")}
+					data-idle={(!signal.active && signal.color === "var(--omp-dim)") || undefined}
+					style={{ color: signal.color }}
+				/>
+			)}
 			{tab.worktree && (
 				<GitBranch size={11} className="shrink-0 text-[var(--omp-accent)]" aria-label={t("tabs.kind.worktree")} />
 			)}
@@ -220,7 +233,7 @@ function TabChip({
 					<span className="block truncate" data-tab-title>
 						{label}
 					</span>
-					{/* One line per tab; the workspace stays in the tooltip and for assistive tech. */}
+					{needsReply && <span className="omp-tab-attention-label">{waitingLabel}</span>}
 					<span className="sr-only" data-tab-workspace>
 						{workspaceLabel}
 					</span>
@@ -365,6 +378,8 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 			}),
 		[tabs, indexedSessions],
 	);
+	const waitingTabIds = useAwaitingConfirmationTabIds();
+	const waitingTabs = stripTabs.filter(tab => waitingTabIds.includes(tab.id));
 	// Inline close confirm for live tabs (AgentHub abort parity): the first action
 	// arms, the ✓ executes, ✕ or the timeout cancels. The arm lives in the ui
 	// store because × , ⌘W and File → Close Tab all share it.
@@ -618,6 +633,7 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 			workspaceLabel={workspaceOf(tab)}
 			width={tabWidth}
 			paired={paired}
+			needsReply={waitingTabIds.includes(tab.id)}
 			dropProps={dropProps}
 			confirmingClose={armedCloseTab?.tabId === tab.id}
 			closeNeedsConfirm={tabNeedsCloseConfirm(tab, liveRuntime)}
@@ -635,6 +651,7 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 							: (index + (key === "ArrowLeft" ? -1 : 1) + tabOrder.length) % tabOrder.length;
 				const target = tabOrder[targetIndex];
 				if (target) {
+					useAppPluginsStore.getState().close();
 					void useTabsStore.getState().switchTab(target);
 					requestAnimationFrame(() => document.getElementById(`omp-tab-${target}`)?.focus());
 				}
@@ -649,17 +666,17 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 					.map(tab => ({
 						tabId: tab.id,
 						labels: [labelOf(tab)],
-						detail: workspaceOf(tab),
+						detail: `${waitingTabIds.includes(tab.id) ? `${t("tabs.needsReply")} - ` : ""}${workspaceOf(tab)}`,
 						current: tab.id === activeTabId,
 					}))
 			: units.flatMap(unit => {
-					const tabId = unitFocusTabId(unit);
+					const tabId = unit.tabs.find(tab => waitingTabIds.includes(tab.id))?.id ?? unitFocusTabId(unit);
 					if (!tabId) return [];
 					return [
 						{
 							tabId,
 							labels: unit.tabs.map(labelOf),
-							detail: [...new Set(unit.tabs.map(workspaceOf))].join(" - "),
+							detail: `${unit.tabs.some(tab => waitingTabIds.includes(tab.id)) ? `${t("tabs.needsReply")} - ` : ""}${[...new Set(unit.tabs.map(workspaceOf))].join(" - ")}`,
 							axis: unit.group?.axis,
 							current: unit.tabs.some(tab => tab.id === activeTabId),
 						},
@@ -722,6 +739,27 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 						);
 					})}
 				</div>
+				{waitingTabs.length > 0 && (
+					<button
+						type="button"
+						className="omp-tab-attention-jump no-drag flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-omp-sm"
+						title={waitingTabs.map(labelOf).join("\n")}
+						onClick={() => {
+							const current = waitingTabs.findIndex(tab => tab.id === activeTabId);
+							const target = waitingTabs[(current + 1) % waitingTabs.length];
+							if (target) {
+								useAppPluginsStore.getState().close();
+								useAgentPagesStore.getState().show(target.id, null);
+								void useTabsStore.getState().switchTab(target.id);
+							}
+						}}
+					>
+						<MessageCircleQuestion aria-hidden="true" size={15} />
+						<span role="status">
+							{t("tabs.needsReply")} · {waitingTabs.length}
+						</span>
+					</button>
+				)}
 				{stripTabs.length > 1 && (
 					<button
 						type="button"
@@ -772,6 +810,7 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 					entries={searchEntries(searchMenu.pairWith)}
 					onClose={() => setSearchMenu(null)}
 					onPick={tabId => {
+						useAppPluginsStore.getState().close();
 						if (searchMenu.pairWith) void splitTab(tabId, "right", searchMenu.pairWith);
 						else void useTabsStore.getState().switchTab(tabId);
 					}}

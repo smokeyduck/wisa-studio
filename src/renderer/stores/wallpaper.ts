@@ -17,6 +17,7 @@ interface WallpaperStore {
 	videoPaused: boolean;
 	playbackExplicit: boolean;
 	choose: () => Promise<void>;
+	selectCommunity: (id: string) => Promise<boolean>;
 	clear: () => Promise<void>;
 	setVideoPaused: (paused: boolean) => void;
 	reportLoadError: (url: string) => void;
@@ -60,6 +61,22 @@ export const useWallpaperStore = create<WallpaperStore>()((set, get) => ({
 			if (request === revision) acceptWallpaper(wallpaper);
 		} catch {
 			if (request === revision) reportError("wallpaper.chooseFailed");
+		} finally {
+			set({ busy: false });
+		}
+	},
+	selectCommunity: async id => {
+		if (get().busy) return false;
+		const request = ++revision;
+		set({ busy: true, error: null });
+		try {
+			const wallpaper = await window.omp.wallpaper.selectCommunity(id);
+			if (!wallpaper) throw new Error("Community theme was not selected");
+			if (request === revision) acceptWallpaper(wallpaper);
+			return get().wallpaper?.communityThemeId === id;
+		} catch {
+			if (request === revision) reportError("wallpaper.chooseFailed");
+			return false;
 		} finally {
 			set({ busy: false });
 		}

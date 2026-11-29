@@ -1,0 +1,16 @@
+{
+  "apiVersion": 1,
+  "id": "workbench-notes",
+  "name": "Workbench Notes",
+  "version": "1.0.0",
+  "description": "A private scratchpad across Wisa's sidebar, view, panel and component slots.",
+  "author": "Wisa SDK example",
+  "contributes": [
+    { "id": "notes", "title": "Workbench Notes", "kind": "sidebar", "entry": "index.html" },
+    { "id": "board", "title": "Notes board", "kind": "view", "entry": "index.html" },
+    { "id": "panel", "title": "Notes panel", "kind": "panel", "entry": "index.html" },
+    { "id": "header", "title": "Workbench status", "kind": "component", "slot": "workspace.header", "height": 64, "entry": "index.html" },
+    { "id": "footer", "title": "Workbench shortcuts", "kind": "component", "slot": "workspace.footer", "height": 64, "entry": "index.html" },
+    { "id": "sidebar-note", "title": "Workbench shortcut", "kind": "component", "slot": "sidebar.footer", "height": 80, "entry": "index.html" }
+  ]
+}

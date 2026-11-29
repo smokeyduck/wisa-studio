@@ -14,6 +14,7 @@ import { useSidebarRecency } from "../../hooks/use-sidebar-recency";
 import { I18nProvider } from "../../lib/i18n";
 import { IS_MAC } from "../../lib/keymap";
 import { useAgentPagesStore } from "../../stores/agent-pages";
+import { useAppPluginsStore } from "../../stores/app-plugins";
 import type { MessagesStore } from "../../stores/messages";
 import { useSessionStore } from "../../stores/session";
 import { deleteSessionRuntime, sessionRuntimeStore } from "../../stores/session-runtime-context";
@@ -221,6 +222,7 @@ afterEach(async () => {
 	useSidebarPrefs.getState().reset();
 	useWorkspaceMode.setState({ defaultWorkspace: null });
 	useAgentPagesStore.getState().reset();
+	useAppPluginsStore.setState({ plugins: [], manager: false, managerTabId: null, selection: null });
 	useUiStore.setState({
 		panelVisible: false,
 		newCodeSessionOpen: false,
@@ -268,22 +270,22 @@ describe("Sidebar menus and pinned ordering", () => {
 		await mount(<Sidebar />);
 
 		const navigation = () => container.querySelector("[data-sidebar-navigation]");
-		for (const name of ["Memory", "Skills", "Plugins", "Templates"]) {
+		for (const name of ["Memory", "Skills", "Agent Packs", "Templates"]) {
 			expect(navigation()?.querySelector(`[aria-label="Unpin: ${name}"]`)).toBeTruthy();
 		}
 		const index = () => navigation()?.querySelector('button[aria-controls="sidebar-tool-index"]');
-		const unpin = navigation()?.querySelector('[aria-label="Unpin: Plugins"]');
+		const unpin = navigation()?.querySelector('[aria-label="Unpin: Agent Packs"]');
 		await fire(unpin ?? null, "onClick");
 		await reloadSidebar();
-		expect(navigation()?.textContent).not.toContain("Plugins");
+		expect(navigation()?.textContent).not.toContain("Agent Packs");
 		expect(navigation()?.querySelector('[aria-label="Unpin: Skills"]')).toBeTruthy();
 		expect(index()?.getAttribute("aria-expanded")).toBe("false");
 		await fire(index() ?? null, "onClick");
-		const pin = navigation()?.querySelector('[aria-label="Pin to top: Plugins"]');
+		const pin = document.body.querySelector('[aria-label="Pin to top: Agent Packs"]');
 		await fire(pin ?? null, "onClick");
 		await fire(index() ?? null, "onClick");
 		const promoted = [...(navigation()!.querySelectorAll("button") as unknown as Element[])].find(button =>
-			(button.textContent ?? "").includes("Plugins"),
+			(button.textContent ?? "").includes("Agent Packs"),
 		);
 		await fire(promoted ?? null, "onClick");
 		expect(useUiStore.getState().workspacePage).toBe("pluginsOpen");
@@ -308,7 +310,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		const indexToggle = navigation?.querySelector('button[aria-controls="sidebar-tool-index"]');
 		await fire(indexToggle ?? null, "onClick");
 		expect(indexToggle?.getAttribute("aria-expanded")).toBe("true");
-		const index = navigation?.querySelector("#sidebar-tool-index");
+		const index = document.body.querySelector("#sidebar-tool-index");
 		const security = index?.querySelector('[data-sidebar-index-item="security"] button');
 		expect(index?.querySelector("[data-sidebar-index-item] button")).toBe(security);
 		await fire(security ?? null, "onClick");
@@ -325,7 +327,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(workspace?.textContent).toContain("PR Center");
 		const library = index?.querySelector('section[aria-labelledby="sidebar-tools-library"]');
 		expect(library?.textContent).toContain("Skills");
-		expect(library?.textContent).toContain("Plugins");
+		expect(library?.textContent).toContain("Agent Packs");
 		const insights = index?.querySelector('section[aria-labelledby="sidebar-tools-insights"]');
 		expect(insights?.textContent).toContain("Usage & quotas");
 		expect(insights?.textContent).toContain("Session stats");
@@ -333,6 +335,17 @@ describe("Sidebar menus and pinned ordering", () => {
 		for (const id of ["capabilities", "providers", "hotkeys", "feedback"]) {
 			expect(index?.querySelector(`[data-sidebar-index-item="${id}"]`)).toBeNull();
 		}
+		const pluginManager = index?.querySelector('[data-sidebar-index-item="app-plugins"] button');
+		expect(pluginManager?.textContent).toBe("Plugins");
+		expect(container.querySelector('[data-sidebar-index-item="app-plugins"]')).toBeNull();
+		await fire(pluginManager ?? null, "onClick");
+		expect(useAppPluginsStore.getState()).toMatchObject({ manager: true, managerTabId: "t0", selection: null });
+		expect(useUiStore.getState().workspacePage).toBeNull();
+		expect(indexToggle?.getAttribute("aria-expanded")).toBe("false");
+		await fire(indexToggle ?? null, "onClick");
+		expect(
+			document.body.querySelector('[data-sidebar-index-item="app-plugins"] button')?.getAttribute("aria-current"),
+		).toBe("page");
 
 		const commandCenter = navigation?.querySelector('button[data-command-center-entry="true"]');
 		// The hover hint names the first configured chord; the tooltip lists them all.

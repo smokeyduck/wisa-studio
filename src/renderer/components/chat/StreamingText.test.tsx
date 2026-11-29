@@ -5,9 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "../../lib/i18n";
 import { useMessagesStore } from "../../stores/messages";
 import { useToolsStore } from "../../stores/tools";
-import { useUiStore } from "../../stores/ui";
 import { StreamingRows } from "./ChatStream";
-import { StreamingText } from "./StreamingText";
+import { StreamingMarkdown, StreamingText } from "./StreamingText";
 
 const { document, window, Event, HTMLElement, Element, Node } = parseHTML("<html><body></body></html>");
 const globals = globalThis as Record<string, unknown>;
@@ -61,7 +60,6 @@ afterEach(async () => {
 	container?.remove();
 	useMessagesStore.getState().reset();
 	useToolsStore.getState().reset();
-	useUiStore.setState({ transcriptDetail: "compact" });
 	frameCallbacks.clear();
 	frameTime = 0;
 });
@@ -71,7 +69,6 @@ describe("StreamingText presentation", () => {
 		useMessagesStore.setState({
 			streamingMessage: { role: "assistant", content: [], timestamp: "2026-08-22T00:00:00Z" },
 		});
-		useUiStore.setState({ transcriptDetail: "full" });
 		await mount("Live answer", <StreamingRows expanded={false} onExpandedChange={() => {}} />);
 
 		const turn = container.querySelector(".omp-streaming-turn");
@@ -84,7 +81,6 @@ describe("StreamingText presentation", () => {
 		useMessagesStore.setState({
 			streamingMessage: { role: "assistant", content: [], timestamp: "2026-08-22T00:00:00Z" },
 		});
-		useUiStore.setState({ transcriptDetail: "full" });
 		await mount("Answer stays selected", <StreamingRows expanded onExpandedChange={() => {}} />);
 		const answer = container.querySelector(".omp-streaming-tail");
 		expect(container.querySelector(".omp-thinking-header")).toBeNull();
@@ -136,6 +132,17 @@ describe("StreamingText presentation", () => {
 		expect(groups[0]?.getAttribute("aria-label")).toContain("Background events: 2");
 		expect(container.querySelector(".omp-thinking-header")).toBeNull();
 		expect(container.querySelector(".omp-streaming-tail")?.textContent).toContain("Live answer");
+	});
+
+	it("names live reasoning without claiming a nonexistent tool is running", async () => {
+		useMessagesStore.setState({
+			streamingMessage: { role: "assistant", content: [], timestamp: 1 },
+			streamingThinking: "Reasoning stays behind the disclosure",
+		});
+		await mount("", <StreamingRows expanded={false} onExpandedChange={() => {}} />);
+		expect(container.querySelector('[role="status"]')?.textContent).toContain("Thinking");
+		expect(container.textContent).not.toContain("1 running");
+		expect(container.textContent).not.toContain("Reasoning stays behind");
 	});
 
 	it("coalesces multiple incoming prefixes into one visible animation frame", async () => {
@@ -200,6 +207,46 @@ describe("StreamingText presentation", () => {
 		expect(container.querySelectorAll(".omp-streaming-block")).toHaveLength(1);
 		expect(container.querySelector("strong")?.textContent).toBe("complete");
 		expect(container.querySelector(".omp-streaming-tail")?.textContent).toBe("Tail still growing");
+	});
+
+	it("retains completed DOM blocks while appended list markers resolve without throttling", async () => {
+		const prefix = "First **complete** paragraph.\n\n";
+		await mount("", <StreamingMarkdown content={`${prefix}1. first\n\n2`} throttle={false} />);
+		const stable = container.querySelector(".omp-streaming-block");
+		await act(async () => {
+			root.render(
+				<I18nProvider>
+					<StreamingMarkdown content={`${prefix}1. first\n\n2. second`} throttle={false} />
+				</I18nProvider>,
+			);
+		});
+		expect(container.querySelector(".omp-streaming-block")).toBe(stable);
+		expect(container.querySelectorAll(".omp-streaming-block")).toHaveLength(1);
+		expect(container.querySelectorAll(".omp-streaming-tail li").map(node => node.textContent?.trim())).toEqual([
+			"first",
+			"second",
+		]);
+	});
+
+	it("replaces frozen content and clears reset state when throttle changes", async () => {
+		await mount("", <StreamingMarkdown content="Old **block**.\n\nTail" throttle={false} />);
+		for (const [content, throttle] of [
+			["New **block**.\n\nChanged", false],
+			["", false],
+			["Fresh **start**", true],
+		] as const) {
+			await act(async () => {
+				root.render(
+					<I18nProvider>
+						<StreamingMarkdown content={content} throttle={throttle} />
+					</I18nProvider>,
+				);
+			});
+			await flushFrame();
+			expect(container.textContent).not.toContain("Old");
+			if (!content) expect(container.querySelector(".omp-streaming")).toBeNull();
+			else expect(container.textContent).toContain(throttle ? "Fresh start" : "New block.");
+		}
 	});
 
 	it("grows an unfinished fence inside the final code chrome and highlights it once closed", async () => {

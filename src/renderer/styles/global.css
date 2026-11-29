@@ -633,6 +633,12 @@ kbd,
    beats a `transition-colors` class at thirty callsites, and stays subordinate:
    it lives in the base layer, so a callsite's own `transition-*` utility wins. */
 @layer base {
+	/* Material-bearing controls need geometry even without a rounded-* utility.
+	   Base-layer defaults leave explicit pills, rows and joined controls intact. */
+	.omp-pressable {
+		border-radius: var(--radius-lg);
+	}
+
 	button,
 	a[href],
 	summary,

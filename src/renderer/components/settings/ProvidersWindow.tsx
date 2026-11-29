@@ -14,6 +14,7 @@ import { WISA_CONNECT_PAGE_URL, WISA_PROVIDER_ID } from "../../../shared/wisa";
 import { useProviderCredentials } from "../../hooks/use-provider-credentials";
 import { describeError, describeProviderError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
+import { prepareWisaProviderConnection } from "../../lib/model-preference";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { toast } from "../../stores/toast";
@@ -569,7 +570,8 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 								icon={<ExternalLink size={12} />}
 								disabled={busyProvider !== null}
 								onClick={() => {
-									void window.omp.system.openExternal(WISA_CONNECT_PAGE_URL);
+									const cancel = prepareWisaProviderConnection();
+									void window.omp.system.openExternal(WISA_CONNECT_PAGE_URL).catch(cancel);
 								}}
 							>
 								{t("wisaAuth.signIn")}

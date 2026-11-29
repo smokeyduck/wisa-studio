@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../../lib/i18n";
+import * as windowChrome from "../../lib/window-chrome";
 import { en } from "../../locales/en";
 import { useMessagesStore } from "../../stores/messages";
 import { useSchedulerStore } from "../../stores/scheduler";
@@ -10,6 +11,7 @@ import { useSessionStore } from "../../stores/session";
 import { useToolsStore } from "../../stores/tools";
 import { useTurnNoticesStore } from "../../stores/turn-notices";
 import { useUiStore } from "../../stores/ui";
+import * as sessionMetrics from "./session-metrics";
 import { TitleBar } from "./TitleBar";
 
 const { document, window, Event, HTMLElement, Element, Node } = parseHTML("<html><body></body></html>");
@@ -87,13 +89,16 @@ afterEach(async () => {
 	useTurnNoticesStore.setState({ notices: [] });
 	useUiStore.getState().closeSessionOverlays();
 	getSessionStats.mockRestore();
+	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
 
 describe("TitleBar", () => {
 	it("counts scheduled and interactive unread notices and marks a clicked turn read", async () => {
 		useSchedulerStore.setState({
-			notices: [{ id: "report", title: "Daily report", body: "", tone: "done", target: {}, createdAt: 0, read: false }],
+			notices: [
+				{ id: "report", title: "Daily report", body: "", tone: "done", target: {}, createdAt: 0, read: false },
+			],
 		});
 		useTurnNoticesStore.getState().push({ tabId: "closed-tab", title: "Fix the UI", tone: "done" });
 		await mount();
@@ -135,13 +140,87 @@ describe("TitleBar", () => {
 		await mount();
 		await act(async () => Promise.resolve());
 
-		// One readout of the figures that carry information; the exact cost and
-		// the cache rate are in its tooltip.
+		// Cache read/write shares are visible, with exact token counts in the tooltip.
 		const metrics = container.querySelectorAll(".omp-session-metrics")[0] as unknown as HTMLElement | undefined;
-		expect(metrics?.textContent).toBe("1.5k tokens-$0.123-5.0s");
+		expect(metrics?.textContent).toBe("1.5k tokens-$0.123-5.0s-Cache R 50% · W 25%");
 		expect(metrics?.getAttribute("title")).toContain("$0.1234");
-		expect(metrics?.getAttribute("title")).toContain("50%");
+		expect(metrics?.getAttribute("title")).toContain("50.0% · 200");
+		expect(metrics?.getAttribute("title")).toContain("25.0% · 100");
 		expect(getSessionStats).toHaveBeenCalledTimes(1);
+	});
+
+	it("isolates live ticks and ignores payload deltas while reacting to tool timing changes", async () => {
+		let now = 10_000;
+		vi.spyOn(Date, "now").mockImplementation(() => now);
+		const prepare = vi.spyOn(sessionMetrics, "prepareSessionExecutionDuration");
+		const shell = vi.spyOn(windowChrome, "headerHasAppMenu");
+		useSessionStore.setState({ isStreaming: true, awaitingModelSince: 8_000 });
+		useToolsStore.setState({
+			activeTools: new Map([
+				[
+					"tool",
+					{
+						toolName: "read",
+						args: {},
+						status: "running",
+						partialResult: null,
+						streamingArgs: "",
+						result: null,
+						isError: false,
+						startTime: 8_000,
+						endTime: null,
+					},
+				],
+			]),
+		});
+		await mount();
+		expect(container.textContent).toContain("2.0s");
+		const shellRenders = shell.mock.calls.length;
+		const preparations = prepare.mock.calls.length;
+		await act(async () => {
+			const tool = useToolsStore.getState().activeTools.get("tool")!;
+			useToolsStore.setState({
+				activeTools: new Map([["tool", { ...tool, partialResult: "chunk", streamingArgs: "{}" }]]),
+			});
+		});
+		expect(prepare).toHaveBeenCalledTimes(preparations);
+		expect(shell).toHaveBeenCalledTimes(shellRenders);
+		now = 11_000;
+		await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+		expect(container.textContent).toContain("3.0s");
+		expect(prepare).toHaveBeenCalledTimes(preparations);
+		expect(shell).toHaveBeenCalledTimes(shellRenders);
+		await act(async () => {
+			useMessagesStore.setState({ streamingMessage: { role: "assistant", timestamp: 9_000, content: [] } });
+		});
+		const afterStart = prepare.mock.calls.length;
+		await act(async () => {
+			useMessagesStore.setState({
+				streamingMessage: { role: "assistant", timestamp: 9_000, content: [{ type: "text", text: "more" }] },
+			});
+		});
+		expect(prepare).toHaveBeenCalledTimes(afterStart);
+		await act(async () => {
+			const tool = useToolsStore.getState().activeTools.get("tool")!;
+			useToolsStore.setState({ activeTools: new Map([["tool", { ...tool, status: "done", endTime: 10_000 }]]) });
+		});
+		expect(prepare.mock.calls.length).toBeGreaterThan(afterStart);
+		expect(shell).toHaveBeenCalledTimes(shellRenders);
+		await act(async () => {
+			useSessionStore.setState({ isStreaming: false, awaitingModelSince: null });
+			useMessagesStore.setState({ streamingMessage: null });
+		});
+		expect(container.textContent).toContain("2.0s");
+	});
+
+	it("clears previous-session usage immediately when switching sessions", async () => {
+		useSessionStore.setState({ status: "ready", sessionId: "session-1" });
+		await mount();
+		expect(container.textContent).toContain("1.5k tokens");
+		getSessionStats.mockImplementation(() => new Promise(() => {}));
+		await act(async () => useSessionStore.setState({ sessionId: "session-2" }));
+		expect(container.textContent).not.toContain("1.5k tokens");
+		expect(container.textContent).not.toContain("$0.123");
 	});
 
 	it("picks up spend that landed without a transcript entry", async () => {

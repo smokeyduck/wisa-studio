@@ -37,7 +37,12 @@ vi.mock("./app-quit", () => ({
 	requestQuit: vi.fn(),
 }));
 vi.mock("./file-draft-guard", () => ({ setWindowFileDrafts: mocks.clearDrafts }));
-vi.mock("./i18n", () => ({ getMainLanguage: () => "en", mainT: (key: string) => key }));
+vi.mock("./i18n", () => ({
+	getMainLanguage: () => "en",
+	getMainLanguagePreference: () => undefined,
+	getSystemLanguage: () => "en",
+	mainT: (key: string) => key,
+}));
 vi.mock("./runtime-log", () => ({ runtimeLogPath: () => "/runtime.log", writeRuntimeLog: mocks.log }));
 
 import { WindowManager } from "./window";
@@ -47,6 +52,7 @@ class ShellWindow extends EventEmitter {
 	webContents = Object.assign(new EventEmitter(), {
 		id: ++nextId,
 		setWindowOpenHandler: vi.fn(),
+		mainFrame: { url: "file:///app/index.html" },
 		isDestroyed: () => false,
 		send: vi.fn(),
 	});
@@ -100,6 +106,29 @@ afterEach(() => {
 });
 
 describe("background shell lifecycle", () => {
+	it("blocks Plugin self-navigation and cross-plugin replacement but permits trusted frame mounts", () => {
+		const win = create(new WindowManager());
+		const plugin = { url: "wisa-plugin://notes/main?revision=123" };
+		for (const details of [
+			{ frame: plugin, initiator: plugin, url: "wisa-plugin://other/main" },
+			{ frame: plugin, initiator: null, url: "about:blank" },
+			{ frame: { url: "about:blank" }, initiator: plugin, url: "wisa-plugin://other/main" },
+		]) {
+			const preventDefault = vi.fn();
+			win.webContents.emit("will-frame-navigate", { ...details, isMainFrame: false, preventDefault });
+			expect(preventDefault).toHaveBeenCalledOnce();
+		}
+		const preventDefault = vi.fn();
+		win.webContents.emit("will-frame-navigate", {
+			frame: plugin,
+			initiator: win.webContents.mainFrame,
+			url: plugin.url,
+			isMainFrame: false,
+			preventDefault,
+		});
+		expect(preventDefault).not.toHaveBeenCalled();
+	});
+
 	it.each(["win32", "darwin", "linux"])("retains windows and drafts on Close on %s", platform => {
 		vi.stubGlobal("process", { ...process, platform });
 		const manager = new WindowManager();

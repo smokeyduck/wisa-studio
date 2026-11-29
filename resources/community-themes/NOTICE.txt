@@ -1,0 +1,218 @@
+WISA COMMUNITY VIDEO THEMES
+===========================
+These are existing works by the credited creators, not artwork created by Wisa.
+Original work titles are retained in the picker and in the entries below.
+Acquired 2026-11-29. Files are bundled for offline playback.
+
+Distribution and processing
+---------------------------
+The Commons API (action=query, prop=videoinfo,
+viprop=url|size|extmetadata|derivatives) supplies the source attribution,
+license metadata and ready-made 1080p VP9 transcode URLs recorded below.
+Downloaded with curl --fail -L --retry 2. Five bundled WebM files are unchanged
+Commons 1080p VP9 transcodes. No frames were cut, reordered, drawn or retimed.
+The Turing work alone was re-encoded in full to H.264 1280x720, with audio
+removed, to keep the complete collection under 50 MiB. FFmpeg 7.1 command:
+  ffmpeg -i SOURCE.webm -an -vf scale=1280:720 -c:v libx264 -preset fast
+    -crf 24 -pix_fmt yuv420p -movflags +faststart turing-water-drops.mp4
+The original full durations and existing repeating sequences are preserved;
+no new loop was manufactured. The Earth film is a full rotating-globe animation.
+The panorama is the original 2:1 360-degree image, not a newly flattened render.
+
+License texts: CC-BY-4.0.txt, CC-BY-3.0.txt and CC0-1.0.txt in this directory.
+NASA public-domain policy: https://svs.gsfc.nasa.gov/help/
+NASA says its content may be downloaded, used and redistributed for any purpose
+unless otherwise noted. No third-party music is included in the NASA clips.
+No NASA endorsement, trademark license or rights in third-party brands are
+claimed. The Turing name describes the photographed chips, not sponsorship.
+No game artwork or game trademarks are used to market this collection.
+
+Individual works
+----------------
+
+Black Marble 2016 (Rotating Globe)
+  File: earth-at-night.webm
+  Original title: BlackMarble 2016 rotating globe at night.webm
+  Creator / credit: NASA Goddard Space Flight Center; scientist Miguel Román (NASA/GSFC); image processing and animation Joshua Stevens (SSAI)
+  Original work: https://svs.gsfc.nasa.gov/30878/
+  Attribution and license evidence: https://commons.wikimedia.org/wiki/File:BlackMarble_2016_rotating_globe_at_night.webm
+  License: Public domain
+  License URL: https://svs.gsfc.nasa.gov/help/
+  Downloaded source: https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/BlackMarble_2016_rotating_globe_at_night.webm/BlackMarble_2016_rotating_globe_at_night.webm.1080p.vp9.webm
+  Full source duration (Commons metadata): 145 seconds
+  Bundled size: 11053575 bytes
+  SHA-256: bbd6d3d4fb9c65fdcd9be055b1d4a1053f894882b75e27fff23406b11cf08e69
+  Processing: Unchanged Wikimedia Commons 1080p VP9 transcode.
+
+Mengerzugendlossequenz 2880p60 20200226 color CRF04
+  File: menger-tunnel.webm
+  Original title: Mengerzugendlossequenz 2880p60 20200226 color CRF04.webm
+  Creator / credit: PantheraLeo1359531
+  Original work: https://commons.wikimedia.org/wiki/File:Mengerzugendlossequenz_2880p60_20200226_color_CRF04.webm
+  Attribution and license evidence: https://commons.wikimedia.org/wiki/File:Mengerzugendlossequenz_2880p60_20200226_color_CRF04.webm
+  License: CC BY 4.0
+  License URL: https://creativecommons.org/licenses/by/4.0/
+  Downloaded source: https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a7/Mengerzugendlossequenz_2880p60_20200226_color_CRF04.webm/Mengerzugendlossequenz_2880p60_20200226_color_CRF04.webm.1080p.vp9.webm
+  Full source duration (Commons metadata): 5 seconds
+  Bundled size: 3728912 bytes
+  SHA-256: f2445b82bc6cfa5289d7fd08b719c5870964b7aae15c219be28cc59fdd4e10d9
+  Processing: Unchanged Wikimedia Commons 1080p VP9 transcode.
+
+Solar Wind Animations (Fast Loop)
+  File: solar-wind.webm
+  Original title: Solar Wind Animations (SVS14892 H VC Animation fast loop 4K ProRes).webm
+  Creator / credit: NASA Goddard/CIL/Bailee DesRocher
+  Original work: https://svs.gsfc.nasa.gov/14892/
+  Attribution and license evidence: https://commons.wikimedia.org/wiki/File:Solar_Wind_Animations_(SVS14892_H_VC_Animation_fast_loop_4K_ProRes).webm
+  License: Public domain
+  License URL: https://svs.gsfc.nasa.gov/help/
+  Downloaded source: https://upload.wikimedia.org/wikipedia/commons/transcoded/4/40/Solar_Wind_Animations_%28SVS14892_H_VC_Animation_fast_loop_4K_ProRes%29.webm/Solar_Wind_Animations_%28SVS14892_H_VC_Animation_fast_loop_4K_ProRes%29.webm.1080p.vp9.webm
+  Full source duration (Commons metadata): 19.017 seconds
+  Bundled size: 10721280 bytes
+  SHA-256: 98bc3d24e4ec79fda732d85ba1b589f447d125afb797e19c2852461677e5f491
+  Processing: Unchanged Wikimedia Commons 1080p VP9 transcode.
+
+Test360Grad20201007 8K 2600-2700 20201012 LOOP
+  File: chromatic-orbit.webm
+  Original title: Test360Grad20201007 8K 2600-2700 20201012 LOOP.webm
+  Creator / credit: PantheraLeo1359531
+  Original work: https://commons.wikimedia.org/wiki/File:Test360Grad20201007_8K_2600-2700_20201012_LOOP.webm
+  Attribution and license evidence: https://commons.wikimedia.org/wiki/File:Test360Grad20201007_8K_2600-2700_20201012_LOOP.webm
+  License: CC BY 4.0
+  License URL: https://creativecommons.org/licenses/by/4.0/
+  Downloaded source: https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9c/Test360Grad20201007_8K_2600-2700_20201012_LOOP.webm/Test360Grad20201007_8K_2600-2700_20201012_LOOP.webm.1080p.vp9.webm
+  Full source duration (Commons metadata): 2.02 seconds
+  Bundled size: 1511566 bytes
+  SHA-256: 21a382145c2478786362c88287e5fb079fe9a93fc51e406dcb06f25a64a8b583
+  Processing: Unchanged Wikimedia Commons 1080p VP9 transcode.
+
+TheBoxEndlosschleife 4500p60 20200313 color CRF04
+  File: infinite-box.webm
+  Original title: TheBoxEndlosschleife 4500p60 20200313 color CRF04.webm
+  Creator / credit: PantheraLeo1359531
+  Original work: https://commons.wikimedia.org/wiki/File:TheBoxEndlosschleife_4500p60_20200313_color_CRF04.webm
+  Attribution and license evidence: https://commons.wikimedia.org/wiki/File:TheBoxEndlosschleife_4500p60_20200313_color_CRF04.webm
+  License: CC BY 4.0
+  License URL: https://creativecommons.org/licenses/by/4.0/
+  Downloaded source: https://upload.wikimedia.org/wikipedia/commons/transcoded/6/61/TheBoxEndlosschleife_4500p60_20200313_color_CRF04.webm/TheBoxEndlosschleife_4500p60_20200313_color_CRF04.webm.1080p.vp9.webm
+  Full source duration (Commons metadata): 6.684 seconds
+  Bundled size: 800759 bytes
+  SHA-256: 3e1d447a63756ff211729ab671db6cf633385ff4e2edb7e4aa8f258c06f33ba1
+  Processing: Unchanged Wikimedia Commons 1080p VP9 transcode.
+
+Turing Chips Water Drops Endless Loop
+  File: turing-water-drops.mp4
+  Original title: Turing Chips Water Drops Endless Loop.webm
+  Creator / credit: FritzchensFritz
+  Original work: https://www.youtube.com/watch?v=P3Dj-No0wjM
+  Attribution and license evidence: https://commons.wikimedia.org/wiki/File:Turing_Chips_Water_Drops_Endless_Loop.webm
+  License: CC BY 3.0
+  License URL: https://creativecommons.org/licenses/by/3.0/
+  Downloaded source: https://upload.wikimedia.org/wikipedia/commons/transcoded/9/97/Turing_Chips_Water_Drops_Endless_Loop.webm/Turing_Chips_Water_Drops_Endless_Loop.webm.1080p.vp9.webm
+  Full source duration (Commons metadata): 80.241 seconds
+  Bundled size: 14506422 bytes
+  SHA-256: 3e68c7551d7d18427df50f5902333ea1ffd60cb8a6dc9cbef8d5984596892663
+  Processing: Full-length 720p H.264 re-encode; audio removed.
+
+Additional original seamless loops by ImmerGround
+-------------------------------------------------
+Creator: ImmerGround. Acquired 2026-11-29.
+License: CC0 1.0 Universal
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+License evidence and original works: https://immerground.com/loops
+The creator explicitly releases every loop for any use, including commercial
+use, with no attribution required, and describes these as its own generated
+scenes, fluid simulations and reaction-diffusion simulations. These are
+existing works downloaded from the creator, not scenes produced by WISA.
+Bundled files are unchanged original website preview MP4s (640x360, 16 seconds,
+silent). Higher-resolution originals are available on the credited pack pages.
+No re-encoding, cropping, retiming, audio removal or newly generated loop joins
+were performed by WISA. The original author created the seamless joins.
+
+Coral bloom
+  File: coral-bloom.mp4
+  Source: https://immerground.com/loops/living-matter
+  Download: https://immerground.com/loops/living-matter/coral-bloom.mp4
+  Bundled size: 1490104 bytes
+  SHA-256: d950b43af515fce6aed8914b9e2025c918e59089f54ea24887cb49b314a5f7cd
+
+Split cells
+  File: split-cells.mp4
+  Source: https://immerground.com/loops/living-matter
+  Download: https://immerground.com/loops/living-matter/split-cells.mp4
+  Bundled size: 860105 bytes
+  SHA-256: 6c79780d52560ab9855266a60717197a172ba52cc304aa505e819c2839733b16
+
+Frost
+  File: frost.mp4
+  Source: https://immerground.com/loops/living-matter
+  Download: https://immerground.com/loops/living-matter/frost.mp4
+  Bundled size: 2041144 bytes
+  SHA-256: a3721f75922e5fbbd9985c52eaaa410c77037429137c117b0ed5382151e10485
+
+Indigo drop
+  File: indigo-drop.mp4
+  Source: https://immerground.com/loops/ink-smoke
+  Download: https://immerground.com/loops/ink-smoke/indigo-drop.mp4
+  Bundled size: 762034 bytes
+  SHA-256: c81d59c8eafa04937c1e769d2cbc970726819b19dad3757978c8d60908e404df
+
+Magenta smoke
+  File: magenta-smoke.mp4
+  Source: https://immerground.com/loops/ink-smoke
+  Download: https://immerground.com/loops/ink-smoke/magenta-smoke.mp4
+  Bundled size: 456751 bytes
+  SHA-256: a9d2fae864019f05203dd094e5f66d9ee49567092323d7101a9e4f7920eb8d4f
+
+Gold bleed
+  File: gold-bleed.mp4
+  Source: https://immerground.com/loops/ink-smoke
+  Download: https://immerground.com/loops/ink-smoke/gold-bleed.mp4
+  Bundled size: 2100920 bytes
+  SHA-256: 937fd0e62296979fc769cd0be2f41f929cdef6bb3d1fcca945894eb2406fd514
+
+Sunrise ink
+  File: sunrise-ink.mp4
+  Source: https://immerground.com/loops/ink-smoke
+  Download: https://immerground.com/loops/ink-smoke/sunrise-ink.mp4
+  Bundled size: 651075 bytes
+  SHA-256: 9e9662d6a65ca687adc74109aab576a9d0dac5bc1f50c04b9db31d8edea2aa14
+
+Waves, Arctic
+  File: waves-arctic.mp4
+  Source: https://immerground.com/loops/thermal
+  Download: https://immerground.com/loops/thermal/waves-arctic.mp4
+  Bundled size: 858674 bytes
+  SHA-256: f65b7f0e1dcd4f952ba181c2963a1931a75ff6df3b81cfd36d11f066ba8a1e13
+
+Personal-use game media (not bundled)
+--------------------------------------
+Cyberpunk 2077 Echoes of Night City Live Wallpaper
+  Publisher: MotionBGs; individual artist not credited on the source page.
+  Underlying game rights: CD PROJEKT RED.
+  Source: https://motionbgs.com/cyberpunk-2077-night-city
+  HD download: https://motionbgs.com/dl/hd/9382/
+  Personal desktop-use instructions: https://motionbgs.com/page/faq
+  Game policy: https://www.cdprojektred.com/en/fan-content
+  The source offers HD/4K desktop downloads and explains importing MP4s into
+  third-party wallpaper apps. No open redistribution license is published.
+  This source permission for personal desktop use is not a redistribution
+  license. CDPR's Golden Rules prohibit incorporating fan content into
+  third-party products. No game video or poster is bundled.
+  This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED.
+
+Grand Theft Auto VI: Official Cover Art Animation
+  Creator / rights holder: Rockstar Games / Take-Two Interactive.
+  Source: https://www.rockstargames.com/VI/media/videos
+  Official download: https://media-rockstargames-com.akamaized.net/VI/downloads/videos/GTAVI_Official_Cover_Art_Landscape/GTAVI_Official_Cover_Art_Landscape.mp4
+  Official download collection: https://media-rockstargames-com.akamaized.net/VI/downloads/videos/GTAVI_Videos.zip
+  Terms: https://www.take2games.com/legal/en-US/
+  Sections 2.2 and 2.3 permit personal, non-commercial enjoyment but do not
+  grant redistribution rights. The official page offers this animation as a
+  download. No GTA VI video or poster is bundled, and no redistribution,
+  trademark or endorsement rights are claimed.
+
+Game files may only be fetched from their public source upon the user's
+explicit selection for personal use. They are stored in that user's profile,
+not app resources or the installer. Upstream availability and terms can change.
+WISA does not accept any additional terms, log in or bypass access controls.

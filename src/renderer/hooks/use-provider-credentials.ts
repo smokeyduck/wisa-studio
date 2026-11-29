@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ProviderInfo } from "../../shared/rpc-types";
 import { describeError } from "../lib/errors";
 import { useT } from "../lib/i18n";
+import { beginProviderConnection } from "../lib/model-preference";
 import type { TabRpc } from "../lib/tab-rpc";
 import { watchSignInRequests } from "../stores/extension-ui";
+import { useSessionRuntime } from "../stores/session-runtime-context";
 import { toast } from "../stores/toast";
 
 type CredentialSession = {
@@ -24,6 +26,7 @@ export function useProviderCredentials({
 	reload: () => Promise<unknown>;
 }) {
 	const t = useT();
+	const runtime = useSessionRuntime();
 	const [busyProvider, setBusyProvider] = useState<string | null>(null);
 	const [signIn, setSignIn] = useState<{ providerId: string; startedAt: number } | null>(null);
 	const sessionRef = useRef<CredentialSession | null>(null);
@@ -55,6 +58,7 @@ export function useProviderCredentials({
 		setSignIn({ providerId, startedAt: Date.now() });
 		session.dismissSignIn = watchSignInRequests();
 		try {
+			const connected = beginProviderConnection(providerId, providers, runtime ?? undefined);
 			const res = await rpc.login(providerId);
 			if (!isCurrent(session)) return;
 			if (!res.success) {
@@ -63,7 +67,7 @@ export function useProviderCredentials({
 				toast({ variant: "error", title: t("providers.loginFailed"), message: res.error });
 				return;
 			}
-			await reload();
+			await connected(reload);
 			if (!isCurrent(session)) return;
 			toast({ variant: "success", message: t("providers.loginSuccess", { provider: name }) });
 		} catch (cause) {
@@ -89,10 +93,11 @@ export function useProviderCredentials({
 		const name = providers.find(provider => provider.id === providerId)?.name ?? providerId;
 		setBusyProvider(providerId);
 		try {
+			const connected = beginProviderConnection(providerId, providers, runtime ?? undefined);
 			const res = await rpc.setApiKey(providerId, apiKey);
 			if (!isCurrent(session)) return null;
 			if (!res.success) return res.error;
-			await reload();
+			await connected(reload);
 			if (!isCurrent(session)) return null;
 			toast({ variant: "success", message: t("providers.apiKey.saved", { provider: name }) });
 			return null;

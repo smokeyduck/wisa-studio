@@ -29,7 +29,7 @@
   "protocol": {
     "transport": "One newline-terminated JSON event per Unix stream socket; PermissionRequest retains its socket until a single answer or cancellation.",
     "identity": "session_id is Wisa tabId; _agent is wisa; PermissionRequest carries _request_id which is echoed in the reply.",
-    "snapshot": "WisaSnapshot carries running, nullable tool_name and last_assistant_message without synthesizing a user prompt; a pending permission request retains its waiting status and controls.",
+    "snapshot": "WisaSnapshot carries running, nullable tool_name and last_assistant_message, plus optional provider/model display metadata, status (idle/working/waiting/retrying/compacting/done/failed), detail, updated_at epoch milliseconds and nullable started_at epoch milliseconds. Missing status falls back to working when running or idle, never synthetic done. Pending permission requests retain waiting status and their captured controls. Snapshot replay preserves source timestamps; provider/model never change _agent identity or grant access to credentials.",
     "stdout": ["{type:ready}", "{type:open,sessionId:tabId}"],
     "replyBehaviors": ["allow", "always", "deny", "ask", "answer"],
     "answers": "Object keyed by question text with selected option label as string. Upstream multi-select joins labels with comma-space; Wisa bridge may route ambiguous forms to Open Wisa.",

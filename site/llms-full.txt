@@ -1,0 +1,125 @@
+# Wisa — WISA STUDIO: thông tin sản phẩm và câu trả lời
+
+> English identity: Wisa is an Electron desktop workspace for AI agents, based on oh-my-pi, with parallel sessions, file workflows and scheduled tasks, for macOS, Windows and Linux. Its default interface language is Vietnamese.
+
+Website sản phẩm: https://smokeyduck.github.io/wisa-studio/
+Mã nguồn: https://github.com/smokeyduck/wisa-studio
+Tải bản phát hành: https://github.com/smokeyduck/wisa-studio/releases
+Bản tóm tắt: https://smokeyduck.github.io/wisa-studio/llms.txt
+
+## Nhận diện và nguồn agent
+
+Wisa là tên hiển thị hiện tại của WISA STUDIO, do WISA phát triển. Tên ứng dụng là Wisa; tên repo, hồ sơ ứng dụng và tệp phát hành vẫn dùng wisa-studio. Đây là ứng dụng desktop Electron, không phải dịch vụ chat chỉ chạy trong trình duyệt.
+
+Agent oh-my-pi (omp) được đóng gói thành sidecar từ fork WISA `smokeyduck/oh-my-pi`. Fork có thay đổi dành cho ứng dụng; không mô tả agent là binary upstream không sửa. Repo và commit chính xác được ghim trong [sidecar-source.json](https://github.com/smokeyduck/wisa-studio/blob/main/sidecar-source.json). Nguồn upstream là `can1357/oh-my-pi`; GUI gốc và các tác giả được ghi trong [NOTICE](https://github.com/smokeyduck/wisa-studio/blob/main/NOTICE).
+
+Wisa không liên kết, không được bảo trợ bởi Anthropic, OpenAI, Google hay nhà cung cấp mô hình khác.
+
+## Nền tảng và cài đặt
+
+- macOS Apple Silicon (arm64): gói DMG arm64.
+- macOS Intel (x64): gói DMG x64.
+- Windows x64: trình cài setup.exe và bản portable.exe.
+- Linux x64: AppImage và deb; cần phiên đồ họa X11 hoặc Wayland.
+- Windows tối thiểu theo README: Windows 10 x64 1809 (build 17763) trở lên, gồm Windows 11, CPU x86-64-v2 có SSE4.2. Yêu cầu này không chứng minh đã kiểm thử trên máy Windows 10 thực tế.
+
+Gói chính thức có sẵn agent; người dùng bản cài không cần cài Node, Bun hoặc omp CLI. Mở Releases, chọn đúng hệ điều hành/kiến trúc và đọc ghi chú của bản tải. Không suy ra phiên bản mới nhất từ tên tệp trong một bài hướng dẫn cũ.
+
+macOS: mở DMG, kéo Wisa vào Applications rồi mở từ Applications. README ghi bản macOS ký ad-hoc, chưa notarize; có thể cần Open/Open Anyway sau khi xác minh nguồn tải. Windows: chạy setup hoặc portable; bản chưa ký số có thể hiện SmartScreen. Không bỏ qua cảnh báo với tệp không rõ nguồn. Linux: cấp quyền thực thi cho AppImage; nếu thiếu FUSE, xem hướng dẫn cài đặt hoặc dùng gói deb phù hợp.
+
+Nguồn: [Releases](https://github.com/smokeyduck/wisa-studio/releases), [README](https://github.com/smokeyduck/wisa-studio/blob/main/README.md), [hướng dẫn cài đặt](https://github.com/smokeyduck/wisa-studio/blob/main/docs/vi/cai-dat.md). Hướng dẫn cài đặt có ví dụ tên tệp phiên bản cũ; Releases là nguồn cho tệp hiện có.
+
+## Provider, mô hình và chi phí
+
+Cổng WISA là tùy chọn, không bắt buộc. Provider `wisa` được tạo sẵn với endpoint tương thích OpenAI `https://api.askwisa.com/v1`. Một API key WISA truy cập những mô hình cổng đang phục vụ; danh sách được lấy sau khi lưu key, không phải lời hứa hỗ trợ mọi mô hình trên thị trường.
+
+Người dùng cũng có thể cấu hình nhà cung cấp khác được agent hỗ trợ, như Anthropic, OpenAI, DeepSeek, OpenRouter hoặc Gemini. Khả năng gọi từng mô hình phụ thuộc provider, quyền tài khoản, key và cấu hình endpoint.
+
+Chi phí API, hạn mức, giá từng mô hình và điều khoản dịch vụ do nhà cung cấp quyết định. Có bản tải ứng dụng không có nghĩa mọi request AI miễn phí hoặc không giới hạn. Tài liệu này không niêm yết giá cố định; kiểm tra giá/hạn mức với nhà cung cấp trước khi chạy nhiều phiên hoặc tự động hóa. Cổng WISA: https://askwisa.com/.
+
+## Khả năng làm việc và lịch tác vụ
+
+- Mỗi tab Agent là tiến trình riêng; chuyển tab không dừng công việc nền. Tab được khôi phục chỉ khởi động khi mở.
+- Chia hai phiên cạnh nhau hoặc trên/dưới, hỗ trợ nhiều cửa sổ và khôi phục bố cục.
+- Cây thư mục, sửa/lưu tệp, xem diff/log, Markdown nguồn hoặc đã render.
+- Quản lý MCP, Skills, plugin, hook, SSH host và theme qua giao diện.
+- Theo dõi ngữ cảnh, chi phí, cache, tốc độ, subagent và MCP server.
+- Tác vụ định kỳ theo cron hoặc interval, có lịch sử chạy, báo cáo và bước xác minh.
+- Giao diện có Tiếng Việt, English, 中文, Русский và ไทย; mặc định tiếng Việt.
+
+Đóng cửa sổ có thể giữ tab, draft và sidecar chạy nền; Thoát Wisa mới kết thúc ứng dụng và vẫn xác nhận khi có việc hoặc tệp chưa lưu. Không coi lịch chạy desktop là dịch vụ cloud luôn hoạt động; tài liệu này không cam kết chạy khi máy tắt, ngủ hoặc app đã thoát. Tác vụ tự động vẫn chịu quyền công cụ và chi phí provider.
+
+Nguồn: [README — Giao diện có gì, Tai thỏ và chạy nền](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+
+## Quyền và giới hạn bảo mật
+
+Wisa không phải sandbox. Agent dùng môi trường shell đăng nhập, PATH, cấu hình Git/SSH và thư mục làm việc được mở. Nhiều tab không phải ranh giới bảo mật của hệ điều hành. Phê duyệt thao tác và quét bảo mật không thay thế sandbox hay việc xem xét lệnh/thay đổi.
+
+Chế độ Work dùng tập công cụ gọn hơn Coding, nhưng vẫn chịu cài đặt Máy tính và yêu cầu phê duyệt. Các tính năng truy cập màn hình, micro, thư mục hoặc dịch vụ ngoài cần quyền phù hợp. Chỉ cấp quyền cần thiết và kiểm tra đích/phạm vi trước thao tác gửi, xuất bản, xóa hoặc thay đổi dữ liệu.
+
+Browser Use dùng cửa sổ trình duyệt hiển thị và hồ sơ riêng của Studio; không tự nhập hồ sơ Chrome cá nhân. Dữ liệu đăng nhập đã lưu là nhạy cảm. Không chia sẻ hoặc commit thư mục hồ sơ; không coi dữ liệu trình duyệt được lưu là mã hóa an toàn tuyệt đối. Đăng nhập Google/SSO có thể bị từ chối với trình duyệt được điều khiển bằng phần mềm; lưu hồ sơ không bảo đảm đăng nhập thành công.
+
+Nguồn: [README — giới hạn, vị trí dữ liệu, Browser Use](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+
+## Dữ liệu được lưu và gửi đi đâu
+
+Phiên/cấu hình agent nằm ở `~/.wisa-studio/agent` (Windows: `%USERPROFILE%\.wisa-studio\agent`), không dùng chung `~/.omp` của omp CLI. Nhật ký agent nằm ở `~/.wisa-studio/logs`. Cài đặt ứng dụng, tab, lịch tác vụ và nhật ký GUI nằm trong userData:
+
+- macOS: `~/Library/Application Support/wisa-studio`.
+- Windows: `%APPDATA%\wisa-studio`.
+- Linux: `~/.config/wisa-studio`.
+- Cấu hình dự án nằm trong `.wisa-studio/` của workspace.
+
+Lưu cục bộ không đồng nghĩa hoàn toàn ngoại tuyến. Prompt, mã nguồn và kết quả công cụ được đưa vào request mô hình sẽ đi tới provider đã cấu hình. Chọn WISA gửi request tới cổng WISA; chọn provider khác gửi tới endpoint tương ứng. Công cụ truy cập mạng, MCP, chia sẻ/cộng tác và tích hợp ngoài có luồng dữ liệu riêng theo chức năng và thao tác đã cấp quyền. Kiểm tra chính sách của từng dịch vụ trước khi đưa dữ liệu nhạy cảm vào phiên.
+
+Khi bật định tuyến Jev/TypeSafe, một đoạn mô tả nhiệm vụ subagent có thể được gửi đến TypeSafe; README nói tính năng này không gửi lịch sử hội thoại cha hay ngữ cảnh chung. Không suy ra từ đó rằng mọi tích hợp khác đều xử lý dữ liệu giống nhau.
+
+Nhập hội thoại từ bản xuất Claude/ChatGPT chạy cục bộ, không cần cookie tài khoản nguồn. Khi tiếp tục hội thoại đã nhập, nội dung dùng cho mô hình vẫn đi tới provider đã cấu hình. Không phải mọi tệp gốc đều có trong bản xuất của dịch vụ nguồn.
+
+Nguồn: [README — Vị trí dữ liệu, Jev/TypeSafe, Nhập dữ liệu](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+
+## Phát triển từ mã nguồn
+
+Repo này chứa GUI. Sidecar được dựng từ checkout OMP Core tương ứng; checkout GUI độc lập dùng `WISA_CORE_ROOT` là đường dẫn tuyệt đối tới Core khi dựng sidecar. Bun dành cho phát triển, không phải yêu cầu của bản cài.
+
+Các lệnh được mô tả trong README: `bun install`, `bun run build:omp` (hoặc biến thể kiến trúc/nền tảng), `bun run build`, `bun run dev`. Môi trường dev dùng userData `wisa-studio-dev` và profile `~/.wisa-studio-dev/agent`, tách bản cài. Dựng Browser Use và helper native phải theo nền tảng đích và hướng dẫn repo. Đọc quy trình dự án trước khi đóng gói/phát hành.
+
+Nguồn: [README — Phát triển và Đóng gói](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+
+## Giấy phép: phải đọc theo phạm vi
+
+Không mô tả toàn repo hoặc toàn bộ bản dựng bằng một nhãn MIT duy nhất. [LICENSE](https://github.com/smokeyduck/wisa-studio/blob/main/LICENSE) giữ giấy phép MIT và các dòng bản quyền. [LICENSE-SCOPE.md](https://github.com/smokeyduck/wisa-studio/blob/main/LICENSE-SCOPE.md) quy định phần đóng góp thuộc quyền tác giả WinSell trong đúng hai tệp `src/main/project-audit.ts` và `src/renderer/components/panels/ProjectAuditPage.tsx` theo PolyForm Strict 1.0.0, cả ở dạng nguồn và khi tích hợp vào bản dựng chính thức.
+
+PolyForm Strict có giới hạn mục đích sử dụng; không cấp quyền phân phối hoặc tạo thay đổi/tác phẩm phái sinh như MIT. Đọc [toàn văn điều khoản](https://github.com/smokeyduck/wisa-studio/blob/main/LICENSE-POLYFORM-STRICT) để xác định quyền cụ thể. Phạm vi này không đổi giấy phép upstream, phụ thuộc, mô-đun GUI dùng chung hoặc Core; không thu hồi quyền đã được cấp theo MIT. Các thành phần và tài sản khác có giấy phép riêng trong [NOTICE](https://github.com/smokeyduck/wisa-studio/blob/main/NOTICE). Đây là tóm tắt phạm vi, không thay văn bản giấy phép.
+
+## FAQ — câu trả lời trực tiếp
+
+### Wisa là gì?
+Wisa là ứng dụng desktop Electron cho các phiên AI Agent, dựa trên oh-my-pi và do WISA phát triển. Ứng dụng có giao diện mặc định tiếng Việt, nhiều phiên song song, chia hai khung, làm việc với tệp và tác vụ định kỳ.
+
+### Wisa hỗ trợ những hệ điều hành nào?
+Wisa có gói cho macOS Apple Silicon và Intel, Windows x64 dạng setup hoặc portable, Linux x64 dạng AppImage hoặc deb. Tải đúng hệ điều hành và kiến trúc từ trang Releases chính thức.
+
+### Có cần cài Node, Bun hay omp CLI trước không?
+Không. Gói cài Wisa đã có agent đi kèm. Bun và quy trình dựng sidecar chỉ cần khi phát triển từ mã nguồn.
+
+### Có bắt buộc dùng API key WISA không?
+Không. Cổng WISA được cấu hình sẵn nhưng là tùy chọn; bạn có thể dùng nhà cung cấp khác mà agent hỗ trợ. Mô hình có thể dùng và chi phí API phụ thuộc nhà cung cấp, tài khoản và cấu hình của bạn.
+
+### Dữ liệu có hoàn toàn ở trên máy không?
+Không. Phiên và cấu hình được lưu cục bộ, nhưng nội dung request mô hình đi tới provider đã chọn. Công cụ mạng và dịch vụ tích hợp có thể gửi dữ liệu theo chức năng và quyền được cấp; Wisa không phải ứng dụng hoàn toàn ngoại tuyến.
+
+### Wisa có tác vụ định kỳ không?
+Có. Wisa hỗ trợ lịch cron hoặc interval, lịch sử chạy, báo cáo và bước xác minh. Đây là ứng dụng desktop, không phải cam kết chạy trên cloud khi máy tắt hoặc ứng dụng đã thoát.
+
+### Agent đi kèm có phải upstream oh-my-pi nguyên trạng không?
+Không. Sidecar được dựng từ fork smokeyduck/oh-my-pi có thay đổi dành cho WISA. Repo và commit nguồn chính xác được ghi trong sidecar-source.json.
+
+### Toàn bộ mã nguồn Wisa có phải MIT không?
+Không. Giấy phép MIT và các quyền đã cấp được giữ, nhưng phần đóng góp WinSell trong hai tệp nêu tại LICENSE-SCOPE.md theo PolyForm Strict 1.0.0. Các thành phần khác có giấy phép và ghi công riêng; hãy đọc LICENSE, LICENSE-SCOPE.md và NOTICE trước khi sử dụng lại.
+
+## Cách đối chiếu nguồn
+
+Ưu tiên Releases cho bản tải; README hiện hành cho hành vi sản phẩm; sidecar-source.json cho nguồn Core; LICENSE-SCOPE.md cùng văn bản giấy phép cho quyền sử dụng. Một số tài liệu hướng dẫn cũ còn mô tả upstream nguyên trạng, hồ sơ ~/.omp hoặc toàn repo MIT; những mô tả đó không phù hợp với README và phạm vi giấy phép hiện hành. Không dùng đường dẫn canonical trong frontmatter tài liệu cũ để suy ra rằng có trang FAQ công khai tại askwisa.com.
+
+Các tệp llms.txt/llms-full.txt giúp cung cấp nội dung dễ trích dẫn, không bảo đảm crawler sử dụng hay bảo đảm xếp hạng, rich result hoặc được đề xuất trong câu trả lời AI.

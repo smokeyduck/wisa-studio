@@ -1,11 +1,23 @@
 /**
- * Visual gallery of light, dark and custom themes. Cards preview real theme
- * tokens without applying them; choosing one applies and persists it. System
- * mode stays separate, and unavailable custom files retain their notices.
+ * Visual gallery of light, dark, custom and community video themes. Cards
+ * preview the originals without applying them; choosing one persists it.
+ * System mode and unavailable custom-file notices remain available.
  */
 
-import { AlertTriangle, Check, FolderOpen, Monitor, Palette, Pencil, Search } from "lucide-react";
+import {
+	AlertTriangle,
+	Check,
+	ChevronLeft,
+	ChevronRight,
+	FolderOpen,
+	Monitor,
+	Palette,
+	Pencil,
+	Search,
+} from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { COMMUNITY_THEMES, type CommunityTheme } from "../../../shared/community-themes";
+import { saveGuiPreference } from "../../lib/display-preferences";
 import { describeError } from "../../lib/errors";
 import { cx, shortenPath } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -15,6 +27,7 @@ import {
 	customTheme,
 	getPersistedThemeSelection,
 	isCustomThemeSelection,
+	resolveThemeSelection,
 	resolveTokenColor,
 	THEMES,
 	type ThemeDefinition,
@@ -24,9 +37,14 @@ import {
 import { useCustomThemesStore } from "../../stores/custom-themes";
 import { toast } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
+import { useWallpaperStore } from "../../stores/wallpaper";
 import { Button, Modal, Tabs } from "../common";
+import { SwitchTrack } from "../common/SwitchTrack";
+import { CommunityThemePreview } from "./CommunityThemePreview";
+import { WelcomeSettingsDialog } from "./WelcomeSettingsDialog";
 
 const SWATCH_KEYS = ["--omp-accent", "--omp-syntax-string", "--omp-syntax-function", "--omp-syntax-number"] as const;
+const PAGE_SIZE = 6;
 
 interface ThemeEntry {
 	selection: ThemeSelection;
@@ -35,6 +53,7 @@ interface ThemeEntry {
 	/** null for "system", which has no fixed palette. */
 	theme: ThemeDefinition | null;
 	custom?: boolean;
+	community?: CommunityTheme;
 	/** A custom theme's token entries that were left out. */
 	skipped?: string[];
 }
@@ -109,14 +128,19 @@ export function ThemePickerDialog() {
 	const close = useUiStore(s => s.closeThemePicker);
 	const setTheme = useUiStore(s => s.setTheme);
 	const openThemeEditor = useUiStore(s => s.openThemeEditor);
+	const welcome = useUiStore(s => s.welcome);
+	const [welcomeEditorOpen, setWelcomeEditorOpen] = useState(false);
+	const [welcomeSaving, setWelcomeSaving] = useState(false);
 
+	const wallpaper = useWallpaperStore(s => s.wallpaper);
+	const wallpaperBusy = useWallpaperStore(s => s.busy);
 	const customDir = useCustomThemesStore(s => s.dir);
 	const customEntries = useCustomThemesStore(s => s.entries);
 
 	const [query, setQuery] = useState("");
 	const [current, setCurrent] = useState<ThemeSelection>("system");
 	const [active, setActive] = useState(0);
-	const [scheme, setScheme] = useState<"dark" | "light">("dark");
+	const [scheme, setScheme] = useState<"dark" | "light" | "community">("dark");
 	const inputRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const landingRef = useRef<NoticeLanding>("none");
@@ -145,6 +169,16 @@ export function ThemePickerDialog() {
 						]
 					: [],
 			),
+			...COMMUNITY_THEMES.map(community => {
+				const selection = `community:${community.id}` as const;
+				return {
+					selection,
+					label: community.name,
+					description: t("themePicker.community.credit", { author: community.author }),
+					theme: resolveThemeSelection(selection),
+					community,
+				};
+			}),
 		],
 		[t, customEntries],
 	);
@@ -163,14 +197,22 @@ export function ThemePickerDialog() {
 		const q = query.trim().toLowerCase();
 		return entries.filter(entry => {
 			if (!entry.theme) return false;
-			if (!q) return entry.theme.scheme === scheme;
+			if (!q) return scheme === "community" ? !!entry.community : !entry.community && entry.theme.scheme === scheme;
 			return entry.label.toLowerCase().includes(q) || entry.description.toLowerCase().includes(q);
 		});
 	}, [entries, query, scheme]);
 	const firstCustom = filtered.findIndex(entry => entry.custom);
+	const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
+	const page = Math.floor(activeIndex / PAGE_SIZE);
+	const pageCount = Math.ceil(filtered.length / PAGE_SIZE);
+	const pageStart = page * PAGE_SIZE;
+	const visibleEntries = filtered.slice(pageStart, pageStart + PAGE_SIZE);
 
 	useEffect(() => {
-		if (!open) return;
+		if (!open) {
+			setWelcomeEditorOpen(false);
+			return;
+		}
 		let cancelled = false;
 		setQuery("");
 		setActive(0);
@@ -178,14 +220,19 @@ export function ThemePickerDialog() {
 		void getPersistedThemeSelection().then(sel => {
 			if (cancelled) return;
 			setCurrent(sel);
-			// Reopen on the chosen palette; search remains global across both tabs.
-			const chosen = entriesRef.current.find(entry => entry.selection === sel);
-			const nextScheme =
-				chosen?.theme?.scheme ?? (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+			const communityId = useWallpaperStore.getState().wallpaper?.communityThemeId;
+			const chosen = entriesRef.current.find(entry =>
+				communityId ? entry.community?.id === communityId : !entry.community && entry.selection === sel,
+			);
+			const nextScheme = chosen?.community
+				? "community"
+				: (chosen?.theme?.scheme ?? (document.documentElement.dataset.theme === "light" ? "light" : "dark"));
 			setScheme(nextScheme);
 			const index = entriesRef.current
-				.filter(entry => entry.theme?.scheme === nextScheme)
-				.findIndex(entry => entry.selection === sel);
+				.filter(entry =>
+					nextScheme === "community" ? !!entry.community : !entry.community && entry.theme?.scheme === nextScheme,
+				)
+				.findIndex(entry => (communityId ? entry.community?.id === communityId : entry.selection === sel));
 			if (!chosen && isCustomThemeSelection(sel)) landingRef.current = "pending";
 			setActive(Math.max(0, index));
 			// Reopened on the same theme, nothing re-renders, so the effect below would not run.
@@ -197,7 +244,15 @@ export function ThemePickerDialog() {
 		};
 	}, [open]);
 
-	const select = (entry: ThemeEntry) => {
+	const select = async (entry: ThemeEntry) => {
+		const store = useWallpaperStore.getState();
+		if (store.busy) return;
+		if (entry.community) {
+			if (!(await store.selectCommunity(entry.community.id))) return;
+		} else if (store.wallpaper?.communityThemeId) {
+			await store.clear();
+			if (useWallpaperStore.getState().error) return;
+		}
 		const sel = entry.selection;
 		applyThemeByName(sel);
 		setTheme(entry.theme ? entry.theme.scheme : "system");
@@ -213,8 +268,8 @@ export function ThemePickerDialog() {
 		if (!fromSearch && !fromCard) return;
 		if (e.key === "Enter" && fromSearch) {
 			e.preventDefault();
-			const entry = filtered[active];
-			if (entry) select(entry);
+			const entry = filtered[activeIndex];
+			if (entry) void select(entry);
 			return;
 		}
 		if (filtered.length === 0) return;
@@ -227,9 +282,12 @@ export function ThemePickerDialog() {
 		const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
 		const step = vertical ? columns : 1;
 		const direction = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 1;
-		const next = Math.max(0, Math.min(filtered.length - 1, fromSearch ? active : active + direction * step));
+		const next = Math.max(
+			0,
+			Math.min(filtered.length - 1, fromSearch ? activeIndex : activeIndex + direction * step),
+		);
 		setActive(next);
-		listRef.current?.querySelector<HTMLElement>(`[data-index="${next}"]`)?.focus();
+		requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-index="${next}"]`)?.focus());
 	};
 
 	useEffect(() => {
@@ -244,12 +302,20 @@ export function ThemePickerDialog() {
 		<Modal open={open} onClose={close} title={t("themePicker.aria")} size="lg" bodyClassName="flex flex-col p-0">
 			<div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKey}>
 				<div className="shrink-0 px-4 pt-3">
-					<p className="mb-3 text-omp-md text-(--omp-muted)">{t("themePicker.galleryHint")}</p>
+					<p className="mb-3 text-omp-md text-(--omp-muted)">
+						{t(scheme === "community" ? "themePicker.community.hint" : "themePicker.galleryHint")}
+					</p>
+					{wallpaperBusy && (
+						<p role="status" className="mb-3 text-omp-sm text-(--omp-accent)">
+							{t("themePicker.community.applying")}
+						</p>
+					)}
 					<button
 						type="button"
 						aria-label={entries[0].label}
-						aria-pressed={current === "system"}
-						onClick={() => select(entries[0])}
+						aria-pressed={current === "system" && !wallpaper?.communityThemeId}
+						disabled={wallpaperBusy}
+						onClick={() => void select(entries[0])}
 						className={cx(
 							"omp-pressable flex w-full items-center gap-3 rounded-xl border p-3 text-left",
 							current === "system"
@@ -277,19 +343,45 @@ export function ThemePickerDialog() {
 						</span>
 						{current === "system" && <Check size={18} className="shrink-0 text-(--omp-accent)" />}
 					</button>
+					<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--omp-border-muted) px-3 py-2">
+						<button
+							type="button"
+							role="switch"
+							aria-checked={welcome.enabled}
+							disabled={welcomeSaving}
+							className="omp-pressable flex items-center gap-3 rounded-lg px-1 py-1 text-omp-sm"
+							onClick={() => {
+								const next = { ...welcome, enabled: !welcome.enabled };
+								setWelcomeSaving(true);
+								void saveGuiPreference("welcome", next, () => useUiStore.setState({ welcome: next })).finally(
+									() => setWelcomeSaving(false),
+								);
+							}}
+						>
+							<SwitchTrack on={welcome.enabled} />
+							{t("welcome.enabled")}
+						</button>
+						<Button size="sm" variant="secondary" onClick={() => setWelcomeEditorOpen(true)}>
+							<Pencil size={13} />
+							{t("welcome.edit")}
+						</Button>
+					</div>
 				</div>
 				<div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-2">
 					<Tabs
 						ariaLabel={t("themePicker.aria")}
-						tabs={(["dark", "light"] as const).map(id => ({
+						tabs={(["dark", "light", "community"] as const).map(id => ({
 							id,
 							label: t(`themePicker.${id}`),
-							badge: entries.filter(entry => entry.theme?.scheme === id).length,
+							badge:
+								id === "community"
+									? COMMUNITY_THEMES.length
+									: entries.filter(entry => !entry.community && entry.theme?.scheme === id).length,
 						}))}
 						activeId={scheme}
 						onChange={id => {
 							landingRef.current = "none";
-							setScheme(id === "light" ? "light" : "dark");
+							setScheme(id === "community" ? "community" : id === "light" ? "light" : "dark");
 							setQuery("");
 							setActive(0);
 							if (listRef.current) listRef.current.scrollTop = 0;
@@ -318,19 +410,24 @@ export function ThemePickerDialog() {
 						</div>
 					)}
 					<div data-theme-grid className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 min-[900px]:grid-cols-3">
-						{filtered.map((entry, i) => {
+						{visibleEntries.map((entry, offset) => {
+							const i = pageStart + offset;
 							const theme = entry.theme;
 							if (!theme) return null;
-							const isCurrent = entry.selection === current;
+							const isCurrent = entry.community
+								? wallpaper?.communityThemeId === entry.community.id
+								: !wallpaper?.communityThemeId && entry.selection === current;
+							const choice = entry.community ? `community:${entry.community.id}` : entry.selection;
 							const row = (
 								<button
-									key={entry.selection}
+									key={choice}
 									type="button"
 									data-index={i}
-									data-theme-choice={entry.selection}
+									data-theme-choice={choice}
 									aria-label={entry.label}
 									aria-pressed={isCurrent}
-									onClick={() => select(entry)}
+									disabled={wallpaperBusy}
+									onClick={() => void select(entry)}
 									onMouseEnter={() => setActive(i)}
 									onFocus={() => setActive(i)}
 									className={cx(
@@ -341,7 +438,26 @@ export function ThemePickerDialog() {
 										i === active && !isCurrent && "border-(--omp-border-strong)",
 									)}
 								>
-									<ThemePreview theme={theme} />
+									{entry.community ? (
+										<CommunityThemePreview
+											theme={entry.community}
+											active={i === active}
+											installed={wallpaper?.communityThemeId === entry.community.id}
+										/>
+									) : (
+										<ThemePreview theme={theme} />
+									)}
+									{entry.community && (
+										<span aria-hidden="true" className="flex gap-1.5 px-1">
+											{SWATCH_KEYS.map(key => (
+												<span
+													key={key}
+													className="size-2 rounded-full"
+													style={{ background: resolveTokenColor(theme, key) }}
+												/>
+											))}
+										</span>
+									)}
 									<span className="w-full min-w-0 px-1 pb-1">
 										<span className="flex items-center gap-2 text-omp-lg font-medium text-(--omp-text)">
 											<span className="min-w-0 flex-1 truncate">{entry.label}</span>
@@ -398,7 +514,8 @@ export function ThemePickerDialog() {
 							];
 						})}
 					</div>
-					{!query.trim() &&
+					{scheme !== "community" &&
+						!query.trim() &&
 						broken.map(entry => (
 							<div
 								key={entry.selection}
@@ -418,7 +535,7 @@ export function ThemePickerDialog() {
 								</span>
 							</div>
 						))}
-					{!query.trim() && chosenMissing && (
+					{scheme !== "community" && !query.trim() && chosenMissing && (
 						<div
 							data-custom-theme-problem="missing"
 							data-chosen-theme
@@ -431,46 +548,83 @@ export function ThemePickerDialog() {
 						</div>
 					)}
 				</div>
-				<div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-(--omp-border-muted) px-4 py-3">
-					<span className="min-w-0 basis-full break-words text-omp-sm text-(--omp-dim) sm:basis-auto sm:flex-1">
-						{t("themePicker.custom.hint", {
-							dir: customDir
-								? shortenPath(customDir)
-								: import.meta.env.DEV
-									? "~/.wisa-studio-dev/gui/themes"
-									: "~/.wisa-studio/gui/themes",
-						})}
-					</span>
-					<Button size="sm" variant="secondary" onClick={() => openThemeEditor()}>
-						<Palette size={13} />
-						{t("themePicker.custom.create")}
-					</Button>
-					<Button
-						size="sm"
-						variant="secondary"
-						onClick={() => {
-							void window.omp.themes
-								.openFolder()
-								.then(result => {
-									if (!result.ok)
+				{pageCount > 1 && (
+					<nav
+						aria-label={t("themePicker.pages")}
+						className="flex shrink-0 items-center justify-between gap-3 border-t border-(--omp-border-muted) px-4 py-3"
+					>
+						<Button
+							size="sm"
+							variant="secondary"
+							disabled={page === 0 || wallpaperBusy}
+							onClick={() => {
+								setActive((page - 1) * PAGE_SIZE);
+								if (listRef.current) listRef.current.scrollTop = 0;
+							}}
+						>
+							<ChevronLeft size={14} />
+							{t("themePicker.previousPage")}
+						</Button>
+						<span role="status" className="text-omp-sm tabular-nums text-(--omp-muted)">
+							{t("themePicker.page", { page: page + 1, pages: pageCount })}
+						</span>
+						<Button
+							size="sm"
+							variant="secondary"
+							disabled={page + 1 === pageCount || wallpaperBusy}
+							onClick={() => {
+								setActive((page + 1) * PAGE_SIZE);
+								if (listRef.current) listRef.current.scrollTop = 0;
+							}}
+						>
+							{t("themePicker.nextPage")}
+							<ChevronRight size={14} />
+						</Button>
+					</nav>
+				)}
+				{scheme !== "community" && (
+					<div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-(--omp-border-muted) px-4 py-3">
+						<span className="min-w-0 basis-full break-words text-omp-sm text-(--omp-dim) sm:basis-auto sm:flex-1">
+							{t("themePicker.custom.hint", {
+								dir: customDir
+									? shortenPath(customDir)
+									: import.meta.env.DEV
+										? "~/.wisa-studio-dev/gui/themes"
+										: "~/.wisa-studio/gui/themes",
+							})}
+						</span>
+						<Button size="sm" variant="secondary" onClick={() => openThemeEditor()}>
+							<Palette size={13} />
+							{t("themePicker.custom.create")}
+						</Button>
+						<Button
+							size="sm"
+							variant="secondary"
+							onClick={() => {
+								void window.omp.themes
+									.openFolder()
+									.then(result => {
+										if (!result.ok)
+											toast({
+												variant: "error",
+												message: t("themePicker.custom.openFailed", { error: describeError(result.error) }),
+											});
+									})
+									.catch(cause =>
 										toast({
 											variant: "error",
-											message: t("themePicker.custom.openFailed", { error: describeError(result.error) }),
-										});
-								})
-								.catch(cause =>
-									toast({
-										variant: "error",
-										message: t("themePicker.custom.openFailed", { error: describeError(cause) }),
-									}),
-								);
-						}}
-					>
-						<FolderOpen size={13} />
-						{t("themePicker.custom.openFolder")}
-					</Button>
-				</div>
+											message: t("themePicker.custom.openFailed", { error: describeError(cause) }),
+										}),
+									);
+							}}
+						>
+							<FolderOpen size={13} />
+							{t("themePicker.custom.openFolder")}
+						</Button>
+					</div>
+				)}
 			</div>
+			{open && welcomeEditorOpen && <WelcomeSettingsDialog onClose={() => setWelcomeEditorOpen(false)} />}
 		</Modal>
 	);
 }

@@ -185,11 +185,10 @@ function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; l
 						</button>
 					</header>
 				)}
-				<TodoRibbon active={active} />
 				<div className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
 					<div className="relative flex min-w-0 flex-1 overflow-hidden">
 						<div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-							<SessionPaneBody label={label} tabId={tabId} />
+							<SessionPaneBody active={active} label={label} tabId={tabId} />
 						</div>
 						{active && <ModesPanel open={modesOpen} onClose={closeModes} initialTab={modesTab} split={split} />}
 					</div>
@@ -205,7 +204,7 @@ function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; l
  * page beside it (plan/24 §7). The conversation unmounts while a page is
  * shown; its saved transcript view and draft bring it back as it was.
  */
-function SessionPaneBody({ tabId, label }: { tabId: string; label: string }) {
+function SessionPaneBody({ tabId, label, active }: { tabId: string; label: string; active: boolean }) {
 	const shownPage = useAgentPagesStore(state => state.shown[tabId] ?? null);
 	const besidePage = useAgentPagesStore(state => state.beside[tabId] ?? null);
 	const sessionId = useSessionStore(state => state.sessionId);
@@ -216,7 +215,7 @@ function SessionPaneBody({ tabId, label }: { tabId: string; label: string }) {
 	}, [sessionId, tabId]);
 
 	if (shownPage) return <AgentPage agentId={shownPage} key={shownPage} tabId={tabId} />;
-	const conversation = <SessionConversation />;
+	const conversation = <SessionConversation active={active} />;
 	if (!besidePage) return conversation;
 	return (
 		<AgentBeside
@@ -233,7 +232,7 @@ function SessionPaneBody({ tabId, label }: { tabId: string; label: string }) {
 	);
 }
 
-function SessionConversation() {
+function SessionConversation({ active }: { active: boolean }) {
 	const { attachFiles, readOnly } = useComposerFiles();
 	const [draggingFiles, setDraggingFiles] = useState(false);
 	const [chatHost, setChatHost] = useState<HTMLDivElement | null>(null);
@@ -269,6 +268,7 @@ function SessionConversation() {
 			}}
 		>
 			<ConversationWallpaper />
+			<TodoRibbon active={active} />
 			<div ref={setChatHost} className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
 				<ChatStream footer={<WorkspaceDock />} subagentDialogHost={chatHost} />
 			</div>
@@ -331,14 +331,7 @@ export function SplitWorkspace() {
 		const first = split?.firstTabId === tabId;
 		const other = split && tabs.find(entry => entry.id === (first ? split.secondTabId : split.firstTabId));
 		const label = other && titleOf(other) === title ? title + (first ? " #1" : " #2") : title;
-		return (
-			<SessionPane
-				key={tabId}
-				tabId={tabId}
-				split={isSplit}
-				label={label}
-			/>
-		);
+		return <SessionPane key={tabId} tabId={tabId} split={isSplit} label={label} />;
 	};
 
 	useEffect(

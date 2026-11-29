@@ -28,11 +28,12 @@ test("queued logs stay bounded and both send shortcuts reduce wire input", async
 			.split("\n")
 			.map(line => JSON.parse(line) as RpcCommand);
 	try {
-		const page = await app.firstWindow();
+		await expect.poll(() => app.windows().some(page => page.url().endsWith("/renderer/index.html"))).toBe(true);
+		const page = app.windows().find(page => page.url().endsWith("/renderer/index.html"))!;
 		const errors: string[] = [];
 		page.on("pageerror", error => errors.push(error.message));
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
-		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 800));
+		await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 900));
 		const input = page.locator(".omp-composer-box textarea");
 		const json = '{\n  "id": 9007199254740993,\n  "message": "keep  spaces"\n}';
 		const compact = '{"id":9007199254740993,"message":"keep  spaces"}';
@@ -42,6 +43,46 @@ test("queued logs stay bounded and both send shortcuts reduce wire input", async
 			.poll(async () => (await commands()).some(c => c.type === "prompt" && c.message === compact))
 			.toBe(true);
 		await expect(page.getByText("Local fixture reply", { exact: true })).toBeVisible();
+		const longMessage = Array.from(
+			{ length: 20 },
+			(_, index) => `Rounded disclosure proof ${index}: preserve the complete user message.`,
+		).join("\n");
+		await input.fill(longMessage);
+		await input.press("Enter");
+		await expect(page.getByText("Local fixture reply", { exact: true })).toHaveCount(2);
+		const userMessage = page.locator(".omp-user-bubble-content").filter({ hasText: "Rounded disclosure proof 0:" });
+		const userExpand = userMessage.getByRole("button", { name: "Expand", exact: true });
+		await expect(userExpand).toBeVisible();
+		await userExpand.scrollIntoViewIfNeeded();
+		await expect(userExpand).toBeInViewport();
+		const squareControls = await page.locator(".omp-pressable").evaluateAll(nodes =>
+			nodes
+				.filter(node => {
+					const style = getComputedStyle(node);
+					return (
+						node.getClientRects().length > 0 &&
+						(style.backgroundImage !== "none" || style.boxShadow !== "none") &&
+						[
+							style.borderTopLeftRadius,
+							style.borderTopRightRadius,
+							style.borderBottomLeftRadius,
+							style.borderBottomRightRadius,
+						].some(radius => Number.parseFloat(radius) <= 0)
+					);
+				})
+				.map(node => ({ text: node.textContent, className: node.className })),
+		);
+		expect(squareControls).toEqual([]);
+		await page.screenshot({
+			path: "test-results/rounded-user-message-collapsed-1280x900.png",
+			animations: "disabled",
+		});
+		await userExpand.click();
+		await expect(userMessage).toContainText("Rounded disclosure proof 19:");
+		const userCollapse = userMessage.getByRole("button", { name: "Collapse", exact: true });
+		await expect(userCollapse).toHaveAttribute("aria-expanded", "true");
+		await userCollapse.click();
+		await expect(userExpand).toHaveAttribute("aria-expanded", "false");
 		await input.fill("fixture running");
 		await input.press("Enter");
 		await expect(page.getByRole("button", { name: "Abort", exact: true })).toBeVisible();

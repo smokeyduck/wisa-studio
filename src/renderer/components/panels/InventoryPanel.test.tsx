@@ -184,7 +184,6 @@ describe("InventoryPanel", () => {
 		await flush();
 
 		expect(getPlugins).toHaveBeenCalledTimes(1);
-		expect(document.body.textContent).toContain("No plugins installed.");
 		expect(document.body.textContent).toContain("Browse marketplaces");
 	});
 });

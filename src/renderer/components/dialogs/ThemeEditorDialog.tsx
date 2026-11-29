@@ -8,6 +8,7 @@
 
 import { AlertTriangle, RotateCcw, Trash2, WandSparkles } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { COMMUNITY_THEMES } from "../../../shared/community-themes";
 import { describeError } from "../../lib/errors";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -29,9 +30,12 @@ import {
 	applyThemeByName,
 	type CustomThemeSelection,
 	getPersistedThemeSelection,
+	isCommunityThemeSelection,
 	isCustomThemeSelection,
+	resolveThemeSelection,
 	THEMES,
 	type ThemeName,
+	type ThemeSelection,
 	type ThemeTokens,
 } from "../../lib/themes";
 import { loadCustomThemes, useCustomThemesStore } from "../../stores/custom-themes";
@@ -50,7 +54,7 @@ function normalizeHex(value: string): string | null {
 	return null;
 }
 
-type BaseChoice = ThemeName | CustomThemeSelection;
+type BaseChoice = Exclude<ThemeSelection, "system">;
 
 /** A saved theme offered under "Start from", as it read when the editor opened. */
 interface CustomBase {
@@ -63,6 +67,10 @@ interface CustomBase {
 const SCHEME_BOUND: readonly ThemeComponent[] = ["text", "sidebar", "titlebar", "border", "userMessage"];
 
 function baseFor(choice: BaseChoice, customBases: readonly CustomBase[]): ThemeBase {
+	if (isCommunityThemeSelection(choice)) {
+		const theme = resolveThemeSelection(choice);
+		return { extends: theme.scheme, scheme: theme.scheme, tokens: theme.tokens };
+	}
 	if (!isCustomThemeSelection(choice))
 		return { extends: choice, scheme: THEMES[choice].scheme, tokens: THEMES[choice].tokens };
 	return (
@@ -480,6 +488,13 @@ export function ThemeEditorDialog() {
 									{(Object.keys(THEMES) as ThemeName[]).map(theme => (
 										<option key={theme} value={theme}>
 											{t(`themePicker.theme.${theme}.label`)}
+										</option>
+									))}
+								</optgroup>
+								<optgroup label={t("themePicker.community")}>
+									{COMMUNITY_THEMES.map(theme => (
+										<option key={theme.id} value={`community:${theme.id}`}>
+											{theme.name}
 										</option>
 									))}
 								</optgroup>

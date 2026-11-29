@@ -16,6 +16,8 @@ import {
 	quotaLimitLabel,
 	quotaRowLabel,
 	statusLabel,
+	TRAY_LABELS,
+	t,
 	trayTooltip,
 } from "./tray-labels";
 
@@ -63,6 +65,17 @@ describe("tray label mapping", () => {
 		expect(formatTokens(999)).toBe("999");
 		expect(formatTokens(12_345)).toBe("12.3k");
 		expect(formatTokens(2_400_000)).toBe("2.4M");
+	});
+
+	it.each(["ja", "ko", "fr", "de", "es"] as const)("translates every %s tray label and quota parameter", language => {
+		for (const key of Object.keys(TRAY_LABELS) as Array<keyof typeof TRAY_LABELS>) {
+			const text = t(language, key);
+			expect(text.trim(), key).not.toBe("");
+			const parameters = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+			expect(parameters(text), key).toEqual(parameters(t("en", key)));
+		}
+		expect(statusLabel(language, "streaming")).not.toBe("Running");
+		expect(moreQuotasLabel(language, 7)).toContain("7");
 	});
 });
 

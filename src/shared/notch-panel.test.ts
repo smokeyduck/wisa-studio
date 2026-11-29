@@ -10,6 +10,12 @@ describe("portable notch wire boundary", () => {
 			_title: "Work",
 			running: true,
 			last_assistant_message: "<script>not markup</script>",
+			provider: "gateway",
+			model: "Claude Sonnet",
+			status: "retrying",
+			detail: "Provider temporarily unavailable",
+			updated_at: 1234,
+			started_at: 1000,
 			secrets: "hidden",
 		});
 		expect(event).toMatchObject({
@@ -17,8 +23,24 @@ describe("portable notch wire boundary", () => {
 			agent: "wisa",
 			running: true,
 			preview: "<script>not markup</script>",
+			provider: "gateway",
+			model: "Claude Sonnet",
+			phase: "retrying",
+			detail: "Provider temporarily unavailable",
+			updatedAt: 1234,
+			startedAt: 1000,
 		});
 		expect(event).not.toHaveProperty("secrets");
+	});
+	it("keeps unknown model and phase unknown and rejects invalid timing metadata", () => {
+		const event = parsePanelEvent({
+			hook_event_name: "WisaSnapshot",
+			session_id: "tab",
+			status: "complete",
+			started_at: Infinity,
+			updated_at: -1,
+		});
+		expect(event).toMatchObject({ provider: "", model: "", phase: null, startedAt: null, updatedAt: null });
 	});
 	it("rejects unknown events, missing identities and oversized identities", () => {
 		expect(parsePanelEvent({ hook_event_name: "__proto__", session_id: "x" })).toBeNull();

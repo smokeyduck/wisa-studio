@@ -377,8 +377,8 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		await expect(composer).toBeHidden();
 		await expect(page.locator(".omp-inspector")).toHaveCount(0);
 		await expect(page.getByRole("dialog")).toHaveCount(0);
-		await page.getByRole("button", { name: "Plugins", exact: true }).click();
-		const pluginsPane = workspacePage.getByRole("region", { name: "Plugins", exact: true });
+		await page.getByRole("button", { name: "Agent Packs", exact: true }).click();
+		const pluginsPane = workspacePage.getByRole("region", { name: "Agent Packs", exact: true });
 		await expect(pluginsPane).toBeVisible();
 		const catalog = pluginsPane.getByRole("combobox", { name: "Catalog", exact: true });
 		await expect(catalog.getByRole("option", { name: "OpenAI Official (1)", exact: true })).toBeAttached();

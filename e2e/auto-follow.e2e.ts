@@ -31,7 +31,9 @@ test("a bottom-pinned transcript rides the stream, and 'jump to latest' re-engag
 		args: [path.resolve("out/main/index.js"), project],
 		env,
 	});
-	const page = await app.firstWindow();
+	const isMain = (page: { url(): string }) => page.url().endsWith("/renderer/index.html");
+	await expect.poll(() => app.windows().some(isMain)).toBe(true);
+	const page = app.windows().find(isMain)!;
 	const errors: string[] = [];
 	page.on("pageerror", error => errors.push(error.message));
 	try {
@@ -43,12 +45,20 @@ test("a bottom-pinned transcript rides the stream, and 'jump to latest' re-engag
 		const height = () => scroll.evaluate(node => node.scrollHeight);
 		const jump = page.getByRole("button", { name: "Jump to latest", exact: true });
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
-		await expect.poll(() => page.evaluate(() => window.omp.rpc.getState())).toMatchObject({
-			success: true,
-			data: { cwd: project },
-		});
+		await expect
+			.poll(() => page.evaluate(() => window.omp.rpc.getState()))
+			.toMatchObject({
+				success: true,
+				data: { cwd: project },
+			});
 		const send = async (text: string) => {
-			await input.fill(text);
+			// Deliver the exact fixture phrase without the host IME rewriting it on blur.
+			await input.evaluate((node, value) => {
+				node.blur();
+				Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(node, value);
+				node.dispatchEvent(new Event("input", { bubbles: true }));
+			}, text);
+			await expect(input).toHaveValue(text);
 			await page.getByRole("button", { name: "Send (Enter)", exact: true }).click();
 			await expect(page.getByRole("button", { name: "Abort", exact: true })).toBeVisible();
 		};

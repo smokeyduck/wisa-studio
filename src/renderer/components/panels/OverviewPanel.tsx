@@ -5,17 +5,33 @@
  * full view instead of repeating its controls. Chat tabs have no tools, so they
  * show only Context, Workspace and Running.
  */
-import { Activity, FolderGit2, Gauge, type LucideIcon, Puzzle, Server } from "lucide-react";
+import {
+	Activity,
+	Check,
+	Circle,
+	FolderGit2,
+	FolderOpen,
+	Gauge,
+	GitBranch,
+	type LucideIcon,
+	MessageSquare,
+	Puzzle,
+	Server,
+	Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
-import { getBtwLatestTurn } from "../../../shared/rpc-types";
+import { getBtwLatestTurn, type SessionStats } from "../../../shared/rpc-types";
 import { useAutoCompactAt } from "../../hooks/use-compaction-config";
 import { useContextReport } from "../../hooks/use-context-report";
 import { useGitStatus } from "../../hooks/use-git-status";
 import { useMcpServers } from "../../hooks/use-mcp-servers";
+import { useSessionStats } from "../../hooks/use-session-stats";
 import { contextSegments, contextUsageView, formatContextUsage } from "../../lib/context-usage";
 import { describeError } from "../../lib/errors";
-import { shortenPath } from "../../lib/format";
+import { openPathExternally } from "../../lib/file-actions";
+import { basename, shortenPath } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { modelLabel } from "../../lib/model-label";
 import { useBtwStore } from "../../stores/btw";
 import { mcpServerState } from "../../stores/mcp";
 import { useModelStore } from "../../stores/model";
@@ -27,6 +43,7 @@ import { useUiStore } from "../../stores/ui";
 import { subagentActivity } from "../agents/agent-activity";
 import { Badge, Button, Spinner } from "../common";
 import { ContextBreakdown } from "../layout/ContextBreakdown";
+import { SessionCacheUsage } from "../layout/SessionCacheUsage";
 import { inSpawnOrder } from "./subagent-graph";
 
 /** Running rows per kind (subagents, side questions) before the rest fold into a count. */
@@ -41,16 +58,18 @@ function Card({
 	title,
 	action,
 	children,
+	className = "",
 }: {
 	icon: LucideIcon;
 	title: string;
 	action?: ReactNode;
 	children?: ReactNode;
+	className?: string;
 }) {
 	return (
 		<section
 			aria-label={title}
-			className="omp-overview-card rounded-xl border border-(--omp-border-muted) bg-(--omp-bg-elevated)"
+			className={`omp-overview-card rounded-xl border border-(--omp-border-muted) bg-(--omp-bg-elevated) ${className}`}
 		>
 			<header className="omp-overview-card-header flex items-center gap-2">
 				<Icon aria-hidden className="shrink-0 text-(--omp-dim)" size={14} />
@@ -74,18 +93,7 @@ function Muted({ children }: { children: ReactNode }) {
 	return <p className="text-omp-md text-(--omp-dim)">{children}</p>;
 }
 
-function Row({ label, value, title }: { label: string; value: ReactNode; title?: string }) {
-	return (
-		<div className="omp-overview-row flex items-baseline gap-3 text-omp-md">
-			<span className="omp-overview-row-label shrink-0 text-(--omp-dim)">{label}</span>
-			<span className="omp-overview-row-value min-w-0 flex-1 truncate text-(--omp-text)" title={title}>
-				{value}
-			</span>
-		</div>
-	);
-}
-
-function ContextCard() {
+function ContextCard({ stats }: { stats: SessionStats | null }) {
 	const t = useT();
 	const openContextReport = useUiStore(state => state.openContextReport);
 	const { contextUsage, breakdown, loading, error, retry } = useContextReport(true);
@@ -133,6 +141,7 @@ function ContextCard() {
 			) : (
 				<Muted>{t("overview.context.none")}</Muted>
 			)}
+			<SessionCacheUsage stats={stats} />
 		</Card>
 	);
 }
@@ -146,23 +155,85 @@ function BranchRow() {
 		: !status.isRepo
 			? t("overview.workspace.noRepo")
 			: (status.branch ?? t("overview.workspace.detached"));
-	return <Row label={t("overview.workspace.branch")} value={branch} />;
+	return (
+		<div className="omp-workspace-branch" title={branch}>
+			<GitBranch aria-hidden size={12} />
+			<span className="sr-only">{t("overview.workspace.branch")}: </span>
+			<span className="truncate">{branch}</span>
+		</div>
+	);
 }
 
-function WorkspaceCard({ withGit }: { withGit: boolean }) {
+function WorkspaceCard({ withGit, usedModels }: { withGit: boolean; usedModels: SessionStats["usedModels"] }) {
 	const t = useT();
 	const cwd = useSessionStore(state => state.cwd);
 	const model = useModelStore(state => state.model);
+	const availableModels = useModelStore(state => state.availableModels);
 
 	return (
-		<Card icon={FolderGit2} title={t("overview.workspace.title")}>
-			<div className="omp-overview-list">
-				<Row label={t("overview.workspace.folder")} title={cwd || undefined} value={cwd ? shortenPath(cwd) : "-"} />
-				{withGit && <BranchRow />}
-				<Row
-					label={t("overview.workspace.model")}
-					value={model ? (model.name ?? model.id) : t("overview.workspace.noModel")}
-				/>
+		<Card
+			icon={FolderGit2}
+			title={t("overview.workspace.title")}
+			action={
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					disabled={!cwd}
+					aria-label={t("links.openFolder")}
+					title={t("links.openFolder")}
+					onClick={() => void openPathExternally(cwd)}
+				>
+					<FolderOpen aria-hidden size={14} />
+				</Button>
+			}
+		>
+			<div className="omp-workspace-folder" title={cwd || undefined}>
+				<div className="omp-workspace-folder-heading">
+					<strong className="min-w-0 flex-1 truncate text-omp-lg font-medium text-(--omp-text)">
+						{basename(cwd) || cwd || "—"}
+					</strong>
+					{withGit && <BranchRow />}
+				</div>
+				<p className="truncate font-mono text-omp-sm text-(--omp-dim)">{cwd ? shortenPath(cwd) : "—"}</p>
+			</div>
+			<div className="omp-workspace-models">
+				<div aria-label={t("overview.workspace.primaryModel")}>
+					<p className="omp-workspace-label">{t("overview.workspace.primaryModel")}</p>
+					<div className="omp-workspace-model" title={model ? `${model.provider}/${model.id}` : undefined}>
+						<span className="truncate text-(--omp-text)">
+							{modelLabel(model) ?? t("overview.workspace.noModel")}
+						</span>
+						{model && <span className="omp-workspace-provider">{model.provider}</span>}
+					</div>
+				</div>
+				<div aria-label={t("overview.workspace.usedModels")}>
+					<p className="omp-workspace-label">{t("overview.workspace.usedModels")}</p>
+					{usedModels?.length ? (
+						<ul className="omp-workspace-used-models">
+							{usedModels.map(used => {
+								const catalogModel = availableModels.find(
+									candidate => candidate.provider === used.provider && candidate.id === used.model,
+								);
+								const name = modelLabel(catalogModel ?? { id: used.model });
+								return (
+									<li
+										className="omp-workspace-model"
+										key={JSON.stringify([used.provider, used.model])}
+										title={`${used.provider}/${used.model}`}
+									>
+										<span className="truncate text-(--omp-muted)">{name}</span>
+										<span className="omp-workspace-provider">{used.provider}</span>
+									</li>
+								);
+							})}
+						</ul>
+					) : (
+						<p className="text-omp-sm text-(--omp-dim)">
+							{t(usedModels ? "overview.workspace.noUsedModels" : "overview.workspace.usageUnavailable")}
+						</p>
+					)}
+				</div>
 			</div>
 		</Card>
 	);
@@ -179,72 +250,158 @@ function RunningCard() {
 
 	const liveAgents = inSpawnOrder(subagents.values()).filter(agent => subagentActivity(agent) === "working");
 	const sideQuestions = btwRecords.filter(record => getBtwLatestTurn(record).status === "running");
-	const tasks = phases.flatMap(phase => phase.tasks);
+	const tasks = phases.flatMap(phase => phase.tasks.map(task => ({ ...task, phase: phase.name })));
 	const doneTasks = tasks.filter(task => task.status === "completed").length;
-	const currentTask = tasks.find(task => task.status === "in_progress");
-	const idle =
-		!isStreaming && !isCompacting && liveAgents.length === 0 && sideQuestions.length === 0 && tasks.length === 0;
+	const currentIndex = tasks.findIndex(task => task.status === "in_progress");
+	const firstPending = tasks.findIndex(task => task.status !== "completed" && task.status !== "abandoned");
+	const previewStart = Math.max(
+		0,
+		(currentIndex >= 0 ? currentIndex : firstPending >= 0 ? firstPending : tasks.length - 1) - 1,
+	);
+	const taskPreview = tasks.slice(previewStart, previewStart + RUNNING_PREVIEW);
+	const working = isStreaming || isCompacting || liveAgents.length > 0 || sideQuestions.length > 0;
+	const completed = tasks.length > 0 && doneTasks === tasks.length;
+	const state = working ? "working" : completed ? "completed" : "idle";
+	const headline = isCompacting
+		? t("overview.running.compacting")
+		: isStreaming
+			? t("overview.running.agent")
+			: liveAgents.length > 0
+				? t("overview.running.subagents", { count: liveAgents.length, plural: plural(liveAgents.length) })
+				: sideQuestions.length > 0
+					? t("btw.title")
+					: completed
+						? t("subagent.status.completed")
+						: t("overview.running.none");
+	const todoLabel = t("overview.running.todos", { done: doneTasks, total: tasks.length });
 
 	return (
-		<Card icon={Activity} title={t("overview.running.title")}>
-			{idle ? (
-				<Muted>{t("overview.running.none")}</Muted>
-			) : (
-				<ul className="omp-overview-list text-omp-md">
-					{(isStreaming || isCompacting) && (
-						<li className="flex items-center gap-2 text-(--omp-text)">
-							<Spinner size="sm" />
-							{isCompacting ? t("overview.running.compacting") : t("overview.running.agent")}
-						</li>
+		<Card className="omp-overview-running" icon={Activity} title={t("overview.running.title")}>
+			<div className="omp-overview-run-hero" data-state={state}>
+				<span aria-hidden className="omp-overview-run-signal">
+					{working ? (
+						<Activity size={16} strokeWidth={1.5} />
+					) : completed ? (
+						<Check size={16} strokeWidth={1.5} />
+					) : (
+						<Circle size={16} strokeWidth={1.5} />
 					)}
+				</span>
+				<p className="omp-overview-run-headline">{headline}</p>
+			</div>
+			{tasks.length > 0 && (
+				<div className="omp-overview-run-plan">
+					<div className="omp-overview-run-plan-heading">
+						<span>{todoLabel}</span>
+						<span className="omp-overview-run-percent">{Math.round((doneTasks / tasks.length) * 100)}%</span>
+					</div>
+					<progress
+						aria-label={todoLabel}
+						className="omp-overview-run-progress"
+						max={tasks.length}
+						value={doneTasks}
+					/>
+					<ol className="omp-overview-run-timeline" start={previewStart + 1}>
+						{taskPreview.map(task => {
+							const taskState =
+								task.status === "completed"
+									? "completed"
+									: task.status === "abandoned"
+										? "abandoned"
+										: task.status === "in_progress" && (isStreaming || isCompacting)
+											? "working"
+											: "pending";
+							const statusLabel = t(
+								taskState === "completed"
+									? "subagent.status.completed"
+									: taskState === "abandoned"
+										? "subagent.status.cancelled"
+										: taskState === "working"
+											? "subagent.status.started"
+											: "subagent.status.pending",
+							);
+							return (
+								<li data-state={taskState} key={task.id}>
+									<span aria-label={statusLabel} className="omp-overview-run-step">
+										{taskState === "completed" ? <Check aria-hidden size={12} strokeWidth={1.5} /> : <span />}
+									</span>
+									<div className="omp-overview-run-task">
+										<span className="omp-overview-run-phase">{task.phase}</span>
+										<p title={task.content}>{task.content}</p>
+									</div>
+								</li>
+							);
+						})}
+					</ol>
+					{tasks.length > taskPreview.length && (
+						<p className="omp-overview-run-overflow">
+							{t("overview.more", { count: tasks.length - taskPreview.length })}
+						</p>
+					)}
+				</div>
+			)}
+			{(liveAgents.length > 0 || sideQuestions.length > 0) && (
+				<div className="omp-overview-run-branches">
 					{liveAgents.length > 0 && (
-						<li>
-							<p className="truncate text-(--omp-text)">
-								{t("overview.running.subagents", {
-									count: liveAgents.length,
-									plural: plural(liveAgents.length),
-								})}
+						<div className="omp-overview-run-branch">
+							<p className="omp-overview-run-branch-heading">
+								<Users aria-hidden size={14} strokeWidth={1.5} />
+								<span>
+									{t("overview.running.subagents", {
+										count: liveAgents.length,
+										plural: plural(liveAgents.length),
+									})}
+								</span>
 							</p>
-							<ul className="mt-1 space-y-0.5 ps-3">
+							<ul className="omp-overview-run-roster">
 								{liveAgents.slice(0, RUNNING_PREVIEW).map(agent => (
-									<li className="truncate text-omp-sm text-(--omp-dim)" key={agent.id}>
-										<span className="text-(--omp-muted)">{agent.agent}</span>
-										{agent.description ? ` - ${agent.description}` : null}
+									<li key={agent.id} title={agent.description || agent.agent}>
+										<span className="omp-overview-run-agent-name">{agent.agent}</span>
+										{agent.description && (
+											<span className="omp-overview-run-agent-description">{agent.description}</span>
+										)}
 									</li>
 								))}
-								{liveAgents.length > RUNNING_PREVIEW && (
-									<li className="text-omp-sm text-(--omp-dim)">
-										{t("overview.more", { count: liveAgents.length - RUNNING_PREVIEW })}
-									</li>
-								)}
 							</ul>
-						</li>
-					)}
-					{sideQuestions.slice(0, RUNNING_PREVIEW).map(record => (
-						<li key={record.id}>
-							<button
-								className="w-full truncate text-start text-(--omp-text) hover:text-(--omp-link)"
-								onClick={() => {
-									useBtwStore.getState().select(record.id);
-									setPanelTab("btw");
-								}}
-								type="button"
-							>
-								{t("overview.running.sideQuestion", { question: getBtwLatestTurn(record).question })}
-							</button>
-						</li>
-					))}
-					{tasks.length > 0 && (
-						<li>
-							<div className="text-(--omp-text)">
-								{t("overview.running.todos", { done: doneTasks, total: tasks.length })}
-							</div>
-							{currentTask && (
-								<div className="mt-0.5 truncate ps-3 text-omp-sm text-(--omp-dim)">{currentTask.content}</div>
+							{liveAgents.length > RUNNING_PREVIEW && (
+								<p className="omp-overview-run-overflow">
+									{t("overview.more", { count: liveAgents.length - RUNNING_PREVIEW })}
+								</p>
 							)}
-						</li>
+						</div>
 					)}
-				</ul>
+					{sideQuestions.length > 0 && (
+						<div className="omp-overview-run-branch">
+							<p className="omp-overview-run-branch-heading">
+								<MessageSquare aria-hidden size={14} strokeWidth={1.5} />
+								<span>{t("btw.title")}</span>
+								<span className="omp-overview-run-count">{sideQuestions.length}</span>
+							</p>
+							<ul className="omp-overview-run-questions">
+								{sideQuestions.slice(0, RUNNING_PREVIEW).map(record => (
+									<li key={record.id}>
+										<button
+											className="omp-overview-run-question"
+											title={getBtwLatestTurn(record).question}
+											onClick={() => {
+												useBtwStore.getState().select(record.id);
+												setPanelTab("btw");
+											}}
+											type="button"
+										>
+											{t("overview.running.sideQuestion", { question: getBtwLatestTurn(record).question })}
+										</button>
+									</li>
+								))}
+							</ul>
+							{sideQuestions.length > RUNNING_PREVIEW && (
+								<p className="omp-overview-run-overflow">
+									{t("overview.more", { count: sideQuestions.length - RUNNING_PREVIEW })}
+								</p>
+							)}
+						</div>
+					)}
+				</div>
 			)}
 		</Card>
 	);
@@ -322,12 +479,13 @@ function ServersCard() {
 
 export function OverviewPanel() {
 	const isChat = useActiveTabKind() === "chat";
+	const stats = useSessionStats();
 	return (
 		<div className="omp-overview-panel">
 			<div className="omp-overview-scroll">
 				<div className="omp-overview-grid">
-					<ContextCard />
-					<WorkspaceCard withGit={!isChat} />
+					<ContextCard stats={stats} />
+					<WorkspaceCard withGit={!isChat} usedModels={stats?.usedModels} />
 					<RunningCard />
 					{!isChat && <PluginsCard />}
 					{!isChat && <ServersCard />}

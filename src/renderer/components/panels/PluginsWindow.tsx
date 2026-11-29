@@ -17,7 +17,9 @@ import {
 	isPluginActivationOriginActive,
 	type PluginActivationOrigin,
 } from "../../lib/plugin-activation";
+import { usePluginStudioStore } from "../../stores/plugin-studio";
 import { useSessionStore } from "../../stores/session";
+import { useTabsStore } from "../../stores/tabs";
 import { useUiStore } from "../../stores/ui";
 import { Button, ConfirmDialog, Modal, Spinner, Tabs } from "../common";
 import { CopyableError } from "./inventory/ErrorNote";
@@ -54,6 +56,7 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 	const open = embedded || props.open;
 	const catalog = usePluginCatalog(open);
 	const categoryLabel = usePluginCategoryLabel();
+	const studioTabId = useTabsStore(s => s.activeTabId);
 
 	const [localQuery, setQuery] = useState("");
 	const query = embedded ? props.query : localQuery;
@@ -371,6 +374,9 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 					className={cx("col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col", selected && "invisible")}
 					inert={selected !== undefined}
 				>
+					<p className="shrink-0 border-b border-(--omp-border-muted) px-4 py-3 text-omp-sm text-(--omp-muted)">
+						{t("plugins.description")}
+					</p>
 					<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-(--omp-border-muted) px-4 py-2.5">
 						{!embedded && (
 							<div className="relative min-w-[12rem] flex-1">
@@ -430,6 +436,15 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 								]}
 							/>
 						)}
+						<Button
+							disabled={!studioTabId}
+							onClick={() => {
+								if (studioTabId) usePluginStudioStore.getState().show(studioTabId);
+							}}
+							size="sm"
+						>
+							{t("pluginStudio.open")}
+						</Button>
 						<Button
 							icon={<Settings2 size={12} />}
 							onClick={() => openSection("marketplaces")}

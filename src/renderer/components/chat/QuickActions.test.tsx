@@ -55,6 +55,7 @@ afterEach(async () => {
 		workspacePage: null,
 		panelVisible: false,
 		panelTab: "overview",
+		welcome: { enabled: true, copies: {} },
 	});
 	useWorkspaceMode.setState({ defaultWorkspace: null });
 	vi.restoreAllMocks();
@@ -198,6 +199,43 @@ describe("welcome scene lifecycle", () => {
 		expect(container?.querySelector("h1")?.textContent).toBe(translate("chat.empty.title.chat"));
 		expect(container?.querySelectorAll("[data-welcome-copy]")).toHaveLength(1);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("unmounts the full welcome block and stops its motion when disabled, then starts cleanly when enabled", async () => {
+		environment();
+		await mount(<WelcomeScenes mode="code" />);
+		await advance(10_000);
+		await act(async () => useUiStore.setState({ welcome: { enabled: false, copies: {} } }));
+		expect(container?.querySelector(".omp-empty-canvas")).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+		await act(async () => useUiStore.setState({ welcome: { enabled: true, copies: {} } }));
+		expect(container?.querySelector(".omp-welcome-stage")?.getAttribute("data-scene")).toBe("constellation");
+		expect(container?.querySelector("img")).not.toBeNull();
+		expect(container?.querySelector("h1")?.textContent).toBe(translate("chat.empty.title"));
+		expect(vi.getTimerCount()).toBe(1);
+	});
+
+	it("uses custom copy throughout the loop, preserves explicit blank text and falls back to translated defaults", async () => {
+		environment();
+		useUiStore.setState({
+			welcome: {
+				enabled: true,
+				copies: {
+					"code.constellation": { title: "Custom greeting", subtitle: "<b>Plain text, not markup</b>" },
+					"code.blueprint": { title: "Second scene", subtitle: "" },
+				},
+			},
+		});
+		await mount(<WelcomeScenes mode="code" />);
+		const visibleCopy = () => container?.querySelector('[data-welcome-copy][aria-hidden="false"]');
+		expect(visibleCopy()?.querySelector("h1")?.textContent).toBe("Custom greeting");
+		expect(visibleCopy()?.querySelector("p")?.textContent).toBe("<b>Plain text, not markup</b>");
+		expect(visibleCopy()?.querySelector("b")).toBeNull();
+		await advance(10_000);
+		expect(visibleCopy()?.querySelector("h1")?.textContent).toBe("Second scene");
+		expect(visibleCopy()?.querySelector("p")).toBeNull();
+		await advance(10_000);
+		expect(visibleCopy()?.querySelector("h1")?.textContent).toBe(translate("chat.empty.title.code.folio"));
 	});
 
 	it("stays static without timers under reduced motion, including live preference changes", async () => {

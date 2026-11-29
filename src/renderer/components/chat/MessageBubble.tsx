@@ -457,7 +457,7 @@ function UserMessageText({
 				<button
 					aria-controls={id}
 					aria-expanded={expanded}
-					className="omp-pressable mt-1 text-omp-sm font-medium text-[var(--omp-link)] hover:underline"
+					className="omp-pressable mt-1 rounded-full px-2.5 py-0.5 text-omp-sm font-medium text-[var(--omp-link)] hover:underline"
 					onClick={() => setExpanded(!expanded)}
 					type="button"
 				>

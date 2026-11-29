@@ -11,6 +11,7 @@ import type {
 	RpcSecurityDashboardResult,
 	RpcSessionState,
 	SubagentSnapshot,
+	ToolCallContent,
 } from "../src/shared/rpc-types";
 
 // A local protocol peer. No provider credentials, external network, or user session files.
@@ -184,20 +185,98 @@ if (process.argv.includes("stats")) {
 		autoRetryEnabled: true,
 		messageCount: messages.length,
 		queuedMessageCount: 0,
-		todoPhases: [],
+		todoPhases: process.env.OMP_GUI_TEST_OVERVIEW
+			? [
+					{
+						name: "Cải thiện phiên làm việc",
+						tasks: [
+							{ content: "Kiểm tra dữ liệu cache", status: "completed" },
+							{ content: "Hoàn thiện giao diện và giới hạn To-Do trong vùng hội thoại", status: "in_progress" },
+							{ content: "Xác minh trên Electron", status: "pending" },
+						],
+					},
+				]
+			: [],
 		systemPrompt: [],
 		dumpTools: [],
 		contextUsage: { tokens: 74_800, contextWindow: 128_000, percent: 58 },
 		planModeEnabled: false,
 		agentsPaused: false,
 	};
-	const subagents: SubagentSnapshot[] = [];
+	const subagents: SubagentSnapshot[] = process.env.OMP_GUI_TEST_OVERVIEW
+		? [
+				{
+					id: "layout-review",
+					index: 0,
+					agent: "reviewer",
+					description: "Kiểm tra bố cục hội thoại và thanh bên",
+					status: "running",
+					lastUpdate: Date.now(),
+				},
+				{
+					id: "cache-review",
+					index: 1,
+					agent: "task",
+					description: "Đối chiếu Cache Read và Cache Write",
+					status: "running",
+					lastUpdate: Date.now(),
+				},
+			]
+		: [];
 	let loopMode: RpcLoopModeState = { enabled: false, state: "off" };
 	let vibeModeEnabled = false;
 	let queue: { id: string; text: string; lane: string; editable: boolean; timestamp: number }[] = [];
 	let securityMode = "disabled";
 	let streamTimer: Timer | null = null;
 	let streamChunks = 0;
+	const activityCalls: ToolCallContent[] = [
+		{ type: "toolCall", id: "activity-read-a", name: "read", arguments: { path: "src/App.tsx" } },
+		{ type: "toolCall", id: "activity-read-b", name: "read", arguments: { path: "src/stores/ui.ts" } },
+		{ type: "toolCall", id: "activity-check", name: "bash", arguments: { command: "bun run check:types" } },
+		{ type: "toolCall", id: "activity-build", name: "bash", arguments: { command: "bun run build" } },
+		{ type: "toolCall", id: "activity-edit", name: "edit", arguments: { path: "src/App.tsx" } },
+		{ type: "toolCall", id: "activity-search", name: "grep", arguments: { pattern: "transcriptDetail" } },
+	];
+	const finishActivityTool = (call: ToolCallContent, isError: boolean) => {
+		const content = [
+			{
+				type: "text" as const,
+				text: isError ? "Build failed: missing local dependency" : "Activity output line\n".repeat(300),
+			},
+		];
+		const message: AgentMessage = {
+			role: "toolResult",
+			toolCallId: call.id,
+			toolName: call.name,
+			content,
+			isError,
+			timestamp: Date.now(),
+			entryId: crypto.randomUUID(),
+		};
+		messages.push(message);
+		write({ type: "tool_execution_end", toolCallId: call.id, toolName: call.name, result: { content }, isError });
+		write({ type: "message_end", message });
+	};
+	const commentaryText =
+		"Có nhánh trong Core ép Computer sang `prompt` khi thiếu cờ UI trong context, nên vẫn có thể hỏi dù đang ở Full access. Tôi sẽ bỏ nhánh này trong Wisa và dùng chính sách quyền chung: mặc định tự duyệt, vẫn giữ các chặn được cấu hình rõ và xác nhận bắt buộc từ hệ điều hành/nhà cung cấp.";
+	const commentaryCalls: ToolCallContent[] = Array.from({ length: 6 }, (_, index) => ({
+		type: "toolCall",
+		id: `commentary-after-${index}`,
+		name: "read",
+		arguments: { path: `src/commentary-${index}.ts` },
+	}));
+	let commentaryMessage: AgentMessage | undefined;
+	let commentaryOffset = 0;
+	const appendCommentary = (end: number) => {
+		if (!commentaryMessage) throw new Error("Start fixture commentary overlap first");
+		const delta = commentaryText.slice(commentaryOffset, end);
+		commentaryOffset += delta.length;
+		write({
+			type: "message_update",
+			message: commentaryMessage,
+			assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta, partial: commentaryMessage },
+		});
+	};
 	let holdSettings = false;
 	let releaseSettings: (() => void) | undefined;
 	let configWarnings: string[] = [];
@@ -227,9 +306,17 @@ if (process.argv.includes("stats")) {
 		toolCalls: 0,
 		toolResults: 0,
 		totalMessages: 0,
-		tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-		cost: 0,
+		tokens: process.env.OMP_GUI_TEST_OVERVIEW
+			? { input: 10_000, output: 1_000, reasoning: 0, cacheRead: 70_000, cacheWrite: 20_000, total: 101_000 }
+			: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+		cost: process.env.OMP_GUI_TEST_OVERVIEW ? 0.006 : 0,
 		premiumRequests: 0,
+		usedModels: process.env.OMP_GUI_TEST_OVERVIEW
+			? [
+					{ provider: "anthropic", model: "claude-sonnet-4-5" },
+					{ provider: "openai", model: "gpt-5.1-codex" },
+				]
+			: [],
 	};
 	write({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] });
 	const lines = createInterface({ input: process.stdin });
@@ -327,7 +414,15 @@ if (process.argv.includes("stats")) {
 							section: "chat",
 							source: "settings",
 							model: `${model.provider}/${model.id}`,
-							candidates: [{ ...model, kind: "chat" }],
+							candidates:
+								process.env.OMP_GUI_TEST_DROPDOWNS === "1"
+									? Array.from({ length: 40 }, (_, index) => ({
+											...model,
+											id: `fixture-${index + 1}`,
+											name: `Local model ${index + 1}`,
+											kind: "chat",
+										}))
+									: [{ ...model, kind: "chat" }],
 						},
 						...(jevFixture
 							? [
@@ -733,6 +828,50 @@ if (process.argv.includes("stats")) {
 					ok({ chunks: streamChunks });
 					break;
 				}
+				if (command.command === "fixture:commentary:append") {
+					appendCommentary(commentaryOffset + 60);
+					ok();
+					break;
+				}
+				if (command.command === "fixture:commentary:finish") {
+					appendCommentary(commentaryText.length);
+					const message: AgentMessage = {
+						...commentaryMessage!,
+						stopReason: "toolUse",
+						content: [{ type: "text", text: commentaryText }, ...commentaryCalls],
+					};
+					messages.push(message);
+					write({ type: "message_end", message });
+					for (const call of commentaryCalls) {
+						write({
+							type: "tool_execution_start",
+							toolCallId: call.id,
+							toolName: call.name,
+							args: call.arguments,
+						});
+					}
+					ok();
+					break;
+				}
+				if (command.command === "fixture:activity:finish") {
+					for (const call of activityCalls) {
+						if (call.id === "activity-check" || call.id === "activity-search") finishActivityTool(call, false);
+					}
+					const answer: AgentMessage = {
+						role: "assistant",
+						stopReason: "stop",
+						timestamp: Date.now(),
+						entryId: crypto.randomUUID(),
+						content: [{ type: "text", text: "Type checks passed. The build needs a local dependency." }],
+					};
+					messages.push(answer);
+					write({ type: "message_start", message: { ...answer, content: [] } });
+					write({ type: "message_end", message: answer });
+					state.isStreaming = false;
+					write({ type: "agent_end", messages: [answer], isTerminal: true });
+					ok();
+					break;
+				}
 				if (command.command === "fixture:large-tool") {
 					const tool = { toolCallId: "large-tool", toolName: "bash" };
 					write({ type: "tool_execution_start", ...tool, args: { command: "local audit fixture" } });
@@ -809,10 +948,20 @@ if (process.argv.includes("stats")) {
 					const text = "Compaction complete. Tokens: 194693 -> 32316 (saved 162377).";
 					messages.push(
 						{
-							role: "compactionSummary", method: "handoff", summary: "Context carried forward",
-							tokensBefore: 194693, tokensAfter: 32316, entryId: crypto.randomUUID(),
+							role: "compactionSummary",
+							method: "handoff",
+							summary: "Context carried forward",
+							tokensBefore: 194693,
+							tokensAfter: 32316,
+							entryId: crypto.randomUUID(),
 						},
-						{ role: "custom", customType: "command", content: text, entryId: crypto.randomUUID(), timestamp: Date.now() },
+						{
+							role: "custom",
+							customType: "command",
+							content: text,
+							entryId: crypto.randomUUID(),
+							timestamp: Date.now(),
+						},
 					);
 					ok({ agentInvoked: false });
 					write({ type: "command_output", text });
@@ -875,6 +1024,13 @@ if (process.argv.includes("stats")) {
 							},
 						});
 					}, 16);
+				} else if (command.message === "fixture question") {
+					write({
+						type: "extension_ui_request",
+						id: "fixture-question",
+						method: "input",
+						title: "Which environment should receive the build?",
+					});
 				} else if (command.message === "fixture approval") {
 					write({
 						type: "extension_ui_request",
@@ -891,6 +1047,59 @@ if (process.argv.includes("stats")) {
 						title: 'Allow tool: computer\nReason: Desktop input or mutation\nTarget: Code — Editor (42)\nAction: window("42").click(1, 2)',
 						options: ["Approve", "Deny"],
 					});
+				} else if (command.message === "fixture commentary overlap") {
+					const call: ToolCallContent = {
+						type: "toolCall",
+						id: "commentary-before",
+						name: "bash",
+						arguments: { command: "bun run check:types" },
+					};
+					const previous: AgentMessage = {
+						role: "assistant",
+						timestamp: Date.now(),
+						entryId: crypto.randomUUID(),
+						content: [call],
+						stopReason: "toolUse",
+					};
+					messages.push(previous);
+					write({ type: "message_end", message: previous });
+					write({ type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.arguments });
+					finishActivityTool(call, true);
+					commentaryMessage = {
+						role: "assistant",
+						timestamp: Date.now() + 1,
+						entryId: crypto.randomUUID(),
+						content: [],
+					};
+					commentaryOffset = 0;
+					write({ type: "message_start", message: commentaryMessage });
+					appendCommentary(60);
+				} else if (command.message === "fixture activity") {
+					const work: AgentMessage = {
+						role: "assistant",
+						stopReason: "toolUse",
+						timestamp: Date.now(),
+						entryId: crypto.randomUUID(),
+						content: [
+							{ type: "text", text: "I am inspecting the transcript and checking the build." },
+							{ type: "thinking", thinking: "Private reasoning is available only on request." },
+							...activityCalls.map(call => ({ ...call, arguments: { ...call.arguments } })),
+						],
+					};
+					messages.push(work);
+					write({ type: "message_start", message: { ...work, content: [] } });
+					write({ type: "message_end", message: work });
+					for (const call of activityCalls) {
+						write({
+							type: "tool_execution_start",
+							toolCallId: call.id,
+							toolName: call.name,
+							args: call.arguments,
+						});
+						if (call.id !== "activity-check" && call.id !== "activity-search") {
+							finishActivityTool(call, call.id === "activity-build");
+						}
+					}
 				} else if (command.message === "fixture no reply") {
 					const answer: AgentMessage = {
 						role: "assistant",
@@ -923,11 +1132,15 @@ if (process.argv.includes("stats")) {
 					messages.push({
 						role: "developer",
 						attribution: "agent",
-						content: "<system-reminder>\nYou stopped with 1 incomplete todo item(s):\n- Checks\n  - Verify the buttons\n\nPlease continue working on these tasks or mark them complete if finished.\n(Reminder 1/3)\n</system-reminder>",
+						content:
+							"<system-reminder>\nYou stopped with 1 incomplete todo item(s):\n- Checks\n  - Verify the buttons\n\nPlease continue working on these tasks or mark them complete if finished.\n(Reminder 1/3)\n</system-reminder>",
 						timestamp: Date.now(),
 						entryId: crypto.randomUUID(),
 					});
-					const check = assistant([{ type: "toolCall", id: "verify-buttons", name: "bash", arguments: {} }], "toolUse");
+					const check = assistant(
+						[{ type: "toolCall", id: "verify-buttons", name: "bash", arguments: {} }],
+						"toolUse",
+					);
 					const last = assistant([{ type: "text", text: "I verified the buttons in Electron." }], "stop");
 					messages.push(check, last);
 					write({ type: "message_end", message: check });
@@ -975,14 +1188,16 @@ if (process.argv.includes("stats")) {
 							isError: false,
 							details: reused ? { message: { op: "send", from: "Main", to: id } } : undefined,
 						},
-						{
-							role: "custom",
-							customType: "irc:incoming",
-							timestamp: time + 2,
-							display: true,
-							details: { from: id },
-							content: "Review complete.",
-						},
+						...["irc:incoming", "irc:relay", "irc:autoreply", "irc:relay"].map(
+							(customType): AgentMessage => ({
+								role: "custom",
+								customType,
+								timestamp: time + 2,
+								display: true,
+								details: { from: id },
+								content: "Review complete.",
+							}),
+						),
 						{
 							role: "assistant",
 							timestamp: time + 3,
@@ -994,9 +1209,15 @@ if (process.argv.includes("stats")) {
 						message.entryId = crypto.randomUUID();
 						messages.push(message);
 						if (message.role === "toolResult") {
-							write({ type: "tool_execution_end", toolCallId, toolName, result: { details: message.details }, isError: false });
+							write({
+								type: "tool_execution_end",
+								toolCallId,
+								toolName,
+								result: { details: message.details },
+								isError: false,
+							});
 						}
-						if (message.customType === "irc:incoming") write({ type: "irc_message", message });
+						if (message.customType?.startsWith("irc:")) write({ type: "irc_message", message });
 						write({ type: "message_end", message });
 					}
 					state.isStreaming = false;

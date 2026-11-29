@@ -12,47 +12,35 @@ import {
 	Share2,
 	Wrench,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import type { SessionStats } from "../../../shared/rpc-types";
+import { useSessionStats } from "../../hooks/use-session-stats";
 import { cx, formatCost, formatDuration, formatPercent, formatTokens } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useNowTick } from "../../lib/now-tick";
 import { isRecording, subscribeRecording, toggleRecording } from "../../lib/recording";
-import { useTabRpc } from "../../lib/tab-rpc";
 import { headerHasAppMenu } from "../../lib/window-chrome";
 import { useMessagesStore } from "../../stores/messages";
-import { type SessionStore, useSessionStore } from "../../stores/session";
-import { sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
+import { useSessionStore } from "../../stores/session";
 import { useActiveTabKind } from "../../stores/tabs";
 import { useToolsStore } from "../../stores/tools";
 import { useUiStore } from "../../stores/ui";
 import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
 import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
 import { NotificationBell } from "./NotificationBell";
-import { prepareSessionExecutionDuration, sessionCacheHitPercent } from "./session-metrics";
+import { createToolTimingSelector, prepareSessionExecutionDuration, sessionCacheUsage } from "./session-metrics";
 
 /**
  * Native desktop toolbar. Session controls stay here; model and execution
  * controls live beside the composer where they affect the next message.
  */
 export function TitleBar() {
-	const tabRpc = useTabRpc();
 	const t = useT();
-	const tabId = useRuntimeTabId();
-	const sessionId = useSessionStore(s => s.sessionId);
-	const status = useSessionStore(s => s.status);
 	const isStreaming = useSessionStore(s => s.isStreaming);
-	const advisorStatus = useSessionStore(s => s.advisorStatus);
 	const recording = useSyncExternalStore(subscribeRecording, isRecording);
-	const isCompacting = useSessionStore(s => s.isCompacting);
-	const statsPulse = useSessionStore(s => s.statsPulse);
 	const isChat = useActiveTabKind() === "chat";
 
 	const planModeEnabled = useSessionStore(s => s.planModeEnabled);
-	const awaitingModelSince = useSessionStore(s => s.awaitingModelSince);
-	const messages = useMessagesStore(s => s.messages);
-	const streamingMessage = useMessagesStore(s => s.streamingMessage);
-	const tools = useToolsStore(s => s.activeTools);
 	const sidebarVisible = useUiStore(s => s.sidebarVisible);
 	const toggleSidebar = useUiStore(s => s.toggleSidebar);
 	const openCommandPalette = useUiStore(s => s.openCommandPalette);
@@ -69,77 +57,10 @@ export function TitleBar() {
 	const openRenameDialog = useUiStore(s => s.openRenameDialog);
 	const [workspaceOpen, setWorkspaceOpen] = useState(false);
 	const [actionsMenu, setActionsMenu] = useState<ContextMenuAnchor | null>(null);
-	const [stats, setStats] = useState<SessionStats | null>(null);
-	const statsMessageCount = messages.length;
-	// A settled transcript append and a fresh sidecar snapshot are the two things
-	// that can move these figures. Mid-run appends come several times a turn, so
-	// only the pulse may re-queue a stats command there — the serial command queue
-	// has to stay free for the agent's own traffic.
-	const statsTrigger = isStreaming ? `streaming:${statsPulse}` : `idle:${statsMessageCount}:${statsPulse}`;
-	const prevSessionRef = useRef<string | null>(null);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the settled transcript and the snapshot pulse both refresh the cost figures even when the session ID is stable.
-	useEffect(() => {
-		if (!sessionId || status !== "ready") {
-			setStats(null);
-			prevSessionRef.current = null;
-			return;
-		}
-		// Cross-session staleness is the bug: session A's tokens/cost must never
-		// display over session B. Within ONE session, keeping the previous read
-		// while the refetch is in flight beats a clear-refetch flicker on every
-		// message append; the session-id guard rejects mismatched responses.
-		if (prevSessionRef.current !== sessionId) setStats(null);
-		prevSessionRef.current = sessionId;
-		// Compaction rewrites the journal, so a reading taken mid-shake is noise.
-		// Streaming is no longer a reason to freeze the figures — the pulse paces it.
-		if (isCompacting) return;
-		let cancelled = false;
-		const requestedSessionId = sessionId;
-		const originSession = sessionRuntimeStore<SessionStore>(tabId, "session") ?? useSessionStore;
-		void tabRpc
-			.getSessionStats()
-			.then(response => {
-				if (!cancelled && response.success && originSession.getState().sessionId === requestedSessionId) {
-					setStats(response.data as SessionStats);
-				}
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	}, [sessionId, statsTrigger, status, tabRpc.getSessionStats, tabId, isCompacting]);
-
-	const now = useNowTick(isStreaming);
-	const executionDurationAt = useMemo(
-		() => prepareSessionExecutionDuration({ messages, streamingMessage, tools, awaitingModelSince, isStreaming }),
-		[messages, streamingMessage, tools, awaitingModelSince, isStreaming],
-	);
-
-	const visibleStats = stats?.sessionId === sessionId ? stats : null;
-	const cacheHit = sessionCacheHitPercent(visibleStats);
-	const usedTokens = visibleStats ? (visibleStats.history?.totalTokens ?? visibleStats.tokens.total) : 0;
-	const executionDuration = executionDurationAt(now);
-
-	const usedCost = visibleStats ? (visibleStats.history?.cost ?? visibleStats.cost) : 0;
-	const advisorCost = advisorStatus?.cost ?? 0;
-	const metricParts = [
-		usedTokens > 0 ? t("titlebar.metric.tokensShort", { count: formatTokens(usedTokens) }) : null,
-		usedCost > 0 ? formatCost(usedCost, usedCost < 1 ? 3 : 2) : null,
-		executionDuration > 0 ? formatDuration(executionDuration) : null,
-	].filter((part): part is string => part !== null);
-	const metricsTitle = [
-		`${t(visibleStats?.history ? "titlebar.metric.historyTokens" : "titlebar.metric.tokens")}: ${visibleStats ? formatTokens(usedTokens) : "-"}`,
-		`${t(visibleStats?.history ? "titlebar.metric.historyCost" : "titlebar.metric.cost")}: ${visibleStats ? formatCost(usedCost, 4) : "-"}`,
-		advisorCost > 0 ? `${t("advisor.badge.cost")}: ${formatCost(advisorCost, 4)}` : null,
-		`${t("titlebar.metric.cacheHit")}: ${formatPercent(cacheHit, 0)}`,
-		`${t("titlebar.metric.duration")}: ${formatDuration(executionDuration)}`,
-	]
-		.filter((line): line is string => line !== null)
-		.join("\n");
+	const visibleStats = useSessionStats();
 	const iconButton =
 		"no-drag omp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]";
-	const actionMenuItems: ContextMenuItem[] = [
+	const actionMenuItems = (): ContextMenuItem[] => [
 		{
 			id: "workspace",
 			label: t("titlebar.openProject"),
@@ -326,21 +247,7 @@ export function TitleBar() {
 
 			<div className="flex-1" />
 
-			{/* One quiet readout: only figures that carry information are printed
-			    (a row of zeros is noise); the full breakdown is in the tooltip. */}
-			{metricParts.length > 0 && (
-				<span
-					className="omp-session-metrics no-drag flex shrink-0 items-center gap-1.5 px-1.5 text-omp-sm tabular-nums text-[var(--omp-dim)]"
-					title={metricsTitle}
-				>
-					{metricParts.map((part, index) => (
-						<span className="flex items-center gap-1.5" key={part}>
-							{index > 0 && <span aria-hidden="true">-</span>}
-							{part}
-						</span>
-					))}
-				</span>
-			)}
+			<SessionMetrics stats={visibleStats} />
 			<NotificationBell className={iconButton} />
 			<button
 				type="button"
@@ -364,10 +271,75 @@ export function TitleBar() {
 					x={actionsMenu.x}
 					y={actionsMenu.y}
 					onClose={() => setActionsMenu(null)}
-					items={actionMenuItems}
+					items={actionMenuItems()}
 				/>
 			)}
 			<WorkspaceDialog open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} />
 		</header>
 	);
 }
+
+// The clock and streaming metadata belong to the readout, not the toolbar shell.
+const SessionMetrics = memo(function SessionMetrics({ stats }: { stats: SessionStats | null }) {
+	const t = useT();
+	const isStreaming = useSessionStore(s => s.isStreaming);
+	const advisorCost = useSessionStore(s => s.advisorStatus?.cost ?? 0);
+	const awaitingModelSince = useSessionStore(s => s.awaitingModelSince);
+	const messages = useMessagesStore(s => s.messages);
+	const streamingTimestamp = useMessagesStore(s => s.streamingMessage?.timestamp);
+	const selectToolTimings = useMemo(createToolTimingSelector, []);
+	const tools = useToolsStore(selectToolTimings);
+	const now = useNowTick(isStreaming);
+	const executionDurationAt = useMemo(
+		() =>
+			prepareSessionExecutionDuration({
+				messages,
+				streamingMessage:
+					streamingTimestamp === undefined ? null : { role: "assistant", timestamp: streamingTimestamp },
+				tools,
+				awaitingModelSince,
+				isStreaming,
+			}),
+		[messages, streamingTimestamp, tools, awaitingModelSince, isStreaming],
+	);
+	const executionDuration = executionDurationAt(now);
+	const cache = sessionCacheUsage(stats);
+	const usedTokens = stats ? (stats.history?.totalTokens ?? stats.tokens.total) : 0;
+	const usedCost = stats ? (stats.history?.cost ?? stats.cost) : 0;
+	const metricParts = [
+		usedTokens > 0 ? t("titlebar.metric.tokensShort", { count: formatTokens(usedTokens) }) : null,
+		usedCost > 0 ? formatCost(usedCost, usedCost < 1 ? 3 : 2) : null,
+		executionDuration > 0 ? formatDuration(executionDuration) : null,
+		cache && (cache.readPercent !== null || cache.writePercent !== null)
+			? t("titlebar.metric.cacheShort", {
+					read: formatPercent(cache.readPercent, 0),
+					write: formatPercent(cache.writePercent, 0),
+				})
+			: null,
+	].filter((part): part is string => part !== null);
+	const metricsTitle = [
+		`${t(stats?.history ? "titlebar.metric.historyTokens" : "titlebar.metric.tokens")}: ${stats ? formatTokens(usedTokens) : "-"}`,
+		`${t(stats?.history ? "titlebar.metric.historyCost" : "titlebar.metric.cost")}: ${stats ? formatCost(usedCost, 4) : "-"}`,
+		advisorCost > 0 ? `${t("advisor.badge.cost")}: ${formatCost(advisorCost, 4)}` : null,
+		`${t("metrics.cacheRead")}: ${formatPercent(cache?.readPercent, 1)} · ${cache ? formatTokens(cache.read) : "-"}`,
+		`${t("metrics.cacheWrite")}: ${formatPercent(cache?.writePercent, 1)} · ${cache ? formatTokens(cache.write) : "-"}`,
+		t("metrics.cacheBasis"),
+		`${t("titlebar.metric.duration")}: ${formatDuration(executionDuration)}`,
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n");
+	// Cache shares stay visible; the tooltip explains scope and token counts.
+	return metricParts.length > 0 ? (
+		<span
+			className="omp-session-metrics no-drag flex shrink-0 items-center gap-1.5 px-1.5 text-omp-sm tabular-nums text-[var(--omp-dim)]"
+			title={metricsTitle}
+		>
+			{metricParts.map((part, index) => (
+				<span className="flex items-center gap-1.5" key={part}>
+					{index > 0 && <span aria-hidden="true">-</span>}
+					{part}
+				</span>
+			))}
+		</span>
+	) : null;
+});

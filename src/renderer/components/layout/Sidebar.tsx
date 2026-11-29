@@ -1,9 +1,11 @@
 import {
+	AppWindow,
 	Archive,
 	ArchiveRestore,
 	ArrowDown,
 	ArrowUp,
 	BarChart3,
+	Blocks,
 	BookOpen,
 	Bot,
 	Brain,
@@ -53,15 +55,18 @@ import {
 	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { SessionInfo } from "../../../shared/ipc-types";
 import { useAwaitingConfirmation } from "../../hooks/use-awaiting-confirmation";
 import { useSessionList } from "../../hooks/use-session-list";
 import { dropSessionNow, openSessionFromSidebar } from "../../hooks/use-session-switch";
 import { useViewportWidth } from "../../hooks/use-viewport-width";
+import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { basename, cx, formatTimeAgo } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
@@ -79,6 +84,7 @@ import { useTabRpc } from "../../lib/tab-rpc";
 import { tabSignalPresentation } from "../../lib/tab-signal";
 import { pickWorkspaceDirectory } from "../../lib/workspace-dirs";
 import { useAgentPagesStore } from "../../stores/agent-pages";
+import { useAppPluginsStore } from "../../stores/app-plugins";
 import { useSchedulerStore } from "../../stores/scheduler";
 import { useSessionStore } from "../../stores/session";
 import { sessionRuntime } from "../../stores/session-runtime-context";
@@ -100,6 +106,7 @@ import { anchorFromEvent, ContextMenu, type ContextMenuAnchor } from "../common/
 import { Glide } from "../common/Glide";
 import { LangSwitcher } from "../common/LangSwitcher";
 import { ProjectSettingsDialog } from "../dialogs/ProjectSettingsDialog";
+import { AppPluginSlot } from "../plugins/AppPluginHost";
 import { useUnreadNoticeCount } from "./NotificationBell";
 import { SidebarQuotas } from "./SidebarQuotas";
 
@@ -196,6 +203,9 @@ export function Sidebar() {
 	const t = useT();
 	const keymapOverrides = useEffectiveKeymapOverrides();
 	const workspacePage = useUiStore(activeWorkspacePage);
+	const appPlugins = useAppPluginsStore(state => state.plugins);
+	const appPluginManager = useAppPluginsStore(state => state.manager);
+	const appPluginSelection = useAppPluginsStore(state => state.selection);
 	// The chords bound to each action, as the user configured them (none when turned off).
 	const actionChords = useMemo(() => {
 		const chords = new Map<string, string[]>();
@@ -310,6 +320,64 @@ export function Sidebar() {
 	const toolIndexOpen = expandedLists.includes("__tools__");
 	const setListCollapsed = useSidebarPrefs(s => s.setListCollapsed);
 	const toggleListExpanded = useSidebarPrefs(s => s.toggleListExpanded);
+	const toolIndexRef = useRef<HTMLElement>(null);
+	const toolIndexTrigger = useRef<HTMLButtonElement>(null);
+	const toolIndexPanelRef = useRef<HTMLDivElement>(null);
+	const [toolIndexPosition, setToolIndexPosition] = useState({ left: 0, top: 0, width: 0, maxHeight: 0 });
+	useLayoutEffect(() => {
+		if (!toolIndexOpen) return;
+		const trigger = toolIndexTrigger.current;
+		if (!trigger) return;
+		const position = () => {
+			const rect = trigger.getBoundingClientRect();
+			const top = rect.bottom + 6;
+			const viewportHeight = window.innerHeight || 0;
+			const viewportWidth = window.innerWidth || 0;
+			const width = Math.min(Math.max(rect.width, 360), Math.max(0, viewportWidth - 16));
+			setToolIndexPosition({
+				left: Math.max(8, Math.min(rect.left, viewportWidth - width - 8)),
+				top,
+				width,
+				maxHeight: Math.max(0, Math.min(viewportHeight * 0.34, viewportHeight - top - 8)),
+			});
+		};
+		position();
+		const panel = toolIndexPanelRef.current;
+		if (panel) {
+			panel.scrollTop = 0;
+			panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+		}
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position);
+		if (trigger.parentElement?.parentElement) observer?.observe(trigger.parentElement.parentElement);
+		window.addEventListener("resize", position);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("resize", position);
+		};
+	}, [toolIndexOpen]);
+	const closeToolIndex = useCallback(() => {
+		const prefs = useSidebarPrefs.getState();
+		if (prefs.expandedLists.includes("__tools__")) void prefs.toggleListExpanded("__tools__");
+	}, []);
+	useEffect(() => {
+		if (!toolIndexOpen) return;
+		const dismissOutside = (event: Event) => {
+			if (isDevOverlayEvent(event)) return;
+			if (
+				event.target instanceof Node &&
+				!toolIndexRef.current?.contains(event.target) &&
+				!toolIndexPanelRef.current?.contains(event.target)
+			) {
+				closeToolIndex();
+			}
+		};
+		document.addEventListener("pointerdown", dismissOutside);
+		document.addEventListener("focusin", dismissOutside);
+		return () => {
+			document.removeEventListener("pointerdown", dismissOutside);
+			document.removeEventListener("focusin", dismissOutside);
+		};
+	}, [toolIndexOpen, closeToolIndex]);
 	const draggedWorkspace = useRef<string | null>(null);
 	const [dropTarget, setDropTarget] = useState<{ cwd: string; side: DropSide } | null>(null);
 	const sessionLastUsed = useSidebarPrefs(s => s.sessionLastUsed);
@@ -680,6 +748,7 @@ export function Sidebar() {
 	};
 
 	const openSession = (session: SessionInfo) => {
+		useAppPluginsStore.getState().close();
 		useUiStore.getState().returnToConversation();
 		// A session open in a tab may be showing one of its agent pages: its row
 		// is the way back to the conversation.
@@ -1067,7 +1136,7 @@ export function Sidebar() {
 				data-session-parent={spec.parentPath}
 				style={level > 0 ? { paddingLeft: 8 + level * 14 } : undefined}
 				className={cx(
-					"omp-sidebar-session-row omp-color-fade group relative flex h-[30px] cursor-pointer items-center rounded-lg px-2 select-none",
+					"omp-sidebar-session-row omp-color-fade group relative flex h-8 cursor-pointer items-center rounded-lg px-2 select-none",
 					selected || (active && !selecting && !agents?.pageShown)
 						? "bg-[var(--omp-selected-bg)]"
 						: "hover:bg-[var(--omp-sidebar-item-hover)]",
@@ -1309,7 +1378,7 @@ export function Sidebar() {
 			onDragEnd={reorderable ? clearWorkspaceDrag : undefined}
 			onContextMenu={onContextMenu}
 			className={cx(
-				"omp-sidebar-workspace-row omp-color-fade group/header flex h-[30px] w-full items-center rounded-lg px-2 text-omp-md",
+				"omp-sidebar-workspace-row omp-color-fade group/header flex h-9 w-full items-center rounded-lg px-2 text-omp-md",
 				current ? "text-[var(--omp-text)]" : "text-[var(--omp-muted)] hover:text-[var(--omp-text)]",
 				"hover:bg-[var(--omp-sidebar-item-hover)]",
 				reorderable && "select-none",
@@ -1323,7 +1392,7 @@ export function Sidebar() {
 				type="button"
 				onClick={onToggle}
 				aria-expanded={!collapsedState}
-				className="flex min-w-0 flex-1 items-center text-left"
+				className="flex min-h-8 min-w-0 flex-1 items-center text-left"
 			>
 				<span className="omp-sidebar-group-icon relative mr-2 flex size-4 shrink-0 items-center justify-center">
 					<Icon
@@ -1346,16 +1415,19 @@ export function Sidebar() {
 			<span className="omp-sidebar-group-count ml-2 shrink-0 text-omp-xs tabular-nums text-[var(--omp-dim)]">
 				{count}
 			</span>
-			{reorderable && (
+			{(actions || reorderable) && (
 				<span
-					title={t("sidebar.workspace.reorder")}
-					className="ml-1 flex shrink-0 cursor-grab text-(--omp-dim) active:cursor-grabbing"
+					className="omp-sidebar-workspace-actions absolute inset-y-0 end-1 flex items-center gap-0.5 ps-3"
+					onClick={event => event.stopPropagation()}
 				>
-					<GripVertical aria-hidden="true" size={12} />
-				</span>
-			)}
-			{actions && (
-				<span className="ml-1 flex shrink-0 items-center gap-0.5" onClick={event => event.stopPropagation()}>
+					{reorderable && (
+						<span
+							title={t("sidebar.workspace.reorder")}
+							className="flex shrink-0 cursor-grab text-(--omp-dim) active:cursor-grabbing"
+						>
+							<GripVertical aria-hidden="true" size={12} />
+						</span>
+					)}
 					{actions}
 				</span>
 			)}
@@ -1366,6 +1438,7 @@ export function Sidebar() {
 		id: string;
 		fixedPin?: boolean;
 		page?: WorkspacePageId;
+		active?: boolean;
 		icon: LucideIcon;
 		label: string;
 		title?: string;
@@ -1427,6 +1500,38 @@ export function Sidebar() {
 			label: t("titlebar.plugins"),
 			onClick: () => useUiStore.getState().openPlugins(),
 		},
+		{
+			id: "app-plugins",
+			icon: Blocks,
+			label: t("appPlugins.title"),
+			active: workspacePage === null && appPluginManager,
+			onClick: () => {
+				useUiStore.getState().returnToConversation();
+				useAppPluginsStore.getState().showManager(activeTabId);
+				closeToolIndex();
+			},
+		},
+		...appPlugins
+			.filter(plugin => plugin.enabled)
+			.flatMap(plugin =>
+				plugin.manifest.contributes
+					.filter(surface => surface.kind === "sidebar")
+					.map(surface => ({
+						id: `app-plugin:${plugin.manifest.id}:${surface.id}`,
+						icon: AppWindow,
+						label: surface.title,
+						title: plugin.manifest.name,
+						active:
+							workspacePage === null &&
+							appPluginSelection?.pluginId === plugin.manifest.id &&
+							appPluginSelection.surfaceId === surface.id,
+						onClick: () => {
+							useUiStore.getState().returnToConversation();
+							useAppPluginsStore.getState().open(plugin.manifest.id, surface.id);
+							closeToolIndex();
+						},
+					})),
+			),
 		{
 			id: "templates",
 			page: "templatesOpen",
@@ -1503,7 +1608,7 @@ export function Sidebar() {
 		"omp-pressable group/nav flex h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-omp-md text-[var(--omp-text-secondary)] hover:bg-[var(--omp-sidebar-item-hover)] hover:text-[var(--omp-text)]";
 	const renderNavigationItem = (item: NavigationItem) => {
 		const Icon = item.icon;
-		const selected = item.page !== undefined && item.page === workspacePage;
+		const selected = item.active ?? (item.page !== undefined && item.page === workspacePage);
 		return (
 			<button
 				aria-current={selected ? "page" : undefined}
@@ -1516,7 +1621,9 @@ export function Sidebar() {
 			>
 				<Icon aria-hidden="true" className="shrink-0 text-[var(--omp-muted)]" size={16} strokeWidth={1.75} />
 				<span className="min-w-0 flex-1 truncate">{item.label}</span>
-				{item.fixedPin && <Pin aria-label={t("sidebar.pinned")} className="shrink-0 text-(--omp-muted)" size={12} />}
+				{item.fixedPin && (
+					<Pin aria-label={t("sidebar.pinned")} className="shrink-0 text-(--omp-muted)" size={12} />
+				)}
 				{item.unread && (
 					<span
 						role="img"
@@ -1549,7 +1656,7 @@ export function Sidebar() {
 			<div
 				key={item.id}
 				data-sidebar-index-item={location === "index" ? item.id : undefined}
-				className="flex min-w-0 items-center gap-1"
+				className="omp-sidebar-tool-group flex min-w-0 items-center"
 			>
 				{renderNavigationItem(item)}
 				{!item.fixedPin && (
@@ -1618,8 +1725,22 @@ export function Sidebar() {
 						{renderNavigationItem(securityNavigation)}
 						{pinnedNavigation.map(item => renderToolWithPin(item, "pinned"))}
 					</div>
-					<nav aria-label={t("sidebar.navigation.index")}>
+					<nav
+						ref={toolIndexRef}
+						aria-label={t("sidebar.navigation.index")}
+						className="relative"
+						onKeyDown={event => {
+							if (toolIndexOpen) {
+								onEscape(event, () => {
+									closeToolIndex();
+									toolIndexTrigger.current?.focus();
+								});
+							}
+						}}
+					>
 						<button
+							ref={toolIndexTrigger}
+							id="sidebar-tool-index-trigger"
 							type="button"
 							aria-expanded={toolIndexOpen}
 							aria-controls="sidebar-tool-index"
@@ -1646,29 +1767,36 @@ export function Sidebar() {
 								className={cx("shrink-0", toolIndexOpen && "rotate-180")}
 							/>
 						</button>
-						<div
-							id="sidebar-tool-index"
-							hidden={!toolIndexOpen}
-							className="max-h-[min(34vh,22rem)] overflow-y-auto"
-						>
-							{toolIndexOpen &&
-								toolGroups.map(group => (
-									<section key={group.id} aria-labelledby={`sidebar-tools-${group.id}`} className="mt-2">
-										<h2
-											id={`sidebar-tools-${group.id}`}
-											className="px-2 text-omp-xs font-medium text-(--omp-dim)"
-										>
-											{group.label}
-										</h2>
-										{group.items.map(item => renderToolWithPin(item, "index"))}
-									</section>
-								))}
-						</div>
+						{createPortal(
+							<div
+								ref={toolIndexPanelRef}
+								id="sidebar-tool-index"
+								role="region"
+								aria-labelledby="sidebar-tool-index-trigger"
+								hidden={!toolIndexOpen}
+								className="omp-sidebar-tool-index"
+								style={toolIndexPosition}
+							>
+								{toolIndexOpen &&
+									toolGroups.map(group => (
+										<section key={group.id} aria-labelledby={`sidebar-tools-${group.id}`} className="mt-2">
+											<h2
+												id={`sidebar-tools-${group.id}`}
+												className="px-2 text-omp-xs font-medium text-(--omp-dim)"
+											>
+												{group.label}
+											</h2>
+											{group.items.map(item => renderToolWithPin(item, "index"))}
+										</section>
+									))}
+							</div>,
+							document.body,
+						)}
 					</nav>
 				</div>
 
-				<div className="flex h-7 shrink-0 items-center ps-4 pe-2.5">
-					<span className="min-w-0 flex-1 truncate text-omp-xs font-medium text-[var(--omp-dim)]">
+				<div className="omp-sidebar-projects-header mx-3 mb-1 flex h-10 shrink-0 items-center gap-1 pb-1">
+					<span className="min-w-0 flex-1 truncate text-omp-sm font-medium text-[var(--omp-text-secondary)]">
 						{t("sidebar.projects")}
 					</span>
 					<button
@@ -1697,7 +1825,7 @@ export function Sidebar() {
 						onClick={() => (selecting ? endSelection() : startSelection([]))}
 						title={t("sidebar.bulk.selectHint")}
 						className={cx(
-							"omp-pressable flex h-6 items-center gap-1 rounded-md px-1.5 text-omp-xs",
+							"omp-sidebar-select flex h-6 items-center gap-1 rounded-md px-1.5 text-omp-xs",
 							selecting
 								? "bg-[var(--omp-selected-bg)] text-[var(--omp-text)]"
 								: "text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]",
@@ -1747,7 +1875,7 @@ export function Sidebar() {
 							const menuOpen = groupMenu?.group.cwd === group.cwd;
 							const newSessionLabel = t("sidebar.newSessionInProject", { name: group.name });
 							return (
-								<div key={group.cwd} className="mb-1">
+								<div key={group.cwd} className="mb-3">
 									{renderGroupHeader({
 										id: group.cwd,
 										name: group.name,
@@ -1934,6 +2062,8 @@ export function Sidebar() {
 						</button>
 					</div>
 				)}
+
+				<AppPluginSlot slot="sidebar.footer" />
 
 				<SidebarQuotas />
 

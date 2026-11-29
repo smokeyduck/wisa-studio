@@ -173,6 +173,23 @@ describe("subagent history card", () => {
 		expect(card?.textContent).toContain("completed");
 	});
 
+	it("shows the reply acknowledgement once inside the task's existing facts card", async () => {
+		const agent = snap({
+			id: "CommunityPalettes",
+			status: "completed",
+			description: "Verify video sources",
+			progress: progress({}),
+		});
+		useSubagentsStore.getState().setSnapshots([agent]);
+		await mount(<SubagentHistoryCard agentId="CommunityPalettes" full={false} onOpen={vi.fn()} replied />);
+		expect(containerText().match(/Replied/g)).toEqual(["Replied"]);
+		expect(containerText()).toContain("Verify video sources");
+		expect(containerText()).toContain("completed");
+		expect(containerText()).toContain("12.3k tokens");
+		expect(containerText()).toContain("$0.4321");
+		expect(containerText()).not.toContain("Agent CommunityPalettes replied.");
+	});
+
 	it("loads the clicked row’s transcript from its owning tab and centers it in that chat host", async () => {
 		const active = createTabRuntime("tab-foreground");
 		const background = createTabRuntime("tab-background");

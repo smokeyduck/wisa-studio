@@ -14,12 +14,16 @@ import type { RpcCommand, RpcResponse } from "../../../shared/rpc-types";
 import { I18nProvider } from "../../lib/i18n";
 import { closeActiveTab } from "../../lib/tab-close";
 import { useComposerStore } from "../../stores/composer";
+import type { ExtensionUiStore } from "../../stores/extension-ui";
 import { useMessagesStore } from "../../stores/messages";
 import { useModelStore } from "../../stores/model";
+import type { PlanApprovalStore } from "../../stores/plan-approval";
 import { useQueueStore } from "../../stores/queue";
 import { useSessionStore } from "../../stores/session";
+import { sessionRuntimeStore } from "../../stores/session-runtime-context";
 import { useSidebarPrefs } from "../../stores/sidebar-prefs";
 import { useSubagentsStore } from "../../stores/subagents";
+import { ensureTabRuntime, replaceTabRuntime } from "../../stores/tab-runtime";
 import { useTabsStore } from "../../stores/tabs";
 import { useTodoStore } from "../../stores/todo";
 import { useToolsStore } from "../../stores/tools";
@@ -283,6 +287,71 @@ afterEach(async () => {
 omp = installMockOmp();
 
 describe("TabBar", () => {
+	it("keeps unanswered prompts visible in parked tabs, clears only answered prompts, and follows runtime replacement", async () => {
+		useTabsStore.setState({
+			tabs: ["t0", "t1"].map(id => ({
+				id,
+				kind: "agent",
+				cwd: "/work",
+				title: id,
+				status: "ready",
+				unreadDone: false,
+			})),
+			activeTabId: "t0",
+		});
+		ensureTabRuntime("t0");
+		ensureTabRuntime("t1");
+		await mount(<TabBar />);
+		const extensions = sessionRuntimeStore<ExtensionUiStore>("t1", "extensionUi")!;
+		const plan = sessionRuntimeStore<PlanApprovalStore>("t0", "planApproval")!;
+		await act(async () =>
+			extensions
+				.getState()
+				.pushRequest({
+					type: "extension_ui_request",
+					id: "status",
+					method: "setStatus",
+					statusKey: "info",
+					statusText: "Working",
+				}),
+		);
+		expect(container.querySelectorAll("[data-needs-reply]")).toHaveLength(0);
+		await act(async () =>
+			extensions
+				.getState()
+				.pushRequest({ type: "extension_ui_request", id: "question", method: "input", title: "Answer?" }),
+		);
+		expect(chips()[1].getAttribute("data-needs-reply")).toBe("true");
+		expect(chips()[1].textContent).toContain("Needs reply");
+		await act(async () => useTabsStore.setState({ activeTabId: "t1" }));
+		expect(chips()[1].getAttribute("data-needs-reply")).toBe("true");
+		await act(async () =>
+			plan.getState().showProposal({ planFilePath: "/work/plan.md", planContent: "Review", options: ["execute"] }),
+		);
+		expect(container.querySelector(".omp-tab-attention-jump")?.textContent).toContain("Needs reply · 2");
+		await act(async () => extensions.getState().removeRequest("question"));
+		expect(chips()[1].getAttribute("data-needs-reply")).toBeNull();
+		expect(chips()[0].getAttribute("data-needs-reply")).toBe("true");
+		await act(async () => replaceTabRuntime("t0"));
+		expect(container.querySelector(".omp-tab-attention-jump")).toBeNull();
+		await act(async () =>
+			sessionRuntimeStore<ExtensionUiStore>("t0", "extensionUi")!
+				.getState()
+				.pushRequest({
+					type: "extension_ui_request",
+					id: "new-question",
+					method: "confirm",
+					title: "Continue?",
+					message: "Confirm the next action",
+				}),
+		);
+		expect(chips()[0].getAttribute("data-needs-reply")).toBe("true");
+		await act(async () =>
+			sessionRuntimeStore<ExtensionUiStore>("t0", "extensionUi")!.getState().removeRequest("new-question"),
+		);
+		expect(container.querySelector(".omp-tab-attention-jump")).toBeNull();
+	});
+
 	it("uses the restored session path before session_info arrives and matches the sidebar title", async () => {
 		const firstMessage = "当前本地已修改代码,是否可以合并到 main 分支并完成全部验证";
 		omp.sessions.list.mockResolvedValue([listedSession("s-infron", { firstMessage, messageCount: 2 })]);
@@ -317,8 +386,22 @@ describe("TabBar", () => {
 		]);
 		useTabsStore.setState({
 			tabs: [
-				{ kind: "agent", id: "parent-tab", sessionId: "parent", cwd: "/work/infron", status: "ready", unreadDone: false },
-				{ kind: "agent", id: "child-tab", sessionPath: "/sessions/child.jsonl", cwd: "/work/infron", status: "ready", unreadDone: false },
+				{
+					kind: "agent",
+					id: "parent-tab",
+					sessionId: "parent",
+					cwd: "/work/infron",
+					status: "ready",
+					unreadDone: false,
+				},
+				{
+					kind: "agent",
+					id: "child-tab",
+					sessionPath: "/sessions/child.jsonl",
+					cwd: "/work/infron",
+					status: "ready",
+					unreadDone: false,
+				},
 			],
 			activeTabId: "parent-tab",
 		});

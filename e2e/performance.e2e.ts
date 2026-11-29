@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 
-test("bounded history rendering and input responsiveness across 5k, 20k and 50k messages", async () => {
+test("bounded history rendering and input responsiveness", async () => {
 	test.skip(process.env.OMP_GUI_PERFORMANCE !== "1", "Explicit local performance audit");
 	test.setTimeout(900_000);
 	const results: object[] = [];
@@ -12,34 +12,38 @@ test("bounded history rendering and input responsiveness across 5k, 20k and 50k 
 		{ name: "candidate", root: process.cwd() },
 		...(process.env.OMP_GUI_BASELINE_DIR ? [{ name: "baseline", root: process.env.OMP_GUI_BASELINE_DIR }] : []),
 	];
-	for (const count of [5_000, 20_000, 50_000])
-		for (let run = 0; run < 3; run++)
+	const counts = process.env.OMP_GUI_PERFORMANCE_MESSAGES
+		? process.env.OMP_GUI_PERFORMANCE_MESSAGES.split(",").map(Number)
+		: [5_000, 20_000, 50_000];
+	const runs = Number(process.env.OMP_GUI_PERFORMANCE_RUNS ?? 3);
+	for (const count of counts)
+		for (let run = 0; run < runs; run++)
 			for (const subject of run % 2 ? [...roots].reverse() : roots) {
 				const profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-perf-"));
-				const project = path.join(profile, "project"),
-					desktop = path.join(profile, "desktop"),
-					agent = path.join(profile, "agent");
-				await Promise.all([fs.mkdir(project), fs.mkdir(desktop), fs.mkdir(agent)]);
+				const project = path.join(profile, "project");
+				const desktop = path.join(profile, "appData", "wisa-studio-dev");
+				await Promise.all([fs.mkdir(project), fs.mkdir(desktop, { recursive: true })]);
 				await fs.writeFile(
 					path.join(desktop, "prefs.json"),
 					JSON.stringify({ language: "en", firstRunComplete: true }),
 				);
 				const env = {
 					...process.env,
-					PI_CODING_AGENT_DIR: agent,
-					PI_CONFIG_DIR: path.relative(os.homedir(), profile),
-					OMP_PROFILE: "",
-					PI_PROFILE: "",
-					OMP_BUNDLED_OMP: path.resolve("e2e/sidecar-fixture.ts"),
+					WISA_PROFILE_ROOT: profile,
+					OMP_SIDECAR: "source",
+					OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
+					OMP_BUNDLED_OMP: path.join(subject.root, "resources", process.platform === "win32" ? "omp.exe" : "omp"),
 					OMP_GUI_TEST_HISTORY: String(count),
 				};
 				Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 				const started = performance.now();
 				const app = await electron.launch({
-					args: [path.join(subject.root, "out/main/index.js"), project, `--user-data-dir=${desktop}`],
+					args: [path.join(subject.root, "out/main/index.js"), project],
 					env,
 				});
-				const page = await app.firstWindow();
+				const isMain = (page: { url(): string }) => page.url().endsWith("/renderer/index.html");
+				await expect.poll(() => app.windows().some(isMain)).toBe(true);
+				const page = app.windows().find(isMain)!;
 				const errors: string[] = [];
 				page.on("pageerror", error => errors.push(error.message));
 				try {
@@ -64,12 +68,12 @@ test("bounded history rendering and input responsiveness across 5k, 20k and 50k 
 					}
 					await expect(input).toHaveValue("abcdefghijklmnopqrst");
 					const switchMs: number[] = [];
-					if (count === 5000 && run === 0) {
+					if (count === counts[0] && run === 0) {
 						await input.fill("fixture stream");
 						await input.press("Enter");
 						await expect(page.getByRole("button", { name: "Abort", exact: true })).toBeVisible();
 						for (let index = 1; index < 5; index++) {
-							await page.keyboard.press("Meta+t");
+							await page.keyboard.press(process.platform === "darwin" ? "Meta+t" : "Control+t");
 							await expect(page.locator('[role="tablist"] [role="tab"]')).toHaveCount(index + 1);
 							await expect(page.locator("[data-transcript-kind]").first()).toBeVisible();
 						}
@@ -95,8 +99,10 @@ test("bounded history rendering and input responsiveness across 5k, 20k and 50k 
 					await fs.writeFile("test-results/performance.json", JSON.stringify(results, null, 2));
 					expect(errors).toEqual([]);
 				} finally {
-					await app.close();
-					await fs.rm(profile, { recursive: true, force: true });
+					const exited = new Promise<void>(resolve => app.process().once("exit", () => resolve()));
+					await app.evaluate(({ app }) => app.exit(0));
+					await exited;
+					await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 				}
 			}
 });

@@ -34,7 +34,11 @@ export function createNotchPanel(options: {
 		settings,
 		labels: options.labels,
 		expanded,
-		sessions: [...sessions.values()],
+		sessions: [...sessions.values()].sort((a, b) => {
+			const rank = (session: PanelSession) =>
+				session.waiting ? 0 : session.failed ? 1 : session.running ? 2 : session.phase === "done" ? 3 : 4;
+			return rank(a) - rank(b) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
+		}),
 		requests: [...pending.values()].map(item => item.request),
 		activity,
 	});
@@ -99,6 +103,8 @@ export function createNotchPanel(options: {
 		if (session) {
 			session.waiting = false;
 			session.running = behavior !== "deny";
+			session.phase = session.running ? "working" : "idle";
+			session.updatedAt = Date.now();
 		}
 		refreshShortcuts();
 		publish();
@@ -203,18 +209,32 @@ export function createNotchPanel(options: {
 					waiting: false,
 					tool: "",
 					preview: "",
+					phase: "idle" as const,
+					provider: "",
+					model: "",
+					detail: "",
+					updatedAt: Date.now(),
+					startedAt: null,
 				};
 				if (event.title) session.title = event.title;
 				if (event.cwd) session.cwd = event.cwd;
 				if (event.kind === "WisaSnapshot") {
-					session.running = event.running;
+					session.phase = event.phase ?? (event.running ? "working" : "idle");
+					session.running = ["working", "retrying", "compacting"].includes(session.phase);
 					session.tool = event.tool;
 					session.preview = event.preview;
-					session.failed = false;
-					session.waiting = false;
+					session.failed = session.phase === "failed";
+					session.waiting = session.phase === "waiting";
+					session.provider = event.provider;
+					session.model = event.model;
+					session.detail = event.detail;
+					session.startedAt = event.startedAt;
 				}
 				if (["UserPromptSubmit", "PreToolUse", "PostToolUse"].includes(event.kind)) {
 					session.running = true;
+					session.phase = "working";
+					session.detail = "";
+					if (!session.startedAt || event.kind === "UserPromptSubmit") session.startedAt = Date.now();
 					session.failed = false;
 					session.waiting = false;
 				}
@@ -222,14 +242,24 @@ export function createNotchPanel(options: {
 				if (event.kind === "Stop" || event.kind === "StopFailure") {
 					session.running = false;
 					session.failed = event.kind === "StopFailure";
+					session.phase = session.failed ? "failed" : "done";
+					session.detail = session.failed ? event.detail : "";
+					session.tool = "";
 					session.waiting = false;
 					if (event.preview) session.preview = event.preview;
 				}
 				if (event.kind === "Notification" || event.kind === "PermissionRequest") {
 					session.waiting = true;
 					session.running = false;
+					session.phase = "waiting";
 					if (event.detail) session.preview = event.detail;
 				}
+				if ([...pending.values()].some(item => item.request.sessionId === session.id)) {
+					session.waiting = true;
+					session.running = false;
+					session.phase = "waiting";
+				}
+				session.updatedAt = event.updatedAt ?? Date.now();
 				sessions.set(session.id, session);
 				if (event.kind === "PermissionRequest" && !pending.has(event.requestId) && !answered.has(event.requestId)) {
 					pending.set(event.requestId, {
@@ -259,7 +289,10 @@ export function createNotchPanel(options: {
 		cancel(requestId) {
 			const item = pending.get(requestId);
 			const session = item && sessions.get(item.request.sessionId);
-			if (session) session.waiting = false;
+			if (session) {
+				session.waiting = false;
+				if (session.phase === "waiting") session.phase = "idle";
+			}
 			pending.delete(requestId);
 			refreshShortcuts();
 			publish();

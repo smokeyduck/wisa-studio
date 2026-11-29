@@ -123,6 +123,52 @@ const finish = (toolCallId: string): AgentSessionEvent => ({
 	isError: false,
 });
 
+describe("tools store turn completion", () => {
+	it.each([true, undefined])("ends unanswered live calls on terminal agent_end (%s)", isTerminal => {
+		const store = createToolsStore();
+		store.getState().applyEvents([
+			messageEnd(call("pending")),
+			messageEnd(call("running")),
+			start("running"),
+			start("done"),
+			finish("done"),
+			start("failed"),
+			{
+				type: "tool_execution_end",
+				toolCallId: "failed",
+				toolName: "read",
+				result: { content: [] },
+				isError: true,
+			},
+		]);
+		const before = store.getState().activeTools;
+		store.getState().applyEvents([{ type: "agent_end", messages: [], isTerminal }]);
+		const after = store.getState().activeTools;
+		expect(after.get("pending")).toMatchObject({ status: "aborted", endTime: expect.any(Number) });
+		expect(after.get("running")).toMatchObject({ status: "aborted", endTime: expect.any(Number) });
+		expect(after.get("done")).toBe(before.get("done"));
+		expect(after.get("failed")).toBe(before.get("failed"));
+
+		const nextCall = call("pending", 3);
+		store.getState().applyEvents([messageStart, messageEnd(nextCall), start("pending")]);
+		expect(store.getState().activeTools.get("pending")?.status).toBe("aborted");
+		expect(store.getState().activeTools.get(toolEntryKey(block(nextCall)))?.status).toBe("running");
+	});
+
+	it("keeps calls live across a nonterminal retry boundary and accepts a late result", () => {
+		const store = createToolsStore();
+		store.getState().applyEvents([start("running")]);
+		const before = store.getState().activeTools;
+		store.getState().applyEvents([{ type: "agent_end", messages: [], isTerminal: false }]);
+		expect(store.getState().activeTools).toBe(before);
+		expect(store.getState().activeTools.get("running")?.status).toBe("running");
+		store.getState().applyEvents([{ type: "agent_end", messages: [], isTerminal: true }]);
+		expect(store.getState().activeTools.get("running")?.status).toBe("aborted");
+		store.getState().applyEvents([finish("running")]);
+		expect(store.getState().activeTools.get("running")?.status).toBe("done");
+	});
+});
+
 /** The finalized call block, the object the transcript resolves its card through. */
 function block(message: AgentMessage) {
 	const content = Array.isArray(message.content) ? message.content[0] : undefined;

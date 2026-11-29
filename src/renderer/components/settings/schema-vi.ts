@@ -54,8 +54,8 @@ export const VI_GROUP_TITLES: Record<string, string> = {
 	Isolation: "Cô lập",
 	Subagents: "Tác nhân con",
 	Modes: "Chế độ",
-	Skills: "Skills",
-	"Commands & Skills": "Lệnh & Skills",
+	Skills: "Kỹ năng",
+	"Commands & Skills": "Lệnh & kỹ năng",
 	Extensions: "Tiện ích mở rộng",
 	"IDA Pro": "IDA Pro",
 	Speech: "Giọng nói",
@@ -437,7 +437,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"marketplace.autoUpdate": {
 		label: "Tự động cập nhật Marketplace",
-		description: "Kiểm tra cập nhật Plugins khi khởi động",
+		description: "Kiểm tra cập nhật gói Agent khi khởi động",
 	},
 	"startup.changelogMode": {
 		label: "Danh sách thay đổi khi khởi động",
@@ -585,9 +585,9 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 			"Thêm cây thư mục của không gian làm việc vào câu lệnh hệ thống. LƯU Ý: khi tệp thay đổi, điều này có thể phá vỡ bộ nhớ đệm câu lệnh giữa các phiên.",
 	},
 	skillful: {
-		label: "Liệt kê Skills trong câu lệnh",
+		label: "Liệt kê kỹ năng trong câu lệnh",
 		description:
-			"Liệt kê các Skills khả dụng trong câu lệnh hệ thống. Tắt để tiết kiệm ngữ cảnh; có thể thay đổi theo từng phiên bằng lệnh /skillful",
+			"Liệt kê các kỹ năng khả dụng trong câu lệnh hệ thống. Tắt để tiết kiệm ngữ cảnh; có thể thay đổi theo từng phiên bằng lệnh /skillful",
 	},
 	personality: {
 		label: "Phong cách giao tiếp",
@@ -1139,7 +1139,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	"autolearn.enabled": {
 		label: "Auto-Learn (tính năng thử nghiệm)",
 		description:
-			"Sau khi tác nhân dừng, đề xuất lưu các kết luận vào bộ nhớ và tạo hoặc cải thiện các Skills được quản lý cách ly",
+			"Sau khi tác nhân dừng, đề xuất lưu các kết luận vào bộ nhớ và tạo hoặc cải thiện các kỹ năng được quản lý cách ly",
 	},
 	"autolearn.autoContinue": {
 		label: "Tự động chạy thu thập khi dừng",
@@ -2091,16 +2091,16 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "disabledExtensions",
 	},
 	"skills.registryUrl": {
-		label: "Kho đăng ký Skills",
+		label: "Kho đăng ký kỹ năng",
 		description:
-			"Kho đăng ký Skillshare mà lệnh `omp skill` dùng để cài đặt, tìm kiếm và xuất bản Skills (https://host[:port])",
+			"Kho đăng ký Skillshare mà lệnh `omp skill` dùng để cài đặt, tìm kiếm và xuất bản kỹ năng (https://host[:port])",
 	},
 	"skills.enabled": {
 		label: "skills.enabled",
 	},
 	"skills.enableSkillCommands": {
-		label: "Lệnh Skill",
-		description: "Đăng ký Skills làm lệnh /skill:name",
+		label: "Lệnh kỹ năng",
+		description: "Đăng ký kỹ năng làm lệnh /skill:name",
 	},
 	"skills.enableCodexUser": {
 		label: "skills.enableCodexUser",

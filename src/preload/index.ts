@@ -6,6 +6,8 @@
 
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { AGENT_NOTCH_CHANNELS, type AgentNotchState } from "../shared/agent-notch";
+import type { AppPluginAuthoringResult, AppPluginDraftSnapshot } from "../shared/app-plugin-authoring";
+import { APP_PLUGINS_CHANNELS, type AppPluginsSnapshot } from "../shared/app-plugins";
 import type { DocumentPreviewResult } from "../shared/document-preview";
 import type {
 	ConversationSearchResponse,
@@ -71,9 +73,11 @@ import type {
 	UpdateStatus,
 } from "../shared/ipc-types";
 import { type CaptionColors, IPC_COMMANDS, IPC_EVENTS } from "../shared/ipc-types";
-import { isLanguage, type Language } from "../shared/languages";
+import { isLanguage, isLanguagePreference, type LanguagePreference } from "../shared/languages";
+import { NETWORK_STATUS_CHANGED, NETWORK_STATUS_CHANNEL, type NetworkStatus } from "../shared/network-status";
 import { NOTCH_APPS_CHANNELS, type NotchAppsSnapshot } from "../shared/notch-apps";
 import type { NotchIntegrationInfo } from "../shared/notch-integrations";
+import { PLUGIN_STUDIO_CHANNELS, type PluginStudioResult, type PluginStudioSnapshot } from "../shared/plugin-studio";
 import { createSessionRpcClient, timeoutForCommand } from "../shared/rpc-client";
 import type {
 	AgentSessionEvent,
@@ -158,9 +162,19 @@ function subscribeTab<T>(channel: string, callback: (data: T, tabId: string) => 
 
 const languageArgument = "--wisa-initial-language=";
 const initialLanguage = process.argv.find(arg => arg.startsWith(languageArgument))?.slice(languageArgument.length);
+const preferenceArgument = "--wisa-language-preference=";
+const initialLanguagePreference = process.argv
+	.find(arg => arg.startsWith(preferenceArgument))
+	?.slice(preferenceArgument.length);
+const systemLanguageArgument = "--wisa-system-language=";
+const systemLanguage = process.argv
+	.find(arg => arg.startsWith(systemLanguageArgument))
+	?.slice(systemLanguageArgument.length);
 
 const api: OmpApi = {
 	initialLanguage: isLanguage(initialLanguage) ? initialLanguage : undefined,
+	initialLanguagePreference: isLanguagePreference(initialLanguagePreference) ? initialLanguagePreference : undefined,
+	systemLanguage: isLanguage(systemLanguage) ? systemLanguage : undefined,
 	notch: {
 		getState: () => ipcRenderer.invoke(AGENT_NOTCH_CHANNELS.get) as Promise<AgentNotchState>,
 		configure: settings => ipcRenderer.invoke(AGENT_NOTCH_CHANNELS.configure, settings) as Promise<AgentNotchState>,
@@ -177,9 +191,33 @@ const api: OmpApi = {
 			ipcRenderer.invoke(NOTCH_APPS_CHANNELS.customize, tabId, enabled) as Promise<{ enabled: boolean }>,
 		onChanged: callback => subscribe<NotchAppsSnapshot>(NOTCH_APPS_CHANNELS.changed, callback),
 	},
+	pluginStudio: {
+		command: (tabId, args) =>
+			ipcRenderer.invoke(PLUGIN_STUDIO_CHANNELS.command, tabId, args) as Promise<PluginStudioResult>,
+		customize: (tabId, enabled) =>
+			ipcRenderer.invoke(PLUGIN_STUDIO_CHANNELS.customize, tabId, enabled) as Promise<{ enabled: boolean }>,
+		onChanged: callback => subscribe<PluginStudioSnapshot>(PLUGIN_STUDIO_CHANNELS.changed, callback),
+	},
+	appPlugins: {
+		customize: (tabId, enabled) =>
+			ipcRenderer.invoke(APP_PLUGINS_CHANNELS.customize, tabId, enabled) as Promise<{ enabled: boolean }>,
+		drafts: (tabId, args) =>
+			ipcRenderer.invoke(APP_PLUGINS_CHANNELS.drafts, tabId, args) as Promise<AppPluginAuthoringResult>,
+		onDraftsChanged: callback => subscribe<AppPluginDraftSnapshot>(APP_PLUGINS_CHANNELS.draftsChanged, callback),
+		list: () => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.list) as Promise<AppPluginsSnapshot>,
+		importPlugin: () => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.import) as Promise<AppPluginsSnapshot>,
+		setEnabled: (id, enabled) =>
+			ipcRenderer.invoke(APP_PLUGINS_CHANNELS.enabled, id, enabled) as Promise<AppPluginsSnapshot>,
+		remove: id => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.remove, id) as Promise<AppPluginsSnapshot>,
+		request: (id, revision, method, args) =>
+			ipcRenderer.invoke(APP_PLUGINS_CHANNELS.request, id, revision, method, args),
+		onChanged: callback => subscribe<AppPluginsSnapshot>(APP_PLUGINS_CHANNELS.changed, callback),
+	},
 	wallpaper: {
 		get: () => ipcRenderer.invoke(IPC_COMMANDS.WALLPAPER_GET) as Promise<ConversationWallpaper | null>,
 		choose: () => ipcRenderer.invoke(IPC_COMMANDS.WALLPAPER_CHOOSE) as Promise<ConversationWallpaper | null>,
+		selectCommunity: id =>
+			ipcRenderer.invoke(IPC_COMMANDS.WALLPAPER_SELECT_COMMUNITY, id) as Promise<ConversationWallpaper | null>,
 		clear: () => ipcRenderer.invoke(IPC_COMMANDS.WALLPAPER_CLEAR) as Promise<void>,
 		onChanged: callback => subscribe<ConversationWallpaper | null>(IPC_EVENTS.WALLPAPER_CHANGED, callback),
 	},
@@ -411,6 +449,8 @@ const api: OmpApi = {
 
 	system: {
 		info: () => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_INFO) as Promise<SystemInfo>,
+		networkStatus: () => ipcRenderer.invoke(NETWORK_STATUS_CHANNEL) as Promise<NetworkStatus>,
+		onNetworkStatusChanged: callback => subscribe<void>(NETWORK_STATUS_CHANGED, callback),
 		openExternal: (url: string) => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_OPEN_EXTERNAL, url),
 		fetchRemoteImage: (url: string) =>
 			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_FETCH_REMOTE_IMAGE, url) as Promise<string | null>,
@@ -471,7 +511,7 @@ const api: OmpApi = {
 	},
 
 	prefs: {
-		onLanguageChanged: callback => subscribe<Language>(IPC_EVENTS.LANGUAGE_CHANGED, callback),
+		onLanguageChanged: callback => subscribe<LanguagePreference>(IPC_EVENTS.LANGUAGE_CHANGED, callback),
 		onKeymapChanged: callback => subscribe<void>(IPC_EVENTS.KEYMAP_CHANGED, () => callback()),
 		windowToggleStatus: () =>
 			ipcRenderer.invoke(IPC_COMMANDS.PREFS_WINDOW_TOGGLE_STATUS) as Promise<IpcWindowToggleStatus>,

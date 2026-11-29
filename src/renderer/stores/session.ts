@@ -16,6 +16,8 @@ export interface TranscriptView {
 	sessionId: string;
 	pinned: boolean;
 	processExpansion: ReadonlyMap<string, boolean>;
+	/** First raw message admitted to the row projection; retained with the scroll anchor. */
+	historyStart?: number;
 	scrollOffset: number;
 	anchorKey?: string;
 	anchorOffset: number;

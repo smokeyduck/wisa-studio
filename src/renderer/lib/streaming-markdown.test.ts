@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { presentStreamingTail, segmentStreamingMarkdown } from "./streaming-markdown";
+import { createStreamingMarkdownSegmenter, presentStreamingTail, segmentStreamingMarkdown } from "./streaming-markdown";
 
 describe("streaming Markdown segmentation", () => {
 	it("promotes complete paragraphs while leaving the unfinished tail mutable", () => {
@@ -75,6 +75,53 @@ describe("streaming Markdown segmentation", () => {
 		const result = segmentStreamingMarkdown(source);
 		expect(result.blocks).toEqual([]);
 		expect(result.tail).toBe(source);
+	});
+});
+
+describe("incremental streaming Markdown segmentation", () => {
+	it.each([
+		"First **complete** paragraph.\n\nSecond paragraph\n\nThird",
+		"Intro\n\n1. first\n\n   continuation\n\n2. second\n\nNext paragraph",
+		"Intro\n\n- first\n\n- second\n\n```ts\nconst x = 1;\n\n```\nAfter",
+		"Intro\n\n- Equation:\n\n  \\[\n  x = y\n  \\]\n\n  Explanation\n\nAfter",
+		"Intro\n\n$$\na + b\n\nc + d\n$$\nAfter",
+		"Intro\n\n\\[a\n\n\\\\]\n\n+ b\\]\nAfter",
+		"Intro\n\n~~~ts\n\n~~~\n# Heading\n\n| A | B |\n| --- | --- |\n| x | y |",
+		"Intro\n\nParagraph\n---\n\n**bold `code`** and [link](https://example.com)",
+	])("matches full segmentation at every partial syntax boundary: %s", source => {
+		const segment = createStreamingMarkdownSegmenter();
+		for (let end = 0; end <= source.length; end++) {
+			const prefix = source.slice(0, end);
+			expect(segment(prefix)).toEqual(segmentStreamingMarkdown(prefix));
+		}
+	});
+
+	it("reuses frozen blocks and preserves global end offsets as more blocks finish", () => {
+		const segment = createStreamingMarkdownSegmenter();
+		const first = segment("First\n\nTail");
+		const append = segment("First\n\nTail grows");
+		expect(append.blocks).toBe(first.blocks);
+		expect(segment("First\n\nTail grows")).toBe(append);
+		const promoted = segment("First\n\nTail grows\n\nNext");
+		expect(promoted.blocks[0]).toBe(first.blocks[0]);
+		expect(promoted.blocks[1]).toEqual({ content: "Tail grows\n\n", end: 19 });
+		expect(promoted.tailStart).toBe(19);
+		expect(first.blocks).toHaveLength(1);
+	});
+
+	it("invalidates on replacements, truncation and reset, including edits inside a frozen prefix", () => {
+		const segment = createStreamingMarkdownSegmenter();
+		for (const source of [
+			"First\n\nTail",
+			"Other\n\nTail grows",
+			"Other\n\nChanged tail",
+			"Other\n\nChanged",
+			"",
+			"- list\n\n  continuation",
+			"- list\n\n  continuation\n\nDone",
+		]) {
+			expect(segment(source)).toEqual(segmentStreamingMarkdown(source));
+		}
 	});
 });
 

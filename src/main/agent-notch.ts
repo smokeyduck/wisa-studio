@@ -176,6 +176,14 @@ export function startNativeNotch(options: {
 	};
 	const sync = (): void => {
 		if (disposed) return;
+		// No renderer can consume snapshots until a helper has announced readiness.
+		let hasReadyHelper = false;
+		for (const helper of helpers.values()) {
+			if (!helper.ready) continue;
+			hasReadyHelper = true;
+			break;
+		}
+		if (!hasReadyHelper) return;
 		const sessions = settings.agents.includes("wisa") ? pool.notchSessions() : [];
 		const pending = new Set(sessions.flatMap(session => session.requests));
 		for (const helper of helpers.values()) {
@@ -192,17 +200,28 @@ export function startNativeNotch(options: {
 				}
 			for (const session of sessions) {
 				const base = { session_id: session.tabId, _agent: "wisa", _title: session.title, cwd: session.cwd };
+				const metadata = {
+					provider: session.provider,
+					model: session.model,
+					status: session.phase,
+					detail: session.detail,
+					updated_at: session.updatedAt,
+					started_at: session.startedAt,
+				};
 				const snapshot = JSON.stringify([
 					session.title,
+					session.cwd,
 					session.running,
 					session.tools,
 					session.preview,
 					session.requests.map(item => item.request.id),
+					metadata,
 				]);
 				if (helper.sessions.get(session.tabId) !== snapshot) {
 					helper.sessions.set(session.tabId, snapshot);
 					send(helper, {
 						...base,
+						...metadata,
 						hook_event_name: "WisaSnapshot",
 						running: session.running,
 						tool_name: session.tools.at(-1) ?? null,

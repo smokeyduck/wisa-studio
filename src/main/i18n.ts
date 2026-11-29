@@ -1,7 +1,12 @@
 import { app } from "electron";
 import Store from "electron-store";
 import { detectLanguage } from "../shared/language-detect";
-import { isLanguage, type Language } from "../shared/languages";
+import { isLanguagePreference, type Language, type LanguagePreference } from "../shared/languages";
+import { DE_MAIN_TEXT } from "./native-de";
+import { ES_MAIN_TEXT } from "./native-es";
+import { FR_MAIN_TEXT } from "./native-fr";
+import { JA_MAIN_TEXT } from "./native-ja";
+import { KO_MAIN_TEXT } from "./native-ko";
 import { RU_MAIN_TEXT } from "./native-ru";
 import { TH_MAIN_TEXT } from "./native-th";
 import { VI_MAIN_TEXT } from "./native-vi";
@@ -9,7 +14,9 @@ import { VI_MAIN_TEXT } from "./native-vi";
 export type MainLanguage = Language;
 
 export type MainTextKey =
-	| `notch.${"title" | "open" | "allow" | "always" | "deny" | "empty" | "working" | "done" | "waiting" | "failed" | "activity" | "close" | "export" | "import" | "setup" | "idle" | "hideSession" | "mute" | "unmute" | "send"}`
+	| `pluginStudio.${"confirmTitle" | "applyMessage" | "applyDetail" | "apply" | "cancel" | "exportTitle" | "importTitle" | "bundle"}`
+	| `appPlugins.${"importTitle" | "exportTitle" | "confirmTitle" | "installMessage" | "installDetail" | "install" | "enableMessage" | "removeMessage" | "removeDetail" | "remove" | "cancel"}`
+	| `notch.${"title" | "open" | "allow" | "always" | "deny" | "empty" | "working" | "done" | "waiting" | "failed" | "activity" | "close" | "export" | "import" | "setup" | "idle" | "hideSession" | "mute" | "unmute" | "send" | "retrying" | "compacting" | "sessions" | "needsAttention" | "models" | "elapsed" | "source" | "provider" | "model"}`
 	| `notchApp.${"confirmTitle" | "apply" | "allow" | "cancel" | "applyMessage" | "applyDetail" | "capabilityMessage" | "capabilityDetail" | "stop" | "revert" | "preview" | "restoreError" | "loadError"}`
 	| "notchApp.storeError"
 	| "crash.body"
@@ -106,7 +113,35 @@ export type MainTextKey =
 	| "updates.openInstallerFailed"
 	| "updates.unsupportedArchitecture";
 
-const TEXT: Record<MainTextKey, Record<Exclude<MainLanguage, "ru" | "th" | "vi">, string>> = {
+const TEXT: Record<MainTextKey, Record<"en" | "zh", string>> = {
+	"appPlugins.importTitle": { en: "Import a Wisa Plugin", zh: "导入 Wisa 插件" },
+	"appPlugins.exportTitle": { en: "Export Plugin source package", zh: "导出插件源码包" },
+	"appPlugins.confirmTitle": { en: "Wisa — Plugin permissions", zh: "Wisa — 插件权限" },
+	"appPlugins.installMessage": { en: "Install and enable {name}?", zh: "安装并启用 {name}？" },
+	"appPlugins.installDetail": {
+		en: "Author (self-declared): {author}\nVersion: {version}\nSurfaces:\n{surfaces}\n\nAllowed network origins:\n{origins}\n\nThis Plugin runs isolated from the Wisa interface. It cannot access Agent credentials, files or shell commands. It can send data to the listed origins. Its own saved data is not encrypted. An update replaces the installed version and requires this approval again. Only install sources you trust.",
+		zh: "作者（自行声明）：{author}\n版本：{version}\n界面位置：\n{surfaces}\n\n允许访问的网络来源：\n{origins}\n\n插件与 Wisa 界面隔离运行，无法访问智能体凭据、文件或 shell 命令，但可向以上来源发送数据。插件自身保存的数据未经加密。更新会替换已安装版本，并需要重新确认。仅安装可信来源。",
+	},
+	"appPlugins.install": { en: "Install and enable", zh: "安装并启用" },
+	"appPlugins.enableMessage": { en: "Enable {name}?", zh: "启用 {name}？" },
+	"appPlugins.removeMessage": { en: "Remove {name}?", zh: "移除 {name}？" },
+	"appPlugins.removeDetail": {
+		en: "This removes the Plugin and its saved data. Your conversations and Agent Packs are not affected.",
+		zh: "这将移除插件及其保存的数据，不影响对话或智能体包。",
+	},
+	"appPlugins.remove": { en: "Remove Plugin", zh: "移除插件" },
+	"appPlugins.cancel": { en: "Cancel", zh: "取消" },
+	"pluginStudio.confirmTitle": { en: "Wisa — Review Agent Pack", zh: "Wisa — 审核智能体包" },
+	"pluginStudio.applyMessage": { en: "Install and activate {name}?", zh: "安装并启用 {name}？" },
+	"pluginStudio.applyDetail": {
+		en: "Agent Pack: {id}\nRevision: {revision}\n\nFiles:\n{files}\n\nExecutable/configuration files:\n{executable}\n\nInstalls in your Wisa user profile, available across projects. Agent extensions, hooks and MCP can execute code with your account's privileges; this is NOT a sandbox. Skills can influence the agent. Only apply source you trust. Executable changes may restart this tab's agent while retaining its conversation.",
+		zh: "智能体包：{id}\n版本：{revision}\n\n文件：\n{files}\n\n可执行／配置文件：\n{executable}\n\n安装到 Wisa 用户配置，对各项目可用。智能体扩展、钩子和 MCP 可使用您的账户权限执行代码；这不是沙盒。技能可影响智能体行为。仅应用您信任的源码。可执行内容的更改可能重启当前标签页的智能体，但保留对话。",
+	},
+	"pluginStudio.apply": { en: "Install and activate", zh: "安装并启用" },
+	"pluginStudio.cancel": { en: "Cancel", zh: "取消" },
+	"pluginStudio.exportTitle": { en: "Export Agent Pack source", zh: "导出智能体包源码" },
+	"pluginStudio.importTitle": { en: "Import Agent Pack source for review", zh: "导入智能体包源码以审核" },
+	"pluginStudio.bundle": { en: "Agent Pack source bundle", zh: "智能体源码包" },
 	"notchApp.storeError": {
 		en: "Mini-app storage is unavailable. The original file was preserved. {detail}",
 		zh: "迷你应用存储不可用。原文件已保留。{detail}",
@@ -150,6 +185,15 @@ const TEXT: Record<MainTextKey, Record<Exclude<MainLanguage, "ru" | "th" | "vi">
 	"notch.mute": { en: "Mute sounds", zh: "关闭声音" },
 	"notch.unmute": { en: "Unmute sounds", zh: "开启声音" },
 	"notch.send": { en: "Send", zh: "发送" },
+	"notch.retrying": { en: "Retrying", zh: "重试中" },
+	"notch.compacting": { en: "Compacting context", zh: "压缩上下文" },
+	"notch.sessions": { en: "Sessions", zh: "会话" },
+	"notch.needsAttention": { en: "Needs attention", zh: "需要处理" },
+	"notch.models": { en: "Models", zh: "模型" },
+	"notch.elapsed": { en: "Elapsed", zh: "已用时间" },
+	"notch.source": { en: "Source", zh: "来源" },
+	"notch.provider": { en: "Provider", zh: "提供商" },
+	"notch.model": { en: "Model", zh: "模型" },
 	"dialog.openProject": { en: "Open project", zh: "打开项目" },
 	"wallpaper.pick": { en: "Choose wallpaper", zh: "选择背景" },
 	"wallpaper.media": { en: "Images and videos", zh: "图片和视频" },
@@ -187,7 +231,7 @@ const TEXT: Record<MainTextKey, Record<Exclude<MainLanguage, "ru" | "th" | "vi">
 	"menu.agentHub": { en: "Agent Hub", zh: "代理中心" },
 	"menu.memory": { en: "Memory", zh: "记忆" },
 	"menu.extensions": { en: "Extensions", zh: "扩展" },
-	"menu.inventory": { en: "Plugins & Resources", zh: "插件与资源" },
+	"menu.inventory": { en: "Agent Packs & Resources", zh: "智能体包与资源" },
 	"menu.modes": { en: "Modes", zh: "模式" },
 	"menu.modelRoles": { en: "Model Roles", zh: "模型角色" },
 	"crash.body": {
@@ -296,36 +340,39 @@ const TEXT: Record<MainTextKey, Record<Exclude<MainLanguage, "ru" | "th" | "vi">
 	},
 };
 
-const prefs = new Store<{ language?: MainLanguage }>({ name: "prefs" });
+const prefs = new Store<{ language?: LanguagePreference }>({ name: "prefs" });
 
-export function getMainLanguage(): MainLanguage {
+export function getMainLanguagePreference(): LanguagePreference | undefined {
 	const stored = prefs.get("language");
-	if (isLanguage(stored)) return stored;
-	return detectMainLanguage();
+	return isLanguagePreference(stored) ? stored : undefined;
 }
 
-function detectMainLanguage(): MainLanguage {
+export function getMainLanguage(): MainLanguage {
+	const preference = getMainLanguagePreference();
+	return preference && preference !== "auto" ? preference : getSystemLanguage();
+}
+
+export function getSystemLanguage(): MainLanguage {
 	return detectLanguage({
+		// OS preference order is authoritative; region/time zone do not select UI language.
 		locale: app.getLocale(),
 		locales: app.getPreferredSystemLanguages(),
-		region: app.getLocaleCountryCode() || app.getSystemLocale().match(/[-_]([A-Za-z]{2})$/)?.[1],
-		timeZone: resolvedTimeZone(),
-		windows: process.platform === "win32",
 	});
 }
 
-/** IANA zone for detection; empty when `Intl` refuses. */
-function resolvedTimeZone(): string | undefined {
-	try {
-		return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/** ru/th/vi live in native-*.ts tables; en/zh are columns of TEXT. */
+/** Additional languages live in native-*.ts tables; en/zh are columns of TEXT. */
 function textFor(language: MainLanguage, key: MainTextKey): string {
 	switch (language) {
+		case "de":
+			return DE_MAIN_TEXT[key];
+		case "es":
+			return ES_MAIN_TEXT[key];
+		case "fr":
+			return FR_MAIN_TEXT[key];
+		case "ja":
+			return JA_MAIN_TEXT[key];
+		case "ko":
+			return KO_MAIN_TEXT[key];
 		case "ru":
 			return RU_MAIN_TEXT[key];
 		case "th":

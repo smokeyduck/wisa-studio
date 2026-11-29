@@ -12,7 +12,6 @@ import type { ReadGroupEntry, ReadGroupUsage } from "../../lib/read-group";
 import type { QueueLane } from "../../stores/queue";
 import { todoPhasesFromToolResult } from "../../stores/todo";
 import { type ToolEntry, toolEntryKey } from "../../stores/tools";
-import type { TranscriptDetail } from "../../stores/ui";
 import { isCompletionMessage, launchCompletionFailureCount } from "./completion-events";
 
 interface ProcessMeta {
@@ -471,15 +470,20 @@ function withoutChecklistUpdates(message: AgentMessage, messages: AgentMessage[]
 	const updates = new Set<string>();
 	for (let next = index + 1; next < messages.length; next++) {
 		const result = messages[next];
-		if (!result || result.role !== "toolResult") break;
+		if (result?.role !== "toolResult") break;
 		if (
-			result.toolName === "todo" && result.toolCallId && !result.isError && todoPhasesFromToolResult(result) !== undefined
+			result.toolName === "todo" &&
+			result.toolCallId &&
+			!result.isError &&
+			todoPhasesFromToolResult(result) !== undefined
 		) {
 			updates.add(result.toolCallId);
 		}
 	}
 	if (updates.size === 0) return message;
-	const remaining = content.filter(block => block.type !== "toolCall" || block.name !== "todo" || !updates.has(block.id));
+	const remaining = content.filter(
+		block => block.type !== "toolCall" || block.name !== "todo" || !updates.has(block.id),
+	);
 	// Reasoning for a checklist-only maintenance turn isn't a new workflow step.
 	return {
 		...message,
@@ -497,44 +501,19 @@ function subagentSendTarget(message: AgentMessage): string | undefined {
 	if ("to" in send && typeof send.to === "string") return send.to;
 }
 
-function subagentNarrationTurns(messages: readonly AgentMessage[]): ReadonlySet<number> {
-	const turns = new Set<number>();
-	let turn = -1;
-	for (let index = 0; index < messages.length; index++) {
-		const message = messages[index]!;
-		if (message.role === "user" && !message.steering) turn = index;
-		if (turns.has(turn)) continue;
-		if (
-			subagentSendTarget(message) ||
-			(message.role === "assistant" &&
-				Array.isArray(message.content) &&
-				message.content.some(block => block.type === "toolCall" && block.name === "task"))
-		) {
-			turns.add(turn);
-		}
-	}
-	return turns;
-}
-
 /**
  * Build finalized transcript rows. Tool calls fold into one process row per
- * phase in both details. Compact keeps progress with the work except in turns
- * delegating to a subagent, where the public narration explains the handoff.
- * Reasoning never needs its own top-level row in either view.
+ * phase; public narration stays visible and reasoning belongs to the process.
  */
 export function buildHistoryRows(
 	messages: AgentMessage[],
-	detail: TranscriptDetail,
 	preservedProcessStarts?: Pick<ReadonlySet<string>, "has">,
 	subagentSpawns?: ReadonlyMap<string, number>,
 ): HistoryRow[] {
 	const rows: HistoryRow[] = [];
 	let processMessages: AgentMessage[] = [];
-	const pendingReports: AgentMessage[] = [];
 	let reactionTargetIndex: number | undefined;
-	const narratedTurns = detail === "compact" ? subagentNarrationTurns(messages) : undefined;
 	const reusedThisTurn = new Set<string>();
-	let turn = -1;
 	let turnTime = 0;
 	const flushProcess = () => {
 		if (processMessages.length > 0) {
@@ -542,22 +521,11 @@ export function buildHistoryRows(
 			processMessages = [];
 		}
 	};
-	const appendWork = (message: AgentMessage) => {
-		for (const report of pendingReports) processMessages.push(report);
-		pendingReports.length = 0;
-		processMessages.push(message);
-	};
-	const flushReports = () => {
-		flushProcess();
-		for (const report of pendingReports) rows.push({ kind: "message", message: report });
-		pendingReports.length = 0;
-	};
 
 	for (let index = 0; index < messages.length; index++) {
 		const incoming = messages[index];
 		if (!incoming) continue;
 		if (incoming.role === "user" && !incoming.steering) {
-			turn = index;
 			turnTime = messageTimestampMs(incoming);
 			reusedThisTurn.clear();
 		}
@@ -566,15 +534,14 @@ export function buildHistoryRows(
 			const spawn = id === undefined ? undefined : subagentSpawns.get(id);
 			if (id !== undefined && spawn !== undefined && spawn < turnTime && !reusedThisTurn.has(id)) {
 				reusedThisTurn.add(id);
-				flushReports();
+				flushProcess();
 				rows.push({ kind: "subagent", id, timestamp: messageTimestampMs(incoming), reuse: incoming.toolCallId });
 			}
 		}
-		const foldNarration = detail === "compact" && !narratedTurns?.has(turn);
 		// Keep an interacted-with live phase separate on finalization and after closing it.
-		if (preservedProcessStarts?.has(processExpansionKey(incoming))) flushReports();
+		if (preservedProcessStarts?.has(processExpansionKey(incoming))) flushProcess();
 		let message =
-			detail === "compact" && incoming.role === "assistant" && !incoming.errorMessage && !incoming.steering
+			incoming.role === "assistant" && !incoming.errorMessage && !incoming.steering
 				? withoutChecklistUpdates(incoming, messages, index)
 				: incoming;
 		if (message.role === "assistant") {
@@ -591,34 +558,19 @@ export function buildHistoryRows(
 		// toolResult/display:false/empty-filler messages must not split a process
 		// run — they are invisible transport records, not transcript boundaries.
 		if (!isVisibleTranscriptMessage(message)) continue;
-		// A completed model loop can be followed by an automatic continuation. Its
-		// reply is public even before the saved developer reminder reaches the GUI.
-		const holdReport = foldNarration && message.stopReason !== "stop";
-		// Keep background job notifications with the work they report on. A
-		// supervised launch retains its own timeline marker in full detail.
+		// Keep background job notifications with the work they report on.
+		// A supervised launch retains its own timeline marker.
 		if (
 			message.role === "custom" &&
 			processMessages.length > 0 &&
 			isBackgroundActivity(message) &&
-			(detail === "compact" || message.customType !== "launch-completion")
+			message.customType !== "launch-completion"
 		) {
-			// A background completion by itself doesn't make an already delivered answer intermediate.
-			if (pendingReports.length > 0) pendingReports.push(message);
-			else processMessages.push(message);
-			continue;
-		}
-		if (
-			holdReport &&
-			message.role === "assistant" &&
-			!message.errorMessage &&
-			!message.steering &&
-			typeof message.content === "string"
-		) {
-			pendingReports.push(message);
+			processMessages.push(message);
 			continue;
 		}
 		if (message.role !== "assistant" || message.errorMessage || message.steering || !Array.isArray(message.content)) {
-			flushReports();
+			flushProcess();
 			const reply = rows.at(-1);
 			if (
 				reply?.kind === "message" &&
@@ -655,10 +607,6 @@ export function buildHistoryRows(
 			// and its tool calls fold into one disclosure per phase, so a long run
 			// reads as prose with "Ran 9 commands ›" between the paragraphs instead
 			// of a wall of shell headers.
-			if (foldNarration) {
-				appendWork(message);
-				continue;
-			}
 			const prose: AgentMessage = {
 				...message,
 				content: message.content.filter(b => b.type === "text" && isRenderableMessageText(b.text)),
@@ -682,27 +630,19 @@ export function buildHistoryRows(
 				content: message.content.filter(block => block.type !== "thinking"),
 			};
 			const reasoning = { ...message, content: thinking };
-			// A terminal reasoning-only message must not bury an earlier public report.
 			const hasCore = isVisibleTranscriptMessage(coreMessage);
-			if (!hasCore && message.stopReason === "stop") processMessages.push(reasoning);
-			else appendWork(reasoning);
+			processMessages.push(reasoning);
 			if (hasCore) {
-				if (holdReport && !hasImage) pendingReports.push(coreMessage);
-				else {
-					flushReports();
-					rows.push({ kind: "message", message: coreMessage });
-				}
+				flushProcess();
+				rows.push({ kind: "message", message: coreMessage });
 			}
 			continue;
 		}
 
-		if (holdReport && !hasImage) pendingReports.push(message);
-		else {
-			flushReports();
-			rows.push({ kind: "message", message });
-		}
+		flushProcess();
+		rows.push({ kind: "message", message });
 	}
-	flushReports();
+	flushProcess();
 	return rows;
 }
 

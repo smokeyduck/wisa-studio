@@ -1,27 +1,11 @@
-# WISA STUDIO — robots.txt
-# The marketing page and the docs are indexed; askwisa.com is the canonical home.
+# Wisa — canonical product website: https://smokeyduck.github.io/wisa-studio/
+# Search and AI crawlers are welcome on the public product page.
+# Robots rules are read from the host root, not a GitHub Pages project path.
+# This project-scoped file does not enforce policy for smokeyduck.github.io.
+# /wisa-studio/phone/ is a private functional page and must not be indexed.
 
 User-agent: *
-Allow: /
-
-# AI crawlers are explicitly welcome: llms.txt summarises the product for
-# answer engines, and the docs pages answer installation/provider questions.
-User-agent: GPTBot
-Allow: /
-
-User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: ChatGPT-User
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
+Allow: /wisa-studio/
+Disallow: /wisa-studio/phone/
 
 Sitemap: https://smokeyduck.github.io/wisa-studio/sitemap.xml

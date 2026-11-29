@@ -56,7 +56,14 @@ import {
 import { foldSubagentNotices } from "./completion-events";
 import { SubagentHistoryCard, SubagentHistoryDialog } from "./dock/AgentsDockCard";
 import { ExecutionGroup } from "./ExecutionGroup";
+import {
+	HISTORY_HEADER_PX,
+	HISTORY_LOAD_THRESHOLD_PX,
+	HISTORY_PAGE_MESSAGES,
+	historyWindowStart,
+} from "./history-window";
 import { MessageBubble } from "./MessageBubble";
+import { NetworkWaitHint } from "./NetworkWaitHint";
 import { StreamingText } from "./StreamingText";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { TranscriptFindBar } from "./TranscriptFindBar";
@@ -140,7 +147,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const cachedMessages = useMemo(() => cachedTranscript(sessionKey), [sessionKey]);
 	const displayMessages = useMemo(() => {
 		if (messages.length === 0 && liveMessages.length === 0 && cachedMessages) return cachedMessages;
-		return [...messages, ...liveMessages];
+		return liveMessages.length === 0 ? messages : [...messages, ...liveMessages];
 	}, [messages, liveMessages, cachedMessages]);
 	const streamingMessage = useMessagesStore(s => s.streamingMessage);
 	const hasStreamingText = useMessagesStore(s => isRenderableMessageText(s.streamingText));
@@ -168,15 +175,27 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const manualMaintenance = useSessionStore(s => s.manualMaintenance);
 	const warmingCache = useSessionStore(s => s.cacheWarming !== null && s.cacheWarming.outcome === undefined);
 	const sessionId = useSessionStore(s => s.sessionId);
-	// GUI-local transcript detail; native history stays complete across compactions.
-	const transcriptDetail = useUiStore(s => s.transcriptDetail);
 	const switchPending = useSessionStore(s => s.switchPending);
 	const savedView = useSessionStore(s => s.transcriptView);
 	const saveView = useSessionStore(s => s.saveTranscriptView);
 	const [restoreView] = useState(() => (savedView?.sessionId === sessionId ? savedView : null));
+	const [historyStart, setHistoryStart] = useState<number | null>(() =>
+		restoreView ? (restoreView.historyStart ?? 0) : null,
+	);
+	const windowStart = Math.min(historyStart ?? historyWindowStart(displayMessages), displayMessages.length);
+	// Freeze the head after hydration: live appends must not evict what the reader opened.
+	useLayoutEffect(() => {
+		if (historyStart === null && displayMessages.length > 0) setHistoryStart(windowStart);
+	}, [historyStart, displayMessages.length, windowStart]);
+	const windowMessages = useMemo(() => displayMessages.slice(windowStart), [displayMessages, windowStart]);
+	const prependRef = useRef<{ key: string; offset: number; screenOffset?: number } | null>(null);
+	const settlingAnchorRef = useRef<typeof prependRef.current>(null);
+	const historyGestureRef = useRef(false);
 	const [processExpansion, setProcessExpansion] = useState<ReadonlyMap<string, boolean>>(
 		() => restoreView?.processExpansion ?? new Map(),
 	);
+	// Live disclosures are temporary: finalization must not inherit their auto-open state.
+	const [liveProcessExpansion, setLiveProcessExpansion] = useState<{ key: string; expanded: boolean } | null>(null);
 	const [expandedUserKeys, setExpandedUserKeys] = useState<Set<string>>(() => new Set());
 	const [pinned, setPinned] = useState(restoreView?.pinned ?? true);
 	const [atLiveEdge, setAtLiveEdge] = useState(restoreView?.pinned ?? true);
@@ -194,27 +213,50 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// Stops an in-flight reveal (search hit, find match); any reader gesture calls it.
 	const revealCancelRef = useRef<(() => void) | null>(null);
 
-	const { historyMessages, completions, replies } = useMemo(() => {
+	const { historyMessages, completions, replies, visibleSubagents } = useMemo(() => {
 		const completions = new Map<string, AgentMessage[]>();
 		const replies = new Map<string, number[]>();
-		if (subagentAnchors.size === 0) return { historyMessages: displayMessages, completions, replies };
-		const historyMessages = foldSubagentNotices(displayMessages, id => subagentAnchors.has(id), completions, replies);
+		const visibleSubagents = new Map<string, number>();
+		const firstTime = messageTimestampMs(windowMessages[0] ?? { role: "user" });
+		for (const [id, timestamp] of subagentAnchors) {
+			if (windowStart === 0 || timestamp >= firstTime) visibleSubagents.set(id, timestamp);
+		}
+		const historyMessages =
+			subagentAnchors.size === 0
+				? windowMessages
+				: foldSubagentNotices(
+						windowMessages,
+						id => {
+							const timestamp = subagentAnchors.get(id);
+							if (timestamp === undefined) return false;
+							// A recent reply still owns a card even if its original spawn is on an older page.
+							if (!visibleSubagents.has(id)) visibleSubagents.set(id, firstTime);
+							return true;
+						},
+						completions,
+						replies,
+					);
 		for (const [id, timestamp] of replyTimes) {
-			if (!subagentAnchors.has(id)) continue;
+			if (!visibleSubagents.has(id)) continue;
 			const times = replies.get(id);
 			if (times) times.push(timestamp);
 			else replies.set(id, [timestamp]);
 		}
-		return { historyMessages, completions, replies };
-	}, [displayMessages, replyTimes, subagentAnchors]);
+		return { historyMessages, completions, replies, visibleSubagents };
+	}, [windowMessages, windowStart, replyTimes, subagentAnchors]);
 	const historyRows = useMemo<HistoryRow[]>(() => {
-		const built = buildHistoryRows(historyMessages, transcriptDetail, processExpansion, subagentAnchors);
-		// Read-tool grouping (TUI parity) folds consecutive collapsible reads into
-		// one card — only in full mode; compact mode's ProcessGroup already folds
-		// ALL consecutive tool work, so a second fold would nest redundantly.
-		const grouped = transcriptDetail === "compact" ? built : (groupReadRows(built) as HistoryRow[]);
-		return mergeSubagentRows(grouped, subagentAnchors);
-	}, [historyMessages, transcriptDetail, processExpansion, subagentAnchors]);
+		const built = buildHistoryRows(historyMessages, processExpansion, subagentAnchors);
+		const grouped = groupReadRows(built) as HistoryRow[];
+		return mergeSubagentRows(grouped, visibleSubagents);
+	}, [historyMessages, processExpansion, subagentAnchors, visibleSubagents]);
+	const selectedCompletions = useMemo(() => {
+		if (!selectedSubagent || windowStart === 0)
+			return selectedSubagent ? completions.get(selectedSubagent) : undefined;
+		// Opening a card asks for its complete results, including notices on older pages.
+		const all = new Map<string, AgentMessage[]>();
+		foldSubagentNotices(displayMessages, id => id === selectedSubagent, all, new Map());
+		return all.get(selectedSubagent);
+	}, [selectedSubagent, windowStart, completions, displayMessages]);
 	const repliedRows = useMemo(() => {
 		const result = new Set<HistoryRow>();
 		const nextActivity = new Map<string, number>();
@@ -248,7 +290,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 				!message.errorMessage &&
 				!isRenderableMessageText(messageText(message)) &&
 				!(
-					Array.isArray(message.content) && message.content.some(block => block.type === "toolCall" || block.type === "image")
+					Array.isArray(message.content) &&
+					message.content.some(block => block.type === "toolCall" || block.type === "image")
 				);
 			break;
 		}
@@ -380,6 +423,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 
 	const virtualizer = useVirtualizer({
 		count: rows.length,
+		paddingStart: windowStart > 0 ? HISTORY_HEADER_PX : 0,
 		// A new transcript follows the live edge. Starting at zero first mounts
 		// and parses the oldest rows, only to discard them when the follower runs.
 		// Seed the estimated end instead; measurements and the existing follower
@@ -387,11 +431,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		initialOffset: () => restoreView?.scrollOffset ?? rows.reduce((size, row) => size + estimateRowSize(row), 0),
 		initialMeasurementsCache: restoreView?.measurements,
 		getItemKey: index => rowKeys[index] ?? index,
-		// The reader's gesture is the only thing that may move the viewport away from
-		// the tail, so the virtualizer never anchors on its own: an end anchor
-		// reconciles on every measurement, and one of those reconciliations landing in
-		// the same frame as a wheel-up drags the reader back to the live edge. Tail
-		// following is the explicit, gesture-vetoed effect below instead.
+		// Prepend and restore have one explicit pixel-anchor owner below.
 		anchorTo: "start",
 		// Appends are followed by the explicit `pinned` effect below. Keeping the
 		// virtualizer's independent append follower enabled made a small manual
@@ -404,28 +444,52 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		useFlushSync: false,
 		getScrollElement: () => parentRef.current,
 		estimateSize: i => estimateRowSize(rows[i]),
+		// Normal-flow siblings retain fractional line heights. Rounding each row
+		// (the virtualizer default) makes the canvas extent depend on which rows
+		// are mounted, feeding range/scroll oscillation at the live edge.
+		measureElement: (element, entry) => entry?.borderBoxSize[0]?.blockSize ?? element.getBoundingClientRect().height,
 		overscan: 8,
 		onChange: handleVirtualizerChange,
 	});
 	const totalSize = virtualizer.getTotalSize();
+	const virtualItems = virtualizer.getVirtualItems();
 	const scrollToTail = useCallback(() => {
 		const el = parentRef.current;
 		if (!el) return;
 		el.scrollTop = el.scrollHeight;
 		setAtLiveEdge(isTranscriptAtLiveEdge(el));
 	}, []);
-	const viewRef = useRef({ pinned, processExpansion });
-	viewRef.current = { pinned, processExpansion };
+	const viewRef = useRef({ pinned, processExpansion, historyStart: windowStart });
+	viewRef.current = { pinned, processExpansion, historyStart: windowStart };
 	useLayoutEffect(
 		() => () => {
-			const scrollOffset = virtualizer.scrollOffset ?? 0;
+			const settlingAnchor = settlingAnchorRef.current ?? prependRef.current;
+			revealCancelRef.current?.();
+			const scroller = parentRef.current;
+			const scrollOffset = scroller?.scrollTop ?? virtualizer.scrollOffset ?? 0;
+			const viewport = scroller?.getBoundingClientRect();
+			const painted =
+				viewport &&
+				[...scroller!.querySelectorAll<HTMLElement>("[data-row-key]")].find(row => {
+					const bounds = row.getBoundingClientRect();
+					return bounds.bottom > viewport.top + 4 && bounds.top < viewport.bottom;
+				});
 			const anchor = virtualizer.getVirtualItemForOffset(scrollOffset);
 			saveView({
 				sessionId,
 				...viewRef.current,
 				scrollOffset,
-				anchorKey: typeof anchor?.key === "string" ? anchor.key : undefined,
-				anchorOffset: anchor ? scrollOffset - anchor.start : 0,
+				anchorKey:
+					settlingAnchor?.key ??
+					painted?.dataset.rowKey ??
+					(typeof anchor?.key === "string" ? anchor.key : undefined),
+				anchorOffset:
+					settlingAnchor?.offset ??
+					(painted && viewport
+						? viewport.top - painted.getBoundingClientRect().top
+						: anchor
+							? scrollOffset - anchor.start
+							: 0),
 				measurements: virtualizer.takeSnapshot(),
 			});
 		},
@@ -438,10 +502,99 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		if (index < 0) return;
 		const offset = virtualizer.getOffsetForIndex(index, "start")?.[0];
 		if (offset === undefined) return;
-		virtualizer.scrollToOffset(offset + restoreView.anchorOffset);
+		prependRef.current = {
+			key: restoreView.anchorKey!,
+			offset: restoreView.anchorOffset,
+			screenOffset: -restoreView.anchorOffset,
+		};
 		restoredAnchor.current = true;
 	}, [restoreView, rowKeys, virtualizer]);
 
+	useLayoutEffect(() => {
+		const anchor = prependRef.current;
+		if (!anchor) return;
+		prependRef.current = null;
+		const index = rowKeys.indexOf(anchor.key);
+		if (index < 0) return;
+		const offset = virtualizer.getOffsetForIndex(index, "start")?.[0];
+		if (offset !== undefined) virtualizer.scrollToOffset(offset + anchor.offset);
+		if (anchor.screenOffset === undefined) return;
+		// Newly admitted rows above the viewport still carry estimated heights.
+		// Hold the actual painted row while those estimates settle, not just its
+		// initial virtual offset. Any reader gesture cancels this short correction.
+		revealCancelRef.current?.();
+		settlingAnchorRef.current = anchor;
+		let frames = 0;
+		let still = 0;
+		let handle = 0;
+		const stop = () => {
+			cancelAnimationFrame(handle);
+			if (revealCancelRef.current === stop) revealCancelRef.current = null;
+			if (settlingAnchorRef.current === anchor) settlingAnchorRef.current = null;
+		};
+		const aim = () => {
+			const scroller = parentRef.current;
+			if (!scroller || ++frames > REVEAL_MAX_FRAMES) return stop();
+			const row = [...scroller.querySelectorAll<HTMLElement>("[data-row-key]")].find(
+				row => row.dataset.rowKey === anchor.key,
+			);
+			if (!row) {
+				virtualizer.scrollToIndex(index, { align: "start" });
+			} else {
+				const delta = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - anchor.screenOffset!;
+				if (Math.abs(delta) >= 1) {
+					scroller.scrollTop += delta;
+					still = 0;
+				} else if (++still >= REVEAL_STILL_FRAMES) return stop();
+			}
+			handle = requestAnimationFrame(aim);
+		};
+		revealCancelRef.current = stop;
+		handle = requestAnimationFrame(aim);
+	}, [rowKeys, virtualizer]);
+	const expandHistory = useCallback(
+		(start: number) => {
+			if (start >= windowStart || prependRef.current) return;
+			const scroller = parentRef.current;
+			const offset = scroller?.scrollTop ?? virtualizer.scrollOffset ?? 0;
+			const viewport = scroller?.getBoundingClientRect();
+			const top = viewport?.top ?? 0;
+			const painted =
+				scroller &&
+				[...scroller.querySelectorAll<HTMLElement>("[data-row-key]")].find(row => {
+					const bounds = row.getBoundingClientRect();
+					return bounds.bottom > top + 4 && bounds.top < viewport!.bottom;
+				});
+			if (painted?.dataset.rowKey) {
+				const screenOffset = painted.getBoundingClientRect().top - top;
+				prependRef.current = { key: painted.dataset.rowKey, offset: -screenOffset, screenOffset };
+			} else {
+				const anchor = virtualizer.getVirtualItemForOffset(offset);
+				if (anchor && typeof anchor.key === "string")
+					prependRef.current = { key: anchor.key, offset: offset - anchor.start };
+			}
+			setHistoryStart(start);
+		},
+		[windowStart, virtualizer],
+	);
+	const loadEarlier = useCallback(() => {
+		historyGestureRef.current = false;
+		userScrollIntentRef.current = true;
+		gestureTowardTailRef.current = false;
+		viewRef.current.pinned = false;
+		setPinned(false);
+		expandHistory(historyWindowStart(displayMessages, windowStart));
+	}, [displayMessages, windowStart, expandHistory]);
+	const maybeLoadEarlier = useCallback(() => {
+		const el = parentRef.current;
+		if (
+			historyGestureRef.current &&
+			gestureTowardTailRef.current !== true &&
+			el &&
+			el.scrollTop <= HISTORY_LOAD_THRESHOLD_PX
+		)
+			loadEarlier();
+	}, [loadEarlier]);
 	// Whether the tail belongs to the follower. An upward gesture is the only thing
 	// that revokes it: `pinned` carries the reader's intent, and the measured edge is
 	// the fallback for a stale unpinned flag from a restored view. Reading only the
@@ -547,6 +700,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		const atEdge = isTranscriptAtLiveEdge(el);
 		setAtLiveEdge(atEdge);
 		if (!userScrollIntentRef.current) return;
+		if (el.scrollTop > HISTORY_LOAD_THRESHOLD_PX) historyGestureRef.current = true;
+		maybeLoadEarlier();
 		const anchor = readingAnchor(el);
 		if (anchor) {
 			const looked = gestureAnchorRef.current;
@@ -561,7 +716,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		// Reaching the live edge by a tailward gesture hands layout growth back to
 		// the follower until another explicit gesture.
 		if (nextPinned) userScrollIntentRef.current = false;
-	}, [readingAnchor]);
+	}, [readingAnchor, maybeLoadEarlier]);
 
 	// Every reader gesture takes the viewport: block the follower, forget the previous
 	// reading anchor, and record which way they moved so only a trip back to the tail
@@ -571,6 +726,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		userScrollIntentRef.current = true;
 		gestureAnchorRef.current = null;
 		gestureTowardTailRef.current = towardTail;
+		historyGestureRef.current = true;
 	}, []);
 
 	// A gesture can end without ever producing a scroll delta: a downward flick
@@ -588,7 +744,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const releaseTailPin = useCallback(() => {
 		beginGesture(null);
 		setPinned(false);
-	}, [beginGesture]);
+		maybeLoadEarlier();
+	}, [beginGesture, maybeLoadEarlier]);
 
 	const handleWheel = useCallback(
 		(event: React.WheelEvent<HTMLDivElement>) => {
@@ -605,8 +762,9 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			}
 			beginGesture(false);
 			setPinned(false);
+			maybeLoadEarlier();
 		},
-		[beginGesture],
+		[beginGesture, maybeLoadEarlier],
 	);
 
 	const handleScrollPointerDown = useCallback(
@@ -630,9 +788,10 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			if (["ArrowUp", "PageUp", "Home"].includes(event.key)) {
 				beginGesture(false);
 				setPinned(false);
+				maybeLoadEarlier();
 			}
 		},
-		[beginGesture],
+		[beginGesture, maybeLoadEarlier],
 	);
 
 	const jumpToLatest = useCallback(() => {
@@ -733,6 +892,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			return;
 		}
 		if (status !== "ready" || switchPending || messages.length === 0) return;
+		const targetIndex = displayMessages.findIndex(message => message.entryId === target.entryId);
+		if (targetIndex >= 0 && targetIndex < windowStart) {
+			expandHistory(historyWindowStart(displayMessages, targetIndex + HISTORY_PAGE_MESSAGES));
+			return;
+		}
 		const found = locateEntryRow(rows, target.entryId);
 		settleFocus(target.nonce);
 		if (!found) {
@@ -752,6 +916,9 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		status,
 		switchPending,
 		messages.length,
+		displayMessages,
+		windowStart,
+		expandHistory,
 		rows,
 		rowKeys,
 		settleFocus,
@@ -786,13 +953,16 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			return;
 		}
 		// Selected text on one line becomes the query, and the view goes to it.
+		// Finding is an explicit request to inspect the entire conversation, not
+		// merely the loaded page. Keep ordinary opening/scrolling incremental.
+		expandHistory(0);
 		const selected = window.getSelection()?.toString().trim();
 		if (selected && !selected.includes("\n")) findActions.current.changeQuery(selected);
 		setFindOpen(true);
 		// A bar that is already open takes focus back; a new one autofocuses.
 		findInputRef.current?.focus();
 		findInputRef.current?.select();
-	}, [findRequest, tabId, activeTabId]);
+	}, [findRequest, tabId, activeTabId, expandHistory]);
 	const findMatches = useMemo(
 		() => (findOpen ? findTranscriptMatches(rows, findQuery) : []),
 		[findOpen, rows, findQuery],
@@ -881,6 +1051,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 				<div
 					ref={parentRef}
 					aria-label={t("chat.transcript.label")}
+					data-history-start={windowStart}
 					onScroll={handleScroll}
 					onWheel={handleWheel}
 					onTouchMove={releaseTailPin}
@@ -906,97 +1077,146 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 					<div
 						ref={canvasRef}
 						className="omp-transcript-canvas"
-						style={{ height: totalSize, position: "relative", width: "100%" }}
+						// Geometry is committed by the virtualizer, never a CSS transition
+						// (including the universal reduced-motion transition duration).
+						style={{ height: totalSize, position: "relative", width: "100%", transitionProperty: "none" }}
 					>
-						{virtualizer.getVirtualItems().map(item => {
-							const row = rows[item.index];
-							if (!row) return null;
-							const rowKey = rowKeys[item.index] ?? String(item.key);
-							const processMessage =
-								row.kind === "process"
-									? row.messages[0]
-									: row.kind === "streaming"
-										? (row.process?.messages[0] ?? row.message)
-										: undefined;
-							const processKey = processMessage ? processExpansionKey(processMessage) : rowKey;
-							const previous = rows[item.index - 1];
-							return (
-								<div
-									key={item.key}
-									data-after-process={previous?.kind === "process" || undefined}
-									data-after-reminder={
-										(previous?.kind === "message" && Boolean(previous.todoReminders?.length)) || undefined
-									}
-									data-before-process={rows[item.index + 1]?.kind === "process" || undefined}
-									data-index={item.index}
-									data-row-key={rowKey}
-									data-transcript-kind={row.kind}
-									className={rowKey === foundKey ? "omp-row-found" : undefined}
-									ref={virtualizer.measureElement}
-									style={{
-										position: "absolute",
-										top: 0,
-										left: 0,
-										width: "100%",
-										transform: `translateY(${item.start}px)`,
-									}}
+						{windowStart > 0 && (
+							<div
+								className="absolute inset-x-0 top-0 flex items-center justify-center"
+								style={{ height: HISTORY_HEADER_PX }}
+							>
+								<button
+									type="button"
+									onClick={loadEarlier}
+									className="rounded-md px-3 py-1 text-omp-sm text-[var(--omp-muted)] hover:text-[var(--omp-text)] focus-visible:outline focus-visible:outline-2"
 								>
-									<div className="omp-transcript-row w-full">
-										{row.kind === "message" ? (
-											<MessageBubble
-												message={row.message}
-												onUserTextExpandedChange={
-													row.message.role === "user" ? updateUserTextExpanded : undefined
-												}
-												reaction={row.reaction}
-												repeats={row.repeats}
-												rowKey={row.message.role === "user" ? rowKey : undefined}
-												runningIndicator="dot"
-												todoReminders={row.todoReminders}
-												userTextExpanded={
-													row.message.role === "user" ? expandedUserKeys.has(rowKey) : undefined
-												}
-											/>
-										) : row.kind === "readGroup" ? (
-											<ReadGroupCard entries={row.entries} runningIndicator="dot" usage={row.usage} />
-										) : row.kind === "process" ? (
-											<ProcessGroup
-												expanded={processExpansion.get(processKey) === true}
-												onExpandedChange={expanded => updateProcessExpanded(processKey, expanded)}
-												row={row}
-											/>
-										) : row.kind === "subagent" ? (
-											<SubagentHistoryCard
-												agentId={row.id}
-												full={subagentMode === "full"}
-												onOpen={setSelectedSubagent}
-												replied={repliedRows.has(row)}
-												reused={row.reuse !== undefined}
-											/>
-										) : row.kind === "streaming" ? (
-											<StreamingRows
-												expanded={processExpansion.get(processKey) === true}
-												onExpandedChange={expanded => updateProcessExpanded(processKey, expanded)}
-												process={row.process}
-											/>
-										) : row.kind === "queued" ? (
-											<QueuedMessageBubble item={row.item} lane={row.lane} />
-										) : row.kind === "turnChanges" ? (
-											<TurnChangesRow summary={row.summary} />
-										) : row.kind === "noReply" ? (
-											<div
-												role="status"
-												className="ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) py-2 text-omp-sm text-[var(--omp-muted)]"
-											>
-												{t("chat.turn.noReply")}
-											</div>
-										) : (
-											<TurnStatusRow />
-										)}
+									{t("chat.history.earlier")}
+								</button>
+							</div>
+						)}
+						{/* The virtual canvas owns scroll extent; only its painted window flows.
+						    A row growing before measurement must push its mounted siblings. */}
+						<div
+							className="omp-transcript-window"
+							style={{
+								position: "absolute",
+								top: virtualItems[0]?.start ?? 0,
+								left: 0,
+								width: "100%",
+								display: "flex",
+								flexDirection: "column",
+								transitionProperty: "none",
+							}}
+						>
+							{virtualItems.map(item => {
+								const row = rows[item.index];
+								if (!row) return null;
+								const rowKey = rowKeys[item.index] ?? String(item.key);
+								const processMessage =
+									row.kind === "process"
+										? row.messages[0]
+										: row.kind === "streaming"
+											? (row.process?.messages[0] ?? row.message)
+											: undefined;
+								const processKey = processMessage ? processExpansionKey(processMessage) : rowKey;
+								const liveProcess =
+									isStreaming &&
+									processMessage !== undefined &&
+									lastPromptAt !== null &&
+									messageTimestampMs(processMessage) >= lastPromptAt;
+								const previous = rows[item.index - 1];
+								return (
+									<div
+										key={item.key}
+										data-after-process={previous?.kind === "process" || undefined}
+										data-after-reminder={
+											(previous?.kind === "message" && Boolean(previous.todoReminders?.length)) || undefined
+										}
+										data-before-process={rows[item.index + 1]?.kind === "process" || undefined}
+										data-index={item.index}
+										data-row-key={rowKey}
+										data-transcript-kind={row.kind}
+										className={rowKey === foundKey ? "omp-row-found" : undefined}
+										ref={virtualizer.measureElement}
+										style={{
+											position: "relative",
+											width: "100%",
+											flexShrink: 0,
+											transitionProperty: "none",
+										}}
+									>
+										<div className="omp-transcript-row w-full">
+											{row.kind === "message" ? (
+												<MessageBubble
+													message={row.message}
+													onUserTextExpandedChange={
+														row.message.role === "user" ? updateUserTextExpanded : undefined
+													}
+													reaction={row.reaction}
+													repeats={row.repeats}
+													rowKey={row.message.role === "user" ? rowKey : undefined}
+													runningIndicator="dot"
+													todoReminders={row.todoReminders}
+													userTextExpanded={
+														row.message.role === "user" ? expandedUserKeys.has(rowKey) : undefined
+													}
+												/>
+											) : row.kind === "readGroup" ? (
+												<ReadGroupCard entries={row.entries} runningIndicator="dot" usage={row.usage} />
+											) : row.kind === "process" ? (
+												<ProcessGroup
+													expanded={
+														liveProcess && liveProcessExpansion?.key === processKey
+															? liveProcessExpansion.expanded
+															: processExpansion.get(processKey) === true
+													}
+													onExpandedChange={expanded =>
+														liveProcess
+															? setLiveProcessExpansion({ key: processKey, expanded })
+															: updateProcessExpanded(processKey, expanded)
+													}
+													row={row}
+												/>
+											) : row.kind === "subagent" ? (
+												<SubagentHistoryCard
+													agentId={row.id}
+													full={subagentMode === "full"}
+													onOpen={setSelectedSubagent}
+													replied={repliedRows.has(row)}
+													reused={row.reuse !== undefined}
+												/>
+											) : row.kind === "streaming" ? (
+												<StreamingRows
+													expanded={
+														liveProcessExpansion?.key === processKey
+															? liveProcessExpansion.expanded
+															: processExpansion.get(processKey) === true
+													}
+													onExpandedChange={expanded =>
+														setLiveProcessExpansion({ key: processKey, expanded })
+													}
+													process={row.process}
+												/>
+											) : row.kind === "queued" ? (
+												<QueuedMessageBubble item={row.item} lane={row.lane} />
+											) : row.kind === "turnChanges" ? (
+												<TurnChangesRow summary={row.summary} />
+											) : row.kind === "noReply" ? (
+												<div
+													role="status"
+													className="ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) py-2 text-omp-sm text-[var(--omp-muted)]"
+												>
+													{t("chat.turn.noReply")}
+												</div>
+											) : (
+												<TurnStatusRow />
+											)}
+										</div>
 									</div>
-								</div>
-							);
-						})}
+								);
+							})}
+						</div>
 					</div>
 					{footer && (
 						<div className="omp-transcript-row w-full" ref={footerRef}>
@@ -1018,7 +1238,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			{subagentDialogHost && showSubagents && (
 				<SubagentHistoryDialog
 					agentId={selectedSubagent}
-					completions={selectedSubagent ? completions.get(selectedSubagent) : undefined}
+					completions={selectedCompletions}
 					dialogHost={subagentDialogHost}
 					onClose={() => setSelectedSubagent(null)}
 				/>
@@ -1060,14 +1280,25 @@ function ProcessGroup({
 }
 
 function ProcessMessages({ messages }: { messages: readonly AgentMessage[] }) {
-	return messages.map((message, index) => (
-		<MessageBubble
-			compact
-			key={`${message.id ?? message.entryId ?? String(message.timestamp ?? "process")}-${index}`}
-			message={message}
-			runningIndicator="dot"
-		/>
-	));
+	const rows = groupReadRows(messages.map(message => ({ kind: "message" as const, message })));
+	return rows.map((row, index) =>
+		row.kind === "readGroup" ? (
+			<ReadGroupCard
+				inset
+				key={`read-${row.entries[0]?.toolKey ?? index}`}
+				entries={row.entries}
+				usage={row.usage}
+				runningIndicator="dot"
+			/>
+		) : (
+			<MessageBubble
+				compact
+				key={`${row.message.id ?? row.message.entryId ?? String(row.message.timestamp ?? "process")}-${index}`}
+				message={row.message}
+				runningIndicator="dot"
+			/>
+		),
+	);
 }
 
 /**
@@ -1091,7 +1322,6 @@ export function StreamingRows({
 	// watches the whole active set (it renders every pending/running card).
 	// Per-row isolation lives in ExecutionGroup/ToolCard.
 	const activeTools = useToolsStore(s => s.activeTools);
-	const transcriptDetail = useUiStore(s => s.transcriptDetail);
 	if (!streamingMessage) return null;
 	const content = Array.isArray(streamingMessage.content) ? streamingMessage.content : [];
 	const toolCalls = content.filter(block => block.type === "toolCall");
@@ -1117,9 +1347,7 @@ export function StreamingRows({
 	const compactChrome = !hasText;
 	const turnClass = compactChrome ? "omp-assistant-turn--compact" : "omp-assistant-turn";
 
-	// Live read grouping (same predicate as the finalized path): consecutive
-	// collapsible reads fold into one ReadGroupCard even mid-turn. Compact
-	// detail keeps the same plain execution rows used by ProcessGroup.
+	// Keep live read grouping identical to the finalized path.
 	const allCards: Array<{ id: string; name: string; args: Record<string, unknown> }> = [
 		...toolCalls.map(block => ({
 			id: toolEntryKey(block),
@@ -1129,7 +1357,6 @@ export function StreamingRows({
 		...liveTools.map(({ id, entry }) => ({ id, name: entry.toolName, args: entry.args as Record<string, unknown> })),
 	];
 	const groupedLiveCards = (() => {
-		if (transcriptDetail === "compact") return null;
 		const segments: Array<
 			{ type: "group"; entries: ReadGroupEntry[] } | { type: "card"; card: (typeof allCards)[number] }
 		> = [];
@@ -1202,6 +1429,7 @@ export function StreamingRows({
 						live
 						onExpandedChange={onExpandedChange}
 						stepCount={(process?.stepCount ?? 0) + allCards.length + (hasThinking ? 1 : 0)}
+						thinking={hasThinking && !hasText && allCards.length === 0}
 						toolCallIds={[...(process?.toolCallIds ?? []), ...allCards.map(card => card.id)]}
 					>
 						<div className="omp-process-group omp-process-group--live">
@@ -1347,7 +1575,7 @@ export function TurnStatusRow() {
 	let label: string;
 	let announcement: string;
 	let elapsed: string | null = null;
-	let hint: { text: string; tone: "dim" | "warning"; stop: boolean } | null = null;
+	let hint: { text: ReactNode; tone: "dim" | "warning"; stop: boolean } | null = null;
 	if (compactionInfo) {
 		const reason = compactionInfo.reason === "threshold" ? "" : t(`chat.compaction.reason.${compactionInfo.reason}`);
 		const actionKey =
@@ -1365,10 +1593,13 @@ export function TurnStatusRow() {
 		label = t("chat.awaitingModel");
 		announcement = t("chat.awaitingModel.announcement");
 		if (elapsedSeconds >= ELAPSED_VISIBLE_SECONDS) elapsed = t("time.secondsShort", { count: elapsedSeconds });
-		if (elapsedSeconds >= STALLED_RESPONSE_HINT_SECONDS) {
-			hint = { text: t("chat.awaitingModel.stalled"), tone: "warning", stop: true };
-		} else if (elapsedSeconds >= SLOW_RESPONSE_HINT_SECONDS) {
-			hint = { text: t("chat.awaitingModel.slow"), tone: "dim", stop: false };
+		if (elapsedSeconds >= SLOW_RESPONSE_HINT_SECONDS) {
+			const stalled = elapsedSeconds >= STALLED_RESPONSE_HINT_SECONDS;
+			hint = {
+				text: <NetworkWaitHint startedAt={awaitingModelSince} elapsedSeconds={elapsedSeconds} stalled={stalled} />,
+				tone: stalled ? "warning" : "dim",
+				stop: stalled,
+			};
 		}
 	} else if (warmingCache) {
 		label = t("sessionInfo.cache.warming.active");
@@ -1389,9 +1620,9 @@ export function TurnStatusRow() {
 			</div>
 			{hint && (
 				<div className="flex items-center gap-2 ps-[18px] text-omp-sm">
-					<span className={hint.tone === "warning" ? "text-[var(--omp-warning)]" : "text-[var(--omp-dim)]"}>
+					<div className={hint.tone === "warning" ? "text-[var(--omp-warning)]" : "text-[var(--omp-dim)]"}>
 						{hint.text}
-					</span>
+					</div>
 					{hint.stop && (
 						<button
 							type="button"

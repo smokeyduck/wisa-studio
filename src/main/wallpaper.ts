@@ -5,6 +5,8 @@ import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { communityTheme } from "../shared/community-themes";
 import type { ConversationWallpaper } from "../shared/wallpaper";
 import { sniffImageMime } from "./fs-image";
 
@@ -28,6 +30,7 @@ const MIME: Record<string, string> = {
 interface Selection {
 	file: string;
 	name: string;
+	communityThemeId?: string;
 }
 
 /** Reject SVG/HTML and renamed content; containers still depend on Chromium's installed codecs. */
@@ -67,14 +70,16 @@ export function wallpaperRange(value: string, size: number): { start: number; en
 
 export class WallpaperStore {
 	readonly #root: string;
+	readonly #communityRoot?: string;
 	readonly #changed: (value: ConversationWallpaper | null) => void;
 	#selection: Selection | null = null;
 	#loaded = false;
 	#queue: Promise<unknown> = Promise.resolve();
 
-	constructor(userData: string, changed: (value: ConversationWallpaper | null) => void) {
+	constructor(userData: string, changed: (value: ConversationWallpaper | null) => void, communityRoot?: string) {
 		this.#root = path.join(userData, "conversation-wallpaper");
 		this.#changed = changed;
+		this.#communityRoot = communityRoot;
 	}
 
 	#serial<T>(operation: () => Promise<T>): Promise<T> {
@@ -91,9 +96,13 @@ export class WallpaperStore {
 		}
 	}
 
-	async #open(file: string): Promise<FileHandle> {
-		await this.#directory();
-		const target = path.join(this.#root, file);
+	async #open(file: string, root = this.#root): Promise<FileHandle> {
+		if (root === this.#root) await this.#directory();
+		else {
+			const directory = await fs.lstat(root);
+			if (!directory.isDirectory() || directory.isSymbolicLink()) throw new Error("Unsafe wallpaper directory");
+		}
+		const target = path.join(root, file);
 		const before = await fs.lstat(target);
 		if (!before.isFile() || before.isSymbolicLink()) throw new Error("Unsafe wallpaper file");
 		const handle = await fs.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -107,6 +116,23 @@ export class WallpaperStore {
 			await handle.close();
 			throw error;
 		}
+	}
+
+	async #communitySource(id: unknown): Promise<{ source: string; name: string; id: string; downloadUrl?: string }> {
+		const theme = typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id) ? communityTheme(id) : undefined;
+		if (!theme || !/^[a-zA-Z0-9_.-]+\.(?:mp4|webm)$/.test(theme.file)) {
+			throw new Error("Invalid community wallpaper");
+		}
+		if (theme.downloadUrl) {
+			const url = new URL(theme.downloadUrl);
+			if (url.protocol !== "https:" || url.username || url.password)
+				throw new Error("Unsafe community download URL");
+			return { source: theme.file, name: theme.name, id: theme.id, downloadUrl: url.href };
+		}
+		if (!this.#communityRoot) throw new Error("Invalid community wallpaper");
+		const directory = await fs.lstat(this.#communityRoot);
+		if (!directory.isDirectory() || directory.isSymbolicLink()) throw new Error("Unsafe wallpaper directory");
+		return { source: path.join(this.#communityRoot, theme.file), name: theme.name, id: theme.id };
 	}
 
 	async #load(): Promise<void> {
@@ -135,6 +161,13 @@ export class WallpaperStore {
 					const format = wallpaperMedia(header.subarray(0, bytesRead), path.extname(value.file).slice(1));
 					if (stat.isFile() && format && stat.size > 0 && stat.size <= this.#limit(format.kind)) {
 						this.#selection = { file: value.file, name: value.name.slice(0, 255) };
+						if (
+							"communityThemeId" in value &&
+							typeof value.communityThemeId === "string" &&
+							communityTheme(value.communityThemeId)
+						) {
+							this.#selection.communityThemeId = value.communityThemeId;
+						}
 					}
 				} finally {
 					await media.close();
@@ -160,6 +193,7 @@ export class WallpaperStore {
 			kind: MIME[path.extname(this.#selection.file).slice(1)].startsWith("video/") ? "video" : "image",
 			url: `wisa-wallpaper://media/${this.#selection.file}`,
 			name: this.#selection.name,
+			...(this.#selection.communityThemeId ? { communityThemeId: this.#selection.communityThemeId } : {}),
 		};
 	}
 
@@ -205,6 +239,48 @@ export class WallpaperStore {
 	}
 
 	select(source: string): Promise<ConversationWallpaper | null> {
+		return this.#select(source, path.basename(source));
+	}
+
+	async selectCommunity(id: string): Promise<ConversationWallpaper | null> {
+		const theme = await this.#communitySource(id);
+		if (!theme.downloadUrl) return this.#select(theme.source, theme.name, theme.id);
+		await this.#directory();
+		const directory = await fs.mkdtemp(path.join(this.#root, ".download-"));
+		const source = path.join(directory, theme.source);
+		try {
+			// Only a fixed catalog URL is fetched, never a renderer URL. Reject every redirect.
+			const response = await fetch(theme.downloadUrl, { redirect: "error", signal: AbortSignal.timeout(120_000) });
+			if (!response.ok || !response.body) throw new Error("Community wallpaper download failed");
+			const declared = Number(response.headers.get("content-length"));
+			if (declared > WALLPAPER_VIDEO_MAX_BYTES) {
+				await response.body.cancel();
+				throw new Error("Community wallpaper exceeds its size limit");
+			}
+			let downloaded = 0;
+			const bounded = new Transform({
+				transform(chunk: Buffer, _encoding, callback) {
+					downloaded += chunk.length;
+					callback(
+						downloaded > WALLPAPER_VIDEO_MAX_BYTES
+							? new Error("Community wallpaper exceeds its size limit")
+							: null,
+						chunk,
+					);
+				},
+			});
+			await pipeline(
+				Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>),
+				bounded,
+				(await fs.open(source, "wx", 0o600)).createWriteStream(),
+			);
+			return await this.#select(source, theme.name, theme.id);
+		} finally {
+			await fs.rm(directory, { recursive: true, force: true });
+		}
+	}
+
+	#select(source: string, name: string, communityThemeId?: string): Promise<ConversationWallpaper | null> {
 		return this.#serial(async () => {
 			await this.#load();
 			const extension = path.extname(source).slice(1).toLowerCase();
@@ -251,7 +327,7 @@ export class WallpaperStore {
 				}
 				await fs.rename(temp, path.join(this.#root, file));
 				installed = true;
-				await this.#persist({ file, name: path.basename(source).slice(0, 255) });
+				await this.#persist({ file, name: name.slice(0, 255), ...(communityThemeId ? { communityThemeId } : {}) });
 				return this.#view();
 			} catch (error) {
 				if (installed && this.#selection?.file !== file)
@@ -264,17 +340,87 @@ export class WallpaperStore {
 		});
 	}
 
-	/** Opens only the currently selected owned file; the response streams from its checked descriptor. */
+	/** Streams only exact catalog previews or the currently selected owned file from a checked descriptor. */
 	async respond(request: Request): Promise<Response> {
 		if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
-		const file = wallpaperFileFromUrl(request.url);
-		if (!file) return new Response(null, { status: 404 });
-		const handle = await this.#serial(async () => {
-			await this.#load();
-			if (this.#selection?.file !== file) return null;
-			return this.#open(file).catch(() => null);
-		});
-		if (!handle) return new Response(null, { status: 404 });
+		const poster = /^wisa-wallpaper:\/\/poster\/([a-zA-Z0-9_-]+)$/.exec(request.url);
+		if (poster) {
+			const theme = communityTheme(poster[1]);
+			if (!theme?.posterUrl) return new Response(null, { status: 404 });
+			try {
+				const url = new URL(theme.posterUrl);
+				if (url.protocol !== "https:" || url.username || url.password) return new Response(null, { status: 404 });
+				const response = await fetch(url.href, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+				if (!response.ok || !response.body) return new Response(null, { status: 404 });
+				const reader = response.body.getReader();
+				const chunks: Uint8Array[] = [];
+				let size = 0;
+				try {
+					if (Number(response.headers.get("content-length")) > WALLPAPER_IMAGE_MAX_BYTES)
+						return new Response(null, { status: 413 });
+					while (true) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						size += value.byteLength;
+						if (size > WALLPAPER_IMAGE_MAX_BYTES) return new Response(null, { status: 413 });
+						chunks.push(value);
+					}
+				} finally {
+					await reader.cancel();
+				}
+				const bytes = Buffer.concat(chunks, size);
+				const mime = sniffImageMime(bytes.subarray(0, 512));
+				if (!mime || mime === "image/svg+xml") return new Response(null, { status: 404 });
+				return new Response(request.method === "HEAD" ? null : bytes, {
+					headers: {
+						"Content-Type": mime,
+						"Content-Length": String(size),
+						"X-Content-Type-Options": "nosniff",
+						"Cache-Control": "no-store",
+					},
+				});
+			} catch {
+				return new Response(null, { status: 404 });
+			}
+		}
+		let file = wallpaperFileFromUrl(request.url);
+		let handle: FileHandle | null = null;
+		const preview = /^wisa-wallpaper:\/\/community\/([a-zA-Z0-9_-]+)$/.exec(request.url);
+		if (preview) {
+			try {
+				const theme = await this.#communitySource(preview[1]);
+				if (theme.downloadUrl) {
+					const selected = await this.get();
+					if (selected?.communityThemeId !== theme.id) return new Response(null, { status: 404 });
+					return this.respond(new Request(selected.url, { method: request.method, headers: request.headers }));
+				}
+				file = path.basename(theme.source);
+				handle = await this.#open(file, this.#communityRoot);
+				const header = Buffer.alloc(512);
+				const { bytesRead } = await handle.read(header, 0, header.length, 0);
+				const stat = await handle.stat();
+				if (
+					!wallpaperMedia(header.subarray(0, bytesRead), path.extname(file).slice(1)) ||
+					stat.size <= 0 ||
+					stat.size > WALLPAPER_VIDEO_MAX_BYTES
+				) {
+					await handle.close();
+					return new Response(null, { status: 404 });
+				}
+			} catch {
+				await handle?.close();
+				return new Response(null, { status: 404 });
+			}
+		} else {
+			if (!file) return new Response(null, { status: 404 });
+			const ownedFile = file;
+			handle = await this.#serial(async () => {
+				await this.#load();
+				if (this.#selection?.file !== ownedFile) return null;
+				return this.#open(ownedFile).catch(() => null);
+			});
+		}
+		if (!handle || !file) return new Response(null, { status: 404 });
 		try {
 			const stat = await handle.stat();
 			if (!stat.isFile()) {

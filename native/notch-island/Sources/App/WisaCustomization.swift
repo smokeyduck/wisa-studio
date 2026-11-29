@@ -83,7 +83,7 @@ struct WisaCustomWidget: View {
                 HStack(spacing: 18) {
                     metric("working", fallback: "Working", count: store.sessions.values.filter { $0.status == .working }.count)
                     metric("waiting", fallback: "Needs you", count: store.sessions.values.filter { $0.status == .waiting }.count)
-                    metric("done", fallback: "Done", count: store.sessions.values.filter { $0.status == .done }.count)
+                    metric("failed", fallback: "Failed", count: store.sessions.values.filter { $0.status == .failed }.count)
                 }
             default: EmptyView()
             }
@@ -98,6 +98,45 @@ struct WisaCustomWidget: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(count)").font(.system(size: 20, weight: .semibold)).monospacedDigit()
             Text(store.configuration.label(key, fallback: fallback)).font(.system(size: 11))
+        }
+    }
+}
+
+// A truthful session overview, independent of the optional usage widgets.
+struct WisaSessionSummary: View {
+    @ObservedObject var store: Store
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) {
+                metric(.working, key: "working", fallback: "Working")
+                metric(.waiting, key: "waiting", fallback: "Needs you")
+                metric(.failed, key: "failed", fallback: "Failed")
+                Spacer(minLength: 0)
+				let models = Set(store.sessions.values.compactMap { session in
+					session.model.map { "\(session.provider ?? "")/\($0)" }
+				}).count
+                Text("\(models) \(store.configuration.label("models", fallback: "Models"))")
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                metric(.working, key: "working", fallback: "Working")
+                metric(.waiting, key: "waiting", fallback: "Needs you")
+                metric(.failed, key: "failed", fallback: "Failed")
+            }
+        }
+        .font(.system(size: 11, weight: .medium)).lineLimit(1)
+        .padding(.horizontal, 2).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    func metric(_ status: Status, key: String, fallback: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: status == .waiting ? "exclamationmark.circle" : status == .failed ? "xmark.circle" : "circle.dotted")
+                .foregroundStyle(status == .working ? wisaColor(store.configuration.accent) : status.color)
+            Text("\(store.sessions.values.filter { $0.status == status }.count)").monospacedDigit()
+            Text(store.configuration.label(key, fallback: fallback))
         }
     }
 }

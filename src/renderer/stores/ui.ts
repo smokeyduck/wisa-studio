@@ -6,6 +6,7 @@ import type { SidecarRestartProgress } from "../../shared/rpc-types";
 import { effectiveOverrides, type KeymapOverrides, sanitizeDisabled, sanitizeOverrides } from "../lib/keymap";
 import { readPrepaintThemeMode, type ThemeMode } from "../lib/theme";
 import type { CustomThemeSelection } from "../lib/themes";
+import { readWelcomePreferences, type WelcomePreferences } from "../lib/welcome";
 import { useSessionStore } from "./session";
 import { useSidebarPrefs } from "./sidebar-prefs";
 import { useTabsStore } from "./tabs";
@@ -76,7 +77,6 @@ export type MemoryTabId = "knowledge" | "skills" | "sources";
 export const CHAT_PANEL_TABS: ReadonlySet<PanelTab> = new Set(["overview", "btw", "files"]);
 /** What the Changes view compares: the checkout, this session's edits, their timeline, or virtual artifacts. */
 export type DiffScope = "repository" | "current" | "timeline" | "artifacts";
-export type TranscriptDetail = "compact" | "full";
 /** Chip size on the tab strip (Settings → GUI → Tab bar). */
 export type TabWidth = "compact" | "default" | "wide";
 /** One scrolling row of tabs, or up to three wrapped rows. */
@@ -208,6 +208,7 @@ export interface UiStore {
 	 * coming back — clears it; the one that was closed stays hidden. */
 	sidecarDismissed: boolean;
 	theme: ThemeMode;
+	welcome: WelcomePreferences;
 	fontSize: number;
 	/** Application-wide display preferences, independent of a task's terminal configuration. */
 	compactDensity: boolean;
@@ -225,8 +226,6 @@ export interface UiStore {
 	sidebarQuotas: boolean;
 	/** Ask before `/delete` (`/drop`) deletes the current session; off deletes at once (#57). */
 	confirmSessionDelete: boolean;
-	/** Transcript density: compact folds reasoning/tools; full shows every step. */
-	transcriptDetail: TranscriptDetail;
 	/** Which drawer tab the bare toggle opens (Settings → GUI → Panel default). */
 	defaultPanelTab: PanelTab;
 	tabWidth: TabWidth;
@@ -372,7 +371,6 @@ export interface UiStore {
 	setNotificationSound: (enabled: boolean) => void;
 	setThinkingExpanded: (enabled: boolean) => void;
 	setSidebarQuotas: (enabled: boolean) => void;
-	setTranscriptDetail: (detail: TranscriptDetail) => void;
 	setTabWidth: (width: TabWidth) => void;
 	setTabRows: (rows: TabRows) => void;
 	setCollapseLargePastes: (enabled: boolean) => void;
@@ -411,7 +409,7 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	sidebarVisible: true,
 	panelVisible: false,
 	panelOwnerTabId: null,
-	panelTab: "overview",
+	panelTab: "files",
 	workspacePage: null,
 	openCapabilitiesPage: () => set(workspacePagePatch("capabilities")),
 	openSecurityPage: () => set(workspacePagePatch("security")),
@@ -437,6 +435,7 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	settingsTab: "gui",
 	settingsQuery: "",
 	theme: readPrepaintThemeMode(),
+	welcome: readWelcomePreferences(undefined),
 	fontSize: 15,
 	compactDensity: false,
 	colorBlindMode: false,
@@ -447,8 +446,7 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	thinkingExpanded: false,
 	sidebarQuotas: false,
 	confirmSessionDelete: true,
-	transcriptDetail: "compact",
-	defaultPanelTab: "diff",
+	defaultPanelTab: "files",
 	tabWidth: "default",
 	tabRows: "single",
 	collapseLargePastes: true,
@@ -769,7 +767,6 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	setNotificationSound: enabled => set({ notificationSound: enabled }),
 	setThinkingExpanded: enabled => set({ thinkingExpanded: enabled }),
 	setSidebarQuotas: enabled => set({ sidebarQuotas: enabled }),
-	setTranscriptDetail: detail => set({ transcriptDetail: detail }),
 	setTabWidth: width => set({ tabWidth: width }),
 	setTabRows: rows => set({ tabRows: rows }),
 	setCollapseLargePastes: enabled => set({ collapseLargePastes: enabled }),

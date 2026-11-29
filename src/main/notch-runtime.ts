@@ -34,6 +34,15 @@ function panelLabels(): Record<string, string> {
 					"mute",
 					"unmute",
 					"send",
+					"retrying",
+					"compacting",
+					"sessions",
+					"needsAttention",
+					"models",
+					"elapsed",
+					"source",
+					"provider",
+					"model",
 				] as const
 			).map(key => [key, mainT(`notch.${key}`)]),
 		),
@@ -131,8 +140,25 @@ export function startAgentNotch(options: {
 									event.hook_event_name === "PreToolUse" ||
 									event.hook_event_name === "PostToolUse"
 								? true
-								: previous?.running === true;
-				sessions.set(id, { ...previous, ...event, hook_event_name: "WisaSnapshot", running });
+								: typeof event.running === "boolean"
+									? event.running
+									: previous?.running === true;
+				const status =
+					event.status ??
+					(event.hook_event_name === "StopFailure"
+						? "failed"
+						: event.hook_event_name === "Stop"
+							? "done"
+							: event.hook_event_name === "SessionStart"
+								? "idle"
+								: event.hook_event_name === "PermissionRequest" || event.hook_event_name === "Notification"
+									? event.notification_type === "idle_prompt"
+										? "done"
+										: "waiting"
+									: running
+										? "working"
+										: (previous?.status ?? "idle"));
+				sessions.set(id, { ...previous, ...event, hook_event_name: "WisaSnapshot", running, status });
 			}
 			if (respond && typeof event._request_id === "string") {
 				const requestId = event._request_id;
@@ -176,6 +202,12 @@ export function startAgentNotch(options: {
 				...base,
 				hook_event_name: "WisaSnapshot",
 				running: session.running,
+				provider: session.provider,
+				model: session.model,
+				status: session.phase,
+				detail: session.detail,
+				updated_at: session.updatedAt,
+				started_at: session.startedAt,
 				tool_name: session.tools.at(-1) ?? null,
 				last_assistant_message: session.preview,
 			};

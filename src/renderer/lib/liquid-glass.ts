@@ -7,6 +7,9 @@ const INTERACTIVE_SURFACES = [
 	".omp-pressable:not(:disabled)",
 	".omp-send-button:not(:disabled)",
 	'.omp-tabs [role="tab"]:not(:disabled)',
+	".omp-sidebar-tool-group",
+	".omp-wallpaper-choose:not(:disabled)",
+	".omp-wallpaper-action:not(:disabled)",
 	".settings-nav-item:not(:disabled)",
 	".omp-card",
 	".omp-onboarding-choice",
@@ -42,7 +45,8 @@ function installGlassLighting(): void {
 	};
 	const onPointerMove = (event: PointerEvent) => {
 		if (event.pointerType === "touch") return;
-		const next = event.target instanceof Element ? event.target.closest<HTMLElement>(INTERACTIVE_SURFACES) : null;
+		const target = event.target instanceof Element ? event.target.closest<HTMLElement>(INTERACTIVE_SURFACES) : null;
+		const next = target?.closest<HTMLElement>(".omp-sidebar-tool-group") ?? target;
 		if (surface !== next) {
 			reset();
 			surface = next;

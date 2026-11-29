@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { tweenStyle } from "../../lib/motion";
+import { WELCOME_SCENES as SCENES, type WelcomeMode, welcomeCopy, welcomeScenes } from "../../lib/welcome";
+import { useUiStore } from "../../stores/ui";
 import { WisaLogo } from "../common";
 
 const SCENE_MS = 10_000;
-const SCENES = ["constellation", "blueprint", "folio"] as const;
-type WelcomeMode = "code" | "work" | "chat";
 
 /** Artwork and welcome copy share one slow scene loop; the composer stays put. */
 export function WelcomeScenes({ mode }: { mode: WelcomeMode }) {
+	const enabled = useUiStore(state => state.welcome.enabled);
+	return enabled ? <WelcomeSceneContent mode={mode} /> : null;
+}
+
+function WelcomeSceneContent({ mode }: { mode: WelcomeMode }) {
 	const t = useT();
+	const preferences = useUiStore(state => state.welcome);
 	const stage = useRef<HTMLDivElement>(null);
 	const copy = useRef<HTMLDivElement>(null);
 	const [activeScene, setActiveScene] = useState(0);
@@ -102,29 +108,7 @@ export function WelcomeScenes({ mode }: { mode: WelcomeMode }) {
 	}, [mode]);
 
 	const isWork = mode === "work";
-	const title =
-		mode === "chat" ? t("chat.empty.title.chat") : isWork ? t("chat.empty.title.work") : t("chat.empty.title");
-	const subtitle =
-		mode === "chat"
-			? t("chat.empty.subtitle.chat")
-			: isWork
-				? t("chat.empty.subtitle.work")
-				: t("chat.empty.subtitle");
-	const copies = [
-		{ title, subtitle },
-		...(mode === "chat"
-			? []
-			: [
-					{
-						title: t(`chat.empty.title.${mode}.blueprint`),
-						subtitle: t(`chat.empty.subtitle.${mode}.blueprint`),
-					},
-					{
-						title: t(`chat.empty.title.${mode}.folio`),
-						subtitle: t(`chat.empty.subtitle.${mode}.folio`),
-					},
-				]),
-	];
+	const copies = welcomeScenes(mode).map(scene => welcomeCopy(mode, scene, t, preferences));
 
 	return (
 		<div className="omp-empty-canvas">
@@ -287,17 +271,19 @@ export function WelcomeScenes({ mode }: { mode: WelcomeMode }) {
 								transitionProperty: "none",
 							}}
 						>
-							<h1
-								className={
-									index === 1
-										? "font-mono text-omp-2xl font-medium leading-snug tracking-tight text-[var(--omp-accent)]"
-										: index === 2
-											? "font-display text-omp-display font-medium italic leading-tight tracking-[-0.025em] text-[var(--omp-text)]"
-											: "font-display text-omp-display font-semibold leading-tight tracking-[-0.025em] text-[var(--omp-text)]"
-								}
-							>
-								{entry.title}
-							</h1>
+							{entry.title && (
+								<h1
+									className={`whitespace-pre-line break-words ${
+										index === 1
+											? "font-mono text-omp-2xl font-medium leading-snug tracking-tight text-[var(--omp-accent)]"
+											: index === 2
+												? "font-display text-omp-display font-medium italic leading-tight tracking-[-0.025em] text-[var(--omp-text)]"
+												: "font-display text-omp-display font-semibold leading-tight tracking-[-0.025em] text-[var(--omp-text)]"
+									}`}
+								>
+									{entry.title}
+								</h1>
+							)}
 							{index > 0 && (
 								<span
 									aria-hidden="true"
@@ -308,9 +294,11 @@ export function WelcomeScenes({ mode }: { mode: WelcomeMode }) {
 									}
 								/>
 							)}
-							<p className="mx-auto mt-2 max-w-2xl text-omp-xl leading-relaxed text-[var(--omp-muted)]">
-								{entry.subtitle}
-							</p>
+							{entry.subtitle && (
+								<p className="mx-auto mt-2 max-w-2xl whitespace-pre-line break-words text-omp-xl leading-relaxed text-[var(--omp-muted)]">
+									{entry.subtitle}
+								</p>
+							)}
 						</div>
 					))}
 				</div>

@@ -34,8 +34,10 @@ import { CUSTOM_PROVIDER_APIS } from "../../../shared/ipc-types";
 import type { DiscoveredModel, ModelInfo } from "../../../shared/rpc-types";
 import { describeError, describeProviderError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
+import { beginProviderConnection } from "../../lib/model-preference";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { useModelStore } from "../../stores/model";
+import { useSessionRuntime } from "../../stores/session-runtime-context";
 import { toast } from "../../stores/toast";
 import { Button, Input, Modal, Spinner } from "../common";
 import { FieldError, FieldLabel } from "./providers/FormFields";
@@ -133,6 +135,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 	const t = useT();
 	const refreshProviders = useModelStore(state => state.refreshProviders);
 	const rpc = useTabRpc();
+	const runtime = useSessionRuntime();
 	const nextKey = useRef(1);
 	const readonly = editing?.builtin ?? false;
 
@@ -427,10 +430,14 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		setSubmitting(true);
 		setSubmitError(null);
 		try {
+			const connected = beginProviderConnection(input.id, undefined, runtime ?? undefined);
 			await window.omp.models.upsertProvider(input);
 			try {
-				const catalog = await refreshProviders(true);
-				const discoveryError = catalog.discoveryStates.find(
+				let discoveryStates = useModelStore.getState().discoveryStates;
+				await connected(async () => {
+					discoveryStates = (await refreshProviders(true)).discoveryStates;
+				});
+				const discoveryError = discoveryStates.find(
 					state => state.provider === input.id && state.status === "unavailable",
 				);
 				if (discoveryError) {

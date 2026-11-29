@@ -1,6 +1,7 @@
 /**
  * Registers all IPC handlers and wires sidecar events to renderer windows.
  */
+import { createHash } from "node:crypto";
 import { type Dirent, existsSync, promises as fsp } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -71,9 +72,11 @@ import {
 	type RunProgressState,
 	type TrayState,
 } from "../shared/ipc-types";
-import { isLanguage } from "../shared/languages";
+import { isLanguagePreference } from "../shared/languages";
 import { parseLaunchProfile } from "../shared/launch-profile";
+import { NETWORK_LOOKUP_PREF, NETWORK_STATUS_CHANGED, NETWORK_STATUS_CHANNEL } from "../shared/network-status";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
+import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
 import type { DroppedProxy } from "../shared/proxy";
 import type { RpcCommand, RpcSessionState } from "../shared/rpc-types";
 import { isSessionOutputPath } from "../shared/session-output";
@@ -94,6 +97,7 @@ import type { LogWatcher } from "./log-watcher";
 import type { MemoryWatcher } from "./memory-watcher";
 import { createMenu } from "./menu";
 import { deleteModelsProvider, listModelsProviders, modelsPath, upsertModelsProvider } from "./models-config";
+import { NetworkStatusLookup } from "./network-status";
 import type { NotchApps } from "./notch-apps";
 import type { NotchCustomizeHost } from "./notch-customize-host";
 import { startAgentNotch } from "./notch-runtime";
@@ -102,6 +106,8 @@ import { MissingSpeechVoice, speakWithOsVoice } from "./os-speech";
 import { openSystemTerminal } from "./os-terminal";
 import type { PhoneHub } from "./phone-hub";
 import { PluginCatalog } from "./plugin-catalog";
+import type { PluginStudio } from "./plugin-studio";
+import { PluginStudioInstaller } from "./plugin-studio-install";
 import { runProjectAudit } from "./project-audit";
 import { quitNeedsConfirmation } from "./quit-guard";
 import { fetchRemoteImage } from "./remote-image";
@@ -131,6 +137,7 @@ import { resolveExistingPath, resolveWithin, toAbsolutePath } from "./workspace-
 // ipc.ts is imported before app.whenReady(): Chromium needs the scheme privileges then.
 protocol.registerSchemesAsPrivileged([
 	{ scheme: "wisa-wallpaper", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
+	{ scheme: "wisa-plugin", privileges: { standard: true, secure: true } },
 ]);
 
 export interface IpcDeps {
@@ -138,6 +145,7 @@ export interface IpcDeps {
 	browserUse: BrowserUseHost;
 	notchApps: NotchApps;
 	notchCustomize: NotchCustomizeHost;
+	getPluginStudio: () => PluginStudio;
 	sessionIndex: SessionIndex;
 	statsClient: StatsClient;
 	/** Demand-driven startup/revive, including its shared readiness wait. */
@@ -227,6 +235,7 @@ const RESETTABLE_GUI_PREFS: ReadonlySet<string> = new Set([
 	KEYMAP_DISABLED_PREF,
 	KEYMAP_OVERRIDES_PREF,
 	AGENT_NOTCH_PREF,
+	NETWORK_LOOKUP_PREF,
 	"approvalMode",
 	"codeLineNumbers",
 	"collapseLargePastes",
@@ -254,6 +263,7 @@ const RESETTABLE_GUI_PREFS: ReadonlySet<string> = new Set([
 	"themeName",
 	"thinkingExpanded",
 	"transcriptDetail",
+	"welcome",
 ]);
 
 // ============================================================================
@@ -488,7 +498,32 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	const projectAudits = new Map<number, { id: string; controller: AbortController }>();
 	const { sidecarPool, sessionIndex, statsClient, logWatcher, memoryWatcher, customThemesWatcher, windowManager } =
 		deps;
-	const prefsStore = new Store<PrefsSchema>({ name: "prefs" });
+	const prefsStore = new Store<PrefsSchema>({ name: "prefs", defaults: { [NETWORK_LOOKUP_PREF]: true } });
+	const networkStatus = new NetworkStatusLookup({
+		allowed: () => prefsStore.get(NETWORK_LOOKUP_PREF),
+		online: () => net.isOnline(),
+		fingerprint: () =>
+			createHash("sha256")
+				.update(
+					JSON.stringify(
+						Object.entries(os.networkInterfaces())
+							.flatMap(([name, addresses]) =>
+								(addresses ?? [])
+									.filter(address => !address.internal)
+									.map(address => `${name}:${address.address}`),
+							)
+							.sort(),
+					),
+				)
+				.digest("hex"),
+		fetch: (url, init) => net.fetch(url, init),
+	});
+	const invalidateNetworkStatus = () => {
+		networkStatus.invalidate();
+		for (const window of windowManager.getAllWindows()) {
+			if (!window.isDestroyed()) window.webContents.send(NETWORK_STATUS_CHANGED);
+		}
+	};
 	const notch = startAgentNotch({
 		pool: sidecarPool,
 		windowManager,
@@ -519,6 +554,94 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		)
 			throw new Error("Mini-app customization tab is not owned by this window");
 		return deps.notchCustomize.setEnabled(tabId, enabled);
+	});
+	const pluginInstaller = new PluginStudioInstaller();
+	const pluginOwner = (event: Electron.IpcMainInvokeEvent, tabId: string) => {
+		if (!isNotchSettingsSender(event)) throw new Error("Untrusted Plugin Studio sender");
+		const owner = BrowserWindow.fromWebContents(event.sender);
+		const sidecar = owner && typeof tabId === "string" ? sidecarPool.sidecarForTab(owner, tabId) : null;
+		if (!owner || !sidecar) throw new Error("Plugin Studio tab is not owned by this window");
+		return { owner, sidecar };
+	};
+	ipcMain.handle(PLUGIN_STUDIO_CHANNELS.customize, (event, tabId: string, enabled: boolean) => {
+		pluginOwner(event, tabId);
+		if (typeof enabled !== "boolean") throw new Error("Invalid Plugin Studio grant");
+		return deps.notchCustomize.setEnabled(tabId, enabled, "plugin");
+	});
+	ipcMain.handle(PLUGIN_STUDIO_CHANNELS.command, async (event, tabId: string, args: Record<string, unknown>) => {
+		const { owner, sidecar } = pluginOwner(event, tabId);
+		const client = sidecar.rpcClient;
+		const isCurrent = () =>
+			!owner.isDestroyed() && sidecarPool.sidecarForTab(owner, tabId) === sidecar && sidecar.rpcClient === client;
+		const studio = deps.getPluginStudio();
+		if (!args || typeof args !== "object") throw new Error("Invalid Plugin Studio command");
+		if (["list", "read", "example", "rollback", "delete"].includes(String(args.action))) return studio.execute(args);
+		if (args.action === "export") {
+			const text = studio.serialize(args.id, args.revision);
+			const result = await dialog.showSaveDialog(owner, {
+				title: mainT("pluginStudio.exportTitle"),
+				defaultPath: `${String(args.id)}.wisa-plugin.json`,
+				filters: [{ name: mainT("pluginStudio.bundle"), extensions: ["json"] }],
+			});
+			if (!result.canceled && result.filePath && isCurrent())
+				await fsp.writeFile(result.filePath, text, { mode: 0o600 });
+			return { snapshot: studio.snapshot(), cancelled: result.canceled || !isCurrent() };
+		}
+		if (args.action === "import") {
+			const result = await dialog.showOpenDialog(owner, {
+				title: mainT("pluginStudio.importTitle"),
+				properties: ["openFile"],
+				filters: [{ name: mainT("pluginStudio.bundle"), extensions: ["json"] }],
+			});
+			if (result.canceled || !result.filePaths[0] || !isCurrent())
+				return { snapshot: studio.snapshot(), cancelled: true };
+			const file = await fsp.open(result.filePaths[0], "r");
+			try {
+				const limit = 16 * 1024 * 1024;
+				const stat = await file.stat();
+				if (!stat.isFile() || stat.size > limit) throw new Error("Plugin bundle exceeds 16 MiB");
+				const bytes = Buffer.alloc(Math.min(stat.size + 1, limit + 1));
+				let total = 0;
+				while (total < bytes.length) {
+					const { bytesRead } = await file.read(bytes, total, bytes.length - total, total);
+					if (bytesRead === 0) break;
+					total += bytesRead;
+				}
+				if (total !== stat.size) throw new Error("Plugin bundle changed during import");
+				if (!isCurrent()) return { snapshot: studio.snapshot(), cancelled: true };
+				return studio.importBundle(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, total)));
+			} finally {
+				await file.close();
+			}
+		}
+		if (args.action === "apply") {
+			if (!client || !sidecar.allowsInteractiveHostTools)
+				throw new Error("Plugin installation is unavailable in this session");
+			const result = await pluginInstaller.apply(studio, args, {
+				command: command => client.command(command, 120_000),
+				isCurrent: () => isCurrent() && sidecar.allowsInteractiveHostTools,
+				confirm: async plugin => {
+					const confirmation = await dialog.showMessageBox(owner, {
+						type: "warning",
+						title: mainT("pluginStudio.confirmTitle"),
+						message: mainT("pluginStudio.applyMessage", undefined, { name: plugin.name }),
+						detail: mainT("pluginStudio.applyDetail", undefined, {
+							id: plugin.id,
+							revision: plugin.revision,
+							files: Object.keys(plugin.files).join("\n"),
+							executable: plugin.executableFiles.join("\n") || "—",
+						}),
+						buttons: [mainT("pluginStudio.cancel"), mainT("pluginStudio.apply")],
+						defaultId: 0,
+						cancelId: 0,
+						noLink: true,
+					});
+					return confirmation.response === 1;
+				},
+			});
+			return { snapshot: studio.snapshot(), ...result };
+		}
+		throw new Error("Unsupported Plugin Studio command");
 	});
 	ipcMain.handle(AGENT_NOTCH_CHANNELS.get, event => {
 		if (!isNotchSettingsSender(event)) throw new Error("Untrusted notch settings sender");
@@ -569,11 +692,17 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		if (typeof connected !== "boolean") throw new Error("Invalid Notch connection request");
 		return notch.integrations.connect(agent, connected);
 	});
-	const wallpaper = new WallpaperStore(app.getPath("userData"), value => {
-		for (const window of BrowserWindow.getAllWindows()) {
-			if (!window.isDestroyed()) window.webContents.send(IPC_EVENTS.WALLPAPER_CHANGED, value);
-		}
-	});
+	const wallpaper = new WallpaperStore(
+		app.getPath("userData"),
+		value => {
+			for (const window of BrowserWindow.getAllWindows()) {
+				if (!window.isDestroyed()) window.webContents.send(IPC_EVENTS.WALLPAPER_CHANGED, value);
+			}
+		},
+		app.isPackaged
+			? path.join(process.resourcesPath, "community-themes")
+			: path.join(app.getAppPath(), "resources", "community-themes"),
+	);
 	protocol.handle("wisa-wallpaper", request => wallpaper.respond(request));
 	ipcMain.handle(IPC_COMMANDS.WALLPAPER_GET, () => wallpaper.get());
 	ipcMain.handle(IPC_COMMANDS.WALLPAPER_CHOOSE, async event => {
@@ -588,6 +717,15 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			return result.canceled || !result.filePaths[0] ? wallpaper.get() : await wallpaper.select(result.filePaths[0]);
 		} catch {
 			// Filesystem errors include the source path: never disclose it over IPC.
+			throw new Error(mainT("wallpaper.importFailed"));
+		}
+	});
+	ipcMain.handle(IPC_COMMANDS.WALLPAPER_SELECT_COMMUNITY, async (_event, id: unknown) => {
+		try {
+			if (typeof id !== "string") throw new Error("Invalid community wallpaper ID");
+			return await wallpaper.selectCommunity(id);
+		} catch {
+			// Do not disclose bundled resource or profile paths over IPC.
 			throw new Error(mainT("wallpaper.importFailed"));
 		}
 	});
@@ -799,6 +937,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			}
 		}
 		const peerEpoch = issuerTabId && cmd.type === "get_state" ? sidecarPool.peerCwdEpoch(issuerTabId) : undefined;
+		const notchEpoch = issuerTabId && cmd.type === "get_state" ? sidecarPool.notchStateEpoch(issuerTabId) : undefined;
 		const finishPeerChange =
 			issuerTabId &&
 			(cmd.type === "switch_session" ||
@@ -822,6 +961,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 					if (!cancelled) sidecarPool.noteSessionFile(issuerTabId, cmd.sessionPath);
 				} else if (cmd.type === "get_state") {
 					const state = response.data as RpcSessionState | undefined;
+					sidecarPool.noteNotchState(issuerTabId, state, notchEpoch);
 					sidecarPool.noteSessionFile(issuerTabId, state?.sessionFile ?? null);
 					// switch_session re-roots the agent with no main-observable
 					// event; get_state (run by every hydrate) carries the live
@@ -1172,6 +1312,12 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		chrome: process.versions.chrome ?? "?",
 		node: process.versions.node ?? "?",
 	}));
+	ipcMain.handle(NETWORK_STATUS_CHANNEL, event => {
+		const win = BrowserWindow.fromWebContents(event.sender);
+		if (!win || !windowManager.recordFor(win) || event.senderFrame !== event.sender.mainFrame)
+			return { state: "unavailable" };
+		return networkStatus.get();
+	});
 	ipcMain.handle(IPC_COMMANDS.SYSTEM_OPEN_EXTERNAL, async (_event, url: string) => {
 		if (typeof url === "string" && /^https?:\/\//i.test(url)) {
 			await shell.openExternal(url);
@@ -1377,12 +1523,23 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		if (typeof payload.key !== "string") {
 			throw new Error("Invalid preference key");
 		}
+		if (payload.key === NETWORK_LOOKUP_PREF) {
+			const win = BrowserWindow.fromWebContents(event.sender);
+			if (
+				!win ||
+				!windowManager.recordFor(win) ||
+				event.senderFrame !== event.sender.mainFrame ||
+				typeof payload.value !== "boolean"
+			)
+				throw new Error("Invalid network lookup preference");
+		}
 		prefsStore.set(payload.key, payload.value);
+		if (payload.key === NETWORK_LOOKUP_PREF) invalidateNetworkStatus();
 		// Spawn-time preferences must also replace a spare booted under the old values.
 		if (payload.key === "proxyUrl" || payload.key === "proxyDirect") {
 			sidecarPool.refreshSpare();
 		}
-		if (payload.key === "language" && isLanguage(payload.value)) {
+		if (payload.key === "language" && isLanguagePreference(payload.value)) {
 			createMenu(windowManager, deps.spawnWindow);
 			notch.refreshLanguage();
 			for (const window of BrowserWindow.getAllWindows()) {
@@ -1414,6 +1571,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			if (!response.success) throw new Error(response.error);
 			const preserved = Object.entries(prefsStore.store).filter(([key]) => !RESETTABLE_GUI_PREFS.has(key));
 			prefsStore.store = Object.fromEntries(preserved);
+			invalidateNetworkStatus();
 			notch.configure(undefined);
 			sidecarPool.refreshSpare();
 			// Another window may have started work while Core flushed to disk.

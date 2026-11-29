@@ -66,11 +66,11 @@ it("keeps a subagent at its spawn when later replies and mixed job results arriv
 		["notes", 35],
 	]);
 	const completions = new Map<string, AgentMessage[]>();
-	const before = mergeSubagentRows(buildHistoryRows([prompt], "full"), new Map([["review", 20]]));
+	const before = mergeSubagentRows(buildHistoryRows([prompt]), new Map([["review", 20]]));
 	const replies = new Map<string, number[]>();
 	const messages = foldSubagentNotices([prompt, reply, notice, delivery], id => agents.has(id), completions, replies);
 	expect(replies.get("review")).toEqual([36]);
-	const after = mergeSubagentRows(buildHistoryRows(messages, "full"), agents);
+	const after = mergeSubagentRows(buildHistoryRows(messages), agents);
 	expect(buildHistoryRowKeys(after).slice(0, 2)).toEqual(buildHistoryRowKeys(before));
 	expect(after.map(row => row.kind)).toEqual(["message", "subagent", "message", "subagent", "message"]);
 	expect(messages[2]?.details).toEqual({
@@ -83,6 +83,39 @@ it("keeps a subagent at its spawn when later replies and mixed job results arriv
 		jobs: [{ type: "task", jobId: "review-2", agentId: "review" }],
 	});
 	expect(completions.get("notes")?.[0]?.details).toEqual({ jobs: [{ type: "task", jobId: "notes" }] });
+});
+
+it("folds repeated coordination into each agent's existing task card without hiding the main answer", () => {
+	const agents = new Map([
+		["CommunityPalettes", 12],
+		["CommunityMedia", 13],
+	]);
+	const notices: AgentMessage[] = [...agents.keys()].flatMap(from =>
+		["irc:incoming", "irc:relay", "irc:autoreply", "irc:relay"].map(
+			(customType, index): AgentMessage => ({
+				role: "custom",
+				customType,
+				details: { from, message: "Private coordination" },
+				content: "Private coordination",
+				timestamp: 20 + index,
+			}),
+		),
+	);
+	const prompt: AgentMessage = { role: "user", content: "Check the video sources.", timestamp: 10 };
+	const answer: AgentMessage = { role: "assistant", content: "Both sources are verified.", timestamp: 30 };
+	const completions = new Map<string, AgentMessage[]>();
+	const replies = new Map<string, number[]>();
+	const messages = foldSubagentNotices([prompt, ...notices, answer], id => agents.has(id), completions, replies);
+	const rows = mergeSubagentRows(buildHistoryRows(messages), agents);
+	expect(rows.map(row => (row.kind === "subagent" ? row.id : row.kind))).toEqual([
+		"message",
+		"CommunityPalettes",
+		"CommunityMedia",
+		"message",
+	]);
+	expect(rows.at(-1)).toEqual({ kind: "message", message: answer });
+	expect([...replies.keys()]).toEqual([...agents.keys()]);
+	expect(messages).toEqual([prompt, answer]);
 });
 
 it("adds one row per later turn that successfully reuses the agent", () => {
@@ -104,16 +137,14 @@ it("adds one row per later turn that successfully reuses the agent", () => {
 		user(40),
 		send("again", 41),
 	];
-	for (const detail of ["compact", "full"] as const) {
-		const rows = mergeSubagentRows(buildHistoryRows(history, detail, undefined, agents), agents);
-		const first = mergeSubagentRows(buildHistoryRows(firstTurn, detail, undefined, agents), agents);
-		expect(buildHistoryRowKeys(rows).slice(0, first.length)).toEqual(buildHistoryRowKeys(first));
-		expect(rows.flatMap(row => (row.kind === "subagent" ? [[row.timestamp, row.reuse]] : []))).toEqual([
-			[12, undefined],
-			[33, "reuse"],
-			[41, "again"],
-		]);
-	}
+	const rows = mergeSubagentRows(buildHistoryRows(history, undefined, agents), agents);
+	const first = mergeSubagentRows(buildHistoryRows(firstTurn, undefined, agents), agents);
+	expect(buildHistoryRowKeys(rows).slice(0, first.length)).toEqual(buildHistoryRowKeys(first));
+	expect(rows.flatMap(row => (row.kind === "subagent" ? [[row.timestamp, row.reuse]] : []))).toEqual([
+		[12, undefined],
+		[33, "reuse"],
+		[41, "again"],
+	]);
 });
 
 const toolRun: AgentMessage[] = [
@@ -127,32 +158,14 @@ const toolRun: AgentMessage[] = [
 	assistant([{ type: "text", text: "Implemented and verified." }]),
 ];
 
-describe("compact transcript rows", () => {
-	it("folds consecutive tool work into one process row and keeps the final answer visible", () => {
-		const rows = buildHistoryRows(toolRun, "compact");
-		expect(rows.map(row => row.kind)).toEqual(["process", "message"]);
-
-		const process = rows[0];
-		if (process?.kind !== "process") throw new Error("process row missing");
-		expect(process.stepCount).toBe(2);
-		expect(process.toolNames).toEqual(["read", "write"]);
-		expect(process.messages).toHaveLength(2);
-
-		const answer = rows[1];
-		if (answer?.kind !== "message") throw new Error("final answer row missing");
-		expect(answer.message.content).toEqual([{ type: "text", text: "Implemented and verified." }]);
-	});
-
+describe("transcript process rows", () => {
 	it("splits final reasoning from final text so only the answer stays outside the process row", () => {
-		const rows = buildHistoryRows(
-			[
-				assistant([
-					{ type: "thinking", thinking: "Check the boundary first." },
-					{ type: "text", text: "The public answer." },
-				]),
-			],
-			"compact",
-		);
+		const rows = buildHistoryRows([
+			assistant([
+				{ type: "thinking", thinking: "Check the boundary first." },
+				{ type: "text", text: "The public answer." },
+			]),
+		]);
 		expect(rows.map(row => row.kind)).toEqual(["process", "message"]);
 
 		const process = rows[0];
@@ -163,7 +176,7 @@ describe("compact transcript rows", () => {
 		expect(answer.message.content).toEqual([{ type: "text", text: "The public answer." }]);
 	});
 
-	it("keeps one workflow disclosure before the report and leaves successful checklist updates to the panel", () => {
+	it("preserves public updates and leaves successful checklist updates to the panel", () => {
 		const prompt: AgentMessage = { role: "user", content: "Measure backend startup.", timestamp: 1 };
 		const first = assistant([
 			{ type: "thinking", thinking: "Prepare a clean run." },
@@ -184,24 +197,37 @@ describe("compact transcript rows", () => {
 		};
 		const followUp: AgentMessage = { role: "user", content: "Was generation tested?", timestamp: 2 };
 		const secondAnswer = assistant([{ type: "text", text: "No." }]);
-		const rows = buildHistoryRows(
-			[prompt, first, progress, background, verify, answer, checklist, success, followUp, secondAnswer],
-			"compact",
-		);
+		const rows = buildHistoryRows([
+			prompt,
+			first,
+			progress,
+			background,
+			verify,
+			answer,
+			checklist,
+			success,
+			followUp,
+			secondAnswer,
+		]);
 		expect(rows).toMatchObject([
 			{ kind: "message", message: prompt },
-			{ kind: "process", stepCount: 3, toolCallIds: ["prep", "verify"], messages: [first, progress, background, verify] },
+			{
+				kind: "process",
+				stepCount: 2,
+				toolCallIds: ["prep"],
+				messages: [first],
+			},
+			{ kind: "message", message: progress },
+			{ kind: "message", message: background },
+			{ kind: "process", stepCount: 1, toolCallIds: ["verify"], messages: [verify] },
 			{ kind: "message", message: answer },
 			{ kind: "message", message: followUp },
 			{ kind: "message", message: secondAnswer },
 		]);
 
 		const failure = { ...success, isError: true };
-		for (const [result, detail] of [[failure, "compact"], [success, "full"]] as const) {
-			expect(buildHistoryRows([checklist, result], detail)).toMatchObject([
-				{ kind: "process", toolCallIds: ["checklist"] },
-			]);
-		}
+		expect(buildHistoryRows([checklist, failure])).toMatchObject([{ kind: "process", toolCallIds: ["checklist"] }]);
+		expect(buildHistoryRows([checklist, success])).toEqual([]);
 	});
 
 	it("keeps a public report visible when the model ends with reasoning only", () => {
@@ -210,17 +236,22 @@ describe("compact transcript rows", () => {
 			...assistant([{ type: "thinking", thinking: "Nothing more to check." }]),
 			stopReason: "stop",
 		};
-		expect(buildHistoryRows([...toolRun.slice(0, -1), report, emptyStop], "compact")).toMatchObject([
+		expect(buildHistoryRows([...toolRun.slice(0, -1), report, emptyStop])).toMatchObject([
+			{ kind: "message", message: { content: [{ type: "text", text: "I will inspect the source." }] } },
 			{ kind: "process", toolCallIds: ["call-read", "call-write"] },
 			{ kind: "message", message: report },
+			{ kind: "process", messages: [emptyStop] },
 		]);
 	});
 
 	it("keeps completed replies outside the work of an automatic continuation", () => {
 		const first = { ...assistant([{ type: "text", text: "I fixed the two buttons." }]), stopReason: "stop" };
 		const check = assistant([{ type: "toolCall", id: "verify-buttons", name: "bash", arguments: {} }]);
-		const last = { ...assistant([{ type: "text", text: "I verified the buttons in Electron." }]), stopReason: "stop" };
-		expect(buildHistoryRows([first, check, toolResult("verify-buttons"), last], "compact")).toMatchObject([
+		const last = {
+			...assistant([{ type: "text", text: "I verified the buttons in Electron." }]),
+			stopReason: "stop",
+		};
+		expect(buildHistoryRows([first, check, toolResult("verify-buttons"), last])).toMatchObject([
 			{ kind: "message", message: first },
 			{ kind: "process", toolCallIds: ["verify-buttons"] },
 			{ kind: "message", message: last },
@@ -230,7 +261,7 @@ describe("compact transcript rows", () => {
 	it("does not hide a final answer just because a background notice arrived later", () => {
 		const answer = assistant([{ type: "text", text: "The requested checks passed." }]);
 		const notice: AgentMessage = { role: "custom", customType: "async-result", content: "Extra job finished" };
-		expect(buildHistoryRows([answer, notice], "compact")).toEqual([
+		expect(buildHistoryRows([answer, notice])).toEqual([
 			{ kind: "message", message: answer },
 			{ kind: "message", message: notice },
 		]);
@@ -238,115 +269,13 @@ describe("compact transcript rows", () => {
 
 	it("omits punctuation filler instead of allocating an invisible virtual row", () => {
 		expect(
-			buildHistoryRows(
-				[
-					assistant([
-						{ type: "thinking", thinking: "." },
-						{ type: "text", text: "." },
-					]),
-				],
-				"compact",
-			),
+			buildHistoryRows([
+				assistant([
+					{ type: "thinking", thinking: "." },
+					{ type: "text", text: "." },
+				]),
+			]),
 		).toEqual([]);
-	});
-
-	it("folds narrated phases and filler tool calls into one activity summary before the final answer", () => {
-		const rows = buildHistoryRows(
-			[
-				assistant([
-					{ type: "text", text: "Validate the updater." },
-					{ type: "toolCall", id: "call-check", name: "bash", arguments: { command: "bun check" } },
-				]),
-				assistant([
-					{ type: "text", text: "." },
-					{ type: "toolCall", id: "call-format", name: "bash", arguments: { command: "bun format" } },
-				]),
-				{
-					role: "custom",
-					customType: "launch-completion",
-					content: "Supervised process audit failed with exit code 1.",
-					details: { daemons: [{ name: "audit", state: "failed", exitCode: 1 }] },
-					display: true,
-					timestamp: at,
-				},
-				{
-					role: "custom",
-					customType: "async-notify",
-					content: "<system-notice>Background job bg-1 is still running.\nLOG_LINE</system-notice>",
-					details: { reports: [{ id: "bg-1", running: true, lines: ["LOG_LINE"] }] },
-					display: true,
-					timestamp: at,
-				},
-				assistant([
-					{ type: "thinking", thinking: "The checks passed; launch the audit build." },
-					{ type: "text", text: "Launch the audit build." },
-					{ type: "toolCall", id: "call-build", name: "bash", arguments: { command: "bun run build" } },
-				]),
-				assistant([
-					{ type: "text", text: "." },
-					{ type: "toolCall", id: "call-launch", name: "hub", arguments: { name: "gui-final" } },
-				]),
-				{
-					role: "custom",
-					customType: "async-result",
-					content: "<system-notice>Background job bg-1 has completed.\npassed</system-notice>",
-					details: { jobs: [{ jobId: "bg-1", type: "bash", label: "tests" }] },
-					display: true,
-					timestamp: at,
-				},
-			],
-			"compact",
-		);
-
-		expect(rows.map(row => row.kind)).toEqual(["process"]);
-		const process = rows[0];
-		if (process?.kind !== "process") throw new Error("process row missing");
-		expect(process.stepCount).toBe(5);
-		expect(process.failedEvents).toBe(1);
-		expect(process.toolNames).toEqual(["bash", "bash", "bash", "hub"]);
-		expect(process.messages.map(message => message.customType).filter(Boolean)).toEqual([
-			"launch-completion",
-			"async-notify",
-			"async-result",
-		]);
-		expect(buildTimelineMarkers(rows)[0]?.state).toBe("error");
-	});
-
-	it("keeps intermediate prose with related work without swallowing the final answer or its trailing notice", () => {
-		const prompt: AgentMessage = { role: "user", content: "Check the desktop build." };
-		const thought = assistant([
-			{ type: "thinking", thinking: "Look at the native runner." },
-			{ type: "text", text: "The runner started." },
-		]);
-		const event: AgentMessage = { role: "custom", customType: "async-notify", content: "Runner output ready." };
-		const followUp = assistant([{ type: "thinking", thinking: "Check the second platform too." }]);
-		const answer = assistant([{ type: "text", text: "Both platforms built successfully." }]);
-		const trailing: AgentMessage = { role: "custom", customType: "async-notify", content: "Unrelated log arrived." };
-		const rows = buildHistoryRows([prompt, thought, event, followUp, answer, trailing], "compact");
-
-		expect(rows.map(row => row.kind)).toEqual(["message", "process", "message", "message"]);
-		const process = rows[1];
-		if (process?.kind !== "process") throw new Error("process row missing");
-		expect(process.stepCount).toBe(2);
-		expect(process.backgroundEvents).toBe(1);
-		expect(process.messages[1]?.content).toEqual([{ type: "text", text: "The runner started." }]);
-		expect(process.messages.slice(2)).toEqual([event, followUp]);
-		expect(rows.slice(2)).toEqual([{ kind: "message", message: answer }, { kind: "message", message: trailing }]);
-
-		const completed = { ...answer, stopReason: "stop" };
-		const next = buildHistoryRows([followUp, completed, followUp], "compact");
-		expect(next[1]).toEqual({ kind: "message", message: completed });
-		expect(next[2]?.kind).toBe("process");
-
-		const reminder: AgentMessage = {
-			role: "developer",
-			attribution: "agent",
-			content:
-				"<system-reminder>\nYou stopped with 1 incomplete todo item(s):\n- Check the build\n\nPlease continue working on these tasks or mark them complete if finished.\n(Reminder 1/3)\n</system-reminder>",
-		};
-		expect(buildHistoryRows([followUp, answer, reminder], "compact").slice(1)).toEqual([
-			{ kind: "message", message: answer, todoReminders: [reminder] },
-		]);
 	});
 });
 
@@ -355,26 +284,29 @@ describe("full transcript rows", () => {
 		const tool = assistant([{ type: "toolCall", id: "check", name: "bash", arguments: {} }]);
 		const notice: AgentMessage = { role: "custom", customType: "async-result", content: "Job completed" };
 		const answer = assistant([{ type: "text", text: "Done." }]);
-		const rows = buildHistoryRows([tool, notice, answer], "full");
-		expect(rows).toMatchObject([{ kind: "process", messages: [tool, notice] }, { kind: "message", message: answer }]);
+		const rows = buildHistoryRows([tool, notice, answer]);
+		expect(rows).toMatchObject([
+			{ kind: "process", messages: [tool, notice] },
+			{ kind: "message", message: answer },
+		]);
 	});
 
-	it.each(["compact", "full"] as const)("only hides the duplicate command row in %s history", detail => {
+	it("only hides the duplicate compaction command row", () => {
 		const content = "Compaction complete. Tokens: 194693 -> 32316 (saved 162377).";
 		const quote: AgentMessage = { role: "user", content };
 		const summary: AgentMessage = { role: "compactionSummary", method: "handoff", summary: "Context" };
-		const rows = buildHistoryRows([summary, { role: "custom", customType: "command", content }, quote], detail);
-		expect(rows).toEqual([{ kind: "message", message: summary }, { kind: "message", message: quote }]);
+		const rows = buildHistoryRows([summary, { role: "custom", customType: "command", content }, quote]);
+		expect(rows).toEqual([
+			{ kind: "message", message: summary },
+			{ kind: "message", message: quote },
+		]);
 	});
 
 	it("moves an opening assistant emoji onto the preceding user message", () => {
-		const rows = buildHistoryRows(
-			[
-				{ role: "user", content: [{ type: "text", text: "Ship it?" }], timestamp: at },
-				assistant([{ type: "text", text: "👍\nShipped." }]),
-			],
-			"full",
-		);
+		const rows = buildHistoryRows([
+			{ role: "user", content: [{ type: "text", text: "Ship it?" }], timestamp: at },
+			assistant([{ type: "text", text: "👍\nShipped." }]),
+		]);
 
 		expect(rows).toHaveLength(2);
 		const user = rows[0];
@@ -393,16 +325,13 @@ describe("full transcript rows", () => {
 			timestamp,
 		});
 		const latest = failed("overloaded", "2026-08-05T04:00:03.000Z");
-		const rows = buildHistoryRows(
-			[
-				{ role: "user", content: [{ type: "text", text: "Go" }], timestamp: at },
-				failed("overloaded", at),
-				failed("overloaded", "2026-08-05T04:00:02.000Z"),
-				latest,
-				failed("rate limited", "2026-08-05T04:00:04.000Z"),
-			],
-			"full",
-		);
+		const rows = buildHistoryRows([
+			{ role: "user", content: [{ type: "text", text: "Go" }], timestamp: at },
+			failed("overloaded", at),
+			failed("overloaded", "2026-08-05T04:00:02.000Z"),
+			latest,
+			failed("rate limited", "2026-08-05T04:00:04.000Z"),
+		]);
 
 		expect(rows.map(row => (row.kind === "message" ? [row.message.errorMessage, row.repeats] : row.kind))).toEqual([
 			[undefined, undefined],
@@ -413,13 +342,10 @@ describe("full transcript rows", () => {
 	});
 
 	it("preserves an earlier failure after the user starts another turn", () => {
-		const rows = buildHistoryRows(
-			[
-				{ ...assistant([{ type: "text", text: "Partial reply" }]), errorMessage: "network disconnected" },
-				{ role: "user", content: [{ type: "text", text: "Try again" }], timestamp: at },
-			],
-			"full",
-		);
+		const rows = buildHistoryRows([
+			{ ...assistant([{ type: "text", text: "Partial reply" }]), errorMessage: "network disconnected" },
+			{ role: "user", content: [{ type: "text", text: "Try again" }], timestamp: at },
+		]);
 
 		expect(rows).toHaveLength(2);
 		const failed = rows[0];
@@ -429,7 +355,7 @@ describe("full transcript rows", () => {
 	});
 
 	it("keeps the model's prose and folds its commands into one disclosure per phase", () => {
-		const rows = buildHistoryRows(toolRun, "full");
+		const rows = buildHistoryRows(toolRun);
 		expect(rows.map(row => row.kind)).toEqual(["message", "process", "message"]);
 
 		const prose = rows[0];
@@ -446,33 +372,30 @@ describe("full transcript rows", () => {
 	});
 
 	it("renders one marker per narrated phase and aggregates continuation tool state", () => {
-		const phaseRows = buildHistoryRows(
-			[
-				assistant([
-					{ type: "text", text: "Validate the updater." },
-					{ type: "toolCall", id: "call-check", name: "bash", arguments: { command: "bun check" } },
-				]),
-				assistant([
-					{ type: "text", text: "." },
-					{ type: "toolCall", id: "call-format", name: "bash", arguments: { command: "bun format" } },
-				]),
-				assistant([
-					{ type: "thinking", thinking: "The checks passed; launch the audit build." },
-					{ type: "text", text: "Launch the audit build." },
-					{ type: "toolCall", id: "call-build", name: "bash", arguments: { command: "bun run build" } },
-				]),
-				assistant([
-					{ type: "text", text: "." },
-					{ type: "toolCall", id: "call-hub", name: "hub", arguments: { name: "gui-final" } },
-				]),
-				assistant([
-					{ type: "text", text: "." },
-					{ type: "toolCall", id: "call-write", name: "write", arguments: { path: "src/app.ts" } },
-				]),
-				{ role: "custom", customType: "launch-completion", content: "gui-final exited with code 0", timestamp: at },
-			],
-			"full",
-		);
+		const phaseRows = buildHistoryRows([
+			assistant([
+				{ type: "text", text: "Validate the updater." },
+				{ type: "toolCall", id: "call-check", name: "bash", arguments: { command: "bun check" } },
+			]),
+			assistant([
+				{ type: "text", text: "." },
+				{ type: "toolCall", id: "call-format", name: "bash", arguments: { command: "bun format" } },
+			]),
+			assistant([
+				{ type: "thinking", thinking: "The checks passed; launch the audit build." },
+				{ type: "text", text: "Launch the audit build." },
+				{ type: "toolCall", id: "call-build", name: "bash", arguments: { command: "bun run build" } },
+			]),
+			assistant([
+				{ type: "text", text: "." },
+				{ type: "toolCall", id: "call-hub", name: "hub", arguments: { name: "gui-final" } },
+			]),
+			assistant([
+				{ type: "text", text: "." },
+				{ type: "toolCall", id: "call-write", name: "write", arguments: { path: "src/app.ts" } },
+			]),
+			{ role: "custom", customType: "launch-completion", content: "gui-final exited with code 0", timestamp: at },
+		]);
 
 		const markers = buildTimelineMarkers(phaseRows);
 		expect(markers.map(marker => marker?.state ?? null)).toEqual([null, "done", null, "done", "launch"]);
@@ -555,12 +478,12 @@ describe("virtual transcript identity", () => {
 			entryId: "persisted-tool",
 			content: [{ type: "toolCall", id: "call-finalized", name: "read", arguments: { path: "src/a.ts" } }],
 		};
-		const finalizedKey = buildHistoryRowKeys(buildHistoryRows([finalized], "full"));
+		const finalizedKey = buildHistoryRowKeys(buildHistoryRows([finalized]));
 
 		expect(liveKey).toEqual(finalizedKey);
 	});
 
-	it("keeps an explicitly opened or closed live phase separate when compact history absorbs it", () => {
+	it("keeps an explicitly opened or closed live phase separate on finalization", () => {
 		const first: AgentMessage = {
 			role: "assistant",
 			timestamp: 1,
@@ -572,9 +495,9 @@ describe("virtual transcript identity", () => {
 			content: [{ type: "thinking", thinking: "Next phase" }],
 		};
 		const key = processExpansionKey(next);
-		expect(buildHistoryRows([first, next], "compact")).toHaveLength(1);
+		expect(buildHistoryRows([first, next])).toHaveLength(1);
 		for (const expanded of [true, false]) {
-			const rows = buildHistoryRows([first, next], "compact", new Map([[key, expanded]]));
+			const rows = buildHistoryRows([first, next], new Map([[key, expanded]]));
 			expect(rows).toHaveLength(2);
 			expect(buildHistoryRowKeys(rows)[1]).toBe(key);
 		}
@@ -590,14 +513,14 @@ describe("virtual transcript identity", () => {
 			],
 		};
 		const key = processExpansionKey(live);
-		const rows = buildHistoryRows([finalized], "full", new Map([[key, true]]));
+		const rows = buildHistoryRows([finalized], new Map([[key, true]]));
 		const process = rows[1];
 		if (process?.kind !== "process") throw new Error("process row missing");
 		expect(buildHistoryRowKeys(rows)).toEqual([key, `${key}-1`]);
 		expect(processExpansionKey(process.messages[0]!)).toBe(key);
 	});
 
-	it("anchors compact finalization to the first row produced from the live assistant", () => {
+	it("anchors finalization to the first row produced from the live assistant", () => {
 		const cases: AgentMessage[] = [
 			{
 				id: "assistant-thinking",
@@ -618,39 +541,33 @@ describe("virtual transcript identity", () => {
 
 		for (const message of cases) {
 			const [liveKey] = buildTranscriptRowKeys([{ kind: "streaming", message }]);
-			const [firstFinalizedKey] = buildHistoryRowKeys(buildHistoryRows([message], "compact"));
+			const [firstFinalizedKey] = buildHistoryRowKeys(buildHistoryRows([message]));
 			expect(firstFinalizedKey).toBe(liveKey);
 		}
 	});
 
 	it("keeps existing row keys stable when a new message is inserted before them", () => {
-		const existingRows = buildHistoryRows(
-			[assistant([{ type: "text", text: "First" }]), assistant([{ type: "text", text: "Second" }])],
-			"full",
-		);
+		const existingRows = buildHistoryRows([
+			assistant([{ type: "text", text: "First" }]),
+			assistant([{ type: "text", text: "Second" }]),
+		]);
 		const existingKeys = buildHistoryRowKeys(existingRows);
-		const prependedRows = buildHistoryRows(
-			[
-				{ role: "user", content: [{ type: "text", text: "Prompt" }], timestamp: "2026-08-05T03:59:59.000Z" },
-				assistant([{ type: "text", text: "First" }]),
-				assistant([{ type: "text", text: "Second" }]),
-			],
-			"full",
-		);
+		const prependedRows = buildHistoryRows([
+			{ role: "user", content: [{ type: "text", text: "Prompt" }], timestamp: "2026-08-05T03:59:59.000Z" },
+			assistant([{ type: "text", text: "First" }]),
+			assistant([{ type: "text", text: "Second" }]),
+		]);
 		expect(buildHistoryRowKeys(prependedRows).slice(1)).toEqual(existingKeys);
 	});
 });
 
 describe("conversation navigation anchors", () => {
 	it("indexes only user-authored turns and keeps their rendered row targets", () => {
-		const rows = buildHistoryRows(
-			[
-				{ role: "user", content: [{ type: "text", text: "  First\nquestion  " }], timestamp: 100 },
-				assistant([{ type: "text", text: "First answer" }]),
-				{ role: "user", content: [{ type: "text", text: "Second question" }], timestamp: 300 },
-			],
-			"full",
-		);
+		const rows = buildHistoryRows([
+			{ role: "user", content: [{ type: "text", text: "  First\nquestion  " }], timestamp: 100 },
+			assistant([{ type: "text", text: "First answer" }]),
+			{ role: "user", content: [{ type: "text", text: "Second question" }], timestamp: 300 },
+		]);
 		const keys = buildHistoryRowKeys(rows);
 
 		expect(buildConversationAnchors(rows, keys)).toEqual([
@@ -674,10 +591,9 @@ describe("conversation navigation anchors", () => {
 	});
 
 	it("bounds long prompt previews without changing their target row", () => {
-		const rows = buildHistoryRows(
-			[{ role: "user", content: [{ type: "text", text: "SQL ".repeat(100) }], timestamp: 100 }],
-			"full",
-		);
+		const rows = buildHistoryRows([
+			{ role: "user", content: [{ type: "text", text: "SQL ".repeat(100) }], timestamp: 100 },
+		]);
 		const [anchor] = buildConversationAnchors(rows, buildHistoryRowKeys(rows));
 
 		expect(anchor?.rowIndex).toBe(0);
@@ -814,16 +730,13 @@ describe("locating a message to open at", () => {
 	];
 
 	it("finds a message's own row, or the folded group that has to open to show it", () => {
-		const compact = buildHistoryRows(transcript, "compact");
-		expect(locateEntryRow(compact, "u1")).toEqual({ index: 0, kind: "message" });
-		expect(locateEntryRow(compact, "a1")).toEqual({ index: 1, kind: "process" });
-		expect(locateEntryRow(compact, "a2")).toEqual({ index: 2, kind: "message" });
-
-		const full = buildHistoryRows(transcript, "full");
-		expect(locateEntryRow(full, "a1")?.kind).toBe("message");
+		const rows = buildHistoryRows(transcript);
+		expect(locateEntryRow(rows, "u1")).toEqual({ index: 0, kind: "message" });
+		expect(locateEntryRow(rows, "a1")).toEqual({ index: 1, kind: "message" });
+		expect(locateEntryRow(rows, "a2")).toEqual({ index: 3, kind: "message" });
 	});
 
 	it("reports a message the open branch does not contain", () => {
-		expect(locateEntryRow(buildHistoryRows(transcript, "compact"), "elsewhere")).toBeNull();
+		expect(locateEntryRow(buildHistoryRows(transcript), "elsewhere")).toBeNull();
 	});
 });

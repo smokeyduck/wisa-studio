@@ -34,6 +34,7 @@ import { TabBar } from "./components/layout/TabBar";
 import { TitleBar } from "./components/layout/TitleBar";
 import { UpdateBanner } from "./components/layout/UpdateBanner";
 import { PluginCatalogProvider } from "./components/panels/plugins/use-plugin-catalog";
+import { AppPluginBootstrap, AppPluginSlot, AppPluginWorkspace } from "./components/plugins/AppPluginHost";
 import { useAwaitingConfirmation } from "./hooks/use-awaiting-confirmation";
 import { useExtensionUi } from "./hooks/use-extension-ui";
 import { useLearnedSkillsSync } from "./hooks/use-learned-skills";
@@ -49,7 +50,6 @@ import { restartSidecarFromGui, retryFailedTurn, runSessionCommand } from "./lib
 import {
 	hydrateDisplayPreferences,
 	readDisplayPreference,
-	saveGuiPreference,
 	setDisplayPreference,
 	useDisplayPreference,
 } from "./lib/display-preferences";
@@ -58,6 +58,7 @@ import { useLang, useT } from "./lib/i18n";
 import { isImeKeyEvent } from "./lib/ime";
 import { chordFromEvent, compileKeymap, KEYMAP_ACTION_BY_ID, KEYMAP_ACTIONS, type KeymapActionId } from "./lib/keymap";
 import { abortActiveTurn, restoreQueuedMessages } from "./lib/messages";
+import { cancelWisaProviderConnection, completeWisaProviderConnection } from "./lib/model-preference";
 import { watchPluginActivation } from "./lib/plugin-activation";
 import { prewarmDictation } from "./lib/stt-prewarm";
 import { closeActiveTab } from "./lib/tab-close";
@@ -74,10 +75,12 @@ import {
 	resolveThemeSelection,
 } from "./lib/themes";
 import { startVoiceAutoSpeak } from "./lib/voice";
+import { readWelcomePreferences } from "./lib/welcome";
 import { initCustomThemes } from "./stores/custom-themes";
 import { connectFileDraftGuard } from "./stores/file-drafts";
 import { openHandoffDialog } from "./stores/fork-handoff";
 import { useModelStore } from "./stores/model";
+import { usePluginStudioStore } from "./stores/plugin-studio";
 import { useSchedulerStore } from "./stores/scheduler";
 import { useSessionStore } from "./stores/session";
 import { SessionRuntimeProvider } from "./stores/session-runtime-context";
@@ -130,6 +133,7 @@ const PrCenterWindow = lazy(() =>
 	import("./components/panels/PrCenterWindow").then(m => ({ default: m.PrCenterWindow })),
 );
 const PluginsWindow = lazy(() => import("./components/panels/PluginsWindow").then(m => ({ default: m.PluginsWindow })));
+const PluginStudio = lazy(() => import("./components/panels/PluginStudio").then(m => ({ default: m.PluginStudio })));
 const TemplatesWindow = lazy(() =>
 	import("./components/panels/TemplatesWindow").then(m => ({ default: m.TemplatesWindow })),
 );
@@ -265,6 +269,7 @@ export function App() {
 	const statsDashboardOpen = useUiStore(s => s.statsDashboardOpen);
 	const closeStatsDashboard = useUiStore(s => s.closeStatsDashboard);
 	const feedbackOpen = useUiStore(s => s.feedbackOpen);
+	const pluginStudioOpen = usePluginStudioStore(s => s.open);
 	const modelCompareOpen = useUiStore(s => s.modelCompareOpen);
 	const closeModelCompare = useUiStore(s => s.closeModelCompare);
 	const benchmarkOpen = useUiStore(s => s.benchmarkOpen);
@@ -310,11 +315,12 @@ export function App() {
 				"thinkingExpanded",
 				"sidebarQuotas",
 				"confirmSessionDelete",
-				"transcriptDetail",
 				"tabWidth",
 				"tabRows",
 				"collapseLargePastes",
 				"panelTab",
+				"defaultPanelTab",
+				"welcome",
 			] as const) {
 				if (next[key] !== previous[key]) changedPreferences.add(key);
 			}
@@ -326,6 +332,9 @@ export function App() {
 				if (cancelled) return;
 				const prefs = (raw ?? {}) as Partial<Record<string, unknown>>;
 				hydrateDisplayPreferences(prefs.displayPreferences);
+				if (!changedPreferences.has("welcome")) {
+					useUiStore.setState({ welcome: readWelcomePreferences(prefs.welcome) });
+				}
 				const selection = await getPersistedThemeSelection(prefs);
 				if (cancelled) return;
 				if (getThemeSelectionVersion() === initialThemeVersion) {
@@ -364,16 +373,6 @@ export function App() {
 					useUiStore.setState({ sidebarQuotas: prefs.sidebarQuotas });
 				}
 				if (
-					(prefs.transcriptDetail === "compact" || prefs.transcriptDetail === "full") &&
-					!changedPreferences.has("transcriptDetail")
-				) {
-					useUiStore.setState({ transcriptDetail: prefs.transcriptDetail });
-				} else if (!changedPreferences.has("transcriptDetail")) {
-					// Never chosen: the compact transcript is the product default. The
-					// write is the marker, so a later Full pick survives restarts.
-					void saveGuiPreference("transcriptDetail", "compact", () => {});
-				}
-				if (
 					(prefs.tabWidth === "compact" || prefs.tabWidth === "default" || prefs.tabWidth === "wide") &&
 					!changedPreferences.has("tabWidth")
 				) {
@@ -387,18 +386,14 @@ export function App() {
 				}
 				// Restore the default workspace panel tab (written by Settings → GUI).
 				if (
-					!changedPreferences.has("panelTab") &&
+					!changedPreferences.has("defaultPanelTab") &&
 					typeof prefs.defaultPanelTab === "string" &&
 					["diff", "files"].includes(prefs.defaultPanelTab)
 				) {
 					useUiStore.setState({
-						panelTab: prefs.defaultPanelTab as PanelTab,
+						...(!changedPreferences.has("panelTab") ? { panelTab: prefs.defaultPanelTab as PanelTab } : {}),
 						defaultPanelTab: prefs.defaultPanelTab as PanelTab,
 					});
-				} else if (!changedPreferences.has("panelTab")) {
-					// Never chosen: Changes is the product default, and the stored
-					// preference is the marker, so a later Files pick survives.
-					void saveGuiPreference("defaultPanelTab", "diff", () => {});
 				}
 			})
 			.catch(() => {})
@@ -473,10 +468,11 @@ export function App() {
 				// The key is in models.yml already; reload so the picker lists the
 				// gateway's models without the user opening settings.
 				toast({ variant: "success", title: t("wisaAuth.connected"), message: t("wisaAuth.connectedDesc") });
-				await useModelStore.getState().refreshProviders(true);
+				await completeWisaProviderConnection(() => useModelStore.getState().refreshProviders(true));
 				return;
 			}
 			if (link.action === "wisa-failed") {
+				cancelWisaProviderConnection();
 				toast({ variant: "error", title: t("wisaAuth.failed"), message: link.reason });
 				return;
 			}
@@ -688,7 +684,6 @@ export function App() {
 				}
 				return;
 			}
-
 
 			// Remappable chords (B3): one O(1) lookup in the compiled keymap. The
 			// overlayOpen / defaultPrevented / [role=dialog] guards apply exactly
@@ -953,6 +948,7 @@ export function App() {
 			data-sidebar={sidebarVisible ? "open" : "closed"}
 		>
 			{focusedRuntime && <FocusedSessionEffects />}
+			<AppPluginBootstrap />
 			{sidebarVisible && <Sidebar />}
 
 			<main className="omp-workspace-main relative flex min-w-0 flex-1 flex-col">
@@ -964,7 +960,11 @@ export function App() {
 						<ConfigWarningsBanner />
 						<UpdateBanner />
 					</div>
-					<SplitWorkspace />
+					<AppPluginWorkspace>
+						<AppPluginSlot slot="workspace.header" />
+						<SplitWorkspace />
+						<AppPluginSlot slot="workspace.footer" />
+					</AppPluginWorkspace>
 				</div>
 				{workspace && (
 					<div className="omp-workspace-page min-h-0 min-w-0 flex-1" data-workspace-page="">
@@ -1027,6 +1027,9 @@ export function App() {
 				</MountOnDemand>
 				<MountOnDemand open={themeEditorOpen}>
 					<ThemeEditorDialog />
+				</MountOnDemand>
+				<MountOnDemand open={pluginStudioOpen}>
+					<PluginStudio />
 				</MountOnDemand>
 				{importDialogOpen && <ImportForeignDialog />}
 				{composerEditorOpen && <ComposerEditorDialog />}

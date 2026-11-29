@@ -153,8 +153,8 @@ describe("MessageBubble built-in style reminders", () => {
 			</I18nProvider>,
 		);
 
-	it.each(["full", "compact"] as const)("does not reserve a %s transcript row or render a bubble", detail => {
-		expect(buildHistoryRows([context], detail)).toEqual([]);
+	it("does not reserve a transcript row or render a bubble", () => {
+		expect(buildHistoryRows([context])).toEqual([]);
 		expect(render(context)).toBe("");
 	});
 
@@ -201,7 +201,7 @@ describe("MessageBubble todo reminder", () => {
 		}
 	});
 
-	it.each(["full", "compact"] as const)("fits reply actions on the reminder's last line in %s mode", detail => {
+	it("fits reply actions on the reminder's last line", () => {
 		const reply: AgentMessage = {
 			role: "assistant",
 			entryId: "reply",
@@ -214,7 +214,7 @@ describe("MessageBubble todo reminder", () => {
 			content:
 				"<system-reminder>\nYou stopped with 1 incomplete todo item(s):\n- Check CHANGELOG.md\n\nPlease continue working on these tasks or mark them complete if finished.\n(Reminder 1/3)\n</system-reminder>",
 		};
-		const rows = buildHistoryRows([reply, notice], detail);
+		const rows = buildHistoryRows([reply, notice]);
 		expect(rows).toHaveLength(1);
 		expect(locateEntryRow(rows, "notice")).toEqual({ index: 0, kind: "message" });
 		const row = rows[0];
@@ -227,7 +227,7 @@ describe("MessageBubble todo reminder", () => {
 		const rendered = parseHTML(html).document;
 		const attempt = [...rendered.querySelectorAll("p")].find(p => p.textContent === "Reminder 1/3");
 		expect(attempt?.parentElement?.querySelector('button[title="Copy message text"]')).toBeTruthy();
-		expect(buildHistoryRows([reply, { role: "user", content: "Next turn" }, notice], detail)).toHaveLength(3);
+		expect(buildHistoryRows([reply, { role: "user", content: "Next turn" }, notice])).toHaveLength(3);
 	});
 });
 

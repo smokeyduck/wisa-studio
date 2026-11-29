@@ -163,7 +163,7 @@ export const RU_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"1000 lines": "1000 строк",
 	Stable: "Стабильный",
 	Canary: "Канареечный",
-	"Don't check for plugin updates": "Не проверять обновления Plugins",
+	"Don't check for plugin updates": "Не проверять обновления пакетов агента",
 	Notify: "Уведомлять",
 	"Check on startup and notify when updates are available": "Проверять при запуске и сообщать о доступных обновлениях",
 	"Check on startup and auto-install updates": "Проверять при запуске и автоматически устанавливать обновления",

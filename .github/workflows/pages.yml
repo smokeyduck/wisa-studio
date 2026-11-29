@@ -11,6 +11,11 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "scripts/build-site.mjs"
+      - "package.json"
+      - "bun.lock"
+      - "src/renderer/assets/wisa-mark.png"
+      - "resources/icon.png"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -31,10 +36,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun test site/site.test.js
+      - run: bun run build:site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist/site
       - id: deployment
         uses: actions/deploy-pages@v4
         with:

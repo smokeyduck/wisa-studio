@@ -9,13 +9,16 @@ import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RpcResponse } from "../../shared/rpc-types";
 import { beginTabRoute, resetTabRoute, settleTabRoute } from "./tab-routing";
-import { markCustomThemeTokens } from "./theme";
+import { markCustomThemeTokens, THEME_BACKGROUND_STORAGE_KEY, THEME_SCHEME_STORAGE_KEY } from "./theme";
 import {
 	applyPluginThemeOverlay,
 	applyThemeByName,
 	clearPluginThemes,
+	getPersistedThemeSelection,
 	initAgentThemeSync,
 	refreshPluginThemes,
+	resolveThemeSelection,
+	THEME_TOKEN_KEYS,
 	THEMES,
 	validatePluginThemeTokens,
 } from "./themes";
@@ -91,6 +94,77 @@ describe("validatePluginThemeTokens", () => {
 });
 
 describe("applyPluginThemeOverlay", () => {
+	it("follows the system after preferences are cleared, replacing the remembered light canvas", async () => {
+		const remembered = new Map([
+			[THEME_SCHEME_STORAGE_KEY, "light"],
+			[THEME_BACKGROUND_STORAGE_KEY, "#f5f4f1"],
+		]);
+		const set = vi.fn();
+		vi.stubGlobal("window", {
+			matchMedia: () => ({ matches: true }),
+			omp: { prefs: { get: vi.fn(async () => undefined), set } },
+		});
+		vi.stubGlobal("localStorage", {
+			setItem: (key: string, value: string) => remembered.set(key, value),
+			removeItem: (key: string) => remembered.delete(key),
+		});
+		applyThemeByName("light", { persist: false });
+		const selection = await getPersistedThemeSelection();
+		expect(await getPersistedThemeSelection({})).toBe(selection);
+		applyThemeByName(selection, { persist: false, remember: true });
+		expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+		expect(remembered.get(THEME_SCHEME_STORAGE_KEY)).toBe("system");
+		expect(remembered.has(THEME_BACKGROUND_STORAGE_KEY)).toBe(false);
+		expect(set).not.toHaveBeenCalled();
+	});
+
+	it("persists the community selection and restores its whole palette at boot without rewriting preferences", async () => {
+		const prefs: Record<string, unknown> = { theme: "light", themeName: "light" };
+		const get = vi.fn(async (key: string) => prefs[key]);
+		const set = vi.fn(async (key: string, value: unknown) => {
+			prefs[key] = value;
+		});
+		const remembered = new Map<string, string>();
+		vi.stubGlobal("window", { omp: { prefs: { get, set } } });
+		vi.stubGlobal("localStorage", {
+			setItem: (key: string, value: string) => remembered.set(key, value),
+			removeItem: (key: string) => remembered.delete(key),
+			getItem: (key: string) => remembered.get(key) ?? null,
+		});
+		const selection = "community:solar-wind";
+		const theme = resolveThemeSelection(selection);
+		applyThemeByName(selection);
+		expect(set).toHaveBeenCalledWith("themeName", selection);
+		expect(set).toHaveBeenCalledWith("theme", theme.scheme);
+		expect(remembered.get(THEME_BACKGROUND_STORAGE_KEY)).toBe(theme.tokens["--omp-bg-primary"]);
+		expect(remembered.get(THEME_SCHEME_STORAGE_KEY)).toBe(theme.scheme);
+		// A fresh renderer first has its stylesheet default, then hydrates the stored ID.
+		applyThemeByName("light", { persist: false });
+		set.mockClear();
+		applyThemeByName(await getPersistedThemeSelection(), { persist: false });
+		expect(set).not.toHaveBeenCalled();
+		for (const key of THEME_TOKEN_KEYS) {
+			expect(document.documentElement.style.getPropertyValue(key), key).toBe(theme.tokens[key]);
+		}
+	});
+
+	it("restores the current community base after an overlay and a scene change", () => {
+		applyThemeByName("community:earth-at-night", { persist: false });
+		applyPluginThemeOverlay({ mdCode: "#00ff00" });
+		applyThemeByName("community:solar-wind", { persist: false });
+		expect(document.documentElement.style.getPropertyValue("--omp-md-code")).toBe("#00ff00");
+		applyPluginThemeOverlay(null);
+		for (const key of THEME_TOKEN_KEYS) {
+			expect(document.documentElement.style.getPropertyValue(key), key).toBe(
+				resolveThemeSelection("community:solar-wind").tokens[key],
+			);
+		}
+		applyThemeByName("dark", { persist: false });
+		for (const key of THEME_TOKEN_KEYS) {
+			expect(document.documentElement.style.getPropertyValue(key), key).toBe(THEMES.dark.tokens[key]);
+		}
+	});
+
 	it("rejects a plugin response invalidated by leaving its task", async () => {
 		const pending = Promise.withResolvers<RpcResponse>();
 		vi.stubGlobal("window", { omp: { rpc: { getGuiThemes: () => pending.promise } } });

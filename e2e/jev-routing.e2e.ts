@@ -53,14 +53,15 @@ for (const language of ["en", "vi"] as const) {
 		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 		const app = await electron.launch({ args: [path.resolve("out/main/index.js"), project], env });
 		try {
-			const page = await app.firstWindow();
+			await expect.poll(() => app.windows().some(page => page.url().endsWith("/renderer/index.html"))).toBe(true);
+			const page = app.windows().find(page => page.url().endsWith("/renderer/index.html"))!;
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
 			await page.waitForFunction(() => window.omp?.rpc != null);
 			await expect
 				.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status)
 				.toBe("ready");
-			await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 900));
+			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 900));
 			const initial = await page.evaluate(() => window.omp.rpc.getState());
 			const openRoles = async () => {
 				await page.locator("[data-command-center-entry]").click();
@@ -143,7 +144,7 @@ for (const language of ["en", "vi"] as const) {
 			await expect(picker.getByRole("option").first()).toBeFocused();
 			await picker.getByRole("option").first().press("Escape");
 			await expect(picker).toHaveCount(0);
-			await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(760, 900));
+			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(760, 900));
 			const content = page.locator(".omp-docked-page-content");
 			await expect.poll(() => content.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
 			await page.screenshot({

@@ -1,14 +1,48 @@
 import { describe, expect, it } from "vitest";
 import type { AgentMessage, SessionStats } from "../../../shared/rpc-types";
-import { prepareSessionExecutionDuration, sessionCacheHitPercent } from "./session-metrics";
+import { createToolTimingSelector, prepareSessionExecutionDuration, sessionCacheUsage } from "./session-metrics";
 
 const stats = {
 	tokens: { input: 100, output: 20, reasoning: 0, cacheRead: 300, cacheWrite: 100, total: 520 },
 } as SessionStats;
 
 describe("session metrics", () => {
-	it("uses the shared cache-hit formula", () => {
-		expect(sessionCacheHitPercent(stats)).toBe(60);
+	it("keeps timing snapshots stable for payload deltas but replaces them for timing, key and reset changes", () => {
+		const select = createToolTimingSelector();
+		const tool = { startTime: 1_000, endTime: null as number | null, partialResult: "first", streamingArgs: "{" };
+		const initial = select({ activeTools: new Map([["a", tool]]) });
+		expect(select({ activeTools: new Map([["a", { ...tool, partialResult: "next", streamingArgs: "{}" }]]) })).toBe(
+			initial,
+		);
+		const settled = select({ activeTools: new Map([["a", { ...tool, endTime: 4_000 }]]) });
+		expect(settled).not.toBe(initial);
+		expect(initial.get("a")?.endTime).toBeNull();
+		expect(settled.get("a")?.endTime).toBe(4_000);
+		const restarted = select({ activeTools: new Map([["a", { ...tool, startTime: 2_000 }]]) });
+		expect(restarted).not.toBe(settled);
+		const switched = select({ activeTools: new Map([["b", tool]]) });
+		expect(switched.has("a")).toBe(false);
+		expect(switched.has("b")).toBe(true);
+		const cleared = select({ activeTools: new Map() });
+		expect(cleared.size).toBe(0);
+		expect(select({ activeTools: new Map() })).toBe(cleared);
+	});
+	it("reports read hits and new writes as shares of input, excluding output", () => {
+		expect(sessionCacheUsage(stats)).toEqual({ read: 300, write: 100, readPercent: 60, writePercent: 20 });
+		expect(sessionCacheUsage(null)).toBeNull();
+		expect(
+			sessionCacheUsage({ ...stats, tokens: { ...stats.tokens, input: 0, cacheRead: 0, cacheWrite: 0 } }),
+		).toEqual({ read: 0, write: 0, readPercent: null, writePercent: null });
+	});
+
+	it("uses journal totals after compaction instead of mixing scopes", () => {
+		const history = { input: 10, output: 500, cacheRead: 80, cacheWrite: 10 } as NonNullable<SessionStats["history"]>;
+		expect(sessionCacheUsage({ ...stats, history })).toEqual({
+			read: 80,
+			write: 10,
+			readPercent: 80,
+			writePercent: 10,
+		});
 	});
 
 	it("counts model and tool wall time without double-counting parallel work", () => {

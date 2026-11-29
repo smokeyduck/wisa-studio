@@ -20,6 +20,7 @@
  * theme, re-synced on config_update frames and data-theme flips.
  */
 
+import { communityTheme } from "../../shared/community-themes";
 import type { RpcThemeColorsResult } from "../../shared/rpc-types";
 import { saveGuiPreference } from "./display-preferences";
 import { acceptsActiveTabEvents, onActiveTabRouteSettled, onActiveTabRouteState } from "./tab-routing";
@@ -31,6 +32,7 @@ import {
 	THEME_BACKGROUND_STORAGE_KEY,
 	THEME_SCHEME_STORAGE_KEY,
 } from "./theme";
+import { generateTheme, schemeForBackground } from "./theme-generator";
 
 /** Canonical token keys, in stylesheet order. Every theme defines all of them. */
 export const THEME_TOKEN_KEYS = [
@@ -1713,16 +1715,47 @@ export type ThemeName = keyof typeof THEMES;
 /** A theme file in the custom themes folder, by file name without `.json`. */
 export type CustomThemeSelection = `custom:${string}`;
 
-/** A picker selection: a named theme, a custom theme file, or "system" to follow the OS. */
-export type ThemeSelection = ThemeName | CustomThemeSelection | "system";
+/** A bundled video and its matching, complete UI palette. */
+export type CommunityThemeSelection = `community:${string}`;
+
+/** A picker selection, including bundled community palettes and user theme files. */
+export type ThemeSelection = ThemeName | CustomThemeSelection | CommunityThemeSelection | "system";
 
 export function isCustomThemeSelection(value: string): value is CustomThemeSelection {
 	return value.startsWith("custom:") && value.length > "custom:".length;
 }
 
+export function isCommunityThemeSelection(value: string): value is CommunityThemeSelection {
+	return value.startsWith("community:") && communityTheme(value.slice("community:".length)) !== undefined;
+}
+
+/** Lazy generation keeps the registry initialized before the generator reads its built-in bases. */
+const communityThemes = new Map<CommunityThemeSelection, ThemeDefinition>();
+
+function resolveCommunityTheme(selection: CommunityThemeSelection): ThemeDefinition {
+	const cached = communityThemes.get(selection);
+	if (cached) return cached;
+	const entry = communityTheme(selection.slice("community:".length));
+	if (!entry) return THEMES.dark;
+	const scheme = schemeForBackground(entry.palette.background);
+	const generated = generateTheme({ extends: scheme, scheme, tokens: THEMES[scheme].tokens }, entry.palette);
+	const theme: ThemeDefinition = {
+		label: entry.name,
+		description: entry.author,
+		scheme: generated.scheme,
+		tokens: generated.tokens,
+	};
+	communityThemes.set(selection, theme);
+	return theme;
+}
+
 export function isThemeSelection(value: unknown): value is ThemeSelection {
 	return (
-		typeof value === "string" && (value === "system" || Object.hasOwn(THEMES, value) || isCustomThemeSelection(value))
+		typeof value === "string" &&
+		(value === "system" ||
+			Object.hasOwn(THEMES, value) ||
+			isCustomThemeSelection(value) ||
+			isCommunityThemeSelection(value))
 	);
 }
 
@@ -1760,10 +1793,11 @@ export function setCustomThemes(themes: ReadonlyMap<CustomThemeSelection, ThemeD
  */
 export function resolveThemeSelection(selection: ThemeSelection): ThemeDefinition {
 	if (selection === "system") return THEMES[resolveTheme("system")];
+	if (isCommunityThemeSelection(selection)) return resolveCommunityTheme(selection);
 	if (isCustomThemeSelection(selection)) {
 		return customThemes.get(selection) ?? THEMES[resolveTheme(readPrepaintThemeMode())];
 	}
-	return THEMES[selection];
+	return THEMES[selection as ThemeName] ?? THEMES.dark;
 }
 
 /**
@@ -1846,12 +1880,12 @@ function showSelection(selection: ThemeSelection): ThemeDefinition | null | unde
 /**
  * Reads the persisted selection: the `themeName` pref first, then the legacy
  * `theme` pref (dark/light/system written by older builds and the settings
- * window), falling back to "light" — the historical store default.
+ * window), following the OS when neither preference contains a valid choice.
  */
 export async function getPersistedThemeSelection(prefs?: Readonly<Record<string, unknown>>): Promise<ThemeSelection> {
 	if (prefs) {
 		if (isThemeSelection(prefs.themeName)) return prefs.themeName;
-		return isThemeSelection(prefs.theme) ? prefs.theme : "light";
+		return isThemeSelection(prefs.theme) ? prefs.theme : "system";
 	}
 	try {
 		const named = await window.omp.prefs.get("themeName");
@@ -1861,7 +1895,7 @@ export async function getPersistedThemeSelection(prefs?: Readonly<Record<string,
 	} catch {
 		// prefs IPC unavailable (tests, storybook) — use the default.
 	}
-	return "light";
+	return "system";
 }
 
 /**

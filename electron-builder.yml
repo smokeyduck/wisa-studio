@@ -19,6 +19,8 @@ extraResources:
     to: studio-agent.yml
   - from: resources/notch-agent-hook.cjs
     to: notch-agent-hook.cjs
+  - from: resources/community-themes
+    to: community-themes
   - from: .
     to: licenses
     filter: [LICENSE, NOTICE, LICENSE-SCOPE.md, LICENSE-POLYFORM-STRICT]

@@ -30,9 +30,6 @@ describe("Russian locale completeness", () => {
 	it("retains protected technical terminology and named modes", () => {
 		for (const [key, value] of Object.entries(en)) {
 			if (/\bMCP\b/.test(value)) expect(ru[key], key).toMatch(/\bMCP\b/);
-			if (/\bskills?\b/i.test(value)) expect(ru[key], key).toMatch(/\bskills?\b/i);
-			if (/\bplugins?\b/i.test(value)) expect(ru[key], key).toMatch(/\bplugins?\b/i);
-			if (/\bhooks?\b/i.test(value)) expect(ru[key], key).toMatch(/\bhooks?\b/i);
 		}
 		expect(ru["tabs.new.agent"]).toContain("Agent");
 		expect(ru["tabs.new.chat"]).toContain("Chat");

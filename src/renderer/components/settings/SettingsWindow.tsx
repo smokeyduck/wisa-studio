@@ -31,6 +31,7 @@ import {
 	Folder,
 	HardDriveDownload,
 	HelpCircle,
+	Info,
 	Keyboard,
 	Network,
 	RefreshCw,
@@ -78,12 +79,14 @@ import { Button, ConfirmDialog, Input, Spinner, type TabItem, TextArea } from ".
 import { isTopmostDialog, registerDialogLayer } from "../common/dialog-layer";
 import { ExtensionSettingsPage } from "../panels/ExtensionsPanel";
 import { InventorySettingsPage, type TabId as InventoryTabId } from "../panels/InventoryPanel";
+import { AboutSettingsPage } from "./AboutSettingsPage";
 import { AgentNotchSettings } from "./AgentNotchSettings";
 import { ConfigEditorSetting } from "./ConfigEditorSetting";
 import { ArrayChipEditor } from "./editors/ArrayChipEditor";
 import { RadioGroup } from "./editors/RadioGroup";
 import { Section } from "./editors/Section";
 import { Toggle } from "./editors/Toggle";
+import { NetworkLookupSetting } from "./NetworkLookupSetting";
 import { AdvancedTab } from "./pages/AdvancedTab";
 import { SchemaTabContent } from "./pages/SchemaTabContent";
 import { ShortcutsSettingsPage } from "./ShortcutsSettingsPage";
@@ -97,6 +100,7 @@ import {
 	resolveSettingsTarget,
 } from "./settings-schema-utils";
 import {
+	ABOUT_TAB_ID,
 	ADVANCED_TAB_ID,
 	APP_HELP_DESTINATIONS,
 	APP_HELP_TAB_ID,
@@ -133,6 +137,7 @@ const SETTINGS_NAV_ICONS: Record<string, typeof SlidersHorizontal> = {
 	[UPDATES_TAB_ID]: HardDriveDownload,
 	[SHORTCUTS_TAB_ID]: Keyboard,
 	[APP_HELP_TAB_ID]: HelpCircle,
+	[ABOUT_TAB_ID]: Info,
 	[NOTCH_TAB_ID]: SlidersHorizontal,
 	model: Cpu,
 	providers: Network,
@@ -298,7 +303,6 @@ export function SettingsWindow() {
 	const setPanelTab = useUiStore(state => state.setPanelTab);
 	const setNotifications = useUiStore(state => state.setNotifications);
 	const setNotificationsWhenFocused = useUiStore(state => state.setNotificationsWhenFocused);
-	const setTranscriptDetail = useUiStore(state => state.setTranscriptDetail);
 	const fontSize = useUiStore(state => state.fontSize);
 	const compactDensity = useUiStore(state => state.compactDensity);
 	const colorBlindMode = useUiStore(state => state.colorBlindMode);
@@ -311,7 +315,6 @@ export function SettingsWindow() {
 	const thinkingExpanded = useUiStore(state => state.thinkingExpanded);
 	const sidebarQuotas = useUiStore(state => state.sidebarQuotas);
 	const confirmSessionDelete = useUiStore(state => state.confirmSessionDelete);
-	const transcriptDetail = useUiStore(state => state.transcriptDetail);
 	const tabWidth = useUiStore(state => state.tabWidth);
 	const tabRows = useUiStore(state => state.tabRows);
 	const collapseLargePastes = useUiStore(state => state.collapseLargePastes);
@@ -595,9 +598,6 @@ export function SettingsWindow() {
 	};
 	const applySidebarQuotas = (next: boolean) => {
 		return saveGuiPreference("sidebarQuotas", next, () => useUiStore.getState().setSidebarQuotas(next));
-	};
-	const applyTranscriptDetail = (next: typeof transcriptDetail) => {
-		void saveGuiPreference("transcriptDetail", next, () => setTranscriptDetail(next));
 	};
 	const applyDisplayPreference = (key: "compactDensity" | "colorBlindMode" | "followAgentTheme", value: boolean) => {
 		return saveGuiPreference(key, value, () => useUiStore.setState({ [key]: value }));
@@ -1053,6 +1053,7 @@ export function SettingsWindow() {
 										{tab === SSH_TAB_ID && <SshSettingsPage />}
 										{tab === UPDATES_TAB_ID && <UpdatesSettingsPage />}
 										{tab === SHORTCUTS_TAB_ID && <ShortcutsSettingsPage />}
+										{tab === ABOUT_TAB_ID && <AboutSettingsPage />}
 										{tab === APP_HELP_TAB_ID && (
 											<ul className="space-y-2">
 												{APP_HELP_DESTINATIONS.map(item => (
@@ -1298,6 +1299,7 @@ export function SettingsWindow() {
 														}
 													/>
 												</Section>
+												<NetworkLookupSetting />
 												<Section
 													id="setting-gui-thinkingExpanded"
 													title={t("settings.gui.thinkingExpanded")}
@@ -1308,28 +1310,6 @@ export function SettingsWindow() {
 														description={t("settings.gui.thinkingExpandedDesc")}
 														label={t("settings.gui.thinkingExpanded")}
 														onChange={applyThinkingExpanded}
-													/>
-												</Section>
-												<Section
-													id="setting-gui-transcriptDetail"
-													title={t("settings.gui.transcriptDetail")}
-												>
-													<RadioGroup
-														name="transcriptDetail"
-														onChange={applyTranscriptDetail}
-														options={[
-															{
-																value: "compact",
-																label: t("settings.gui.transcript.compact"),
-																description: t("settings.gui.transcript.compactDesc"),
-															},
-															{
-																value: "full",
-																label: t("settings.gui.transcript.full"),
-																description: t("settings.gui.transcript.fullDesc"),
-															},
-														]}
-														value={transcriptDetail}
 													/>
 												</Section>
 												<Section id="setting-gui-lineNumbers" title={t("codeblock.title")}>
@@ -1630,7 +1610,7 @@ export function SettingsWindow() {
 										))}
 									</>
 								)}
-								{!managementTab && tab !== APP_HELP_TAB_ID && tab !== NOTCH_TAB_ID && (
+								{!managementTab && tab !== APP_HELP_TAB_ID && tab !== ABOUT_TAB_ID && tab !== NOTCH_TAB_ID && (
 									<div className="mt-8 border-t border-(--omp-border-muted) pt-4">
 										<span className="text-omp-sm text-(--omp-dim)">{t("settings.applyImmediately")}</span>
 									</div>

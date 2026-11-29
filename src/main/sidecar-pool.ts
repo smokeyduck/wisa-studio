@@ -38,6 +38,7 @@ import {
 	type IpcTabStatusPayload,
 	type IpcTabWorktree,
 } from "../shared/ipc-types";
+import type { NotchSessionPhase } from "../shared/notch-session";
 import {
 	type AgentSessionEvent,
 	type AvailableCommand,
@@ -58,6 +59,7 @@ import {
 	type RpcDictationFrame,
 	type RpcLiveFrame,
 	type RpcResponse,
+	type RpcSessionState,
 	type RpcTerminalFrame,
 	type SessionInfoUpdateFrame,
 	type SessionSettledFrame,
@@ -100,6 +102,7 @@ interface PoolEntry {
 	sidecar: SidecarManager;
 	tabId: string;
 	win: BrowserWindow;
+	onWindowClosed?: () => void;
 	/** win.webContents.id, cached at acquire — safe to read after the window is destroyed. */
 	winId: number;
 	/** Session kind: "agent" (default) or "chat" (tool-free). Immutable; set at acquire. */
@@ -143,6 +146,16 @@ interface PoolEntry {
 	peerSessionChanges?: number;
 	peerInbox?: string[];
 	activeTools?: Map<string, string>;
+	notchEpoch?: number;
+	notchProvider?: string;
+	notchModel?: string;
+	notchCompleted?: boolean;
+	notchStartedAt?: number | null;
+	notchUpdatedAt?: number;
+	notchSignature?: string;
+	notchRefresh?: { dirty: boolean };
+	notchSessionChanges?: number;
+	notchObservedActivity?: boolean;
 	/**
 	 * Session meta cached from session_info_update — or, for a tab restored from
 	 * the layout that has not been spawned yet, seeded from the persisted title
@@ -178,6 +191,12 @@ export interface NotchPoolSession {
 	tools: string[];
 	preview: string;
 	requests: NotchPoolRequest[];
+	provider?: string;
+	model?: string;
+	phase?: NotchSessionPhase;
+	detail?: string;
+	updatedAt?: number;
+	startedAt?: number | null;
 }
 
 function entryHasWork(entry: PoolEntry): boolean {
@@ -278,16 +297,53 @@ export class SidecarPool {
 	notchSessions(): NotchPoolSession[] {
 		return [...this.#entries]
 			.filter(entry => entry.status === "ready")
-			.map(entry => ({
-				tabId: entry.tabId,
-				windowId: entry.winId,
-				title: entry.title || entry.sidecar.cwd,
-				cwd: entry.sidecar.cwd,
-				running: entryHasWork(entry),
-				tools: [...(this.#notchTools.get(entry.tabId)?.values() ?? [])],
-				preview: this.#notchPreviews.get(entry.tabId) ?? "",
-				requests: [...this.#notchRequests.values()].filter(item => item.entry === entry).map(item => item.value),
-			}));
+			.map(entry => {
+				const requests = [...this.#notchRequests.values()]
+					.filter(item => item.entry === entry)
+					.map(item => item.value);
+				const phase: NotchSessionPhase = requests.length
+					? "waiting"
+					: entry.attention === "failed"
+						? "failed"
+						: entry.attention === "retrying"
+							? "retrying"
+							: entry.compacting || entry.manualCompaction
+								? "compacting"
+								: entryHasWork(entry)
+									? "working"
+									: entry.notchCompleted
+										? "done"
+										: "idle";
+				const detail = (entry.retry?.errorMessage ?? entry.attentionDetail)
+					?.replace(
+						/(?:Bearer\s+\S+|(?:api[_-]?key|token|password|secret)\s*[:=]\s*\S+|\b(?:sk-|ghp_|github_pat_)[\w-]+)/gi,
+						"[redacted]",
+					)
+					.replace(/https?:\/\/\S+/gi, "[url]")
+					.replace(/[\u0000-\u001f\u007f]/g, " ")
+					.slice(0, 400);
+				const snapshot = {
+					tabId: entry.tabId,
+					windowId: entry.winId,
+					title: entry.title || entry.sidecar.cwd,
+					cwd: entry.sidecar.cwd,
+					running: entryHasWork(entry),
+					tools: [...(this.#notchTools.get(entry.tabId)?.values() ?? [])],
+					preview: this.#notchPreviews.get(entry.tabId) ?? "",
+					requests,
+					provider: entry.notchProvider,
+					model: entry.notchModel,
+					phase,
+					detail,
+					startedAt: entry.notchStartedAt ?? null,
+				};
+				const signature = JSON.stringify({ ...snapshot, requests: requests.map(item => item.request.id) });
+				if (signature !== entry.notchSignature) {
+					entry.notchSignature = signature;
+					entry.notchUpdatedAt = Date.now();
+				}
+				return { ...snapshot, updatedAt: entry.notchUpdatedAt };
+			});
 	}
 
 	#publishNotch(): void {
@@ -303,6 +359,18 @@ export class SidecarPool {
 	}
 
 	#clearNotchEntry(entry: PoolEntry): void {
+		entry.notchEpoch = (entry.notchEpoch ?? 0) + 1;
+		entry.notchProvider = undefined;
+		entry.notchModel = undefined;
+		entry.notchCompleted = false;
+		entry.notchStartedAt = null;
+		entry.notchSignature = undefined;
+		entry.notchObservedActivity = false;
+		entry.running = false;
+		entry.compacting = undefined;
+		if (entry.manualCompaction !== undefined) entry.manualCompaction = null;
+		entry.attention = undefined;
+		entry.attentionDetail = undefined;
 		for (const [id, item] of this.#notchRequests) {
 			if (item.entry !== entry) continue;
 			this.#requestOwners.delete(id);
@@ -416,9 +484,8 @@ export class SidecarPool {
 				this.#syncFullWiring(entry.winId);
 			}
 
-			win.once("closed", () => {
-				this.#releaseEntry(entry);
-			});
+			entry.onWindowClosed = () => this.#releaseEntry(entry);
+			win.once("closed", entry.onWindowClosed);
 
 			if (!deferStart) this.#ensureStarted(entry);
 			this.#notifyWindowTabsChanged(win);
@@ -536,6 +603,7 @@ export class SidecarPool {
 			entry.status = payload.status;
 			if (payload.status === "ready") {
 				this.sidecarLifecycle?.ready({ tabId: entry.tabId, kind: entry.kind, sidecar });
+				this.#refreshNotchState(entry);
 				if (entry.kind === "agent" && !entry.worktree) this.#scheduleSpare(sidecar.cwd);
 			} else if (wasReady) {
 				this.sidecarLifecycle?.down(entry.tabId);
@@ -571,6 +639,8 @@ export class SidecarPool {
 		// Settings are read at boot; the spare must not keep the ones a tab just changed.
 		sidecar.on("configUpdate", () => {
 			this.refreshSpare();
+			entry.notchEpoch = (entry.notchEpoch ?? 0) + 1;
+			this.#refreshNotchState(entry);
 		});
 		sidecar.on("sessionInfoUpdate", (frame: SessionInfoUpdateFrame) => {
 			if (frame.title !== undefined) entry.title = frame.title;
@@ -592,6 +662,7 @@ export class SidecarPool {
 					this.sidecarLifecycle?.sessionChanged?.(entry.tabId);
 					entry.settledRun = undefined;
 				}
+				if (previousId !== frame.sessionId) this.#refreshNotchState(entry);
 			}
 			// Session meta changes ride the light channel too, so a background
 			// tab's title/id updates without waiting for a status flip.
@@ -609,6 +680,7 @@ export class SidecarPool {
 		};
 		const setRunning = (running: boolean): void => {
 			const wasBusy = entryHasWork(entry);
+			entry.notchObservedActivity = true;
 			entry.running = running;
 			const busy = entryHasWork(entry);
 			if (busy !== wasBusy || (!entry.running && entry.settledRun)) publishRunStatus();
@@ -637,7 +709,21 @@ export class SidecarPool {
 			const parkedEvents: AgentSessionEvent[] | null = !entry.detachFull && entry.status === "ready" ? [] : null;
 			let notchChanged = false;
 			for (const event of events) {
+				if (
+					event.type === "agent_start" ||
+					event.type === "agent_end" ||
+					event.type === "auto_retry_start" ||
+					event.type === "auto_retry_end" ||
+					event.type === "auto_compaction_start" ||
+					event.type === "auto_compaction_end" ||
+					event.type === "manual_compaction_start" ||
+					event.type === "manual_compaction_end"
+				)
+					entry.notchObservedActivity = true;
 				if (event.type === "agent_start") {
+					if (entry.notchStartedAt == null || (entry.notchCompleted && entry.attention !== "retrying"))
+						entry.notchStartedAt = Date.now();
+					entry.notchCompleted = false;
 					this.#notchPreviews.delete(entry.tabId);
 					entry.running = true;
 					entry.placeholder = false;
@@ -654,6 +740,7 @@ export class SidecarPool {
 				} else if (event.type === "agent_end") {
 					entry.activeTools?.clear();
 					if (!entry.awaitingSessionSettled) entry.running = false;
+					if (event.isTerminal !== false) entry.notchCompleted = true;
 					if (event.isTerminal !== false && entry.attention !== "retrying") {
 						const outcome = agentTurnOutcome(event);
 						if (!entry.detachFull) entry.settledRun = outcome?.tone;
@@ -666,6 +753,7 @@ export class SidecarPool {
 						}
 					}
 				} else if (event.type === "auto_retry_start") {
+					entry.notchCompleted = false;
 					entry.attention = "retrying";
 					entry.retry = {
 						attempt: event.attempt,
@@ -690,6 +778,10 @@ export class SidecarPool {
 					entry.activeTools.set(event.toolCallId, event.toolName);
 				} else if (event.type === "tool_execution_end") {
 					entry.activeTools?.delete(event.toolCallId);
+				}
+				if (event.type === "model_changed" || event.type === "retry_fallback_succeeded") {
+					entry.notchEpoch = (entry.notchEpoch ?? 0) + 1;
+					this.#refreshNotchState(entry);
 				}
 				if (
 					parkedEvents &&
@@ -742,6 +834,7 @@ export class SidecarPool {
 				entry.manualCompaction !== wasManualCompaction
 			) {
 				publishRunStatus();
+				notchChanged = false; // publishRunStatus already published the complete batch.
 			}
 			if (entry.placeholder !== wasPlaceholder) this.#notifyWindowTabsChanged(win);
 			if (notchChanged) this.#publishNotch();
@@ -944,6 +1037,10 @@ export class SidecarPool {
 	 */
 	#releaseEntry(entry: PoolEntry): void {
 		if (!this.#entries.delete(entry)) return;
+		if (entry.onWindowClosed) {
+			entry.win.off("closed", entry.onWindowClosed);
+			entry.onWindowClosed = undefined;
+		}
 		this.#clearNotchEntry(entry);
 		this.#clearPeerInbox(entry);
 		this.#byTabId.delete(entry.tabId);
@@ -1185,13 +1282,71 @@ export class SidecarPool {
 		return this.#byTabId.get(tabId)?.peerEpoch ?? 0;
 	}
 
+	/** Capture before sending get_state; a switch or restart invalidates the reply. */
+	notchStateEpoch(tabId: string): number {
+		return this.#byTabId.get(tabId)?.notchEpoch ?? 0;
+	}
+
+	noteNotchState(tabId: string, state: RpcSessionState | undefined, epoch = this.notchStateEpoch(tabId)): void {
+		const entry = this.#byTabId.get(tabId);
+		if (
+			entry?.status !== "ready" ||
+			!state?.sessionId ||
+			entry.notchSessionChanges ||
+			epoch !== (entry.notchEpoch ?? 0) ||
+			(entry.sessionId !== undefined && entry.sessionId !== state.sessionId)
+		)
+			return;
+		entry.notchProvider = state.model?.provider;
+		entry.notchModel = state.model?.name || state.model?.id;
+		if (!entry.notchObservedActivity) {
+			entry.running = state.isStreaming === true || state.hasPendingAsyncWork === true;
+			entry.compacting = state.isCompacting === true;
+			entry.manualCompaction = state.isBackgroundCompacting ? "background" : null;
+		}
+		this.#publishNotch();
+	}
+
+	/** Coalesce explicit metadata invalidations; tools and stream deltas never request state. */
+	#refreshNotchState(entry: PoolEntry): void {
+		if (entry.status !== "ready" || !entry.sidecar.rpcClient) return;
+		if (entry.notchRefresh) {
+			entry.notchRefresh.dirty = true;
+			return;
+		}
+		const refresh = { dirty: false };
+		entry.notchRefresh = refresh;
+		queueMicrotask(async () => {
+			try {
+				if (entry.status !== "ready" || this.#byTabId.get(entry.tabId) !== entry) return;
+				do {
+					refresh.dirty = false;
+					const epoch = entry.notchEpoch ?? 0;
+					const response = await entry.sidecar.rpcClient?.command({ type: "get_state" }, 5_000);
+					if (response?.success && this.#byTabId.get(entry.tabId) === entry)
+						this.noteNotchState(entry.tabId, response.data as RpcSessionState, epoch);
+				} while (refresh.dirty && entry.status === "ready" && this.#byTabId.get(entry.tabId) === entry);
+			} catch {
+				// Missing metadata stays unknown; the next explicit model/config/ready event retries.
+			} finally {
+				entry.notchRefresh = undefined;
+			}
+		});
+	}
+
 	/** Suspend peer traffic while Core can replace the session behind a tab. */
 	beginPeerSessionChange(tabId: string): ((changed: boolean) => void) | undefined {
 		const entry = this.#byTabId.get(tabId);
 		if (!entry) return undefined;
 		this.#clearNotchEntry(entry);
+		entry.notchSessionChanges = (entry.notchSessionChanges ?? 0) + 1;
 		this.sidecarLifecycle?.sessionChanged?.(tabId);
-		if (!entry.sidecar.allowsInteractiveHostTools) return undefined;
+		const finishNotch = (): void => {
+			entry.notchEpoch = (entry.notchEpoch ?? 0) + 1;
+			entry.notchSessionChanges = (entry.notchSessionChanges ?? 1) - 1;
+			this.#refreshNotchState(entry);
+		};
+		if (!entry.sidecar.allowsInteractiveHostTools) return finishNotch;
 		this.#clearPeerInbox(entry);
 		entry.peerEpoch = (entry.peerEpoch ?? 0) + 1;
 		entry.peerSessionChanges = (entry.peerSessionChanges ?? 0) + 1;
@@ -1199,6 +1354,7 @@ export class SidecarPool {
 			if (changed) entry.peerSession = undefined;
 			entry.peerEpoch = (entry.peerEpoch ?? 0) + 1;
 			entry.peerSessionChanges = (entry.peerSessionChanges ?? 1) - 1;
+			finishNotch();
 		};
 	}
 
@@ -1418,6 +1574,10 @@ export class SidecarPool {
 	disposeAll(): void {
 		this.#discardSpare();
 		for (const entry of this.#entries) {
+			if (entry.onWindowClosed) {
+				entry.win.off("closed", entry.onWindowClosed);
+				entry.onWindowClosed = undefined;
+			}
 			entry.sidecar.removeAllListeners();
 			entry.sidecar.dispose();
 		}
