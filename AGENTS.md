@@ -122,7 +122,7 @@ git push origin main
 
 Both checkouts must be clean before any artifact is produced.
 
-Every push to `main` starts full Windows, Linux, and native arm64/Intel macOS candidate builds and the Phase 4/5 gates below. Push jobs have read-only repository permissions and cannot upload to a release. The successful exact GUI commit (including version) and pinned Core SHA own the candidate; seven-day artifacts are not a version-independent installer cache. Do not change source or version after candidate proof if you want the fast path. Finish local release checks while candidates run. Wait for all three push workflows, including both native macOS hosts, before tagging this exact commit. Native-addon/download caches still accelerate cold builds but never replace runtime proof.
+Every push to `main` except website-only (`site/**`) changes starts full Windows, Linux, and native arm64/Intel macOS candidate builds and the Phase 4/5 gates below. Push jobs have read-only repository permissions and cannot upload to a release. The successful exact GUI commit (including version) and pinned Core SHA own the candidate; seven-day artifacts are not a version-independent installer cache. Do not change source or version after candidate proof if you want the fast path. Finish local release checks while candidates run. Wait for all three push workflows, including both native macOS hosts, before tagging this exact commit. Native-addon/download caches still accelerate cold builds but never replace runtime proof.
 
 ### Phase 4 — Sidecars (all three, every release)
 

@@ -12,6 +12,7 @@ on:
   # Build/prove exact-SHA candidates without granting release write access.
   push:
     branches: [main]
+    paths-ignore: ["site/**"]
   # Build against a draft; publishing must not enqueue another upload.
   workflow_dispatch:
     inputs:

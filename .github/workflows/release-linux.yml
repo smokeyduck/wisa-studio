@@ -7,9 +7,10 @@ name: Release Linux builds
 # in that GUI revision's sidecar-source.json.
 
 on:
-  # Build and prove an immutable release candidate for every main revision.
+  # Build and prove immutable candidates; website counters are not package inputs.
   push:
     branches: [main]
+    paths-ignore: ["site/**"]
   # Build against a draft; publishing must not enqueue another upload.
   workflow_dispatch:
     inputs:
