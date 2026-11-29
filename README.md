@@ -221,7 +221,7 @@ bun run package:linux     -- --publish never   # AppImage + deb
 
 Quy trình phát hành đầy đủ, gồm thứ tự build sidecar và kiểm tra gói, nằm trong [AGENTS.md](AGENTS.md) — đọc trước khi cắt bản. Định danh đóng gói và các bước cutover nằm trong [docs/vi/appid-va-cap-nhat.md](docs/vi/appid-va-cap-nhat.md).
 
-Actions tái sử dụng cache tải dependency và gói Browser Use đúng hệ điều hành/kiến trúc, khóa theo recipe và kiểm chứng lại trước khi đóng gói. Native addon vẫn bị khóa theo Core commit; khi cần build lại, Cargo kiểm tra các intermediate đã cache. macOS kiểm chứng DMG/ZIP ngay trên host build trước khi chuyển artifact; Windows dùng mức nén 7z 5 để giảm CPU. Tất cả kiểm tra runtime và updater vẫn bắt buộc, không dùng lại installer từ cache.
+Mỗi push `main` dựng và kiểm chứng candidate đầy đủ trên Windows, Linux, macOS arm64/Intel, nhưng không có quyền ghi release. Chốt version và Core pin trước khi push; đợi cả ba workflow thành công, rồi gắn tag đúng commit đó. Dispatch thủ công chỉ promote các byte đã kiểm chứng nếu trùng toàn bộ GUI/Core SHA: kiểm lại provenance, digest artifact, SHA-256 installer và SHA-512/size của feed; không build lại và không ghi đè asset. Candidate giữ bảy ngày; thiếu/hết hạn thì build và kiểm chứng đầy đủ, candidate sai hash thì dừng. Override nguồn luôn chạy đường build đầy đủ. Mục tiêu 2–3 phút là độ trễ promote khi candidate đã sẵn sàng, không phải tổng thời gian từ thay đổi source tới installer; chưa có số đo CI xác nhận mục tiêu này. Cache dependency/Browser Use/native addon vẫn hỗ trợ đường cold, không thay thế native runtime gate.
 
 ## Giấy phép và ghi công
 

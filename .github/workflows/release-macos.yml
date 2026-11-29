@@ -9,6 +9,9 @@ name: Release macOS builds
 # recorded in that GUI revision's sidecar-source.json.
 
 on:
+  # Build/prove exact-SHA candidates without granting release write access.
+  push:
+    branches: [main]
   # Build against a draft; publishing must not enqueue another upload.
   workflow_dispatch:
     inputs:
@@ -23,13 +26,78 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   GUI_REPO: smokeyduck/wisa-studio
 
+# Superseded main candidates may stop; a manual release must never be cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'candidate-main' || inputs.tag || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.refs.outputs.tag }}
+      gui_sha: ${{ steps.sidecar.outputs.gui_sha }}
+      core_sha: ${{ steps.core.outputs.sha }}
+      candidate_run: ${{ steps.candidate.outputs.run_id }}
+    steps:
+      - name: Resolve release tag
+        id: refs
+        env:
+          TAG: ${{ inputs.tag }}
+          GUI_REF: ${{ inputs.gui_ref || inputs.tag || github.sha }}
+        run: printf 'tag=%s\ngui_ref=%s\n' "$TAG" "$GUI_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Read the Core pin and promotion tooling from the exact GUI commit
+        uses: actions/checkout@v6
+        with:
+          repository: smokeyduck/wisa-studio
+          ref: ${{ steps.refs.outputs.gui_ref }}
+          path: gui-pin
+          persist-credentials: false
+
+      - name: Resolve immutable source commits
+        id: sidecar
+        env:
+          MONOREPO_SHA: ${{ inputs.monorepo_sha }}
+        run: |
+          repo=$(jq -er '.repo | select(. == "smokeyduck/oh-my-pi")' gui-pin/sidecar-source.json)
+          commit=$(jq -er '.commit | strings | select(test("^[a-f0-9]{40}$"))' gui-pin/sidecar-source.json)
+          ref="${MONOREPO_SHA:-$commit}"
+          if [[ "$ref" == *$'\n'* || "$ref" == *$'\r'* ]]; then exit 1; fi
+          printf 'repo=%s\nref=%s\ngui_sha=%s\n' "$repo" "$ref" "$(git -C gui-pin rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the exact Core commit
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ steps.sidecar.outputs.repo }}
+          ref: ${{ steps.sidecar.outputs.ref }}
+          path: oh-my-pi
+          persist-credentials: false
+
+      - name: Pin Core for every native job
+        id: core
+        run: printf 'sha=%s\n' "$(git -C oh-my-pi rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Find both native-proven candidates for this exact GUI commit
+        id: candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.gui_ref == '' && inputs.monorepo_sha == ''
+        working-directory: gui-pin
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GUI_SHA: ${{ steps.sidecar.outputs.gui_sha }}
+        run: node scripts/release-candidate.mjs find --workflow release-macos.yml --gui-sha "$GUI_SHA" --artifacts macos-release-candidate-arm64,macos-release-candidate-x64
+
   macos:
+    needs: source
+    if: needs.source.outputs.candidate_run == ''
     # Each package includes native Python wheels and Chromium, built on the
     # matching host. Both DMGs retain the existing ad-hoc signing policy.
     strategy:
@@ -49,61 +117,13 @@ jobs:
             sidecar-script: build:omp:x64
             sidecar: resources/omp.x64
     runs-on: ${{ matrix.runner }}
-    outputs:
-      tag: ${{ steps.refs.outputs.tag }}
     steps:
-      - name: Resolve release tag
-        id: refs
-        shell: bash
-        env:
-          TAG: ${{ inputs.tag }}
-          GUI_REF: ${{ inputs.gui_ref || inputs.tag }}
-        run: |
-          printf 'tag=%s\ngui_ref=%s\n' "$TAG" "$GUI_REF" >> "$GITHUB_OUTPUT"
-
-      - name: Read the Core pin from the selected GUI commit
-        uses: actions/checkout@v6
-        with:
-          repository: smokeyduck/wisa-studio
-          ref: ${{ steps.refs.outputs.gui_ref }}
-          path: gui-pin
-          sparse-checkout: sidecar-source.json
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Resolve the sidecar source
-        id: sidecar
-        shell: bash
-        env:
-          MONOREPO_SHA: ${{ inputs.monorepo_sha }}
-        run: |
-          repo="smokeyduck/oh-my-pi"
-          commit="main"
-          if [ -f gui-pin/sidecar-source.json ]; then
-            # Shape-guard both fields: a malformed pin must fail here, not as a
-            # confusing checkout error three steps later.
-            repo="$(jq -er '(.repo // "smokeyduck/oh-my-pi") | strings | select(test("^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$"))' gui-pin/sidecar-source.json)"
-            commit="$(jq -er '.commit | strings | select(test("^[a-fA-F0-9]{40}$"))' gui-pin/sidecar-source.json)"
-          fi
-          # Release binaries build only from the project's own Core repository: a
-          # pin naming anywhere else fails the build instead of shipping it.
-          if [ "$repo" != "smokeyduck/oh-my-pi" ]; then
-            echo "sidecar-source.json names $repo; release sidecars build only from smokeyduck/oh-my-pi" >&2
-            exit 1
-          fi
-          ref="${MONOREPO_SHA:-$commit}"
-          if [[ "$ref" == *$'\n'* || "$ref" == *$'\r'* ]]; then
-            echo "Invalid monorepo ref" >&2
-            exit 1
-          fi
-          gui_sha="$(git -C gui-pin rev-parse HEAD)"
-          printf 'repo=%s\nref=%s\ngui_sha=%s\n' "$repo" "$ref" "$gui_sha" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the pinned monorepo
         uses: actions/checkout@v6
         with:
-          repository: ${{ steps.sidecar.outputs.repo }}
-          ref: ${{ steps.sidecar.outputs.ref }}
+          repository: smokeyduck/oh-my-pi
+          ref: ${{ needs.source.outputs.core_sha }}
           path: oh-my-pi
           persist-credentials: false
 
@@ -111,7 +131,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: smokeyduck/wisa-studio
-          ref: ${{ steps.sidecar.outputs.gui_sha }}
+          ref: ${{ needs.source.outputs.gui_sha }}
           path: oh-my-pi/packages/gui
           persist-credentials: false
 
@@ -330,22 +350,37 @@ jobs:
             rm -rf "$root/extracted"
           done
 
+      - name: Seal the native-proven candidate
+        working-directory: oh-my-pi/packages/gui
+        env:
+          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
+          CORE_SHA: ${{ needs.source.outputs.core_sha }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir release-candidate
+          cp release-proof/*.dmg release-proof/*.zip dist/latest-mac.yml release-candidate/
+          node scripts/release-candidate.mjs seal --directory release-candidate --platform "macos-$ARCH" --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA"
+
       - name: Stage packages proven on the matching native host
         uses: actions/upload-artifact@v4
         with:
-          name: macos-release-proof-${{ matrix.arch }}
-          path: oh-my-pi/packages/gui/release-proof/
+          name: macos-release-candidate-${{ matrix.arch }}
+          path: oh-my-pi/packages/gui/release-candidate/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
 
   upload:
-    needs: macos
+    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run == ''
+    needs: [source, macos]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Download packages proven on both native hosts
         uses: actions/download-artifact@v4
         with:
-          pattern: macos-release-proof-*
+          pattern: macos-release-candidate-*
           path: release-proof
 
       - name: Upload macOS assets only after every runtime gate succeeds
@@ -353,12 +388,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.macos.outputs.tag }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
         run: |
           set -euo pipefail
           shopt -s nullglob
-          arm=macos-release-proof-arm64
-          intel=macos-release-proof-x64
+          arm=macos-release-candidate-arm64
+          intel=macos-release-candidate-x64
           files=("$arm"/*.dmg "$arm"/*.zip "$intel"/*.dmg "$intel"/*.zip)
           test "${#files[@]}" = 4
           # Keep both architecture entries so the built-in updater resolves
@@ -367,14 +402,37 @@ jobs:
           # dependencies in the separate upload job.
           node -e '
             const fs = require("node:fs");
-            const [arm, intel] = process.argv.slice(1).map(file => JSON.parse(fs.readFileSync(file, "utf8")));
+            const [arm, intel] = process.argv.slice(1).map(file => JSON.parse(fs.readFileSync(file, "utf8")).feed);
             if (arm.version !== intel.version) throw new Error("mismatched release versions");
             for (const [feed, arch] of [[arm, "arm64"], [intel, "x64"]]) {
               if (!feed.files.some(file => file.url.endsWith(`-${arch}.dmg`))) throw new Error(`no ${arch} DMG in feed`);
             }
             intel.files = [...new Map([...intel.files, ...arm.files].map(file => [file.url, file])).values()];
             fs.writeFileSync("latest-mac.yml", JSON.stringify(intel, null, 2) + "\n");
-          ' "$arm/latest-mac.json" "$intel/latest-mac.json"
+          ' "$arm/candidate.json" "$intel/candidate.json"
           files+=(latest-mac.yml)
           sha256sum "${files[@]}"
           gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GUI_REPO"
+
+  promote:
+    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run != ''
+    needs: source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout exact-SHA promotion tooling
+        uses: actions/checkout@v6
+        with:
+          repository: smokeyduck/wisa-studio
+          ref: ${{ needs.source.outputs.gui_sha }}
+          persist-credentials: false
+      - name: Verify and promote both native-proven macOS candidates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_RUN: ${{ needs.source.outputs.candidate_run }}
+          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
+          CORE_SHA: ${{ needs.source.outputs.core_sha }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: node scripts/release-candidate.mjs publish --run-id "$CANDIDATE_RUN" --workflow release-macos.yml --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA" --tag "$RELEASE_TAG" --artifacts macos-release-candidate-arm64,macos-release-candidate-x64

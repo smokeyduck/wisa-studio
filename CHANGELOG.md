@@ -7,6 +7,8 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+- Build and native-verify immutable release candidates on `main`, then promote only the exact GUI/Core revision to a draft on manual dispatch. Revalidate workflow provenance, GitHub archive digests, installer SHA-256 and updater SHA-512/size; merge both native macOS feeds. Keep push jobs read-only, all cold-build runtime gates and a seven-day cold fallback. This moves build work ahead of dispatch; it does not claim a measured 10× end-to-end speedup.
+
 ## [1.1.9] - 2026-11-29
 
 Core source: `smokeyduck/oh-my-pi@31e90ad2ae4f1c50d718755f37a102959c4bf43f` (Core 19.2.1 with WISA patches, synced with upstream stable `v19.2.1`).

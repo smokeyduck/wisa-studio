@@ -7,10 +7,9 @@ name: Release Linux builds
 # in that GUI revision's sidecar-source.json.
 
 on:
-  # Warm the exact pinned Core addons on the default branch; never package on push.
+  # Build and prove an immutable release candidate for every main revision.
   push:
     branches: [main]
-    paths: [sidecar-source.json, .github/workflows/release-linux.yml]
   # Build against a draft; publishing must not enqueue another upload.
   workflow_dispatch:
     inputs:
@@ -30,15 +29,22 @@ permissions:
 env:
   GUI_REPO: smokeyduck/wisa-studio
 
+# Superseded main candidates may stop; a manual release must never be cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'candidate-main' || inputs.tag || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 jobs:
   source:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     outputs:
       tag: ${{ steps.refs.outputs.tag }}
       gui_sha: ${{ steps.sidecar.outputs.gui_sha }}
       core_sha: ${{ steps.core.outputs.sha }}
+      candidate_run: ${{ steps.candidate.outputs.run_id }}
     steps:
       - name: Resolve release tag
         id: refs
@@ -55,8 +61,6 @@ jobs:
           repository: smokeyduck/wisa-studio
           ref: ${{ steps.refs.outputs.gui_ref }}
           path: gui-pin
-          sparse-checkout: sidecar-source.json
-          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Resolve the sidecar source
@@ -101,8 +105,18 @@ jobs:
         working-directory: oh-my-pi
         run: printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Find a proven exact-SHA release candidate
+        id: candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.gui_ref == '' && inputs.monorepo_sha == ''
+        working-directory: gui-pin
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GUI_SHA: ${{ steps.sidecar.outputs.gui_sha }}
+        run: node scripts/release-candidate.mjs find --workflow release-linux.yml --gui-sha "$GUI_SHA" --artifacts linux-release-candidate
+
   natives:
     needs: source
+    if: needs.source.outputs.candidate_run == ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -195,7 +209,6 @@ jobs:
           '
 
       - name: Stage the native addon for packaging
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: linux-natives-${{ matrix.variant }}
@@ -204,11 +217,11 @@ jobs:
           retention-days: 7
 
   linux:
-    if: github.event_name == 'workflow_dispatch'
+    if: needs.source.outputs.candidate_run == ''
     needs: [source, natives]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout the pinned monorepo
         uses: actions/checkout@v6
@@ -359,8 +372,43 @@ jobs:
           xvfb-run -a node scripts/smoke-packaged-gui.mjs "$executable"
           OMP_GUI_TEST_APP="$executable" xvfb-run -a node ../../node_modules/@playwright/test/cli.js test e2e/browser-use.e2e.ts
 
+      - name: Seal the release candidate after all native and runtime gates
+        working-directory: oh-my-pi/packages/gui
+        shell: bash
+        env:
+          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
+          CORE_SHA: ${{ needs.source.outputs.core_sha }}
+        run: |
+          mkdir release-candidate
+          shopt -s nullglob
+          files=(dist/*.AppImage dist/*.AppImage.blockmap dist/*.deb dist/latest-linux.yml)
+          cp "${files[@]}" release-candidate/
+          node scripts/release-candidate.mjs seal --directory release-candidate --platform linux --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA"
+
+      - name: Stage the proven Linux release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-candidate
+          path: oh-my-pi/packages/gui/release-candidate/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  upload-cold:
+    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run == ''
+    needs: [source, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the runtime-proven Linux assets
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-release-candidate
+          path: release-candidate
+
       - name: Upload Linux assets to the release
-        working-directory: oh-my-pi/packages/gui/dist
+        working-directory: release-candidate
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -379,3 +427,27 @@ jobs:
           sha256sum "${files[@]}"
           gh release upload "$RELEASE_TAG" \
             "${files[@]}" --repo "$GUI_REPO"
+
+  promote:
+    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run != ''
+    needs: source
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Checkout the exact GUI revision for candidate verification
+        uses: actions/checkout@v6
+        with:
+          repository: smokeyduck/wisa-studio
+          ref: ${{ needs.source.outputs.gui_sha }}
+          persist-credentials: false
+
+      - name: Verify and promote the immutable Linux candidate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_RUN: ${{ needs.source.outputs.candidate_run }}
+          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
+          CORE_SHA: ${{ needs.source.outputs.core_sha }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: node scripts/release-candidate.mjs publish --run-id "$CANDIDATE_RUN" --workflow release-linux.yml --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA" --tag "$RELEASE_TAG" --artifacts linux-release-candidate

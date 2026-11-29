@@ -13,10 +13,9 @@ name: Release Windows builds
 # macOS artifacts are built separately by release-macos.yml.
 
 on:
-  # Warm the exact pinned Core addon on the default branch; never package on push.
+  # Prove complete, immutable candidates before a release is requested.
   push:
     branches: [main]
-    paths: [sidecar-source.json, .github/workflows/release-windows.yml]
   # Build against a draft; publishing must not enqueue another upload.
   workflow_dispatch:
     inputs:
@@ -36,13 +35,22 @@ permissions:
 env:
   GUI_REPO: smokeyduck/wisa-studio
 
+# Superseded main candidates may stop; a manual release must never be cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'candidate-main' || inputs.tag || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 jobs:
   source:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       tag: ${{ steps.refs.outputs.tag }}
       gui_sha: ${{ steps.sidecar.outputs.gui_sha }}
       core_sha: ${{ steps.core.outputs.sha }}
+      candidate_run: ${{ steps.candidate.outputs.run_id }}
     steps:
       - name: Resolve release tag
         id: refs
@@ -53,14 +61,12 @@ jobs:
         run: |
           printf 'tag=%s\ngui_ref=%s\n' "$TAG" "$GUI_REF" >> "$GITHUB_OUTPUT"
 
-      - name: Read the Core pin from the selected GUI commit
+      - name: Checkout the selected GUI commit and candidate tooling
         uses: actions/checkout@v6
         with:
           repository: smokeyduck/wisa-studio
           ref: ${{ steps.refs.outputs.gui_ref }}
           path: gui-pin
-          sparse-checkout: sidecar-source.json
-          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Resolve the sidecar source
@@ -105,8 +111,18 @@ jobs:
         working-directory: oh-my-pi
         run: printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Find a proven candidate for this exact GUI commit
+        id: candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.gui_ref == '' && inputs.monorepo_sha == ''
+        working-directory: gui-pin
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GUI_SHA: ${{ steps.sidecar.outputs.gui_sha }}
+        run: node scripts/release-candidate.mjs find --workflow release-windows.yml --gui-sha "$GUI_SHA" --artifacts windows-release-candidate
+
   natives:
     needs: source
+    if: needs.source.outputs.candidate_run == ''
     runs-on: windows-latest
     steps:
       - name: Checkout the pinned monorepo
@@ -204,7 +220,6 @@ jobs:
           Get-ChildItem packages\natives\native -Filter '*.node' | ForEach-Object { & $dumpbin /nologo /dependents $_.FullName }
 
       - name: Stage the verified addon for packaging
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: windows-natives-baseline
@@ -213,11 +228,9 @@ jobs:
           retention-days: 7
 
   windows:
-    if: github.event_name == 'workflow_dispatch'
+    if: needs.source.outputs.candidate_run == ''
     needs: [source, natives]
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout the pinned monorepo
         uses: actions/checkout@v6
@@ -447,26 +460,27 @@ jobs:
           node scripts/smoke-packaged-gui.mjs $portables[0].FullName
           if ($LASTEXITCODE -ne 0) { throw 'Portable wrapper GUI settings proof failed' }
 
-      - name: Upload Windows assets to the release
-        working-directory: oh-my-pi/packages/gui/dist
+      - name: Seal the Windows candidate after all native and runtime gates
+        working-directory: oh-my-pi/packages/gui
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
+          CORE_SHA: ${{ needs.source.outputs.core_sha }}
         run: |
           shopt -s nullglob
-          # Artifact names are pinned in electron-builder.win.yml
-          # (wisa-studio-<version>-setup.exe / -portable.exe); a fixed `omp-*`
-          # prefix would upload nothing.
-          files=(*-setup.exe *-setup.exe.blockmap *-portable.exe latest.yml)
-          test "${#files[@]}" -ge 3
-          test -s latest.yml
-          compgen -G '*-setup.exe' >/dev/null
-          compgen -G '*-portable.exe' >/dev/null
-          printf 'uploading: %s\n' "${files[@]}"
-          sha256sum "${files[@]}"
-          gh release upload "$RELEASE_TAG" \
-            "${files[@]}" --repo "$GUI_REPO"
+          mkdir release-candidate
+          files=(dist/*-setup.exe dist/*-setup.exe.blockmap dist/*-portable.exe dist/latest.yml)
+          cp "${files[@]}" release-candidate/
+          node scripts/release-candidate.mjs seal --directory release-candidate --platform windows --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA"
+
+      - name: Stage the proven Windows release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-candidate
+          path: oh-my-pi/packages/gui/release-candidate/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
       - name: Retain failed Windows runtime binaries
         if: failure()
@@ -477,3 +491,58 @@ jobs:
           path: |
             oh-my-pi/packages/natives/native/*.node
             oh-my-pi/packages/gui/resources/omp.exe
+
+  promote:
+    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run != ''
+    needs: source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout the exact candidate GUI tooling
+        uses: actions/checkout@v6
+        with:
+          repository: smokeyduck/wisa-studio
+          ref: ${{ needs.source.outputs.gui_sha }}
+          persist-credentials: false
+
+      - name: Promote the proven Windows candidate without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_RUN: ${{ needs.source.outputs.candidate_run }}
+          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
+          CORE_SHA: ${{ needs.source.outputs.core_sha }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: node scripts/release-candidate.mjs publish --run-id "$CANDIDATE_RUN" --workflow release-windows.yml --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA" --tag "$RELEASE_TAG" --artifacts windows-release-candidate
+
+  upload-cold:
+    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run == ''
+    needs: [source, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the Windows assets proven in this run
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release-candidate
+          path: dist
+
+      - name: Upload Windows assets to the release
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.source.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          files=(*-setup.exe *-setup.exe.blockmap *-portable.exe latest.yml)
+          test "${#files[@]}" -ge 3
+          test -s latest.yml
+          compgen -G '*-setup.exe' >/dev/null
+          compgen -G '*-portable.exe' >/dev/null
+          printf 'uploading: %s\n' "${files[@]}"
+          sha256sum "${files[@]}"
+          gh release upload "$RELEASE_TAG" \
+            "${files[@]}" --repo "$GUI_REPO"

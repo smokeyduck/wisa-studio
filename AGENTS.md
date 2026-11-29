@@ -113,17 +113,16 @@ Format and lint monorepo files with the monorepo's tooling (`bunx oxfmt` / `bunx
 3. Update README install links, version mentions, and release notes in **both** the English and 中文 sections — keep them in sync.
 4. Verify: `bunx vitest run && bun run check:types && bun run build`, plus `bunx biome check <touched files>`.
 
-### Phase 3 — Commit, tag, push (GUI repo only)
+### Phase 3 — Commit and push the final candidate (GUI repo only)
 
 ```bash
 git commit -am "release(gui): vX.Y.Z"
-git tag vX.Y.Z
-git push origin main && git push origin vX.Y.Z
+git push origin main
 ```
 
 Both checkouts must be clean before any artifact is produced.
 
-Push the final Core pin to `main` as early as release prep allows. Changes to `sidecar-source.json` or the corresponding workflow start Windows and Linux native-addon cache warming on `main`, with no installer build or release access. Finish the local checks while warming runs. Wait for it before dispatching the tag if the pin changed. The cache key uses the exact Core commit, OS, architecture, and native variant; a miss (including after eviction) builds from the pin. A tag's cache cannot warm a different tag.
+Every push to `main` starts full Windows, Linux, and native arm64/Intel macOS candidate builds and the Phase 4/5 gates below. Push jobs have read-only repository permissions and cannot upload to a release. The successful exact GUI commit (including version) and pinned Core SHA own the candidate; seven-day artifacts are not a version-independent installer cache. Do not change source or version after candidate proof if you want the fast path. Finish local release checks while candidates run. Wait for all three push workflows, including both native macOS hosts, before tagging this exact commit. Native-addon/download caches still accelerate cold builds but never replace runtime proof.
 
 ### Phase 4 — Sidecars (all three, every release)
 
@@ -157,9 +156,11 @@ Inspect every artifact before publishing:
 - Windows CI (`release-windows.yml`, `windows-latest`) reproduces the pinned fork sidecar, checks the locale paks, and runs the unpacked app, installed NSIS app, and portable installer before stage upload. Local `bun run package:win -- --publish never` is available on Windows.
 - Linux CI (`release-linux.yml`, `ubuntu-latest`) reproduces the pinned fork sidecar and checks settings persistence in the unpacked app, the exact AppImage (extract-and-run, not FUSE), and the installed deb before stage upload.
 
+The push workflows execute Phase 4 and Phase 5 in this order, then seal package sizes/SHA-256 and updater sizes/SHA-512 in `candidate.json` and stage immutable candidate artifacts. A failed gate cannot produce a promotable candidate. After all native candidate workflows pass, tag the exact proven GUI commit on `main` and push `vX.Y.Z`; never retag another commit to reuse an installer.
+
 ### Phase 6 — Publish
 
-Create a GitHub Release **draft** for `vX.Y.Z`. Dispatch `release-macos.yml`, `release-windows.yml`, and `release-linux.yml` at that tag, with only the `tag` input. Do not override `gui_ref` or `monorepo_sha` for a new release. Installation packages and uploads run only on manual dispatch and must not replace existing assets. For a transient Windows or Linux packaging failure on unchanged source, rerun only failed jobs while the staged native addons are retained (seven days). A source fix still requires a new tag. The draft needs:
+Create a GitHub Release **draft** for `vX.Y.Z`. Dispatch `release-macos.yml`, `release-windows.yml`, and `release-linux.yml` at that tag, with only the `tag` input. Do not override `gui_ref` or `monorepo_sha` for a new release. Default dispatch first looks for a successful `push` on `main` from the exact GUI SHA and workflow. Promotion rechecks repository/workflow/run provenance, tag/Core/version, GitHub archive digests, all package SHA-256 hashes and every updater entry before uploading the proven bytes to the draft; macOS merges both native feeds. No package is rebuilt on a candidate hit. Missing/expired candidates run the full native build and runtime gates instead; overrides always take that cold path. Invalid candidate integrity fails closed, not as a fallback. Only manual-dispatch upload jobs have `contents: write`; push never writes a release, and uploads must not replace existing assets. For transient failures on unchanged source, rerun only failed jobs while staged artifacts remain (seven days). A source fix still requires a new tag. The draft needs:
 
 - `wisa-studio-X.Y.Z-arm64.dmg` and `wisa-studio-X.Y.Z-x64.dmg`, plus both macOS ZIPs
 - `wisa-studio-X.Y.Z-setup.exe` and `wisa-studio-X.Y.Z-portable.exe`
