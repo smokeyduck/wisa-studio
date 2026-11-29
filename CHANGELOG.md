@@ -5,7 +5,13 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
-## [Unreleased]
+## [1.1.10] - 2026-11-29
+
+Core source: `smokeyduck/oh-my-pi@305f0a29d9504f10b1b6f31adeab61ef8c8b3c20` (Core 19.3.0 with WISA patches).
+
+- Integrate upstream Core 19.3.0 while retaining Wisa's isolated configuration, full display transcript, session-scoped tools, model routing, hosted browser and explicit cloud-dictation consent. Adapt managed-skill provenance, virtual-terminal overlay focus and workspace-memory rescoping to the updated native contracts.
+
+- Update Vietnamese and Russian settings and enum-option translations for the Core 19.3.0 schema.
 
 - Show guided command activation and the user's initial prompt instead of internal interview instructions, including persisted legacy goal kickoffs. Update Core's goal interview to use `ask` forms when available, preserving tool restrictions and cancellation.
 

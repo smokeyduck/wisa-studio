@@ -1334,4 +1334,76 @@ export const VI_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Gia hạn khi chi phí gia hạn vẫn thấp hơn chi phí ghi lại, sau đó nén các câu lệnh lớn hoặc để mục đó hết hạn",
 	"Isolated subagents and `/wt` use ovnfs checkouts when ovnfs is found; otherwise (and for other worktrees) the PAL picks the best available backend":
 		"Subagent cô lập và `/wt` dùng checkout của ovnfs khi tìm thấy ovnfs; nếu không (và với các worktree khác) PAL chọn backend tốt nhất hiện có",
+	Inline: "Nội tuyến",
+	"Draw below the shell prompt; settled output goes into terminal scrollback":
+		"Hiển thị bên dưới dấu nhắc shell; đầu ra đã ổn định được lưu vào bộ đệm cuộn của terminal",
+	Fullscreen: "Toàn màn hình",
+	"Alternate screen, composer pinned to the bottom, transcript scrolled in omp":
+		"Màn hình thay thế, khung soạn ghim ở dưới cùng, lịch sử hội thoại cuộn trong omp",
+	Centered: "Căn giữa",
+	"Three-dot ⠙⠸⢰⣠ snake around the full cell, centered on the title (default)":
+		"Ba chấm ⠙⠸⢰⣠ uốn lượn quanh toàn bộ ô ký tự, căn giữa theo tiêu đề (mặc định)",
+	"Classic ⠋⠙⠹ sweep, sitting high beside the title": "Hiệu ứng quét ⠋⠙⠹ cổ điển, nằm cao bên cạnh tiêu đề",
+	Detailed: "Chi tiết",
+	"Full tool cards with arguments and output previews": "Thẻ công cụ đầy đủ với đối số và bản xem trước đầu ra",
+	Concise: "Ngắn gọn",
+	"One row per call: time, status, tool and intent; no arguments or output":
+		"Mỗi lệnh gọi một dòng: thời gian, trạng thái, công cụ và mục đích; không hiện đối số hay đầu ra",
+	"Hide tool calls and results from the transcript": "Ẩn các lệnh gọi công cụ và kết quả khỏi lịch sử hội thoại",
+	"Standard lanes": "Các tuyến xử lý tiêu chuẩn",
+	"Fast lanes (`-fast`/`-priority`/`-lightning`) where a model has one":
+		"Các tuyến xử lý nhanh (`-fast`/`-priority`/`-lightning`) nếu mô hình hỗ trợ",
+	Aube: "Aube",
+	Bubbie: "Bubbie",
+	Haetsal: "Haetsal",
+	Hanul: "Hanul",
+	Himari: "Himari",
+	Leher: "Leher",
+	Marin: "Marin",
+	Miko: "Miko",
+	Neer: "Neer",
+	Porto: "Porto",
+	Rindo: "Rindo",
+	Rio: "Rio",
+	Rivage: "Rivage",
+	Selva: "Selva",
+	Sonna: "Sonna",
+	Tinta: "Tinta",
+	Viola: "Viola",
+	"Priority: local > parallel > firecrawl > jina": "Ưu tiên: local > parallel > firecrawl > jina",
+	"In-process reader engine (always available)": "Bộ xử lý đọc chạy trong tiến trình (luôn sẵn có)",
+	"Window less its reserve, at most 690K tokens": "Cửa sổ trừ phần dự trữ, tối đa 690K token",
+	"No time limit": "Không giới hạn thời gian",
+	"Square cells in black ink; each line repeats on a pale highlight band.":
+		"Ô vuông với mực đen; mỗi dòng được lặp lại trên một dải nền sáng nhạt.",
+	"Square cells, single-printed lines, black ink.": "Ô vuông, mỗi dòng in một lần, mực đen.",
+	"Square cells with sentence-hue ink.": "Ô vuông với mực đổi màu theo câu.",
+	"Dense 6x6 cells fit more characters per frame, in black ink.":
+		"Ô 6x6 dày đặc chứa được nhiều ký tự hơn trong mỗi khung, dùng mực đen.",
+	"Original 5x8 grid on the 2576px frame, black ink.": "Lưới 5x8 gốc trên khung 2576px, mực đen.",
+	"6x12 cells, black ink, function words dimmed gray.": "Ô 6x12, mực đen, các hư từ được làm mờ màu xám.",
+	"8x13 cells, black ink.": "Ô 8x13, mực đen.",
+	"8x16, black": "8x16, đen",
+	"8x16 cells with extra line spacing, black ink.": "Ô 8x16 có thêm khoảng cách dòng, mực đen.",
+	"8x22 with extra leading, black": "8x22 có giãn dòng thêm, đen",
+	"8x22 cells with extra line spacing so rows don't crowd. Default for OpenAI/Google.":
+		"Ô 8x22 có thêm khoảng cách dòng để các hàng không chen chúc. Mặc định cho OpenAI/Google.",
+	"11x16 with extra tracking, black": "11x16 có giãn chữ thêm, đen",
+	"11x16 cells with extra spacing between characters. Default for Anthropic.":
+		"Ô 11x16 có thêm khoảng cách giữa các ký tự. Mặc định cho Anthropic.",
+	"CJK 16x22, black": "CJK 16x22, đen",
+	"16px-wide cells with extra row spacing. Each wide character uses one cell.":
+		"Ô rộng 16px có thêm khoảng cách hàng. Mỗi ký tự rộng chiếm một ô.",
+	"Two word-wrapped columns of 8x16 cells, black ink.": "Hai cột tự ngắt dòng theo từ, dùng ô 8x16 và mực đen.",
+	"Online (memory role)": "Trực tuyến (vai trò bộ nhớ)",
+	"Use an online model (the MEMORY role from /models, else TINY, else @smol)":
+		"Dùng mô hình trực tuyến (vai trò MEMORY từ /models, nếu không có thì TINY, cuối cùng là @smol)",
+	"Vision role, default role, active model, then any vision model.":
+		"Vai trò thị giác, vai trò mặc định, mô hình đang hoạt động, rồi bất kỳ mô hình thị giác nào.",
+	"Active Model Only": "Chỉ mô hình đang hoạt động",
+	"Never send images to another model or provider.": "Không bao giờ gửi hình ảnh đến mô hình hay nhà cung cấp khác.",
+	Ladder: "Tăng bậc",
+	"Default; 5s, then 4m back-to-back": "Mặc định; 5 giây, rồi 4 phút cho các lần chờ liên tiếp",
+	"Block until a job or service finishes, or a message arrives":
+		"Chặn cho đến khi một tác vụ hoặc dịch vụ hoàn tất, hoặc có tin nhắn đến",
 };

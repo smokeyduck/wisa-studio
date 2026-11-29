@@ -1354,4 +1354,78 @@ export const RU_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Обновлять, пока расходы ниже повторной записи, затем сжимать большие промпты или дать записи истечь",
 	"Isolated subagents and `/wt` use ovnfs checkouts when ovnfs is found; otherwise (and for other worktrees) the PAL picks the best available backend":
 		"Изолированные субагенты и `/wt` используют checkout-ы ovnfs, когда ovnfs найден; иначе (и для остальных worktree) PAL выбирает лучший доступный бэкенд",
+	Inline: "Встроенный",
+	"Draw below the shell prompt; settled output goes into terminal scrollback":
+		"Выводить под приглашением оболочки; завершённый вывод сохраняется в буфере прокрутки терминала",
+	Fullscreen: "Полноэкранный",
+	"Alternate screen, composer pinned to the bottom, transcript scrolled in omp":
+		"Альтернативный экран, редактор закреплён внизу, история прокручивается в omp",
+	Centered: "По центру",
+	"Three-dot ⠙⠸⢰⣠ snake around the full cell, centered on the title (default)":
+		"Змейка из трёх точек ⠙⠸⢰⣠ по всей ячейке, выровненная по центру заголовка (по умолчанию)",
+	"Classic ⠋⠙⠹ sweep, sitting high beside the title":
+		"Классическая анимация ⠋⠙⠹, расположенная вверху рядом с заголовком",
+	Detailed: "Подробно",
+	"Full tool cards with arguments and output previews":
+		"Полные карточки инструментов с аргументами и предпросмотром вывода",
+	Concise: "Кратко",
+	"One row per call: time, status, tool and intent; no arguments or output":
+		"Одна строка на вызов: время, состояние, инструмент и цель; без аргументов и вывода",
+	"Hide tool calls and results from the transcript": "Скрывать вызовы инструментов и их результаты в истории",
+	"Standard lanes": "Стандартные маршруты",
+	"Fast lanes (`-fast`/`-priority`/`-lightning`) where a model has one":
+		"Ускоренные маршруты (`-fast`/`-priority`/`-lightning`), если модель их поддерживает",
+	Aube: "Aube",
+	Bubbie: "Bubbie",
+	Haetsal: "Haetsal",
+	Hanul: "Hanul",
+	Himari: "Himari",
+	Leher: "Leher",
+	Marin: "Marin",
+	Miko: "Miko",
+	Neer: "Neer",
+	Porto: "Porto",
+	Rindo: "Rindo",
+	Rio: "Rio",
+	Rivage: "Rivage",
+	Selva: "Selva",
+	Sonna: "Sonna",
+	Tinta: "Tinta",
+	Viola: "Viola",
+	"Priority: local > parallel > firecrawl > jina": "Приоритет: local > parallel > firecrawl > jina",
+	"In-process reader engine (always available)": "Встроенный движок чтения в том же процессе (всегда доступен)",
+	"Window less its reserve, at most 690K tokens": "Окно за вычетом резерва, не более 690 тысяч токенов",
+	"No time limit": "Без ограничения времени",
+	"Square cells in black ink; each line repeats on a pale highlight band.":
+		"Квадратные ячейки с чёрным текстом; каждая строка повторяется на светлой полосе выделения.",
+	"Square cells, single-printed lines, black ink.": "Квадратные ячейки, строки без повторения, чёрный текст.",
+	"Square cells with sentence-hue ink.": "Квадратные ячейки с цветом текста по предложениям.",
+	"Dense 6x6 cells fit more characters per frame, in black ink.":
+		"Плотные ячейки 6x6 вмещают больше символов в кадре, текст чёрный.",
+	"Original 5x8 grid on the 2576px frame, black ink.": "Исходная сетка 5x8 на кадре 2576 пикселей, чёрный текст.",
+	"6x12 cells, black ink, function words dimmed gray.": "Ячейки 6x12, чёрный текст, служебные слова приглушены серым.",
+	"8x13 cells, black ink.": "Ячейки 8x13, чёрный текст.",
+	"8x16, black": "8x16, чёрный текст",
+	"8x16 cells with extra line spacing, black ink.": "Ячейки 8x16 с увеличенным межстрочным интервалом, чёрный текст.",
+	"8x22 with extra leading, black": "8x22 с увеличенным межстрочным интервалом, чёрный текст",
+	"8x22 cells with extra line spacing so rows don't crowd. Default for OpenAI/Google.":
+		"Ячейки 8x22 с увеличенным интервалом, чтобы строки не теснились. По умолчанию для OpenAI/Google.",
+	"11x16 with extra tracking, black": "11x16 с увеличенным межсимвольным интервалом, чёрный текст",
+	"11x16 cells with extra spacing between characters. Default for Anthropic.":
+		"Ячейки 11x16 с увеличенным интервалом между символами. По умолчанию для Anthropic.",
+	"CJK 16x22, black": "CJK 16x22, чёрный текст",
+	"16px-wide cells with extra row spacing. Each wide character uses one cell.":
+		"Ячейки шириной 16 пикселей с увеличенным межстрочным интервалом. Каждый широкий символ занимает одну ячейку.",
+	"Two word-wrapped columns of 8x16 cells, black ink.": "Два столбца ячеек 8x16 с переносом по словам, чёрный текст.",
+	"Online (memory role)": "Онлайн (роль memory)",
+	"Use an online model (the MEMORY role from /models, else TINY, else @smol)":
+		"Использовать онлайн-модель (роль MEMORY из /models, иначе TINY, иначе @smol)",
+	"Vision role, default role, active model, then any vision model.":
+		"Роль vision, роль по умолчанию, активная модель, затем любая модель с поддержкой изображений.",
+	"Active Model Only": "Только активная модель",
+	"Never send images to another model or provider.": "Никогда не отправлять изображения другой модели или провайдеру.",
+	Ladder: "Ступенчатый",
+	"Default; 5s, then 4m back-to-back": "По умолчанию; 5 секунд, затем 4 минуты при последовательных вызовах",
+	"Block until a job or service finishes, or a message arrives":
+		"Ожидать завершения задания или службы либо получения сообщения",
 };

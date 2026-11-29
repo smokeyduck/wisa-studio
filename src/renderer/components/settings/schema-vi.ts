@@ -810,7 +810,8 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"speech.mode": {
 		label: "Chế độ đọc to",
-		description: "Tất cả: tin nhắn trợ lý và kết quả công cụ. Trợ lý: chỉ tin nhắn trợ lý. Cuối lượt: chỉ tin nhắn trợ lý cuối cùng.",
+		description:
+			"Tất cả: tin nhắn trợ lý và kết quả công cụ. Trợ lý: chỉ tin nhắn trợ lý. Cuối lượt: chỉ tin nhắn trợ lý cuối cùng.",
 	},
 	"speech.enhanced": {
 		label: "Cải thiện văn bản để đọc to",
@@ -2331,7 +2332,8 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"stt.language": {
 		label: "Ngôn ngữ nhận dạng giọng nói",
-		description: "Dùng vi cho tiếng Việt hoặc để trống để mô hình tự nhận diện. Mô hình chỉ hỗ trợ tiếng Anh bỏ qua thiết lập này.",
+		description:
+			"Dùng vi cho tiếng Việt hoặc để trống để mô hình tự nhận diện. Mô hình chỉ hỗ trợ tiếng Anh bỏ qua thiết lập này.",
 	},
 	"stt.submitTrigger": {
 		label: "Điều kiện gửi giọng nói đã nhận dạng",
@@ -2838,5 +2840,99 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Tin nhắn tác nhân giữa các phiên bản",
 		description:
 			"Cho phép các phiên bản omp khác trong cùng thư mục đọc đầu ra của tác nhân và gửi tin nhắn có thể đánh thức chúng",
+	},
+	"auth.encrypt": {
+		label: "Mã hóa thông tin xác thực",
+	},
+	"git.childRepoDiscovery": {
+		label: "Phát hiện kho mã con",
+		description:
+			"Khi ở ngoài kho mã, quét các thư mục con trực tiếp và dùng bản checkout con duy nhất tìm được cho dòng trạng thái, tra cứu Git/PR và ngữ cảnh câu lệnh.",
+	},
+	"tui.screen": {
+		label: "Màn hình",
+		description:
+			"Nơi hiển thị phiên trong terminal thông thường (Tern tự hiển thị): chế độ nội tuyến giữ lịch sử hội thoại trong bộ đệm cuộn của terminal; chế độ toàn màn hình dùng màn hình thay thế, ghim khung soạn ở dưới cùng và cuộn lịch sử trong omp (PgUp/PgDn, Ctrl+Home/Ctrl+End, con lăn chuột). Khi thoát, lịch sử được ghi ra terminal trừ khi tắt tùy chọn ghi lịch sử khi thoát toàn màn hình. Kéo để chọn văn bản; nhấp đúp để chọn một từ, nhấp ba lần để chọn một dòng. ⇧+kéo (Option+kéo trong iTerm2) bỏ qua cơ chế chọn của omp",
+	},
+	"tui.copyOnSelect": {
+		label: "Sao chép khi chọn trong toàn màn hình",
+		description: "Sao chép văn bản đã chọn trong chế độ toàn màn hình khi thả chuột (mặc định bật).",
+	},
+	"tui.wheelLines": {
+		label: "Số dòng cuộn trong toàn màn hình",
+		description:
+			"Số dòng cuộn cho mỗi sự kiện con lăn trong chế độ toàn màn hình; 0 điều chỉnh theo tốc độ thao tác cuộn.",
+	},
+	"tui.fullscreenMouse": {
+		label: "Chuột trong toàn màn hình",
+		description:
+			"Dùng chuột để chọn lịch sử hội thoại, thao tác thanh cuộn và cuộn bằng con lăn. Khi tắt, terminal xử lý việc chọn văn bản; hãy dùng bàn phím để cuộn.",
+	},
+	"tui.exitTranscript": {
+		label: "Ghi lịch sử khi thoát toàn màn hình",
+		description:
+			"Ghi lịch sử hội thoại ra màn hình thông thường khi thoát. Khi tắt, khôi phục màn hình ban đầu mà không thêm lịch sử vào.",
+	},
+	"tui.scrollbar": {
+		label: "Thanh cuộn toàn màn hình",
+		description: "Hiện thanh cuộn trong chế độ toàn màn hình khi nội dung vượt vùng hiển thị (mặc định bật).",
+	},
+	"tui.showLinkUrl": {
+		label: "URL của liên kết",
+		description:
+			"Hiện URL đích trong ngoặc đơn sau các liên kết Markdown có nhãn; khi tắt, chỉ ẩn URL ở nơi siêu liên kết của terminal cho phép nhấp vào nhãn",
+	},
+	"display.toolActivity": {
+		label: "Hoạt động công cụ",
+		description:
+			"Cách hiển thị các lệnh gọi công cụ do mô hình khởi tạo trong lịch sử hội thoại (chế độ ngắn gọn hiển thị một dòng trạng thái cho mỗi lệnh gọi; nút bật/tắt đầu ra công cụ mở thẻ đầy đủ)",
+	},
+	"startup.modelScopeNotice": {
+		label: "Thông báo phạm vi mô hình",
+		description:
+			"Khi khởi động, liệt kê các mô hình mà Ctrl+P lần lượt chuyển qua khi --models hoặc enabledModels giới hạn phạm vi. Chế độ khởi động yên lặng vẫn ẩn thông báo này.",
+	},
+	"tier.devin": {
+		label: "Cấp dịch vụ — Devin",
+		description:
+			"Cấp xử lý yêu cầu Devin. `priority` dùng tuyến nhanh của mô hình (ID giao thức có hậu tố `-fast`, `-priority`, `-lightning`) nếu có; tương đương lệnh `/fast` trên mô hình Devin.",
+	},
+	"speech.cloud": {
+		label: "Đọc thành tiếng qua dịch vụ đám mây",
+		description:
+			"Đọc thành tiếng bằng các mô hình giọng nói đám mây đã cấu hình (openai-speech/xai-tts) trong modelRoles.speech và các mô hình dự phòng, gửi từng đoạn cần đọc đến điểm cuối đó. Khi tắt, tiếp tục dùng Phonon cục bộ",
+	},
+	"codexResets.expirySalvage": {
+		label: "Tận dụng lượt đặt lại Codex sắp hết hạn",
+		description:
+			"Dùng các lượt đặt lại Codex đã lưu sắp hết hạn, ngay cả khi chưa dùng hết hạn mức của cửa sổ trò chuyện nào (đặt lại toàn bộ sẽ bỏ phần hạn mức tuần còn lại và bắt đầu lại cửa sổ). Khi tắt, tính năng tự động dùng lượt đặt lại chỉ khôi phục tài khoản bị chặn do hết hạn mức; các lượt sắp hết hạn sẽ hết hiệu lực, kể cả trong 5 phút cuối cùng.",
+	},
+	"compaction.handoffTimeoutSeconds": {
+		label: "Thời gian chờ tạo tài liệu bàn giao",
+		description:
+			"Số giây tối đa để tạo tài liệu bàn giao trước khi báo lỗi và chuyển sang phương pháp nén tự động tiếp theo; 0 tắt giới hạn",
+	},
+	"compaction.summaryMaxTokens": {
+		label: "Số token tối đa của bản tóm tắt nén ngữ cảnh",
+	},
+	"find.timeoutMs": {
+		label: "Thời gian chờ tìm kiếm",
+		description:
+			"Giới hạn thời gian thực cho một lần gọi công cụ find, tính bằng mili giây (1000 đến 600000). Tăng giới hạn nếu bộ đánh giá chậm hoặc xử lý tuần tự; khi hết thời gian, find trả về các kết quả đã xác minh được",
+	},
+	"images.questionRouting": {
+		label: "Định tuyến câu hỏi về hình ảnh",
+		description:
+			"Mô hình trả lời câu hỏi ?q= về hình ảnh của công cụ read. Tự động lần lượt thử vai trò thị giác, vai trò mặc định, mô hình đang hoạt động, rồi bất kỳ mô hình thị giác khả dụng nào, có thể thuộc nhà cung cấp khác. Chỉ mô hình đang hoạt động sẽ chỉ dùng mô hình hiện tại và báo lỗi nếu mô hình đó không đọc được hình ảnh.",
+	},
+	"gitlab.enabled": {
+		label: "GitLab CLI",
+		description:
+			"Bật công cụ gitlab (điều phối theo thao tác cho các quy trình dự án, tệp, issue, yêu cầu hợp nhất, thảo luận, tìm kiếm, checkout, push và pipeline CI)",
+	},
+	"wait.idleTimeout": {
+		label: "Thời gian chờ khi không có cập nhật",
+		description:
+			"Khoảng thời gian `wait` chặn để đợi các tác vụ và dịch vụ nền của chính tác nhân khi không có tin mới, trước khi trả về ảnh chụp trạng thái vẫn đang chạy. Tăng bậc: 5 giây, rồi 4 phút cho các lần chờ liên tiếp. Một khoảng thời gian cụ thể: dùng cùng khoảng đó mỗi lần. Không giới hạn: chỉ kết thúc khi có tác vụ hoặc dịch vụ hoàn tất, tin nhắn, chỉ dẫn mới hoặc thao tác ngắt. Chờ câu trả lời vẫn dùng cơ chế tăng bậc",
 	},
 };
