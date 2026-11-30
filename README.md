@@ -4,7 +4,7 @@ Work with AI across code, files, the browser and desktop apps. Bring your own mo
 
 For **macOS, Windows and Linux**. The app is called **Wisa**; this repository and release files retain the `wisa-studio` name.
 
-**[Download](https://github.com/smokeyduck/wisa-studio/releases/latest)** · [Screenshots](#screenshots) · [Get started](#get-started) · [English guide](README.en.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
+**[Download](https://github.com/smokeyduck/wisa-studio/releases/latest)** · [Website](https://smokeyduck.github.io/wisa-studio/en/) · [Screenshots](#screenshots) · [Get started](#get-started) · [English guide](README.en.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
 <img src="docs/screenshots/en/01-conversation.png" alt="Wisa desktop workspace showing an agent conversation and session overview" width="100%">
 
@@ -29,6 +29,8 @@ The interface supports 10 languages, including English, Vietnamese and Chinese. 
 **First-launch caveat:** macOS builds are ad-hoc signed and **not notarized**; Windows builds are **unsigned**. Only after verifying that you downloaded the official release, use macOS **Open / Open Anyway** or Windows **More info → Run anyway** if prompted. Do not bypass your organization's security policy.
 
 Windows requires Windows 10 x64 1809 (build 17763) or later and an x86-64-v2 CPU with SSE4.2. This is a runtime minimum, not proof of testing on every supported Windows version. See the [English installation reference](README.en.md#download) or [Vietnamese installation guide](docs/vi/cai-dat.md).
+
+**Try a workflow:** [review a change in a separate session](https://smokeyduck.github.io/wisa-studio/en/workflows/#review), [research a decision with sources](https://smokeyduck.github.io/wisa-studio/en/workflows/#research), or [connect and verify an MCP server](https://smokeyduck.github.io/wisa-studio/en/mcp/). Each guide includes setup steps and the output to inspect.
 
 ## Screenshots
 

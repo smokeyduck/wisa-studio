@@ -1,8 +1,8 @@
 # Wisa — nghiên cứu phân phối global và bản nháp giới thiệu
 
-Ngày nghiên cứu: **2026-11-30**. Phạm vi: desktop AI developer tool, ưu tiên kênh miễn phí và người dùng có nhu cầu thật. **Tất cả kênh: NOT SUBMITTED.** Đây là nghiên cứu và nội dung để maker review, không phải báo cáo backlink đã đăng.
+Ngày nghiên cứu và triển khai: **2026-11-30**. Phạm vi: desktop AI developer tool, ưu tiên kênh miễn phí và người dùng có nhu cầu thật. Bảng 10 kênh bên dưới giữ kết quả nghiên cứu ban đầu; **trạng thái thực hiện mới nhất ở mục 7**.
 
-Không tạo tài khoản, đăng nhập, gửi biểu mẫu/bài viết, liên hệ moderator, dùng email riêng, mua placement hay trả phí trong lượt này. Không có live post URL hoặc backlink mới được xác minh.
+Bản nghiên cứu ban đầu không đăng bài, tạo tài khoản hoặc mua placement. Sau đó đã xuất bản repo/Pages và gửi một PR liên quan tới MCP; không đồng nhất PR đang chờ duyệt với listing đã được chấp nhận.
 
 ## 1. Cơ sở và giới hạn
 
@@ -53,7 +53,7 @@ Không tạo tài khoản, đăng nhập, gửi biểu mẫu/bài viết, liên 
 
 ## 3. Từ khóa và thông điệp có thể dùng
 
-Không có nghiên cứu search-volume hay difficulty trong lượt này. Các cụm dưới đây là vocabulary mô tả đúng sản phẩm, không phải danh sách keyword có bảo đảm traffic.
+Nghiên cứu volume và giới hạn dữ liệu nằm trong [seo-strategy.md](seo-strategy.md) và [keywords-us.csv](keywords-us.csv). Các cụm dưới đây là vocabulary mô tả sản phẩm, không phải bảo đảm traffic.
 
 | Cụm English | Ý định / cách dùng | Hạn chế |
 | --- | --- | --- |
@@ -191,4 +191,34 @@ Trước khi dùng, Hưng phải kiểm tra từng claim với release/demo, s�
 6. HN chỉ do maker tự viết nguyên bản; DEV chỉ bài kỹ thuật đáp ứng cả content và AI policies. Reddit/SaaSHub/TopAI giữ HOLD tới khi đọc được luật/form. Toolify paid ngoài phạm vi ngân sách free.
 7. Sau mỗi lần đăng được phê duyệt, trả lời câu hỏi thật, ghi nhận vấn đề và theo dõi tín hiệu hữu ích. Không mua star, thuê bình luận, đổi vote, spam DM hoặc tự tăng lượt truy cập để báo thành tích.
 
-**Sổ trạng thái của nghiên cứu này:** 10 kênh được đánh giá; 4 bản English để review; **0 submissions, 0 published posts, 0 verified new backlinks, 0 account creations, 0 paid placements**. Không suy ra từ đây repo đã tăng star/traffic/chuyển đổi.
+**Sổ trạng thái nghiên cứu ban đầu:** 10 kênh được đánh giá; 4 bản English để review. Kết quả thực hiện cập nhật bên dưới; không suy ra từ nghiên cứu hoặc việc submit rằng repo đã tăng star/traffic/chuyển đổi.
+
+## 7. Trạng thái thực hiện đã xác minh
+
+### Repo và website
+
+- [English landing](https://smokeyduck.github.io/wisa-studio/en/), [MCP guide](https://smokeyduck.github.io/wisa-studio/en/mcp/) và [workflow guide](https://smokeyduck.github.io/wisa-studio/en/workflows/) đã xuất bản từ [commit 0bdc755290](https://github.com/smokeyduck/wisa-studio/commit/0bdc7552909fce3c527455e5c8c364414e34b95d).
+- [Pages run 46368250612](https://github.com/smokeyduck/wisa-studio/actions/runs/46368250612) thành công, gồm site tests và build. Landing đã mở trong browser thật; release resolver hiển thị đủ sáu lựa chọn tải v1.1.12.
+- GitHub About dùng mô tả English, homepage trỏ vào English landing, 13 topics đúng category. Không gắn `claude-code` hoặc claim toàn app là OSI open source.
+
+### Phân phối ngoài repo
+
+| Kênh | Trạng thái xác minh | URL / điều kiện còn thiếu |
+| --- | --- | --- |
+| punkpeye/awesome-mcp-clients | **SUBMITTED — PR OPEN**, chưa accepted/merged | [PR #448](https://github.com/punkpeye/awesome-mcp-clients/pull/448). Khai báo tài khoản maintainer, AI assistance, mixed license và chi phí provider; thêm đúng mục W, không sửa các client khác. |
+| AlternativeTo | **BLOCKED — security verification** | Browser hiện Cloudflare tại `https://alternativeto.net/manage-item/`; chưa submit, không vượt challenge. |
+| Product Hunt | **BLOCKED — security verification** | Browser hiện Cloudflare tại `https://www.producthunt.com/posts/new`; chưa submit. |
+| SaaSHub | **BLOCKED — security verification** | Browser hiện Cloudflare tại `https://www.saashub.com/services/submit`; chưa submit. |
+| Uneed | **PREVIEW ONLY — account required** | Form đã đọc English landing và tạo preview Wisa đúng title/description. Phải đăng nhập hoặc tạo tài khoản mới lưu và chọn free queue; chưa lưu, chưa schedule, chưa có public listing. |
+| Peerlist | **BLOCKED — login/profile eligibility** | Launchpad hiện Log in/Create Profile, chưa có phiên maker đã xác thực; chưa launch. |
+| Glama MCP Clients | **BLOCKED — account, CAPTCHA and terms** | Add Client mở signup với CAPTCHA và điều khoản; chưa tạo tài khoản hoặc submit. |
+| HN / DEV | **NOT SUBMITTED — content-policy exclusion** | Không đăng AI-written/AI-assisted promo trái chính sách đã nêu ở mục 2. |
+| Reddit | **NOT SUBMITTED — rules not cleared** | Không cross-post hoặc dùng tài khoản chưa được cho phép. |
+| Toolify / TopAI.tools | **NOT SUBMITTED — no verified free route** | Không mua placement hoặc nhập thông tin thanh toán. |
+
+**Kết quả:** 1 public PR đang chờ maintainer; 0 directory listings được chấp nhận/xác minh; 0 tài khoản mới; 0 paid placements. Link trong PR là link submission công khai, không phải bằng chứng index, dofollow, referral traffic hoặc endorsement. GitHub fork dùng để đóng góp PR, không tính là người dùng/fork hữu cơ của Wisa.
+
+**Phạm vi tiếp theo:** maker tự submit thủ công bằng danh sách Excel bàn giao. Agent chỉ tối ưu repo/Pages; không gửi thêm bài, PR listing, đăng ký tài khoản hoặc đặt mua placement.
+
+Không có số tăng trưởng sau chiến dịch đủ cơ sở để công bố. Baseline owner analytics giữ ngoài repo; khi đối chiếu phải dùng cùng cửa sổ ngày, tách view/unique/star/download và ghi nhận lượt kiểm tra của maker/CI.
+

@@ -53,16 +53,16 @@ Không sinh hàng loạt comparison pages hoặc bài viết từ keyword varian
 
 ## 4. Repo hiện tại: điểm nghẽn có thể kiểm tra
 
-[GitHub repository API](https://api.github.com/repos/smokeyduck/wisa-studio) trong lần đọc trả **1 star, 0 fork**, `homepage=null`, description vẫn bằng tiếng Việt. Đây là snapshot, không phải số tăng trưởng được tạo bởi thay đổi trong checkout.
+[GitHub repository API](https://api.github.com/repos/smokeyduck/wisa-studio) trước xuất bản trả **1 star, 0 fork**, `homepage=null`, description bằng tiếng Việt. Đây là baseline trước thay đổi, không phải số tăng trưởng tạo bởi chiến dịch.
 
-- **Global discovery:** public About chưa giới thiệu bằng English và chưa có website link. Đã chuẩn bị metadata đề xuất bên dưới; chưa thay cài đặt từ xa.
+- **Global discovery:** About đã chuyển sang English và liên kết English landing sau khi Pages deploy thành công; 13 topics đúng category đã áp dụng.
 - **Thông điệp:** dùng một task entry rõ ràng — parallel coding sessions trong desktop workspace — thay vì yêu cầu người mới hiểu mọi tính năng ngay lập tức.
 - **Thử sản phẩm:** download, screenshot, provider choice và một task nhỏ phải dễ tìm trước tài liệu development dài. README mới dùng English overview; hướng dẫn VI/EN/中文 vẫn có link.
 - **Từ quan tâm đến sử dụng:** hai hướng dẫn đã có bước chuẩn bị, prompt mẫu, output cần kiểm tra và giới hạn. Chúng không thay thế demo thực tế hay chứng minh benchmark.
 - **Licensing:** GitHub tự nhận diện LICENSE gốc là MIT; điều đó không thay thế LICENSE-SCOPE.md. README/site giải thích mixed scope, không sửa/xóa MIT grants để thay badge tự động.
 - **Tín hiệu cần đo:** GitHub views/uniques, external referrers, release downloads và phản hồi có thể tái hiện. Clone/download counts có thể gồm CI, kiểm tra release và tác giả; không gọi chúng là active users.
 
-Số liệu traffic xác thực tài khoản được giữ trong artifact bàn giao riêng, không đưa raw owner analytics vào tài liệu có thể được publish trong repo. Chưa đo mức tăng sau thay đổi, vì chưa publish.
+Số liệu traffic xác thực tài khoản được giữ trong artifact riêng, không đưa raw owner analytics vào tài liệu public. Chưa có cửa sổ sau xuất bản đủ dài để đánh giá tăng trưởng.
 
 ## 5. SERP/GEO/AEO cho repo: giới hạn bằng chứng
 
@@ -80,7 +80,7 @@ Số liệu traffic xác thực tài khoản được giữ trong artifact bàn 
 
 [distribution.md](distribution.md) đã có 10 kênh và 4 bản English để review. Ưu tiên AlternativeTo có điều kiện, Peerlist khi có hồ sơ verified, Uneed free queue; Product Hunt giữ gate policy. HN cấm AI-generated/AI-edited text; DEV không cho AI-assisted business promo. Không dùng những bản nháp này cho hai kênh đó. Toolify hiện paid; không coi mọi mục trong catalog là free.
 
-**0 submissions / 0 public posts / 0 new verified backlinks.** Đăng bài, account creation, accepting terms hoặc payment cần phê duyệt đúng target/content ở thời điểm thực hiện. Không mua star/vote, spam directory hoặc trao đổi liên kết hàng loạt.
+Đã gửi [PR #448 tới awesome-mcp-clients](https://github.com/punkpeye/awesome-mcp-clients/pull/448), trạng thái OPEN; chưa có directory listing được chấp nhận. Maker tự submit các kênh tiếp theo bằng Excel bàn giao; Agent chỉ tối ưu repo/Pages, không gửi thêm submission. Gate tài khoản, security verification và content policy được ghi trong [distribution.md, mục 7](distribution.md#7-trạng-thái-thực-hiện-đã-xác-minh).
 
 ## 7. Funnel repo và đo lường
 
@@ -95,13 +95,13 @@ Views khác unique visitors; stars khác activation; clones và downloads không
 
 AskWisa chỉ là lựa chọn provider phụ, không phải conversion goal chính của đợt tối ưu repo này. Chưa thêm analytics/tracker. Nếu dùng UTM cho liên kết được platform chấp nhận, campaign thống nhất `global_launch`; AlternativeTo dùng clean URL theo FAQ.
 
-**Đề xuất GitHub About**, chưa áp dụng từ xa:
+**GitHub About đã áp dụng:**
 
 - Description: `Desktop AI agent workspace for macOS, Windows and Linux. Parallel sessions, MCP, browser tools and your choice of model provider. By AskWisa.`
-- Website: `https://smokeyduck.github.io/wisa-studio/en/` sau khi trang được deploy và kiểm tra HTTP 200.
+- Website: `https://smokeyduck.github.io/wisa-studio/en/` — đã deploy, HTTP 200 và mở được trong browser thật.
 - Topics: `ai-agent`, `coding-agent`, `desktop-app`, `developer-tools`, `mcp`, `electron`, `multi-provider`, `browser-automation`, `macos`, `windows`, `linux`, `oh-my-pi`, `wisa`.
-- Không gắn `mit`/`open-source` cho toàn app khi license scope không hỗ trợ claim đó. Topic `claude-code` hiện có nhưng Wisa không phải Claude Code GUI chính thức; dùng category đúng sản phẩm thay vì mượn tên để tạo kỳ vọng sai.
+- Không gắn `mit`/`open-source` cho toàn app khi license scope không hỗ trợ claim đó. Đã bỏ topic `claude-code`: Wisa không phải Claude Code GUI chính thức.
 
 ## 8. Phạm vi bàn giao
 
-Các thay đổi website/docs nằm trong checkout; chưa commit/push/deploy, chưa thay bản release 1.1.12 và chưa sửa source gateway. Việc xuất bản, paid checks và directory submissions là các gate riêng, không được tính là hoàn thành bởi việc viết nháp.
+Website/docs đã commit và push lên `main` tại [0bdc755290](https://github.com/smokeyduck/wisa-studio/commit/0bdc7552909fce3c527455e5c8c364414e34b95d); [Pages deploy](https://github.com/smokeyduck/wisa-studio/actions/runs/46368250612) thành công. Không thay bản release 1.1.12 hoặc source gateway. Các submission tiếp theo thuộc phần maker làm thủ công; không tính preview hoặc PR chưa merge là listing đã được chấp nhận.
