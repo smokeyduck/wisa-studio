@@ -141,6 +141,27 @@ describe("BrowserOS neo provisioner", () => {
 		},
 	);
 
+	it("uses the pinned vendor bytes without consulting live release metadata", async () => {
+		fixtureHost("darwin", "arm64");
+		const name = `BrowserOS_neo_v${BASELINE}_arm64.dmg`;
+		const path = `${BASELINE}/macos/${name}`;
+		fetcher.mockResolvedValueOnce(new Response("incorrect bytes"));
+		await expect(
+			provisionNeoBrowser(data, new AbortController().signal, false, {
+				version: BASELINE,
+				name,
+				path,
+				bytes: "incorrect bytes".length,
+				sha256: createHash("sha256").update("verified bytes").digest("hex"),
+			}),
+		).rejects.toThrow("could not be verified");
+		expect(fetcher).toHaveBeenCalledExactlyOnceWith(`${CDN}${path}`, {
+			redirect: "error",
+			signal: expect.any(AbortSignal),
+		});
+		expect(await readdir(vendor)).toEqual([]);
+	});
+
 	it("rejects unsupported architecture without downloading", async () => {
 		fixtureHost("win32", "arm64");
 		await expect(provisionNeoBrowser(data, new AbortController().signal)).rejects.toThrow("win32/arm64");

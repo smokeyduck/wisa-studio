@@ -21,14 +21,52 @@ if (!packages.length || !(await Promise.all(packages.map(file => stat(file)))).e
 }
 
 const work = await mkdtemp(join(process.env.RUNNER_TEMP, "wisa-browseros-"));
-const windows = process.platform === "win32";
+const { platform, arch } = process;
+const windows = platform === "win32";
 try {
 	// Linux installs the vendor DEB in CI so Chromium uses the vendor's AppArmor profile.
-	const installed =
-		process.platform === "linux"
-			? "/usr/bin/browserclaw"
-			: await provisionNeoBrowser(work, AbortSignal.timeout(300_000));
-	const binary = process.platform === "darwin" ? join(installed, "Contents", "MacOS", "BrowserOS neo") : installed;
+	const installed = platform === "linux" ? "/usr/bin/browserclaw" : await installVendor();
+	const binary = platform === "darwin" ? join(installed, "Contents", "MacOS", "BrowserOS neo") : installed;
+	const playwright = createRequire(import.meta.url).resolve("@playwright/test/cli");
+	for (const [index, executable] of packages.entries()) {
+		await proveBrowser(binary, executable, playwright, join(work, `browser-${index}`));
+	}
+} finally {
+	await removeProofRoot(work);
+}
+
+async function installVendor(): Promise<string> {
+	// SHA-256s from the vendor's browserclaw/v0.52.0 release. Do not query live release metadata in CI.
+	const version = "0.52.1.1";
+	const target = `${platform}/${arch}`;
+	const assets = {
+		"darwin/arm64": [
+			"macos",
+			"arm64.dmg",
+			168338673,
+			"f7c00eac4291717da874a55e5cb0fe839e3432452b94932a6b087c450b9e4375",
+		],
+		"darwin/x64": ["macos", "x64.dmg", 184324442, "c94010ec82fff8a071e6915ebb561f55da5ab5e7311b5ae5dbca2cd5ed0a97c3"],
+		"win32/x64": [
+			"win",
+			"x64_installer.exe",
+			140804064,
+			"f9a8493dd8cbcf11b349ff41e434f5d67c301d99613ccc221f418385e361f2cd",
+		],
+	} as const;
+	if (!Object.hasOwn(assets, target)) throw new Error(`No pinned BrowserOS neo installer for ${target}`);
+	const [folder, suffix, bytes, sha256] = assets[target as keyof typeof assets];
+	const name = `BrowserOS_neo_v${version}_${suffix}`;
+	return provisionNeoBrowser(work, AbortSignal.timeout(300_000), false, {
+		version,
+		name,
+		path: `${version}/${folder}/${name}`,
+		bytes,
+		sha256,
+	});
+}
+
+async function proveBrowser(binary: string, executable: string, playwright: string, work: string): Promise<void> {
 	const home = join(work, "home");
 	const runtime = join(home, ".browserclaw");
 	const appData = join(home, "appData");
@@ -99,15 +137,12 @@ try {
 				throw new Error(`BrowserOS neo exited before MCP was ready (${code ?? signal}).`);
 			}),
 		]);
-		const playwright = createRequire(import.meta.url).resolve("@playwright/test/cli");
-		for (const executable of packages) {
-			console.log(`Verifying BrowserOS neo through ${executable}`);
-			const proof = Bun.spawn(["node", playwright, "test", "e2e/browser-use.e2e.ts"], {
-				stdio: ["ignore", "inherit", "inherit"],
-				env: { ...process.env, OMP_GUI_TEST_APP: executable, WISA_BROWSEROS_MCP_URL: endpoint },
-			});
-			if ((await proof.exited) !== 0) throw new Error(`Native BrowserOS proof failed for ${executable}`);
-		}
+		console.log(`Verifying BrowserOS neo through ${executable}`);
+		const proof = Bun.spawn(["node", playwright, "test", "e2e/browser-use.e2e.ts"], {
+			stdio: ["ignore", "inherit", "inherit"],
+			env: { ...process.env, OMP_GUI_TEST_APP: executable, WISA_BROWSEROS_MCP_URL: endpoint },
+		});
+		if ((await proof.exited) !== 0) throw new Error(`Native BrowserOS proof failed for ${executable}`);
 	} catch (error) {
 		proofError = error;
 		throw error;
@@ -117,8 +152,21 @@ try {
 			throw proofError ? new AggregateError([proofError, error], "BrowserOS proof and cleanup failed") : error;
 		});
 	}
-} finally {
-	await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+async function removeProofRoot(directory: string): Promise<void> {
+	if (!windows) return rm(directory, { recursive: true, force: true });
+	// Node retries transient EPERM while Windows releases handles from the terminated browser tree.
+	const cleanup = Bun.spawn(
+		[
+			"node",
+			"-e",
+			'require("node:fs").rmSync(process.argv[1], { recursive: true, force: true, maxRetries: 10, retryDelay: 250 })',
+			directory,
+		],
+		{ stdio: ["ignore", "inherit", "inherit"] },
+	);
+	if ((await cleanup.exited) !== 0) throw new Error(`Could not remove the BrowserOS proof profile at ${directory}`);
 }
 
 async function stopBrowser(browser: ChildProcess, exited: Promise<unknown>): Promise<void> {

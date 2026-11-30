@@ -284,7 +284,12 @@ async function linuxInstall(executable: string, arch: string): Promise<{ version
 	throw new Error("An unrecognized entry occupies Wisa's BrowserOS neo AppImage path.");
 }
 
-export async function provisionNeoBrowser(data: string, signal: AbortSignal, updateOnly = false): Promise<string> {
+export async function provisionNeoBrowser(
+	data: string,
+	signal: AbortSignal,
+	updateOnly = false,
+	pinnedAsset?: ReleaseAsset,
+): Promise<string> {
 	signal.throwIfAborted();
 	const { platform, arch } = process;
 	const linux = platform === "linux";
@@ -297,7 +302,7 @@ export async function provisionNeoBrowser(data: string, signal: AbortSignal, upd
 	try {
 		const previous = linux ? await linuxInstall(executable, arch) : undefined;
 		if (updateOnly && !previous) throw new Error("There is no managed BrowserOS neo AppImage to update.");
-		const asset = await latestAsset(platform, arch, signal);
+		const asset = pinnedAsset ?? (await latestAsset(platform, arch, signal));
 		if (previous && compareVersions(asset.version, previous.version) <= 0) return executable;
 		await mkdir(vendor, { recursive: true });
 		const work = await mkdtemp(join(vendor, "download-"));
