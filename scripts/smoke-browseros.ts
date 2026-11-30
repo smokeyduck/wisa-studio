@@ -43,7 +43,15 @@ try {
 	);
 	const browser = spawn(
 		binary,
-		[`--user-data-dir=${join(work, "profile")}`, "--no-first-run", "--no-default-browser-check"],
+		[
+			`--user-data-dir=${join(work, "profile")}`,
+			"--no-first-run",
+			"--no-default-browser-check",
+			// Keep the real MCP server bundled with the verified vendor installer for the entire test.
+			"--disable-browseros-server-updater",
+			// The isolated macOS runner has no interactive keychain for Chromium's cookie store.
+			...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
+		],
 		{
 			detached: !windows,
 			stdio: "inherit",
