@@ -12,6 +12,7 @@ on:
     paths:
       - "site/**"
       - "scripts/build-site.mjs"
+      - "docs/screenshots/en/**"
       - "package.json"
       - "bun.lock"
       - "src/renderer/assets/wisa-mark.png"
