@@ -1,20 +1,24 @@
-# Wisa — WISA STUDIO
+# Wisa by AskWisa — desktop AI agent workspace
 
-> Wisa is an Electron desktop workspace for AI agents, based on oh-my-pi, for macOS, Windows and Linux. Wisa là tên hiển thị hiện tại của WISA STUDIO, ứng dụng desktop do WISA phát triển với giao diện mặc định tiếng Việt.
+> Wisa is a desktop workspace for AI coding agents, based on oh-my-pi, for macOS, Windows and Linux. It combines parallel sessions, split views, files, MCP, Browser Use and scheduled desktop tasks. AskWisa (WISA) is the team and optional model gateway; the app name is Wisa, not a required subscription to askwisa.com.
 
-## Thông tin chính
+## Product facts and boundaries
 
-- Agent đi kèm được dựng từ fork `smokeyduck/oh-my-pi`, có thay đổi dành cho WISA; commit nguồn được ghi trong `sidecar-source.json`. Không phải bản upstream nguyên trạng.
-- Nhiều phiên Agent song song, chia hai khung, làm việc với tệp/diff, quản lý MCP/Skills/plugin/hook và tác vụ định kỳ cron hoặc interval.
-- Gói cài có sẵn agent, không cần cài riêng Node, Bun hay omp CLI. Có macOS Apple Silicon/Intel, Windows x64 setup/portable và Linux x64 AppImage/deb.
-- Cổng WISA tại `https://api.askwisa.com/v1` là tùy chọn. Có thể dùng nhà cung cấp khác được agent hỗ trợ; chi phí API và hạn mức tùy nhà cung cấp/mô hình.
-- Phiên và cấu hình lưu cục bộ, nhưng nội dung request mô hình đi tới provider đã chọn. Công cụ mạng và dịch vụ tích hợp có thể gửi dữ liệu theo thao tác/quyền được cấp. Ứng dụng không phải sandbox và không hoàn toàn ngoại tuyến.
-- Giấy phép phải đọc theo phạm vi: quyền MIT và ghi công được giữ; phần đóng góp WinSell trong hai tệp nêu ở LICENSE-SCOPE.md theo PolyForm Strict 1.0.0. Không mô tả toàn repo là MIT.
+- Packaged agent: built from the Wisa-maintained `smokeyduck/oh-my-pi` fork at the commit in `sidecar-source.json`, not an unmodified upstream binary. No separate Node, Bun or omp CLI installation is needed for packaged releases.
+- Platforms: macOS Apple Silicon and Intel DMGs; Windows x64 installer and portable; Linux x64 AppImage and Debian packages. Current macOS builds are ad-hoc signed and not notarized; Windows builds are unsigned. Verify official release files and respect organizational security policy.
+- Interface: 10 languages; supported system language auto-detection, with saved manual choice preserved.
+- Providers: supported providers and compatible endpoints can be configured. `https://api.askwisa.com/v1` is optional, not mandatory. Model usage costs are separate and depend on the provider; app downloads do not include unlimited AI credits.
+- Sessions and configuration are stored locally, but model requests go to the configured endpoint. MCP and network tools have their own data flows. Sessions are not OS sandboxes; computer tools follow the shared approval mode, currently Full access by default, not a per-click confirmation promise.
+- Browser Use uses a dedicated app-owned persistent profile, not the user's personal Chrome profile. Scheduled tasks need the desktop app running and the computer awake; not a hosted always-on service.
+- Licensing is mixed: existing MIT grants remain; specified WinSell contributions in two SEO Audit files are under PolyForm Strict 1.0.0. Read LICENSE-SCOPE.md and NOTICE; do not label the whole repository MIT or OSI open source.
 
-## Website và bản thông tin chi tiết
+## Product pages and practical guides
 
-- [Trang sản phẩm chính thức](https://smokeyduck.github.io/wisa-studio/): trang giới thiệu và tải Wisa.
-- [Thông tin chi tiết cho answer engines](https://smokeyduck.github.io/wisa-studio/llms-full.txt): nền tảng, provider, dữ liệu, quyền, lịch tác vụ, cài đặt, phát triển và FAQ.
+- [English product page](https://smokeyduck.github.io/wisa-studio/en/): features, downloads, first steps, privacy, costs and FAQ.
+- [Trang tiếng Việt](https://smokeyduck.github.io/wisa-studio/): thông tin sản phẩm và tải về.
+- [MCP desktop setup](https://smokeyduck.github.io/wisa-studio/en/mcp/): connecting servers, verifying tools, permissions and troubleshooting.
+- [Agent workflows](https://smokeyduck.github.io/wisa-studio/en/workflows/): coding, browser research and scheduled work with checks and limits.
+- [Detailed product facts](https://smokeyduck.github.io/wisa-studio/llms-full.txt): source references and Vietnamese answers. These text files are optional references, not ranking or AI-citation guarantees.
 
 ## Nguồn first-party
 

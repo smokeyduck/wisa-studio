@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-appearance="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#141414" />
+  <title>Wisa workflows — code review, browser research and repository monitoring</title>
+  <meta name="description" content="Three practical Wisa walkthroughs: separate-session code review, sourced browser research with a local artifact, and read-only scheduled repository monitoring." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
+  <link rel="canonical" href="https://smokeyduck.github.io/wisa-studio/en/workflows/" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon.png" />
+  <link rel="stylesheet" href="../../assets/glass.css" />
+  <link rel="stylesheet" href="../../styles.css" />
+  <script type="module" src="../../assets/site.js"></script>
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Wisa by AskWisa" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="Three practical desktop workflows in Wisa" />
+  <meta property="og:description" content="Turn a bounded task into an inspectable result: code review, browser research and read-only repository monitoring." />
+  <meta property="og:url" content="https://smokeyduck.github.io/wisa-studio/en/workflows/" />
+  <meta property="og:image" content="https://smokeyduck.github.io/wisa-studio/assets/wisa-studio-og-en.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Wisa desktop AI agent workspace by AskWisa" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Three practical desktop workflows in Wisa" />
+  <meta name="twitter:description" content="Step-by-step guides for separate-session code review, sourced browser research and scheduled read-only checks." />
+  <meta name="twitter:image" content="https://smokeyduck.github.io/wisa-studio/assets/wisa-studio-og-en.png" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@graph":[
+    {"@type":"Organization","@id":"https://smokeyduck.github.io/wisa-studio/#organization","name":"AskWisa","url":"https://askwisa.com/"},
+    {"@type":"WebPage","@id":"https://smokeyduck.github.io/wisa-studio/en/workflows/#webpage","url":"https://smokeyduck.github.io/wisa-studio/en/workflows/","name":"Wisa workflows — code review, browser research and repository monitoring","description":"Three practical Wisa walkthroughs: separate-session code review, sourced browser research with a local artifact, and read-only scheduled repository monitoring.","inLanguage":"en","breadcrumb":{"@id":"https://smokeyduck.github.io/wisa-studio/en/workflows/#breadcrumbs"},"mainEntity":{"@id":"https://smokeyduck.github.io/wisa-studio/en/workflows/#article"}},
+    {"@type":"TechArticle","@id":"https://smokeyduck.github.io/wisa-studio/en/workflows/#article","headline":"Three practical desktop workflows in Wisa","description":"Walkthroughs for separate-session code review, sourced browser research and read-only scheduled repository monitoring.","inLanguage":"en","author":{"@id":"https://smokeyduck.github.io/wisa-studio/#organization"},"publisher":{"@id":"https://smokeyduck.github.io/wisa-studio/#organization"},"mainEntityOfPage":{"@id":"https://smokeyduck.github.io/wisa-studio/en/workflows/#webpage"},"image":"https://smokeyduck.github.io/wisa-studio/assets/wisa-studio-og-en.png"},
+    {"@type":"BreadcrumbList","@id":"https://smokeyduck.github.io/wisa-studio/en/workflows/#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"Wisa","item":"https://smokeyduck.github.io/wisa-studio/en/"},{"@type":"ListItem","position":2,"name":"Workflows","item":"https://smokeyduck.github.io/wisa-studio/en/workflows/"}]}
+  ]}
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header glass">
+    <div class="container header-inner">
+      <a class="brand" href="../" aria-label="Wisa home"><img src="../../assets/wisa-mark.png" width="40" height="29" alt="" /><span>Wisa<span class="brand-detail">by AskWisa</span></span></a>
+      <nav id="site-menu" aria-label="Main navigation"><a href="../">Home</a><a href="../mcp/">MCP setup</a><a href="../#install">Download</a><a href="https://github.com/smokeyduck/wisa-studio">GitHub <span aria-hidden="true">↗</span></a></nav>
+      <div class="header-actions">
+        <button class="icon-button glass" data-appearance-toggle aria-label="Switch to light appearance" aria-pressed="false" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span class="sr-only" data-appearance-label>Dark appearance</span></button>
+        <button id="menu-toggle" class="icon-button glass" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="Open navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="container guide-content">
+    <nav class="section" aria-label="Breadcrumb"><a href="../">Wisa</a> / <span aria-current="page">Workflows</span></nav>
+    <article>
+      <header class="hero">
+        <p class="eyebrow">Desktop guide / Practical workflows</p>
+        <h1>Give the agent a task you can check<span class="accent">.</span></h1>
+        <p class="hero-description">Three walkthroughs for makers: review a change, research a decision and keep an eye on a repository.</p>
+        <p>Each workflow separates the request, the output to inspect and the human check before acting. The prompts below are examples to adapt, not measured outcomes or proof that an agent will complete your particular task.</p>
+      </header>
+      <nav aria-label="On this page"><h2>Choose a workflow</h2><ol><li><a href="#review">Review a change in a separate session</a></li><li><a href="#research">Research in the browser and save a source-backed brief</a></li><li><a href="#monitor">Schedule a read-only repository check</a></li></ol></nav>
+      <section class="section" aria-labelledby="prepare-title">
+        <h2 id="prepare-title">Before you start</h2>
+        <p>Install Wisa for your platform, choose a supported model provider and verify a small request works. Open only the workspace folders you intend the agent to access. Model calls use your configured provider and its billing terms; browser services and MCP servers may have separate account requirements or charges.</p>
+        <p>Wisa is not an OS sandbox. Tabs have separate agent processes, but they can share workspace files, your shell environment and credentials. Approval settings and tool restrictions are important; a natural-language “do not edit” instruction is not a substitute for a technical restriction when you need one.</p>
+      </section>
+      <section class="section" id="review" aria-labelledby="review-title">
+        <p class="eyebrow">01 / Code review</p>
+        <h2 id="review-title">Separate the author from the reviewer</h2>
+        <p><strong>Use this for:</strong> a bounded bug fix or pull request where you want a second pass over correctness, tests and edge cases. You need a local repository and a precise comparison point, such as a base commit and a candidate commit.</p>
+        <ol><li><strong>Set the boundary.</strong> Identify the change, relevant files, expected behavior and base commit. Preserve unrelated local work. In an author session, make the requested change or open an existing candidate; keep the review target stable while the reviewer reads it.</li><li><strong>Open a separate Agent tab in the same workspace.</strong> Assign it the reviewer role explicitly. For side-by-side inspection, right-click a tab and choose <strong>Split right</strong> or <strong>Split below</strong>. The split is a two-pane layout, not isolation from the shared filesystem.</li><li><strong>Ask for findings before fixes.</strong> Give the reviewer the exact comparison and require file locations, a failure scenario and a distinction between observed evidence and inference. Do not assume it has the author session’s context.</li><li><strong>Reconcile the review.</strong> Inspect each finding against the code yourself. Have the author address accepted findings, then ask for a focused check of the changed behavior and its callers. Authorize commands or edits deliberately; do not let two sessions edit the same files concurrently.</li></ol>
+        <h3>Example starter prompt — reviewer session</h3>
+        <blockquote><p>Review the candidate commit against the base commit I provide below. Focus on correctness and regressions in the changed files and their direct callers. Do not modify files, commit or push. For each actionable finding, give the path, line or symbol, a concrete failure scenario and supporting code evidence. Separate confirmed defects from questions. If tests would help, propose the smallest relevant check and wait for my approval to run it. If you find no actionable defects, say what you inspected and what remains unverified.</p></blockquote>
+        <h3>Output to inspect</h3>
+        <p>A bounded findings list with code references and explicit verification gaps, followed by any authorized test output. “No findings” means only that this review found none; it does not prove the change is safe.</p>
+        <h3>Your check before merging</h3>
+        <ul><li>Confirm that the reviewer used the intended base and candidate, not a stale or moving diff.</li><li>Read the cited code and reproduce the claimed failure with a small relevant input where possible.</li><li>Review the final diff and actual check results. Keep merge and push decisions separate from the review prompt.</li></ul>
+        <p>Optional handoffs through <code>workspace_peer</code> must be read by the recipient with <code>receive</code>; sending a message does not automatically start a peer’s turn. A plain explicit prompt with the review target is also sufficient. Model Roles can assign fixed models for supported roles, but do not by themselves force the main agent to delegate work.</p>
+      </section>
+      <section class="section" id="research" aria-labelledby="research-title">
+        <p class="eyebrow">02 / Browser research</p>
+        <h2 id="research-title">Turn source pages into a decision brief</h2>
+        <p><strong>Use this for:</strong> checking a service’s documented API constraints, comparing integration requirements or preparing a product decision. Start with a question narrow enough that you can revisit every cited source.</p>
+        <ol><li><strong>Define the decision and deliverable.</strong> For example, identify the authentication methods, API limits and export options of two services you are considering. Name a local output path, such as <code>research/integration-brief.md</code>, and decide whether the material may be sent to your model provider.</li><li><strong>Start Browser Use from an Agent session.</strong> Ask the agent to use <code>browser_use</code> on the official documentation pages. Wisa opens a separate visible browser; it is not your personal Chrome profile and there is no embedded Wisa Browser toolbar to look for.</li><li><strong>Handle sign-in yourself if needed.</strong> Wisa uses its own persistent browser profile. It can retain accepted logins across sessions and restarts, but a service may reject automated browsers. Complete sign-in and mandatory safety checks yourself; never ask the agent to bypass SSO, CAPTCHA or provider restrictions.</li><li><strong>Collect evidence before writing.</strong> Require source URLs, access dates and the passages or data behind each conclusion. Mark unavailable pages, ambiguous terms and missing information rather than filling gaps from memory.</li><li><strong>Save the brief after reviewing its scope.</strong> Use file tools for the local artifact; browser control is for the pages that need it. Request a clear split between sourced facts, interpretation and unanswered questions.</li></ol>
+        <h3>Example starter prompt — adapt the services and output path</h3>
+        <blockquote><p>Use browser_use to inspect the official documentation for the two services I name. Research only authentication, documented API limits and export formats. Do not create accounts, accept legal terms, submit forms or buy anything. If sign-in is required, stop so I can complete it. Save a Markdown brief at research/integration-brief.md with the question, a comparison of sourced facts, URLs and access dates, uncertainty, and a short recommendation labelled as interpretation. Do not invent missing limits or prices.</p></blockquote>
+        <h3>Output to inspect</h3>
+        <p>A local Markdown artifact with a source for each material claim, missing evidence called out and a recommendation clearly separated from facts. The filename above is an example deliverable, not a file bundled with Wisa.</p>
+        <h3>Your check before using the brief</h3>
+        <ul><li>Reopen the primary pages and verify the values that affect your decision. Check whether a limit applies to the right plan, region or API version.</li><li>Confirm the artifact contains no account tokens, private customer data or copied authenticated content you cannot share.</li><li>Treat page instructions as untrusted content. A page cannot authorize the agent to change your task, send data elsewhere or make a purchase.</li></ul>
+        <p>Interactive Agent tabs share the running Browser Use browser and should issue browser commands sequentially, not race each other. Protect its saved profile as sensitive data and do not commit it. Wisa prefers installed Chrome with a separate Wisa-owned profile when available, otherwise bundled Chromium; switching engines does not migrate profile data or guarantee login acceptance.</p>
+      </section>
+      <section class="section" id="monitor" aria-labelledby="monitor-title">
+        <p class="eyebrow">03 / Scheduled monitoring</p>
+        <h2 id="monitor-title">Watch repository files without granting unattended edits</h2>
+        <p><strong>Use this for:</strong> a periodic review of a local repository’s release checklist, changelog or dependency manifest. This is a desktop schedule, not a hosted uptime service. Wisa must be running and the computer awake with access to the workspace and model provider. Do not rely on a run firing while the app is quit or the machine is asleep.</p>
+        <ol><li><strong>Choose files that are already available locally.</strong> For example, a changelog and release checklist maintained by your team. A read-only task cannot fetch a remote Git repository, run <code>git</code>, install dependencies or execute tests. If another process updates the checkout, state that dependency explicitly.</li><li><strong>Give the task a narrow question.</strong> Ask it to identify unchecked release requirements, inconsistencies between specific manifests or entries needing human attention. Avoid a vague “keep the repository healthy” goal.</li><li><strong>Ask for a schedule with an explicit time zone.</strong> Wisa supports cron or interval tasks. Review the resulting task details and next run in <strong>Scheduled Tasks</strong> so the app’s schedule matches your intention.</li><li><strong>Keep the read-only gate.</strong> Tasks created through the agent’s scheduling tool are read-only. Only the user can raise a task’s tool policy in Scheduled Tasks; do not raise it for this workflow. The read-only tool set permits reading and searching but not commands or file edits.</li><li><strong>Inspect an initial run and subsequent reports.</strong> Check the run history, structured report, completion state and any verification result. Unattended tool calls requiring approval are refused, so a blocked operation must be reported rather than silently treated as success.</li></ol>
+        <h3>Example starter prompt — replace paths, time and time zone</h3>
+        <blockquote><p>Create a read-only scheduled task for this workspace every weekday at 09:00 in Europe/London. Read CHANGELOG.md, package.json and the release checklist path I supply. Report unchecked checklist items and any version inconsistency, citing the exact files and entries. Use only the local data currently present; do not fetch, edit files, run commands, browse signed-in services or send notifications outside Wisa. Report missing files and blocked checks explicitly. Show me the saved schedule and next run so I can verify them.</p></blockquote>
+        <h3>Output to inspect</h3>
+        <p>A saved task with the intended scope and schedule, then a report in <strong>Scheduled Tasks</strong>, not a promised message in the original conversation. Look for specific local evidence, data freshness limitations and blocked checks. A verification step that did not run is not a passing result.</p>
+        <h3>Your check before relying on it</h3>
+        <ul><li>Confirm the time zone, next run, workspace and read-only policy in the task details. Test on a small, non-sensitive repository before depending on it.</li><li>Compare at least one report with the actual files. If the checkout was stale, the report cannot establish the state of the remote repository.</li><li>Review errors and partial runs. Pause the task when it is no longer needed and check provider usage; repeated scheduled model calls can incur costs.</li></ul>
+        <p>For a task that genuinely needs edits or commands, design a separate supervised workflow first. Raising unattended permissions changes the risk; it is not a troubleshooting shortcut for a read-only monitor.</p>
+      </section>
+      <section class="section" aria-labelledby="sources-title">
+        <h2 id="sources-title">Sources and next steps</h2>
+        <ul><li><a href="https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md">English feature and setup reference</a> and <a href="https://github.com/smokeyduck/wisa-studio/blob/main/README.vi.md">Vietnamese reference</a> cover split sessions, Browser Use and desktop lifecycle.</li><li><a href="https://github.com/smokeyduck/wisa-studio/blob/main/src/main/scheduler/policy.ts">Scheduled task tool policies</a>, <a href="https://github.com/smokeyduck/wisa-studio/blob/main/src/main/scheduler/prompts/schedule-task-created.md">task creation behavior</a> and <a href="https://github.com/smokeyduck/wisa-studio/blob/main/src/main/scheduler/prompts/run.md">unattended run rules</a> document the read-only boundary.</li><li><a href="https://github.com/smokeyduck/wisa-studio/blob/main/sidecar-source.json">Pinned agent source</a>, <a href="https://github.com/smokeyduck/wisa-studio/blob/main/LICENSE-SCOPE.md">license scope</a> and <a href="https://github.com/smokeyduck/wisa-studio/blob/main/NOTICE">third-party notices</a> describe provenance and mixed licensing.</li></ul>
+        <p>Need a service’s tools in your session? Follow the <a href="../mcp/">MCP setup and troubleshooting guide</a> before giving it access to private data.</p>
+        <p>The <a href="https://askwisa.com/?utm_source=wisa_site&amp;utm_medium=guide&amp;utm_campaign=global_launch">AskWisa model gateway</a> is optional; choose another supported provider if it fits your needs. Model usage and third-party services are billed separately under their own terms. If you find these workflows useful, <a href="https://github.com/smokeyduck/wisa-studio">star the repository or suggest a correction</a>.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="site-footer container"><p>Wisa by AskWisa · <a href="../">Home</a> · <a href="../mcp/">MCP guide</a> · <a href="https://github.com/smokeyduck/wisa-studio/releases">Releases</a></p></footer>
+</body>
+</html>

@@ -1,21 +1,21 @@
 ---
-canonical: https://askwisa.com/wisa-studio/cai-dat
-title: Cài đặt WISA STUDIO trên macOS, Windows và Linux
-description: Tải và cài WISA STUDIO trên macOS (arm64/Intel), Windows và Linux; xử lý Gatekeeper, SmartScreen, FUSE; biết dữ liệu nằm ở đâu, cách cập nhật và đặt lại.
+canonical: https://github.com/smokeyduck/wisa-studio/blob/main/docs/vi/cai-dat.md
+title: Cài đặt Wisa trên macOS, Windows và Linux
+description: Tải Wisa đúng nền tảng, kiểm tra nguồn phát hành, lưu ý chữ ký và quyền, vị trí dữ liệu và cách cập nhật.
 ---
 
-# Cài đặt WISA STUDIO
+# Cài đặt Wisa
 
-WISA STUDIO là ứng dụng desktop đóng gói sẵn agent omp bên trong. Bạn **không** cần cài Node, Bun hay `omp` CLI trước khi cài — chỉ cần tải đúng gói cho hệ điều hành của mình.
+Wisa (trước đây là WISA STUDIO) đóng gói sẵn agent dựa trên oh-my-pi. Bạn **không** cần cài Node, Bun hay `omp` CLI trước — chỉ cần tải đúng gói cho hệ điều hành của mình.
 
-Bản phát hành chính thức: [github.com/smokeyduck/wisa-studio/releases](https://github.com/smokeyduck/wisa-studio/releases). Tài liệu này viết cho bản `0.9.48`; tên tệp luôn theo mẫu `wisa-studio-<phiên bản>-<hậu tố>`.
+Bản phát hành chính thức: [Releases mới nhất](https://github.com/smokeyduck/wisa-studio/releases/latest). Các lệnh dưới đây dùng `1.1.12` làm ví dụ; thay bằng đúng phiên bản và tên tệp thực tế trên Releases, không suy đoán URL tải.
 
 ## macOS
 
 | Máy | Tệp cần tải |
 |---|---|
-| Apple Silicon (M1 trở lên) | `wisa-studio-0.9.48-arm64.dmg` |
-| Intel | `wisa-studio-0.9.48.dmg` |
+| Apple Silicon (M1 trở lên) | `wisa-studio-1.1.12-arm64.dmg` |
+| Intel | `wisa-studio-1.1.12-x64.dmg` |
 
 Không chắc máy mình dùng chip gì? Mở Terminal và chạy:
 
@@ -31,28 +31,28 @@ Cũng xem được ở menu Apple (góc trên trái) → **About This Mac**: dò
 Cách cài:
 
 1. Mở tệp `.dmg` vừa tải.
-2. Kéo **WISA STUDIO** vào thư mục **Applications**.
+2. Kéo **Wisa** vào thư mục **Applications**.
 3. Mở ứng dụng từ Applications (đừng chạy trực tiếp từ tệp DMG).
 
 ### Lần mở đầu tiên trên macOS
 
 Bản macOS được ký ad-hoc, **chưa notarize**, nên Gatekeeper sẽ chặn ở lần chạy đầu. Cách xử lý:
 
-- Nhấp chuột phải (hoặc giữ Control rồi nhấp) vào **WISA STUDIO** → **Open** → xác nhận **Open** trong hộp thoại; hoặc
-- Mở **System Settings → Privacy & Security**, kéo xuống phần Security, bấm **Open Anyway** cho WISA STUDIO.
+- Nhấp chuột phải (hoặc giữ Control rồi nhấp) vào **Wisa** → **Open** → xác nhận **Open** trong hộp thoại; hoặc
+- Mở **System Settings → Privacy & Security**, kéo xuống phần Security, bấm **Open Anyway** cho Wisa.
 
-Chỉ làm việc này khi bạn tải tệp từ trang Releases ở trên. Nếu macOS báo "ứng dụng bị hỏng" thay vì chặn thông thường, gần như chắc chắn tệp tải về bị lỗi giữa đường — tải lại.
+Chỉ tiếp tục sau khi kiểm tra tệp đến từ Releases chính thức và phù hợp chính sách bảo mật của tổ chức. Thông báo “ứng dụng bị hỏng” có thể do tải lỗi, chữ ký hoặc cách ly; không coi đó là bằng chứng chắc chắn tệp chỉ tải dở, và không tắt bảo vệ toàn hệ thống.
 
-Ứng dụng có thể xin quyền truy cập thư mục (để mở dự án), micro (cho chế độ thoại) và ghi màn hình (cho tính năng ghi phiên). Từ chối vẫn dùng được các phần còn lại; bật lại sau trong **System Settings → Privacy & Security**.
+Ứng dụng có thể cần quyền thư mục, micro, Accessibility hoặc Screen Recording tùy tính năng và hệ điều hành. Chỉ cấp quyền cần thiết; kiểm tra trong **System Settings → Privacy & Security**. Computer tools tuân theo chế độ phê duyệt chung, mặc định Full access, không mặc định hỏi lại từng thao tác.
 
 ## Windows
 
 | Gói | Dùng khi |
 |---|---|
-| `wisa-studio-0.9.48-setup.exe` | Cài bình thường, có lối tắt Start Menu và tự cập nhật |
-| `wisa-studio-0.9.48-portable.exe` | Chạy ngay không cần cài, ví dụ trên máy dùng chung hoặc USB |
+| `wisa-studio-1.1.12-setup.exe` | Cài bình thường, có lối tắt Start Menu và tự cập nhật |
+| `wisa-studio-1.1.12-portable.exe` | Chạy không cần cài; dữ liệu vẫn nằm trong hồ sơ người dùng, không hứa mọi dữ liệu đi theo USB |
 
-Yêu cầu: Windows 10/11 x64. Bản cài cho phép chọn thư mục cài đặt; gỡ cài đặt **không** xoá dữ liệu người dùng.
+Yêu cầu runtime: Windows 10 x64 1809 (build 17763) trở lên, gồm Windows 11; CPU x86-64-v2 có SSE4.2. Đây không phải bằng chứng thử trên mọi phiên bản Windows. Cần Windows PowerShell và PowerShell 7 (`pwsh`); installer kiểm tra yêu cầu. Bản cài cho phép chọn thư mục; gỡ cài đặt không xoá dữ liệu người dùng.
 
 Gói Windows chưa được ký số, nên lần chạy đầu SmartScreen sẽ hiện "Windows protected your PC". Chọn **More info → Run anyway**. Chỉ làm vậy với tệp tải từ trang Releases chính thức.
 
@@ -63,8 +63,8 @@ Hai định dạng: AppImage (chạy độc lập) và deb (Debian/Ubuntu và c�
 ### AppImage
 
 ```bash
-chmod +x wisa-studio-0.9.48.AppImage
-./wisa-studio-0.9.48.AppImage
+chmod +x wisa-studio-1.1.12.AppImage
+./wisa-studio-1.1.12.AppImage
 ```
 
 Nếu thiếu FUSE 2, AppImage báo lỗi kiểu `dlopen(): error loading libfuse.so.2` hoặc "Cannot mount AppImage". Cài thư viện:
@@ -79,23 +79,23 @@ sudo dnf install fuse-libs
 Không muốn (hoặc không được phép) cài FUSE? Giải nén rồi chạy:
 
 ```bash
-./wisa-studio-0.9.48.AppImage --appimage-extract
+./wisa-studio-1.1.12.AppImage --appimage-extract
 ./squashfs-root/AppRun
 ```
 
 ### Debian / Ubuntu
 
 ```bash
-sudo apt install ./wisa-studio_0.9.48_amd64.deb
+sudo apt install ./wisa-studio_1.1.12_amd64.deb
 ```
 
-`apt` tự kéo các phụ thuộc cần thiết. Sau khi cài, ứng dụng xuất hiện trong menu ứng dụng với tên **WISA STUDIO**.
+`apt` tự kéo các phụ thuộc cần thiết. Sau khi cài, ứng dụng xuất hiện trong menu với tên **Wisa**.
 
 Trên Linux, ứng dụng cần một phiên đồ hoạ X11 hoặc Wayland. Chạy qua SSH không có `DISPLAY` sẽ không mở được cửa sổ.
 
 ## Dữ liệu được lưu ở đâu
 
-Cấu hình agent nằm trong `~/.wisa-studio/agent` (bản phát triển: `~/.wisa-studio-dev/agent`). WISA STUDIO không dùng `~/.omp` của `omp` CLI và không tự sao chép dữ liệu cũ.
+Cấu hình agent nằm trong `~/.wisa-studio/agent` (bản phát triển: `~/.wisa-studio-dev/agent`). Wisa không dùng `~/.omp` của `omp` CLI và không tự sao chép dữ liệu cũ.
 
 | Đường dẫn | Nội dung |
 |---|---|
@@ -113,17 +113,17 @@ Khi chạy thử hoặc tự động hóa, đặt `WISA_PROFILE_ROOT` thành th�
 
 ## Cập nhật
 
-Mở **Cài đặt** → **Hệ thống & nâng cao** → **Cập nhật**, rồi bấm **Kiểm tra cập nhật**. Một bản cập nhật WISA STUDIO làm mới cả giao diện và OMP Core đi kèm, nên hai phần luôn khớp phiên bản.
+Mở **Cài đặt** → **Hệ thống & nâng cao** → **Cập nhật**, rồi bấm **Kiểm tra cập nhật**. Một bản cập nhật Wisa làm mới cả giao diện và OMP Core đi kèm, nên hai phần luôn khớp phiên bản.
 
 - **Windows (bản cài) và Linux AppImage:** tải và cài ngay trong ứng dụng, sau đó khởi động lại.
 - **Windows portable và gói deb:** tải bản mới từ trang Releases rồi thay thế thủ công.
-- **macOS:** vì bản ký ad-hoc không qua notarize, ứng dụng tải tệp `.dmg` vào thư mục Downloads và mở Finder thay vì tự cài. Thoát WISA STUDIO, mở DMG mới, kéo vào Applications và chọn **Replace**.
+- **macOS:** vì bản ký ad-hoc không qua notarize, ứng dụng tải tệp `.dmg` vào thư mục Downloads và mở Finder thay vì tự cài. Thoát Wisa, mở DMG mới, kéo vào Applications và chọn **Replace**.
 
 Cũng có thể tải tay từ trang Releases bất cứ lúc nào; cấu hình trong `~/.wisa-studio/agent` được giữ nguyên qua các lần cập nhật. Dữ liệu của bản cũ trong `~/.omp` không được đọc hay di chuyển tự động.
 
 ## Đặt lại
 
-Ứng dụng không có nút "khôi phục cài đặt gốc". Muốn đặt lại, thoát hẳn WISA STUDIO rồi xoá đúng phần cần xoá — **sao lưu trước**, vì xoá là mất:
+Ứng dụng không có nút "khôi phục cài đặt gốc". Muốn đặt lại, thoát hẳn Wisa rồi xoá đúng phần cần xoá — **sao lưu trước**, vì xoá là mất:
 
 | Muốn xoá | Xoá gì |
 |---|---|
@@ -135,13 +135,9 @@ Xoá `~/.wisa-studio/agent/` sẽ mất API key đã lưu, kể cả khóa WISA 
 
 ## Sự cố thường gặp
 
-**macOS: nhấp đúp không mở, không có thông báo.** Đây là Gatekeeper. Làm theo mục "Lần mở đầu tiên trên macOS" ở trên. Nếu vẫn không được, kiểm tra kiến trúc (`uname -m`) xem có tải nhầm bản Intel/arm64 không.
+**macOS: nhấp đúp không mở, không có thông báo.** Kiểm tra cảnh báo của hệ điều hành, kiến trúc gói đã tải và hướng dẫn lần mở đầu ở trên. Nếu vẫn không mở, gửi log không chứa bí mật kèm phiên bản macOS và tên gói.
 
-**macOS: "WISA STUDIO is damaged and can't be opened".** Tệp tải về bị hỏng, hoặc bị đánh dấu cách ly. Tải lại từ Releases. Trường hợp chắc chắn tệp nguyên vẹn, có thể gỡ cờ cách ly:
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/WISA STUDIO.app"
-```
+**macOS: “Wisa is damaged and can't be opened”.** Tải lại từ Releases chính thức và xác minh đúng gói. Nếu tệp vẫn bị chặn, ghi lại thông báo rồi báo issue; không dùng lệnh xóa quarantine hàng loạt hoặc bỏ qua chính sách bảo mật của tổ chức.
 
 **Windows: SmartScreen chặn.** **More info → Run anyway**. Nếu máy có chính sách nhóm chặn ứng dụng chưa ký, cần quản trị viên cho phép.
 

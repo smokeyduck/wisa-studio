@@ -1,8 +1,8 @@
-# Wisa
+# Wisa — English guide
 
-**Desktop application based on oh-my-pi (MIT), developed by WISA.**
+[Global overview](README.md) · **English guide** · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
 
-Vietnamese-first desktop GUI for oh-my-pi (omp) — an install-and-go coding agent with parallel sessions in one window and a pre-wired WISA gateway so a single API key reaches every model. Electron, for macOS, Windows and Linux.
+Detailed setup, feature and development reference for Wisa, the desktop AI agent workspace by AskWisa. Start with the [global overview](README.md) for a quick introduction. Wisa bundles a pinned fork of oh-my-pi Core; the [license scope](LICENSE-SCOPE.md) explains its mixed licensing.
 
 <img src="docs/screenshots/en/01-conversation.png" alt="WISA STUDIO with a conversation and the Overview tab" width="100%">
 
@@ -29,24 +29,12 @@ MCP picks up configuration and OAuth changes in running sessions, reconnects aga
 
 WISA STUDIO seeds a `wisa` provider pointing at `https://api.askwisa.com/v1`. One key covers every model the gateway serves, and the model list is fetched automatically once the key is saved.
 
-**[Get an API key at askwisa.com →](https://askwisa.com/?utm_source=github&utm_medium=readme)**
+**[Optional: get a gateway API key at askwisa.com →](https://askwisa.com/?utm_source=github&utm_medium=readme&utm_campaign=global_launch)**
 
 Optional: Anthropic, OpenAI, DeepSeek, OpenRouter, Gemini and anything else the upstream agent supports still work. See the [provider guide (vi)](docs/vi/nha-cung-cap-wisa.md) and the [FAQ (vi)](docs/vi/faq.md).
 
-<div align="center">
+Model-provider usage is billed separately under your chosen provider's terms. The AskWisa gateway is optional, not required to use another supported provider.
 
-[![Release](https://img.shields.io/github/v/release/smokeyduck/wisa-studio?style=flat&colorA=222222&colorB=3FB950)](https://github.com/smokeyduck/wisa-studio/releases)
-[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fsmokeyduck.github.io%2Fwisa-studio%2Fdownloads.json&style=flat&cacheSeconds=3600)](https://github.com/smokeyduck/wisa-studio/releases)
-[![License scope](https://img.shields.io/badge/license-scope-BE185D?style=flat)](./LICENSE-SCOPE.md)
-![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-222222?style=flat)
-![Electron](https://img.shields.io/badge/Electron-35-47848F?style=flat&logo=electron&logoColor=white)
-![React](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=white)
-
-[English](README.en.md) · [Tiếng Việt](README.md)
-
-</div>
-
----
 
 ## How WISA STUDIO differs from omp
 
@@ -67,10 +55,10 @@ WISA STUDIO keeps its own agent data under `~/.wisa-studio/agent` (not `~/.omp`)
 - **Workspace:** directory tree, file tabs, edit with `⌘S`, Markdown source/preview, diffs and logs.
 - **Scheduled tasks:** cron or interval, running in the background with run history, reports and a verification step.
 - **Session overview:** context by category, cost, cache, speed, running subagents and MCP servers.
-- **MCP, Skills, plugins, hooks:** managed from Settings instead of hand-edited JSON.
+- **MCP, Skills, Agent Packs, hooks:** managed from Settings instead of hand-edited JSON. Agent Packs extend Core; application UI Plugins use a separate SDK.
 - **Jev / TypeSafe:** connect TypeSafe or enter its API key in **Model Roles**, choose a native Judge from the catalog, then click **Enable Jev routing**. Core routes unpinned subagent tasks among approved chat models without changing chat/Default assignments. Enabling shares a short assignment excerpt with TypeSafe, not conversation history or shared context. Turning routing off preserves the key and Judge role.
 - **SSH hosts, custom themes, command palette, voice mode, relay collaboration.**
-- **Work mode:** read, search, track tasks and control the desktop by default, without shell or general-purpose eval. The global **Computer** setting and input approval still apply.
+- **Work mode:** direct file tools, shell, eval, search, task tracking and desktop control. Prefer file/command tools for work that does not need a GUI; use computer control for native apps and visual interaction. The global **Computer** setting and approval policies still apply.
 
 Known limits: separate tabs are not an OS security boundary; a split holds two panes, not an unlimited grid; approvals and security scans are not a sandbox. Model requests still go to the provider you configure.
 
@@ -100,7 +88,7 @@ The right sidebar overlays the selected pane. **Shift+Tab** changes Plan mode in
 
 ### Work and Coding tools
 
-Coding uses the Core tool configuration and `edit.mode` / `edit.modelVariants`. Studio no longer reads the old GUI Tool Profiles preferences. Work uses a smaller tool set with `computer` on by default; `computer.enabled: false`, tool approvals and `--no-tools` still apply.
+Coding uses the Core tool configuration and `edit.mode` / `edit.modelVariants`. Studio no longer reads the old GUI Tool Profiles preferences. Work includes file read/edit/write, `bash`, `eval`, search and `computer`; choose direct tools for non-GUI work and computer use for application interaction and visual checks. Work enables `computer` by default; `computer.enabled: false`, tool approvals and `--no-tools` still apply.
 
 Computer in Wisa follows the common tool approval mode: **Full access** by default, without a separate prompt for each inspection, click, keystroke or UI mutation, including bridge and subagent calls. Explicit approval/deny policies, restricted folders, tool ceilings, operating-system permissions and mandatory provider safety confirmations still apply.
 
@@ -129,9 +117,11 @@ Open the import dialog, choose an official export, and select the downloaded ZIP
 
 Enter a request in the Agent tab, for example: “Use `browser_use` to open https://example.com and tell me the page title.” The agent calls OMP’s `browser_use` tool; there is no longer a toolbar globe or an embedded WISA Browser window.
 
-Studio ships the official [Browser Use](https://github.com/browser-use/browser-use) Python package and local Chromium. When the agent starts browsing, Chromium opens a separate window where you can click, type, and switch tabs yourself. Each browsing session uses a temporary profile, not a cloud browser or your personal Chrome profile. Studio neither imports nor deletes the old WISA Browser’s data.
+Studio ships the official [Browser Use](https://github.com/browser-use/browser-use) Python package and local Chromium. Browsing opens a visible, separate window where you can also click, type and switch tabs. A persistent app-owned profile retains accepted logins across sessions and restarts; interactive Agent tabs share the running browser and must issue commands sequentially. Wisa does not import your personal Chrome profile. Treat the saved browser profile as sensitive data; do not share or commit it.
 
-Studio checks GitHub for the latest stable release at startup and each day it remains open. After the install and a Chromium check succeed, new agent sessions use the upgrade; existing sessions keep their version. You do not need Python or a Chromium download on first launch. Offline or failed updates leave the working version in place.
+If Google Chrome is installed, Browser Use prefers its executable with a separate Wisa-owned `chrome-profile`; otherwise it uses bundled Chromium. Set `WISA_BROWSER_USE_BROWSER=chrome` or `WISA_BROWSER_USE_BROWSER=chromium` at launch to choose explicitly. Switching engines does not migrate profile data. Persistent profiles do not guarantee Google/SSO will accept automated browsers: complete sign-in yourself and respect provider security checks. See the [Vietnamese browser guide](README.vi.md#duyệt-web-bằng-browser-use) for profile paths and limitations.
+
+Studio checks GitHub for the latest stable Browser Use package at startup and daily while running. After installation and a visible Chromium check in a temporary profile succeed, the upgrade is used after the current browser exits; the open browser keeps its version. The saved profile is not used for the update check. Chromium itself updates with Wisa releases. No Python installation or first-launch Chromium download is needed. Offline or failed updates leave the working version in place.
 
 For offline or deterministic runs, start Studio with `WISA_BROWSER_USE_AUTO_UPDATE=0` to disable Browser Use updates without disabling browsing.
 

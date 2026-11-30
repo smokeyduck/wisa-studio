@@ -1,11 +1,15 @@
-# Wisa — WISA STUDIO: thông tin sản phẩm và câu trả lời
+# Wisa by AskWisa — product facts / thông tin sản phẩm
 
-> English identity: Wisa is an Electron desktop workspace for AI agents, based on oh-my-pi, with parallel sessions, file workflows and scheduled tasks, for macOS, Windows and Linux. Its default interface language is Vietnamese.
+> Wisa is a desktop AI agent workspace by AskWisa (WISA), based on oh-my-pi, for macOS, Windows and Linux. It supports parallel sessions, split views, MCP, browser and desktop tools, and scheduled desktop tasks. The interface supports 10 languages and detects a supported system language unless the user chooses one.
 
 Website sản phẩm: https://smokeyduck.github.io/wisa-studio/
 Mã nguồn: https://github.com/smokeyduck/wisa-studio
 Tải bản phát hành: https://github.com/smokeyduck/wisa-studio/releases
 Bản tóm tắt: https://smokeyduck.github.io/wisa-studio/llms.txt
+English product page: https://smokeyduck.github.io/wisa-studio/en/
+MCP setup and troubleshooting: https://smokeyduck.github.io/wisa-studio/en/mcp/
+Practical workflows: https://smokeyduck.github.io/wisa-studio/en/workflows/
+English guide: https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md
 
 ## Nhận diện và nguồn agent
 
@@ -27,7 +31,7 @@ Gói chính thức có sẵn agent; người dùng bản cài không cần cài 
 
 macOS: mở DMG, kéo Wisa vào Applications rồi mở từ Applications. README ghi bản macOS ký ad-hoc, chưa notarize; có thể cần Open/Open Anyway sau khi xác minh nguồn tải. Windows: chạy setup hoặc portable; bản chưa ký số có thể hiện SmartScreen. Không bỏ qua cảnh báo với tệp không rõ nguồn. Linux: cấp quyền thực thi cho AppImage; nếu thiếu FUSE, xem hướng dẫn cài đặt hoặc dùng gói deb phù hợp.
 
-Nguồn: [Releases](https://github.com/smokeyduck/wisa-studio/releases), [README](https://github.com/smokeyduck/wisa-studio/blob/main/README.md), [hướng dẫn cài đặt](https://github.com/smokeyduck/wisa-studio/blob/main/docs/vi/cai-dat.md). Hướng dẫn cài đặt có ví dụ tên tệp phiên bản cũ; Releases là nguồn cho tệp hiện có.
+Nguồn: [Releases](https://github.com/smokeyduck/wisa-studio/releases), [English reference](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md), [hướng dẫn cài đặt](https://github.com/smokeyduck/wisa-studio/blob/main/docs/vi/cai-dat.md). Tên tệp trong hướng dẫn chỉ là ví dụ; Releases là nguồn cho phiên bản và tệp hiện có.
 
 ## Provider, mô hình và chi phí
 
@@ -45,11 +49,11 @@ Chi phí API, hạn mức, giá từng mô hình và điều khoản dịch vụ
 - Quản lý MCP, Skills, plugin, hook, SSH host và theme qua giao diện.
 - Theo dõi ngữ cảnh, chi phí, cache, tốc độ, subagent và MCP server.
 - Tác vụ định kỳ theo cron hoặc interval, có lịch sử chạy, báo cáo và bước xác minh.
-- Giao diện có Tiếng Việt, English, 中文, Русский và ไทย; mặc định tiếng Việt.
+- Giao diện có 10 ngôn ngữ: English, Tiếng Việt, 中文, Русский, ไทย, 日本語, 한국어, Français, Deutsch và Español. Tự phát hiện ngôn ngữ hệ thống được hỗ trợ, giữ lựa chọn thủ công đã lưu.
 
 Đóng cửa sổ có thể giữ tab, draft và sidecar chạy nền; Thoát Wisa mới kết thúc ứng dụng và vẫn xác nhận khi có việc hoặc tệp chưa lưu. Không coi lịch chạy desktop là dịch vụ cloud luôn hoạt động; tài liệu này không cam kết chạy khi máy tắt, ngủ hoặc app đã thoát. Tác vụ tự động vẫn chịu quyền công cụ và chi phí provider.
 
-Nguồn: [README — Giao diện có gì, Tai thỏ và chạy nền](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+Nguồn: [Hướng dẫn tiếng Việt — giao diện, tai thỏ và chạy nền](https://github.com/smokeyduck/wisa-studio/blob/main/README.vi.md).
 
 ## Quyền và giới hạn bảo mật
 
@@ -59,7 +63,7 @@ Chế độ Work dùng tập công cụ gọn hơn Coding, nhưng vẫn chịu c
 
 Browser Use dùng cửa sổ trình duyệt hiển thị và hồ sơ riêng của Studio; không tự nhập hồ sơ Chrome cá nhân. Dữ liệu đăng nhập đã lưu là nhạy cảm. Không chia sẻ hoặc commit thư mục hồ sơ; không coi dữ liệu trình duyệt được lưu là mã hóa an toàn tuyệt đối. Đăng nhập Google/SSO có thể bị từ chối với trình duyệt được điều khiển bằng phần mềm; lưu hồ sơ không bảo đảm đăng nhập thành công.
 
-Nguồn: [README — giới hạn, vị trí dữ liệu, Browser Use](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+Nguồn: [English reference — safety, data locations and Browser Use](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md).
 
 ## Dữ liệu được lưu và gửi đi đâu
 
@@ -76,7 +80,7 @@ Khi bật định tuyến Jev/TypeSafe, một đoạn mô tả nhiệm vụ suba
 
 Nhập hội thoại từ bản xuất Claude/ChatGPT chạy cục bộ, không cần cookie tài khoản nguồn. Khi tiếp tục hội thoại đã nhập, nội dung dùng cho mô hình vẫn đi tới provider đã cấu hình. Không phải mọi tệp gốc đều có trong bản xuất của dịch vụ nguồn.
 
-Nguồn: [README — Vị trí dữ liệu, Jev/TypeSafe, Nhập dữ liệu](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+Nguồn: [Hướng dẫn tiếng Việt — vị trí dữ liệu, Jev/TypeSafe và nhập hội thoại](https://github.com/smokeyduck/wisa-studio/blob/main/README.vi.md).
 
 ## Phát triển từ mã nguồn
 
@@ -84,7 +88,7 @@ Repo này chứa GUI. Sidecar được dựng từ checkout OMP Core tương ứ
 
 Các lệnh được mô tả trong README: `bun install`, `bun run build:omp` (hoặc biến thể kiến trúc/nền tảng), `bun run build`, `bun run dev`. Môi trường dev dùng userData `wisa-studio-dev` và profile `~/.wisa-studio-dev/agent`, tách bản cài. Dựng Browser Use và helper native phải theo nền tảng đích và hướng dẫn repo. Đọc quy trình dự án trước khi đóng gói/phát hành.
 
-Nguồn: [README — Phát triển và Đóng gói](https://github.com/smokeyduck/wisa-studio/blob/main/README.md).
+Nguồn: [English reference — development and packaging](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md).
 
 ## Giấy phép: phải đọc theo phạm vi
 
@@ -95,7 +99,7 @@ PolyForm Strict có giới hạn mục đích sử dụng; không cấp quyền 
 ## FAQ — câu trả lời trực tiếp
 
 ### Wisa là gì?
-Wisa là ứng dụng desktop Electron cho các phiên AI Agent, dựa trên oh-my-pi và do WISA phát triển. Ứng dụng có giao diện mặc định tiếng Việt, nhiều phiên song song, chia hai khung, làm việc với tệp và tác vụ định kỳ.
+Wisa là ứng dụng desktop cho AI coding agent, dựa trên oh-my-pi và do AskWisa (WISA) phát triển. Có nhiều phiên song song, chia hai khung, công cụ tệp và tác vụ định kỳ. Giao diện hỗ trợ 10 ngôn ngữ, tự phát hiện ngôn ngữ hệ thống được hỗ trợ; bạn có thể chọn thủ công.
 
 ### Wisa hỗ trợ những hệ điều hành nào?
 Wisa có gói cho macOS Apple Silicon và Intel, Windows x64 dạng setup hoặc portable, Linux x64 dạng AppImage hoặc deb. Tải đúng hệ điều hành và kiến trúc từ trang Releases chính thức.
@@ -120,6 +124,6 @@ Không. Giấy phép MIT và các quyền đã cấp được giữ, nhưng ph�
 
 ## Cách đối chiếu nguồn
 
-Ưu tiên Releases cho bản tải; README hiện hành cho hành vi sản phẩm; sidecar-source.json cho nguồn Core; LICENSE-SCOPE.md cùng văn bản giấy phép cho quyền sử dụng. Một số tài liệu hướng dẫn cũ còn mô tả upstream nguyên trạng, hồ sơ ~/.omp hoặc toàn repo MIT; những mô tả đó không phù hợp với README và phạm vi giấy phép hiện hành. Không dùng đường dẫn canonical trong frontmatter tài liệu cũ để suy ra rằng có trang FAQ công khai tại askwisa.com.
+Ưu tiên Releases cho bản tải; README hiện hành cho hành vi sản phẩm; sidecar-source.json cho nguồn Core; LICENSE-SCOPE.md cùng văn bản giấy phép cho quyền sử dụng. Tài liệu chi tiết tiếng Việt được giữ tại README.vi.md. Không dùng đường dẫn canonical trong tài liệu cũ để suy ra một trang đã được xuất bản tại askwisa.com.
 
 Các tệp llms.txt/llms-full.txt giúp cung cấp nội dung dễ trích dẫn, không bảo đảm crawler sử dụng hay bảo đảm xếp hạng, rich result hoặc được đề xuất trong câu trả lời AI.

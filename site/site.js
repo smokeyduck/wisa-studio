@@ -55,6 +55,7 @@ export function resolveRelease(release) {
 }
 
 function enhanceSite() {
+	const english = document.documentElement.lang === "en";
 	const cleanup = [];
 	const on = (target, type, listener) => {
 		target.addEventListener(type, listener);
@@ -143,10 +144,10 @@ function enhanceSite() {
 		document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f6f5f1" : "#141414");
 		for (const button of appearanceButtons) {
 			button.setAttribute("aria-pressed", String(light));
-			button.setAttribute("aria-label", light ? "Chuyển sang giao diện tối" : "Chuyển sang giao diện sáng");
+			button.setAttribute("aria-label", english ? (light ? "Switch to dark appearance" : "Switch to light appearance") : (light ? "Chuyển sang giao diện tối" : "Chuyển sang giao diện sáng"));
 		}
 		for (const label of document.querySelectorAll("[data-appearance-label]")) {
-			label.textContent = light ? "Giao diện sáng" : "Giao diện tối";
+			label.textContent = english ? (light ? "Light appearance" : "Dark appearance") : (light ? "Giao diện sáng" : "Giao diện tối");
 		}
 	};
 	let savedAppearance;
@@ -235,7 +236,7 @@ function enhanceSite() {
 		status.setAttribute("aria-live", "polite");
 		const link = document.createElement("a");
 		link.href = href;
-		link.textContent = "Xem bản phát hành trên GitHub";
+		link.textContent = english ? "View release on GitHub" : "Xem bản phát hành trên GitHub";
 		status.replaceChildren(document.createTextNode(`${text} `), link);
 	};
 	const controller = new AbortController();
@@ -251,31 +252,32 @@ function enhanceSite() {
 		.then(resolveRelease)
 		.then((release) => {
 			for (const element of document.querySelectorAll("[data-omp-version]")) element.textContent = release.tag;
-			const date = new Date(release.publishedAt).toLocaleDateString("vi-VN", {
+			const date = new Date(release.publishedAt).toLocaleDateString(english ? "en-US" : "vi-VN", {
 				day: "numeric", month: "long", year: "numeric",
 			});
 			for (const element of document.querySelectorAll("[data-omp-release-date]")) element.textContent = date;
 			const missing = [];
-			for (const [platform, selector, label] of DOWNLOADS) {
+			for (const [platform, selector, platformLabel] of DOWNLOADS) {
+				const label = english && platform === "win" ? "Windows x64 — installer" : platformLabel;
 				const anchors = document.querySelectorAll(selector);
 				const asset = release.assets[platform];
 				if (!asset && anchors.length) missing.push(label);
 				for (const anchor of anchors) {
 					anchor.href = asset || release.url;
 					anchor.dataset.downloadState = asset ? "available" : "release";
-					anchor.setAttribute("aria-label", asset ? `Tải ${label} — ${release.tag}` : `Xem bản phát hành ${release.tag}: chưa có tệp ${label}`);
-					anchor.title = asset ? `${label} — ${release.tag}` : `Chưa có tệp ${label}; mở trang bản phát hành`;
+					anchor.setAttribute("aria-label", english ? (asset ? `Download ${label} — ${release.tag}` : `View ${release.tag}: no ${label} package available`) : (asset ? `Tải ${label} — ${release.tag}` : `Xem bản phát hành ${release.tag}: chưa có tệp ${label}`));
+					anchor.title = asset ? `${label} — ${release.tag}` : (english ? `No ${label} package; view release` : `Chưa có tệp ${label}; mở trang bản phát hành`);
 				}
 			}
 			setStatus(
-				missing.length
-					? `Đã đọc ${release.tag}. Chưa có tệp tải cho ${missing.join(", ")}; các nút tương ứng mở trang bản phát hành.`
-					: `Đã xác nhận các tệp tải từ bản phát hành ${release.tag} trên GitHub.`,
+				english
+					? (missing.length ? `Loaded ${release.tag}. No download for ${missing.join(", ")}; those buttons open the release page.` : `Downloads verified against the official ${release.tag} release on GitHub.`)
+					: (missing.length ? `Đã đọc ${release.tag}. Chưa có tệp tải cho ${missing.join(", ")}; các nút tương ứng mở trang bản phát hành.` : `Đã xác nhận các tệp tải từ bản phát hành ${release.tag} trên GitHub.`),
 				release.url,
 			);
 		})
 		.catch(() => {
-			if (!controller.signal.aborted) setStatus("Không thể đọc nguồn bản phát hành. Các liên kết tải vẫn mở GitHub để bạn chọn tệp.");
+			if (!controller.signal.aborted) setStatus(english ? "Could not load release metadata. Download links still open GitHub so you can select a package." : "Không thể đọc nguồn bản phát hành. Các liên kết tải vẫn mở GitHub để bạn chọn tệp.");
 		});
 	document.documentElement.setAttribute("data-site-enhanced", "");
 

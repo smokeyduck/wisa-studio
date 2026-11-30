@@ -1,18 +1,18 @@
 ---
-canonical: https://askwisa.com/wisa-studio/faq
-title: Câu hỏi thường gặp về WISA STUDIO
-description: WISA STUDIO là gì, có phải bản sao của omp không, có cần Node hay key WISA không, dùng được mô hình nào, dữ liệu đi đâu, giấy phép và lỗi thường gặp.
+canonical: https://github.com/smokeyduck/wisa-studio/blob/main/docs/vi/faq.md
+title: Câu hỏi thường gặp về Wisa by AskWisa
+description: Wisa là gì, nguồn Core, provider tùy chọn, dữ liệu, quyền công cụ, chi phí và phạm vi giấy phép.
 ---
 
 # Câu hỏi thường gặp
 
-## WISA STUDIO là gì?
+## Wisa là gì?
 
-Ứng dụng desktop (Electron) bọc quanh agent lập trình `omp`: mở một cửa sổ có nhiều tab phiên, chia đôi màn hình, tác vụ định kỳ, quản lý MCP/skill/plugin/hook bằng giao diện thay vì dòng lệnh. Agent chạy ngay khi cài, giao diện có tiếng Việt và mặc định là tiếng Việt trong bản này. WISA (askwisa.com) phát hành, kèm cổng mô hình riêng.
+Wisa là ứng dụng desktop cho AI coding agent, do AskWisa (WISA) phát triển cho macOS, Windows và Linux. Có nhiều phiên song song, chia khung, công cụ tệp, MCP, Skills và tác vụ định kỳ. Giao diện hỗ trợ 10 ngôn ngữ và tự phát hiện ngôn ngữ hệ thống được hỗ trợ; lựa chọn thủ công đã lưu vẫn được giữ.
 
-## Có phải bản sao của omp không?
+## Agent có phải upstream omp nguyên trạng không?
 
-Không phải bản sao lõi. WISA STUDIO là **bản rebrand phần giao diện** của GUI desktop mã nguồn mở `oh-my-pi` (MIT): tên ứng dụng, biểu tượng, menu, tài liệu và trang phát hành đổi thành WISA STUDIO, còn **agent bên trong là binary `omp` biên dịch từ upstream, không sửa**. Vì vậy hành vi agent, định dạng phiên và cấu hình `~/.omp` giống bản gốc — bạn có thể mở cùng một phiên bằng GUI hoặc bằng `omp` CLI.
+Không. Wisa dựa trên oh-my-pi và nguồn GUI MIT, nhưng agent đi kèm được dựng từ fork Wisa [`smokeyduck/oh-my-pi`](https://github.com/smokeyduck/oh-my-pi) có các thay đổi cho ứng dụng. Repo và commit chính xác được ghim trong [`sidecar-source.json`](../../sidecar-source.json). Hồ sơ riêng ở `~/.wisa-studio/agent`, không dùng chung `~/.omp` hay tự di chuyển phiên từ omp CLI.
 
 ## Có cần cài Node, Bun hay omp CLI không?
 
@@ -28,7 +28,7 @@ Không bắt buộc. Cổng WISA được tạo sẵn cho tiện, nhưng bạn c
 
 ## Dữ liệu của tôi có bị gửi lên WISA không?
 
-Chỉ nội dung bạn gửi tới nhà cung cấp đang cấu hình mới rời máy: mã nguồn, prompt và kết quả công cụ đi tới endpoint của mô hình đang chọn. Nếu bạn chọn cổng WISA thì đó là `api.askwisa.com`; nếu chọn Anthropic thì đi Anthropic. Ứng dụng không có analytics riêng và không gửi dữ liệu đo từ xa theo mặc định — chỉ khi bạn tự bật xuất OTLP trong cài đặt thì dấu vết mới đi tới endpoint bạn khai báo. Phiên và cấu hình nằm trong `~/.omp` trên máy bạn. Cẩn thận với công cụ có quyền truy cập mạng và với chế độ chia sẻ hội thoại — chỉ tải lên khi bạn đã xem bản xem trước.
+Prompt, mã nguồn và kết quả công cụ đưa vào request mô hình đi tới provider đã cấu hình. Chọn cổng WISA gửi request đến `api.askwisa.com`; chọn provider khác gửi đến endpoint tương ứng. Phiên và cấu hình agent nằm trong `~/.wisa-studio/agent`; dữ liệu giao diện nằm trong thư mục userData theo hệ điều hành. Công cụ mạng, MCP, browser và relay có luồng dữ liệu riêng theo thao tác và quyền. Lưu cục bộ không đồng nghĩa hoàn toàn offline; xem [vị trí dữ liệu](./cai-dat.md#dữ-liệu-được-lưu-ở-đâu) trước khi xử lý nội dung nhạy cảm.
 
 ## Có bản cho Windows và Linux không?
 
@@ -36,11 +36,11 @@ Có, cùng bản phát hành: Windows x64 (`-setup.exe` và `-portable.exe`), Li
 
 ## Có miễn phí không?
 
-Ứng dụng theo giấy phép MIT — dùng, sửa, phân phối lại đều được, kèm phần ghi công trong `LICENSE` và `NOTICE`. Chi phí thực tế đến từ nhà cung cấp mô hình bạn chọn (ví dụ hạn mức của cổng WISA), không phải từ ứng dụng.
+Tải ứng dụng không đồng nghĩa model credits miễn phí. Chi phí request và hạn mức phụ thuộc provider. Giấy phép không đồng nhất: quyền MIT đã cấp và ghi công được giữ, nhưng phần đóng góp WinSell trong hai tệp SEO Audit thuộc PolyForm Strict 1.0.0, kể cả khi tích hợp vào bản dựng. Đọc [`LICENSE-SCOPE.md`](../../LICENSE-SCOPE.md), [`LICENSE`](../../LICENSE) và [`NOTICE`](../../NOTICE) trước khi dùng lại hoặc phân phối; không gọi toàn bộ ứng dụng là MIT.
 
 ## Khác gì so với dùng agent trong terminal?
 
-Cùng một agent, khác cách điều khiển. Terminal gọn và nhanh cho một việc; GUI thêm nhiều tab phiên chạy song song, chia đôi cửa sổ, khôi phục bố cục sau khi khởi động lại, xem diff và tệp trực quan, quản lý MCP/plugin/hook bằng biểu mẫu, và duyệt lại lịch sử phiên. Cả hai dùng chung `~/.omp`, nên có thể chuyển qua lại.
+Wisa thêm phiên song song, chia khung, tệp/diff, lịch tác vụ và quản lý tích hợp qua GUI. Core được ghim từ fork riêng và dữ liệu không dùng chung `~/.omp`. Các tab không phải sandbox hệ điều hành. Computer tools tuân theo chế độ phê duyệt chung, mặc định Full access; không mặc định hỏi lại từng click. Policy do người dùng cấu hình, giới hạn công cụ, quyền hệ điều hành và các xác nhận an toàn bắt buộc vẫn áp dụng. Tác vụ định kỳ cần ứng dụng còn chạy và máy hoạt động, không phải dịch vụ cloud luôn bật.
 
 ## Lỗi thường gặp
 

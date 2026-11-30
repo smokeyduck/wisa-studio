@@ -1,7 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Only the public, indexable product page is listed. -->
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<!-- Public, indexable pages only. Phone is a noindex functional surface. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://smokeyduck.github.io/wisa-studio/</loc>
+    <xhtml:link rel="alternate" hreflang="vi" href="https://smokeyduck.github.io/wisa-studio/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://smokeyduck.github.io/wisa-studio/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://smokeyduck.github.io/wisa-studio/en/" />
   </url>
+  <url>
+    <loc>https://smokeyduck.github.io/wisa-studio/en/</loc>
+    <xhtml:link rel="alternate" hreflang="vi" href="https://smokeyduck.github.io/wisa-studio/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://smokeyduck.github.io/wisa-studio/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://smokeyduck.github.io/wisa-studio/en/" />
+  </url>
+  <url><loc>https://smokeyduck.github.io/wisa-studio/en/mcp/</loc></url>
+  <url><loc>https://smokeyduck.github.io/wisa-studio/en/workflows/</loc></url>
 </urlset>

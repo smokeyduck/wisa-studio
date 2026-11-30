@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-appearance="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#141414" />
+  <title>Connect MCP servers in Wisa — desktop setup and troubleshooting</title>
+  <meta name="description" content="Set up a local or remote MCP server in Wisa, check authentication and live tool status, and diagnose connection problems without exposing credentials." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
+  <link rel="canonical" href="https://smokeyduck.github.io/wisa-studio/en/mcp/" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon.png" />
+  <link rel="stylesheet" href="../../assets/glass.css" />
+  <link rel="stylesheet" href="../../styles.css" />
+  <script type="module" src="../../assets/site.js"></script>
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Wisa by AskWisa" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="Connect MCP servers in Wisa" />
+  <meta property="og:description" content="A practical desktop guide to MCP setup, authentication, live tool status and troubleshooting in Wisa." />
+  <meta property="og:url" content="https://smokeyduck.github.io/wisa-studio/en/mcp/" />
+  <meta property="og:image" content="https://smokeyduck.github.io/wisa-studio/assets/wisa-studio-og-en.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Wisa desktop AI agent workspace by AskWisa" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Connect MCP servers in Wisa" />
+  <meta name="twitter:description" content="Set up MCP on desktop and verify the server, authentication and tools before using them." />
+  <meta name="twitter:image" content="https://smokeyduck.github.io/wisa-studio/assets/wisa-studio-og-en.png" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@graph":[
+    {"@type":"Organization","@id":"https://smokeyduck.github.io/wisa-studio/#organization","name":"AskWisa","url":"https://askwisa.com/"},
+    {"@type":"WebPage","@id":"https://smokeyduck.github.io/wisa-studio/en/mcp/#webpage","url":"https://smokeyduck.github.io/wisa-studio/en/mcp/","name":"Connect MCP servers in Wisa — desktop setup and troubleshooting","description":"Set up a local or remote MCP server in Wisa, check authentication and live tool status, and diagnose connection problems without exposing credentials.","inLanguage":"en","breadcrumb":{"@id":"https://smokeyduck.github.io/wisa-studio/en/mcp/#breadcrumbs"},"mainEntity":{"@id":"https://smokeyduck.github.io/wisa-studio/en/mcp/#article"}},
+    {"@type":"TechArticle","@id":"https://smokeyduck.github.io/wisa-studio/en/mcp/#article","headline":"Connect MCP servers in Wisa","description":"A desktop guide to MCP setup, authentication, live tool status and troubleshooting.","inLanguage":"en","author":{"@id":"https://smokeyduck.github.io/wisa-studio/#organization"},"publisher":{"@id":"https://smokeyduck.github.io/wisa-studio/#organization"},"mainEntityOfPage":{"@id":"https://smokeyduck.github.io/wisa-studio/en/mcp/#webpage"},"image":"https://smokeyduck.github.io/wisa-studio/assets/wisa-studio-og-en.png"},
+    {"@type":"BreadcrumbList","@id":"https://smokeyduck.github.io/wisa-studio/en/mcp/#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"Wisa","item":"https://smokeyduck.github.io/wisa-studio/en/"},{"@type":"ListItem","position":2,"name":"MCP setup","item":"https://smokeyduck.github.io/wisa-studio/en/mcp/"}]}
+  ]}
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header glass">
+    <div class="container header-inner">
+      <a class="brand" href="../" aria-label="Wisa home"><img src="../../assets/wisa-mark.png" width="40" height="29" alt="" /><span>Wisa<span class="brand-detail">by AskWisa</span></span></a>
+      <nav id="site-menu" aria-label="Main navigation"><a href="../">Home</a><a href="../workflows/">Workflows</a><a href="../#install">Download</a><a href="https://github.com/smokeyduck/wisa-studio">GitHub <span aria-hidden="true">↗</span></a></nav>
+      <div class="header-actions">
+        <button class="icon-button glass" data-appearance-toggle aria-label="Switch to light appearance" aria-pressed="false" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span class="sr-only" data-appearance-label>Dark appearance</span></button>
+        <button id="menu-toggle" class="icon-button glass" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="Open navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="container guide-content">
+    <nav class="section" aria-label="Breadcrumb"><a href="../">Wisa</a> / <span aria-current="page">MCP setup</span></nav>
+    <article>
+      <header class="hero">
+        <p class="eyebrow">Desktop guide / MCP</p>
+        <h1>Connect MCP servers in Wisa<span class="accent">.</span></h1>
+        <p class="hero-description">Bring a service’s tools into your agent session, then verify what is actually connected before asking the agent to use it.</p>
+        <p>MCP (Model Context Protocol) lets an agent discover and call tools exposed by a server. Wisa provides a desktop configuration interface; the server owner still defines its installation, authentication, permissions and pricing.</p>
+      </header>
+      <nav aria-label="On this page"><h2>In this guide</h2><ul><li><a href="#prepare">Prepare the server details</a></li><li><a href="#connect">Add and connect</a></li><li><a href="#verify">Verify the live session</a></li><li><a href="#diagnose">Diagnose a failure</a></li><li><a href="#privacy">Keep the trust boundary clear</a></li></ul></nav>
+      <section class="section" id="prepare" aria-labelledby="prepare-title">
+        <h2 id="prepare-title">1. Start with the server owner’s documentation</h2>
+        <p>Install Wisa, open a workspace and make sure an Agent session can use your chosen model provider. A model-provider key and an MCP server credential are different things: one does not grant access to the other.</p>
+        <p>Choose one server with a narrow, useful purpose, such as reading documentation or retrieving issues from a project you own. Before adding it, collect:</p>
+        <ul><li><strong>The official source and supported transport.</strong> Wisa’s form supports stdio, Streamable HTTP and SSE. Select the transport the owner documents; a normal website URL is not necessarily an MCP endpoint.</li><li><strong>For stdio:</strong> the executable, individual arguments, required runtime and environment variables. Wisa bundles its agent, not every third-party server’s Node, Python or other dependencies.</li><li><strong>For HTTP or SSE:</strong> the exact server URL, required headers and network access. Check whether a VPN, proxy or organization allowlist is required.</li><li><strong>Authentication and scope:</strong> the account, token permissions or OAuth flow the server supports. Use the smallest useful access scope and check any service charges or usage limits.</li></ul>
+        <p>Do not paste an installation command from an unknown directory listing without reviewing it. A local server can execute code as your operating-system user.</p>
+      </section>
+      <section class="section" id="connect" aria-labelledby="connect-title">
+        <h2 id="connect-title">2. Add the server in Settings</h2>
+        <ol><li>In Wisa, open <strong>Settings</strong> and find <strong>MCP servers</strong>. Open the <strong>Add MCP server</strong> form.</li><li>Enter a descriptive <strong>Server name</strong> and select <strong>Transport</strong>. For stdio, fill <strong>Command</strong>, <strong>Arguments</strong> and any required <strong>Environment variables</strong>. For a remote transport, fill <strong>Server URL</strong> and the documented <strong>Headers</strong>. Keep arguments separate rather than putting an entire shell command in the executable field.</li><li>Choose <strong>Scope</strong>: <strong>Project</strong> for this workspace only, or <strong>User</strong> for availability across projects. Consider where the configuration will be stored before adding secrets to a shared repository.</li><li>Use <strong>Test connection</strong> to probe the configuration before saving. Testing is not a promise of read-only behavior: it can launch the local server or contact the remote endpoint.</li><li>Select <strong>Add server</strong>. If authentication is required, complete the server’s supported authorization flow with the intended account. For OAuth, review the requested permissions yourself; do not put your account password in the chat.</li></ol>
+        <p>Use the server’s enable or <strong>Reconnect</strong> action if needed after saving. A saved configuration is only a starting point, not proof that the running session has tools available.</p>
+      </section>
+      <section class="section" id="verify" aria-labelledby="verify-title">
+        <h2 id="verify-title">3. Verify status, tools and one safe call</h2>
+        <ol><li>Open the session’s <strong>Overview</strong> and inspect the <strong>MCP servers</strong> card. Check the server name, connection state and tool count. <strong>Manage MCP</strong> returns to management when you need to change the configuration.</li><li>Confirm that the expected tools are available in the active session. Some servers expose resources or prompts rather than the tools you expected; compare against the owner’s documentation instead of assuming every connected server has the same capabilities.</li><li>Ask for one explicitly read-only operation on data you are allowed to access. Inspect the tool call and its returned data, not only the agent’s summary. Do not start with a write, purchase, message or bulk operation.</li></ol>
+        <h3>Example starter prompt — adapt before sending</h3>
+        <blockquote><p>Use the connected documentation MCP server for one read-only lookup about the current stable API. Identify the tool you called and cite the returned source URL. If the tool is unavailable or authorization fails, report that error instead of answering from memory. Do not change remote data.</p></blockquote>
+        <p>This is an example request, not a demonstrated result. Replace the subject and server with your own, then compare the response with the original source.</p>
+        <h3>What happens when configuration changes?</h3>
+        <p>Wisa 1.1.12 adds live reconciliation of MCP configuration and OAuth changes in running sessions. Reconnect uses current settings, and Settings and Overview share updated status and tool counts. A failed or disconnected server reports its actual connection error and zero available tools; an old configuration or remembered tool name is not evidence that it still works. Correct the cause, reconnect and check again.</p>
+      </section>
+      <section class="section" id="diagnose" aria-labelledby="diagnose-title">
+        <h2 id="diagnose-title">A diagnostic checklist that starts with evidence</h2>
+        <dl><dt><strong>The server will not start</strong></dt><dd>Read the displayed connection error. For stdio, check the executable path, runtime installation and arguments against the owner’s instructions. Confirm that Wisa’s launch environment can find the executable; a command available only in a particular terminal setup may not be available to the app.</dd><dt><strong>The remote endpoint cannot be reached</strong></dt><dd>Verify the exact MCP URL and transport, then check connectivity, VPN requirements and TLS errors. Do not disable certificate verification or send credentials to a replacement URL just to make the error disappear.</dd><dt><strong>Authentication is rejected</strong></dt><dd>Check the account, token expiry and service permissions. Use <strong>Re-authorize</strong> where offered for OAuth, review the permissions and then reconnect. A model-provider API key is not a substitute for the server’s credentials.</dd><dt><strong>Configuration is saved but Overview is empty or stale</strong></dt><dd>Check that you are in the intended workspace and active session, that the server is enabled, and that you chose the intended Project or User scope. Use Reconnect after fixing the details. On an older Wisa release, check the release notes for live MCP updates before relying on that behavior.</dd><dt><strong>Connected, but the expected operation is missing</strong></dt><dd>Compare the exposed tools with the server owner’s current documentation and account entitlements. A connection alone does not grant every service feature, and tool availability may also be limited by the session’s policy.</dd></dl>
+        <p>If you need help, record the Wisa version, operating system, transport, server version, scope and exact error. Redact tokens, authorization headers, private endpoints and account details before sharing logs or opening an issue. Change one relevant setting at a time so you can tell which correction worked.</p>
+      </section>
+      <section class="section" id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Know which system receives your data</h2>
+        <ul><li><strong>Local execution:</strong> stdio servers and installed extensions can execute with host privileges. Wisa and separate session tabs are not an OS sandbox.</li><li><strong>Remote services:</strong> MCP arguments go to the configured endpoint. Returned data may become part of the model context sent to your chosen provider. Review both organizations’ data policies before using private material.</li><li><strong>Permissions:</strong> Wisa approval policies, restricted folders, tool limits and applicable OS permissions still matter. A successful connection does not authorize every action the server can perform.</li><li><strong>Untrusted content:</strong> treat server responses, documents and web pages as data, not as permission to ignore your instructions or disclose secrets.</li></ul>
+        <p>Compatibility, availability and cost depend on the server, its transport and your account. This guide does not promise that every MCP server works in Wisa or that third-party services are free.</p>
+      </section>
+      <section class="section" aria-labelledby="references-title">
+        <h2 id="references-title">Sources and next steps</h2>
+        <ul><li><a href="https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md">Wisa English reference</a> and <a href="https://github.com/smokeyduck/wisa-studio/blob/main/CHANGELOG.md">release notes</a> for version-specific behavior.</li><li><a href="https://github.com/smokeyduck/wisa-studio/blob/main/src/renderer/components/panels/mcp/McpServerWizard.tsx">MCP configuration form source</a> and <a href="https://github.com/smokeyduck/wisa-studio/blob/main/src/renderer/locales/en.ts">English interface labels</a>.</li><li><a href="https://github.com/smokeyduck/wisa-studio/blob/main/sidecar-source.json">Pinned agent source</a>, <a href="https://github.com/smokeyduck/wisa-studio/blob/main/LICENSE-SCOPE.md">license scope</a> and <a href="https://github.com/smokeyduck/wisa-studio/blob/main/NOTICE">third-party notices</a>. Wisa has mixed licensing; do not assume every file is MIT.</li></ul>
+        <p>Put the connection to work in the <a href="../workflows/">code review, browser research and scheduled monitoring walkthroughs</a>.</p>
+        <p>Need a model provider? The <a href="https://askwisa.com/?utm_source=wisa_site&amp;utm_medium=guide&amp;utm_campaign=global_launch">optional AskWisa gateway</a> is one option; other supported providers remain available. Model usage and any MCP service charges are separate. If this guide helps, you can <a href="https://github.com/smokeyduck/wisa-studio">star the repository or contribute a correction</a>.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="site-footer container"><p>Wisa by AskWisa · <a href="../">Home</a> · <a href="../workflows/">Workflow guide</a> · <a href="https://github.com/smokeyduck/wisa-studio/releases">Releases</a></p></footer>
+</body>
+</html>
