@@ -424,6 +424,8 @@ export class SidecarManager extends EventEmitter {
 					PI_NO_PTY: "1",
 					PI_NOTIFICATIONS: "off",
 					PI_GUI_NATIVE_THINKING: "1",
+					// Studio exposes browser access only through the native BrowserOS MCP host tool.
+					WISA_BROWSEROS_ONLY: "1",
 					// Registry defaults, not argv overrides: global/project/--config settings still win.
 					WISA_STUDIO_DEFAULTS: runPolicy ? "0" : "1",
 					WISA_RPC_HOST_MODE: runPolicy?.hostToolsOnly ? "host-tools-only" : work ? "work" : "",
