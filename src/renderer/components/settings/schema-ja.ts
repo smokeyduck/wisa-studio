@@ -131,6 +131,10 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "色覚サポートモード",
 		description: "差分の追加部分に緑ではなく青を使用します",
 	},
+	"composer.providerIcon": {
+		label: "プロバイダーのアイコン",
+		description: "ネイティブの入力バーで、モデル名の前にプロバイダーのアイコンを表示します。",
+	},
 	"composer.shape": {
 		label: "入力欄の形状",
 		description: "入力欄とステータスバーの外観",
@@ -213,6 +217,10 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "プログラムのステータス（OSC 7501）",
 		description:
 			"OSC 7501でエージェントの状態（作業中、ユーザー待ち、完了、エラー終了）を送信します。ターミナルのタブインジケーターやエージェントへの受信メッセージに使用されます",
+	},
+	"tui.codeFrame": {
+		label: "コードブロックを囲む",
+		description: "ターミナルでコードブロックを Markdown のフェンスではなく区切り線で表示します。",
 	},
 	"tui.textSizing": {
 		label: "大きな見出し（Kitty）",
@@ -1559,6 +1567,10 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "AST 編集",
 		description: "AST 構造を変換する ast_edit ツールを有効にします。",
 	},
+	"act.enabled": {
+		label: "Act（判定モデルによる操作）",
+		description: "判定モデルが説明された要素を選択したり、画面の状態を確認したりできるようにします。",
+	},
 	"find.enabled": {
 		label: "検索（意味検索 grep）",
 		description:
@@ -1581,6 +1593,10 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "画像生成",
 		description:
 			"テキストの説明から画像を生成・編集する generate_image ツールを有効にします。tools.commands が有効な場合、ツールコマンドとして登録されます。",
+	},
+	"generate_video.enabled": {
+		label: "動画生成",
+		description: "設定済みの動画モデルで MP4 ファイルを作成する generate_video ツールを有効にします。",
 	},
 	"computer.enabled": {
 		label: "コンピューター",

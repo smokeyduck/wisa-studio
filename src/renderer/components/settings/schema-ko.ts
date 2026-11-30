@@ -131,6 +131,10 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "색각 이상 모드",
 		description: "diff에서 추가된 부분을 초록색 대신 파란색으로 표시",
 	},
+	"composer.providerIcon": {
+		label: "제공자 아이콘",
+		description: "네이티브 입력 표시줄의 모델 이름 앞에 제공자 아이콘을 표시합니다.",
+	},
 	"composer.shape": {
 		label: "입력창 모양",
 		description: "입력창과 상태 표시줄의 모양",
@@ -213,6 +217,10 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "프로그램 상태(OSC 7501)",
 		description:
 			"OSC 7501을 통해 에이전트 상태를 전송합니다. 작업 중, 사용자 대기 중, 완료 또는 오류로 종료 상태를 전달하며, 터미널 탭 표시와 에이전트 수신 메시지에 사용됩니다.",
+	},
+	"tui.codeFrame": {
+		label: "코드 블록 테두리",
+		description: "터미널에서 마크다운 코드 펜스 대신 구분선으로 코드 블록을 표시합니다.",
 	},
 	"tui.textSizing": {
 		label: "큰 제목(Kitty)",
@@ -1548,6 +1556,10 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "AST 편집",
 		description: "AST 구조 변환을 위한 ast_edit 도구 활성화",
 	},
+	"act.enabled": {
+		label: "Act(판정 모델 기반 조작)",
+		description: "판정 모델이 설명으로 지정된 요소를 선택하거나 화면 상태를 확인할 수 있도록 합니다.",
+	},
 	"find.enabled": {
 		label: "검색(의미 기반 grep)",
 		description:
@@ -1570,6 +1582,10 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "이미지 생성",
 		description:
 			"텍스트 설명으로 이미지를 생성하고 편집하는 generate_image 도구를 활성화합니다. tools.commands가 활성화되어 있으면 이 도구는 도구 명령으로 등록됩니다.",
+	},
+	"generate_video.enabled": {
+		label: "동영상 생성",
+		description: "설정된 동영상 모델로 MP4 파일을 만드는 generate_video 도구를 활성화합니다.",
 	},
 	"computer.enabled": {
 		label: "컴퓨터",

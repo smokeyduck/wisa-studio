@@ -5,7 +5,9 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
-## [Unreleased]
+## [1.1.13] - 2026-12-01
+
+Core source: `smokeyduck/oh-my-pi@b90223595be9ecafaf9b1d6410fa7a2c762772d7` (stable Core 19.4.0 with Wisa patches; synchronized against upstream `v19.4.0`).
 
 - Store Wisa's desktop and agent data together under `~/.wisa/studio`, with an independent `~/.wisa/dev` profile. On first launch, copy existing Wisa-only data locally if the destination does not exist, leaving the originals and the omp CLI profile untouched. Prefer `.wisa/` in workspaces and continue to read the matching legacy folder without automatically rewriting it.
 - Keep activity details steady while the agent writes between tool calls. A completed call no longer closes and reopens the same group, and manually folded work stays folded during that phase.
@@ -15,6 +17,8 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Search every Agent Pack from its catalog, including in Settings. Category counts include uncategorized packs, and both Agent Packs and the three Community Skills boards show 50 results per page and remember the last browsing page.
 - Import a packaged Wisa App Plugin from GitHub or from a local file. GitHub packages are installed disabled; enabling one remains a separate action.
 - Keep the Plugin catalog visible while you read details in a right-hand sidebar. Browse and install ready-to-use offline plugins from Community without looking up a GitHub link.
+- Install BrowserOS neo only by choice, after connecting a model or in Settings → Updates. The title-bar globe opens the vendor browser; Agent tools connect through its native local MCP server without remote debugging or changes to the system browser default.
+- Choose the dictation language per session and see which speech source is in use. Choose a shell directly from an empty Terminal panel.
 
 ## [1.1.12] - 2026-11-30
 

@@ -671,6 +671,7 @@ export const KO_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Enable when the first available judge candidate uses a native backend":
 		"사용 가능한 첫 번째 심사 모델 후보가 네이티브 백엔드를 사용하는 경우 활성화",
 	"Always enable, whichever model the judge role resolves to": "심사 역할에 어떤 모델이 선택되든 항상 활성화",
+	"Disable the act helpers": "Act 보조 기능 비활성화",
 	"Disable the find tool": "find 도구 비활성화",
 	"1 operation": "작업 1회",
 	"2 operations": "작업 2회",

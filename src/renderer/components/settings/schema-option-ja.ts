@@ -674,6 +674,7 @@ export const JA_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"利用可能な最初の判定候補がネイティブバックエンドを使用する場合に有効化",
 	"Always enable, whichever model the judge role resolves to":
 		"判定ロールに割り当てられたモデルにかかわらず、常に有効化",
+	"Disable the act helpers": "Act の補助機能を無効化",
 	"Disable the find tool": "findツールを無効化",
 	"1 operation": "1操作",
 	"2 operations": "2操作",

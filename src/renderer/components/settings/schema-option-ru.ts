@@ -818,6 +818,7 @@ export const RU_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Включать, если первый доступный кандидат для роли judge использует нативный механизм оценки",
 	"Always enable, whichever model the judge role resolves to":
 		"Всегда включать, независимо от модели, выбранной для роли judge",
+	"Disable the act helpers": "Отключить вспомогательные функции Act",
 	"Disable the find tool": "Отключить инструмент find",
 	"1 operation": "1 операция",
 	"2 operations": "2 операции",

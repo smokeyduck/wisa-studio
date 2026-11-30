@@ -129,6 +129,7 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		label: "原生运行进度",
 		description: "显示原生运行进度：终端使用 OSC 9;4，GUI 使用 Dock 徽标与窗口进度条",
 	},
+	"tui.codeFrame": { label: "代码块边框", description: "在终端中使用分隔线而非 Markdown 围栏来显示代码块。" },
 	"tui.textSizing": {
 		label: "大标题（Kitty）",
 		description:
@@ -837,6 +838,10 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	"generate_image.enabled": {
 		label: "生成图片",
 		description: "启用 generate_image 工具（文生图与图片编辑）。tools.commands 开启时以工具命令形式挂载。",
+	},
+	"generate_video.enabled": {
+		label: "生成视频",
+		description: "启用 generate_video 工具，使用已配置的视频模型创建 MP4 文件。",
 	},
 	"computer.enabled": { label: "桌面控制", description: "启用原生桌面截图与输入，用于 OpenAI computer use" },
 	"computer.backend": { label: "桌面控制后端", description: "选择自动或显式指定平台原生的桌面捕获与输入" },
@@ -1590,6 +1595,7 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		label: "召回已清空的草稿",
 		description: "清空输入框后仍可在历史中召回该草稿。",
 	},
+	"composer.providerIcon": { label: "提供商图标", description: "在原生输入栏的模型名称前显示提供商图标。" },
 	"composer.shape": {
 		label: "输入框形态",
 		description: "输入编辑器与状态行的视觉布局。",
@@ -1606,6 +1612,7 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		label: "显示回合耗时",
 		description: "在助手消息的用量行显示从提示到产出的总耗时（含工具调用）。",
 	},
+	"act.enabled": { label: "Act（由评估模型辅助操作）", description: "允许评估模型根据描述选择元素或检查屏幕状态。" },
 	"find.enabled": {
 		label: "Find（语义搜索）",
 		description: "按语义查找文件和行号，而不是像 grep 一样只匹配文本。自动模式仅在 judge 角色的首个可用候选使用原生评判后端（例如 TypeSafe Jev）时启用。",

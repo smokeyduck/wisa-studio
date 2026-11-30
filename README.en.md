@@ -10,12 +10,12 @@ Detailed setup, feature and development reference for Wisa, the desktop AI agent
 
 | Platform | Package |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.12-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
-| macOS Intel | `wisa-studio-1.1.12-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
-| Windows x64 installer | [`wisa-studio-1.1.12-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-setup.exe) |
-| Windows x64 portable | [`wisa-studio-1.1.12-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.12.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.12_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio_1.1.12_amd64.deb) |
+| macOS Apple Silicon | `wisa-studio-1.1.13-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.13) |
+| macOS Intel | `wisa-studio-1.1.13-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.13) |
+| Windows x64 installer | [`wisa-studio-1.1.13-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13-setup.exe) |
+| Windows x64 portable | [`wisa-studio-1.1.13-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.13.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.13_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio_1.1.13_amd64.deb) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
@@ -23,9 +23,9 @@ macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, 
 
 **Windows requirements:** Windows 10 x64 version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
-### What's new in 1.1.12
+### What's new in 1.1.13
 
-MCP picks up configuration and OAuth changes in running sessions, reconnects against current settings and reports the actual connection error. Settings and Overview keep status and tool counts in sync. Refine project navigation with narrower inset session rows and clearer workspace hierarchy. NotchIsland starts disabled when no choice is saved; onboarding explains top-up-as-needed with no auto-renewal. Retain stable Core 19.3.0 with Wisa patches. See the [changelog](CHANGELOG.md#1112---2026-11-30).
+Update to stable Core 19.4.0 with Wisa patches. Install BrowserOS neo by choice and connect through its native MCP server. Choose dictation language per session and a shell from the empty Terminal panel. Import Plugins disabled from GitHub and browse offline Community Plugins without leaving the catalog. Released profiles move under `~/.wisa/studio`, preserving the originals. See the [changelog](CHANGELOG.md#1113---2026-12-01).
 
 ## Get an API key
 
@@ -117,7 +117,7 @@ Open the import dialog, choose an official export, and select the downloaded ZIP
 
 ### Browse with Browser Use
 
-Click the title-bar globe to open [BrowserOS neo](https://www.browseros.com/download), Wisa's Agent browser. On first launch, the packaged app installs a verified vendor build if needed. On macOS and Windows it reuses an existing BrowserOS neo installation; on Linux it manages its own AppImage without changing any system package. Wisa does not change your system browser or link defaults. There is no browser marketplace or endpoint form. The inspector still remembers its selected tab across restarts.
+Click the title-bar globe to open [BrowserOS neo](https://www.browseros.com/download), Wisa's optional Agent browser. If it is not installed, choose to install the verified vendor build after connecting your first model or in **Settings → Updates**. On macOS and Windows Wisa reuses an existing BrowserOS neo installation; on Linux it manages its own AppImage without changing any system package. Wisa does not change your system browser or link defaults. There is no browser marketplace or endpoint form. The inspector still remembers its selected tab across restarts.
 
 Wisa reads BrowserOS neo's published local address and connects to its native Streamable HTTP MCP server. There is no assumed port, remote-debugging flag, CDP connector or fallback browser. Ask the Agent to use `browser_use`, for example: “Open https://example.com and tell me the page title.” Wisa uses the browser's actual native tool schemas.
 

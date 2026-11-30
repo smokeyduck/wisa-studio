@@ -132,6 +132,10 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Modus für Farbenblindheit",
 		description: "Hinzufügungen in Diffs blau statt grün darstellen",
 	},
+	"composer.providerIcon": {
+		label: "Anbietersymbol",
+		description: "Zeigt in der nativen Eingabeleiste das Anbietersymbol vor dem Modellnamen an.",
+	},
 	"composer.shape": {
 		label: "Form des Eingabebereichs",
 		description: "Erscheinungsbild des Eingabefelds und der Statusleiste",
@@ -217,6 +221,10 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Programmstatus (OSC 7501)",
 		description:
 			"Den Agentenstatus über OSC 7501 senden: arbeitet, wartet auf Sie, abgeschlossen oder mit Fehler beendet; für Anzeigen auf Terminal-Tabs und eingehende Nachrichten an den Agenten",
+	},
+	"tui.codeFrame": {
+		label: "Codeblöcke einrahmen",
+		description: "Zeigt Codeblöcke im Terminal mit Trennlinien statt mit Markdown-Begrenzungen an.",
 	},
 	"tui.textSizing": {
 		label: "Große Überschriften (Kitty)",
@@ -1613,6 +1621,11 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "AST-Bearbeitung",
 		description: "Aktiviert das Werkzeug ast_edit für strukturelle AST-Transformationen",
 	},
+	"act.enabled": {
+		label: "Act (modellgestützte Bedienung)",
+		description:
+			"Lässt das Bewertungsmodell ein Element anhand einer Beschreibung auswählen oder die Ansicht prüfen.",
+	},
 	"find.enabled": {
 		label: "Suche (semantisches grep)",
 		description:
@@ -1636,6 +1649,11 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Bilderzeugung",
 		description:
 			"Aktiviert das Werkzeug generate_image zum Erstellen und Bearbeiten von Bildern anhand von Textbeschreibungen. Wenn tools.commands aktiviert ist, wird dieses Werkzeug als Werkzeugbefehl eingebunden.",
+	},
+	"generate_video.enabled": {
+		label: "Videoerzeugung",
+		description:
+			"Aktiviert das Werkzeug generate_video zur Erstellung von MP4-Dateien mit einem konfigurierten Videomodell.",
 	},
 	"computer.enabled": {
 		label: "Computer",

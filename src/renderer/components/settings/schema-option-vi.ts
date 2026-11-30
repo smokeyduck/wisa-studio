@@ -665,6 +665,7 @@ export const VI_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Bật khi ứng viên khả dụng đầu tiên của vai judge dùng bộ đánh giá native",
 	"Always enable, whichever model the judge role resolves to":
 		"Luôn bật, bất kể vai trò judge phân giải thành mô hình nào",
+	"Disable the act helpers": "Tắt các chức năng hỗ trợ của Act",
 	"Disable the find tool": "Tắt công cụ find",
 	"1 operation": "1 thao tác",
 	"2 operations": "2 thao tác",

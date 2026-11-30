@@ -10,10 +10,12 @@ GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một
 
 | Nền tảng | Gói |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.12-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
-| macOS Intel | `wisa-studio-1.1.12-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
-| Windows x64 | [`wisa-studio-1.1.12-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-setup.exe) |
-| Linux x64 | [`wisa-studio-1.1.12.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12.AppImage) |
+| macOS Apple Silicon | `wisa-studio-1.1.13-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.13) |
+| macOS Intel | `wisa-studio-1.1.13-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.13) |
+| Windows x64 — bộ cài | [`wisa-studio-1.1.13-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13-setup.exe) |
+| Windows x64 — portable | [`wisa-studio-1.1.13-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.13.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.13_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio_1.1.13_amd64.deb) |
 
 [Tất cả bản phát hành](https://github.com/smokeyduck/wisa-studio/releases) · [Hướng dẫn cài đặt](docs/vi/cai-dat.md)
 
@@ -21,9 +23,9 @@ Bản macOS được ký ad-hoc (chưa notarize) và bản Windows chưa ký, n�
 
 **Yêu cầu Windows:** Windows 10 x64 phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
 
-### Có gì mới trong 1.1.12
+### Có gì mới trong 1.1.13
 
-MCP nhận cấu hình và OAuth mới ngay trong phiên đang chạy, reconnect theo cấu hình hiện tại và hiển thị nguyên nhân lỗi thực. Cài đặt và Tổng quan đồng bộ trạng thái cùng số công cụ. Sidebar làm rõ phân cấp dự án–phiên với hàng phiên thụt vào và hẹp hơn. NotchIsland mặc định tắt khi chưa lưu lựa chọn; onboarding giải thích nạp theo nhu cầu, không tự gia hạn. Giữ Core ổn định 19.3.0 với các bản vá Wisa. Xem [changelog](CHANGELOG.md#1112---2026-11-30).
+Nâng lên Core ổn định 19.4.0 với các bản vá Wisa. BrowserOS neo chỉ cài khi bạn chọn và kết nối qua MCP gốc. Chọn ngôn ngữ nhập chính tả theo phiên và chọn shell ngay trong Terminal trống. Plugin nhập từ GitHub mặc định tắt; có thể xem các Plugin Cộng đồng chạy ngoại tuyến mà không rời danh mục. Hồ sơ bản phát hành chuyển về `~/.wisa/studio`, giữ nguyên dữ liệu gốc. Xem [changelog](CHANGELOG.md#1113---2026-12-01).
 
 ## Lấy API key
 
@@ -131,7 +133,7 @@ Vào Cài đặt → Nhà cung cấp → Dịch vụ, chọn **Giọng đọc ti
 
 ### Duyệt web bằng Browser Use
 
-Bấm nút quả địa cầu trên thanh tiêu đề để mở [BrowserOS neo](https://www.browseros.com/download), trình duyệt của Agent. Bản Wisa đóng gói tự tải và cài bản chính thức đã xác minh khi mở lần đầu nếu cần. Trên macOS và Windows, Wisa dùng lại BrowserOS neo đã cài; trên Linux, Wisa quản lý bản AppImage riêng, không sửa gói hệ thống. Wisa không đổi trình duyệt mặc định hay ứng dụng mở liên kết. Không còn Marketplace hay ô nhập địa chỉ MCP; inspector vẫn nhớ tab đã chọn qua các lần khởi động lại.
+Bấm nút quả địa cầu trên thanh tiêu đề để mở [BrowserOS neo](https://www.browseros.com/download), trình duyệt tùy chọn của Agent. Nếu chưa có, bạn có thể chọn cài bản chính thức đã xác minh sau khi kết nối mô hình đầu tiên hoặc trong **Cài đặt → Cập nhật**. Trên macOS và Windows, Wisa dùng lại BrowserOS neo đã cài; trên Linux, Wisa quản lý bản AppImage riêng, không sửa gói hệ thống. Wisa không đổi trình duyệt mặc định hay ứng dụng mở liên kết. Không còn Marketplace hay ô nhập địa chỉ MCP; inspector vẫn nhớ tab đã chọn qua các lần khởi động lại.
 
 Wisa đọc địa chỉ cục bộ do BrowserOS neo công bố và kết nối qua MCP Streamable HTTP tích hợp. Không đoán cổng, không bật remote debugging, không dùng CDP và không chuyển sang trình duyệt khác. Ví dụ: “Dùng `browser_use` mở https://example.com và cho tôi biết tiêu đề trang.” Wisa dùng schema công cụ thật của trình duyệt.
 

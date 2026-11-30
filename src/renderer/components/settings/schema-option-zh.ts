@@ -1024,6 +1024,7 @@ export const ZH_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"SendSpace-compatible endpoint": "SendSpace 兼容端点",
 	"transfer.sh-compatible endpoint": "transfer.sh 兼容端点",
 	// find 工具
+	"Disable the act helpers": "禁用 Act 辅助功能",
 	"Disable the find tool": "禁用 find 工具",
 	// advisor.continueSeverity / computer.backgroundFallback / prewalk.auto / lsp.requestTimeout
 	Nit: "轻微",

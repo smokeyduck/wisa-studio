@@ -705,6 +705,7 @@ export const FR_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Activer lorsque le premier candidat disponible pour le rôle d’évaluateur utilise un moteur natif",
 	"Always enable, whichever model the judge role resolves to":
 		"Toujours activer, quel que soit le modèle attribué au rôle d’évaluateur",
+	"Disable the act helpers": "Désactiver les fonctions auxiliaires d’Act",
 	"Disable the find tool": "Désactiver l’outil find",
 	"1 operation": "1 opération",
 	"2 operations": "2 opérations",

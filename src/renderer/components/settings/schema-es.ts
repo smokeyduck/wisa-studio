@@ -132,6 +132,10 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Modo para daltonismo",
 		description: "Usar azul en lugar de verde para las adiciones en las diferencias",
 	},
+	"composer.providerIcon": {
+		label: "Icono del proveedor",
+		description: "Muestra el icono del proveedor antes del nombre del modelo en la barra de entrada nativa.",
+	},
 	"composer.shape": {
 		label: "Forma del editor",
 		description: "Aspecto del campo de entrada y de la barra de estado",
@@ -218,6 +222,10 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Estado del programa (OSC 7501)",
 		description:
 			"Enviar el estado del agente mediante OSC 7501: trabajando, esperando tu respuesta, completado o finalizado con error; se usa para los indicadores de las pestañas del terminal y los mensajes entrantes para el agente",
+	},
+	"tui.codeFrame": {
+		label: "Enmarcar bloques de código",
+		description: "Muestra los bloques de código con líneas divisorias en la terminal, en vez de cercas de Markdown.",
 	},
 	"tui.textSizing": {
 		label: "Encabezados grandes (Kitty)",
@@ -1610,6 +1618,10 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Edición de AST",
 		description: "Activar la herramienta ast_edit para transformar la estructura del AST",
 	},
+	"act.enabled": {
+		label: "Act (acciones guiadas por el evaluador)",
+		description: "Permite que el modelo evaluador seleccione un elemento descrito o compruebe la pantalla.",
+	},
 	"find.enabled": {
 		label: "Búsqueda (grep semántico)",
 		description:
@@ -1633,6 +1645,10 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Generación de imágenes",
 		description:
 			"Activar la herramienta generate_image para crear y editar imágenes a partir de descripciones de texto. Esta herramienta se incorpora como comando de herramienta cuando tools.commands está activado.",
+	},
+	"generate_video.enabled": {
+		label: "Generación de video",
+		description: "Activa la herramienta generate_video para crear archivos MP4 con un modelo de video configurado.",
 	},
 	"computer.enabled": {
 		label: "Computadora",

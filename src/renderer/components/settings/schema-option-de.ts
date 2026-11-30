@@ -707,6 +707,7 @@ export const DE_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Aktivieren, wenn der erste verfügbare Kandidat für die Bewertungsrolle ein natives Backend verwendet",
 	"Always enable, whichever model the judge role resolves to":
 		"Immer aktivieren, unabhängig davon, welches Modell der Bewertungsrolle zugewiesen wird",
+	"Disable the act helpers": "Die Act-Hilfsfunktionen deaktivieren",
 	"Disable the find tool": "Das Werkzeug find deaktivieren",
 	"1 operation": "1 Vorgang",
 	"2 operations": "2 Vorgänge",

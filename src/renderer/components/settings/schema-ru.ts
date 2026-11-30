@@ -131,6 +131,10 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Режим для людей с нарушением цветового зрения",
 		description: "Использовать синий вместо зелёного для добавлений в diff",
 	},
+	"composer.providerIcon": {
+		label: "Значок провайдера",
+		description: "Показывать значок провайдера перед названием модели в нативной строке ввода.",
+	},
 	"composer.shape": {
 		label: "Форма редактора",
 		description: "Вид редактора ввода и строки состояния",
@@ -214,6 +218,10 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Состояние программы (OSC 7501)",
 		description:
 			"Передавать по OSC 7501 состояние агента: работает, ждёт вас, завершил работу или завершился с ошибкой; для индикаторов вкладок терминала и входящих сообщений агентам",
+	},
+	"tui.codeFrame": {
+		label: "Рамка для блоков кода",
+		description: "Показывать блоки кода в терминале между линиями вместо ограждений Markdown.",
 	},
 	"tui.textSizing": {
 		label: "Крупные заголовки (Kitty)",
@@ -1583,6 +1591,10 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Редактирование AST",
 		description: "Включить инструмент ast_edit для структурного преобразования AST",
 	},
+	"act.enabled": {
+		label: "Act (действия под управлением модели-оценщика)",
+		description: "Разрешить модели-оценщику выбирать описанный элемент или проверять состояние экрана.",
+	},
 	"find.enabled": {
 		label: "Поиск (семантический grep)",
 		description:
@@ -1605,6 +1617,10 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Создать изображение",
 		description:
 			"Включить инструмент generate_image для создания и редактирования изображений по текстовому описанию. При включённом tools.commands он монтируется как команда.",
+	},
+	"generate_video.enabled": {
+		label: "Создать видео",
+		description: "Включить инструмент generate_video для создания файлов MP4 с помощью настроенной видеомодели.",
 	},
 	"computer.enabled": {
 		label: "Компьютер",

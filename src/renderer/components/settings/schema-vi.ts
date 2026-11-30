@@ -132,6 +132,10 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Chế độ mù màu",
 		description: "Dùng màu xanh dương thay vì xanh lá cho phần thêm vào trong diff",
 	},
+	"composer.providerIcon": {
+		label: "Biểu tượng nhà cung cấp",
+		description: "Hiện biểu tượng nhà cung cấp trước tên mô hình trên thanh nhập của giao diện gốc.",
+	},
 	"composer.shape": {
 		label: "Hình dạng ô soạn thảo",
 		description: "Diện mạo của ô nhập và thanh trạng thái",
@@ -215,6 +219,10 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Trạng thái chương trình (OSC 7501)",
 		description:
 			"Gửi trạng thái tác nhân qua OSC 7501: đang làm việc, đang chờ bạn, đã hoàn thành hoặc kết thúc với lỗi; dùng cho chỉ báo trên thẻ terminal và tin nhắn đến cho tác nhân",
+	},
+	"tui.codeFrame": {
+		label: "Đóng khung khối mã",
+		description: "Hiện khối mã trong terminal giữa các đường phân cách thay cho dấu bao Markdown.",
 	},
 	"tui.textSizing": {
 		label: "Tiêu đề lớn (Kitty)",
@@ -1565,6 +1573,10 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	"astEdit.enabled": {
 		label: "Chỉnh sửa AST",
 		description: "Bật công cụ ast_edit để chuyển đổi cấu trúc AST",
+	},
+	"act.enabled": {
+		label: "Act (thao tác theo mô hình đánh giá)",
+		description: "Cho mô hình đánh giá chọn phần tử theo mô tả hoặc kiểm tra trạng thái màn hình.",
 	},
 	"find.enabled": {
 		label: "Tìm kiếm (grep ngữ nghĩa)",

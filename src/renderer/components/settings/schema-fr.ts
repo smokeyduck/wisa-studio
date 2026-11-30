@@ -132,6 +132,10 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Mode daltonien",
 		description: "Utiliser le bleu plutôt que le vert pour les ajouts dans les différences",
 	},
+	"composer.providerIcon": {
+		label: "Icône du fournisseur",
+		description: "Affiche l’icône du fournisseur avant le nom du modèle dans la barre de saisie native.",
+	},
 	"composer.shape": {
 		label: "Forme de la zone de rédaction",
 		description: "Apparence de la zone de saisie et de la barre d’état",
@@ -217,6 +221,10 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "État du programme (OSC 7501)",
 		description:
 			"Envoyer l’état de l’agent via OSC 7501 : au travail, en attente de votre intervention, terminé ou terminé avec une erreur ; utilisé pour les indicateurs des onglets du terminal et les messages entrants destinés à l’agent",
+	},
+	"tui.codeFrame": {
+		label: "Encadrer les blocs de code",
+		description: "Délimite les blocs de code dans le terminal avec des lignes plutôt que des balises Markdown.",
 	},
 	"tui.textSizing": {
 		label: "Grands titres (Kitty)",
@@ -1612,6 +1620,10 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Modification AST",
 		description: "Activer l’outil ast_edit pour transformer la structure AST",
 	},
+	"act.enabled": {
+		label: "Act (actions guidées par le modèle d’évaluation)",
+		description: "Permet au modèle d’évaluation de sélectionner un élément décrit ou de vérifier l’écran.",
+	},
 	"find.enabled": {
 		label: "Recherche (grep sémantique)",
 		description:
@@ -1635,6 +1647,10 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Génération d’images",
 		description:
 			"Activer l’outil generate_image pour créer et modifier des images à partir de descriptions textuelles. Cet outil est exposé sous forme de commande d’outil lorsque tools.commands est activé.",
+	},
+	"generate_video.enabled": {
+		label: "Génération de vidéos",
+		description: "Active l’outil generate_video pour créer des fichiers MP4 avec un modèle vidéo configuré.",
 	},
 	"computer.enabled": {
 		label: "Ordinateur",
