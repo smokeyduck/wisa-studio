@@ -12,8 +12,10 @@ Detailed setup, feature and development reference for Wisa, the desktop AI agent
 |---|---|
 | macOS Apple Silicon | `wisa-studio-1.1.12-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
 | macOS Intel | `wisa-studio-1.1.12-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.12) |
-| Windows x64 | [`wisa-studio-1.1.12-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-setup.exe) |
-| Linux x64 | [`wisa-studio-1.1.12.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12.AppImage) |
+| Windows x64 installer | [`wisa-studio-1.1.12-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-setup.exe) |
+| Windows x64 portable | [`wisa-studio-1.1.12-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.12.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.12_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio_1.1.12_amd64.deb) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 

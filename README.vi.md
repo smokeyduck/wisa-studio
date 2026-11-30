@@ -36,10 +36,10 @@ Không bắt buộc: bạn vẫn có thể dùng Anthropic, OpenAI, DeepSeek, Op
 <div align="center">
 
 [![Release](https://img.shields.io/github/v/release/smokeyduck/wisa-studio?style=flat&colorA=222222&colorB=3FB950)](https://github.com/smokeyduck/wisa-studio/releases)
-[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fsmokeyduck.github.io%2Fwisa-studio%2Fdownloads.json&style=flat&cacheSeconds=3600)](https://github.com/smokeyduck/wisa-studio/releases)
-[![Phạm vi giấy phép](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-ph%E1%BA%A1m%20vi-BE185D?style=flat)](./LICENSE-SCOPE.md)
+[![Downloads](https://img.shields.io/github/downloads/smokeyduck/wisa-studio/total?style=flat&colorA=222222&colorB=3FB950)](https://github.com/smokeyduck/wisa-studio/releases)
+[![Giấy phép: MIT + PolyForm Strict](https://img.shields.io/badge/license-MIT%20%2B%20PolyForm%20Strict-BE185D?style=flat)](./LICENSE-SCOPE.md)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-222222?style=flat)
-![Electron](https://img.shields.io/badge/Electron-35-47848F?style=flat&logo=electron&logoColor=white)
+[![Electron](https://img.shields.io/badge/Electron-desktop-47848F?style=flat&logo=electron&logoColor=white)](https://www.electronjs.org/)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=white)
 
 [English overview](README.md) · [English guide](README.en.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md)
