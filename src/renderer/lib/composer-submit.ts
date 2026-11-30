@@ -130,6 +130,7 @@ function runGuiOnlyBuiltin(message: string, commands: AvailableCommand[]): boole
 export function planComposerSubmit(input: {
 	message: string;
 	wireMessage?: string;
+	voiceLanguage?: string;
 	images: ImageContent[];
 	isStreaming: boolean;
 	mode: ComposerSendMode;
@@ -166,6 +167,19 @@ export function planComposerSubmit(input: {
 	}
 	const guiHandled = isSlashCommand ? runGuiOnlyBuiltin(message, commands) : undefined;
 	if (guiHandled !== undefined) return { kind: guiHandled ? "handled" : "blocked" };
+	if (input.voiceLanguage) {
+		const language = input.voiceLanguage;
+		if (!isSlashCommand && isStreaming) {
+			return {
+				kind: "send",
+				request: () =>
+					mode === "followUp"
+						? rpc.followUp(wireMessage, images, language)
+						: rpc.steer(wireMessage, images, language),
+			};
+		}
+		return { kind: "send", request: () => rpc.prompt(wireMessage, images, undefined, language) };
+	}
 	if (!isSlashCommand && isStreaming) {
 		return {
 			kind: "send",

@@ -8,6 +8,8 @@ This file governs the **WISA STUDIO GUI sub-repository**. Read it before any edi
 - **Remote layout:** `origin` = `smokeyduck/wisa-studio` (push here). The surrounding monorepo's remotes are NOT this repo's remotes — never `git push` from inside `packages/gui/` expecting monorepo changes to go anywhere, and never push anything to `can1357`.
 - **What must never change in a rebrand:** the sidecar binaries (`resources/omp*`, `extraResources.to: omp`, `bundled-omp-path.ts`, `scripts/build-bundled-omp.ts`, `build:omp*`), the `omp://` scheme, `~/.omp` / `.omp/` / `PI_CODING_AGENT_DIR` / `models.yml` / MCP config, provider and model ids, `@oh-my-pi/*`, `OMP_*` env vars, and `window.omp`. WISA replaces names, language, the seeded gateway and release metadata — nothing that the agent or its configuration depends on.
 
+- Wisa owns `~/.wisa/{studio,dev}` and uses `.wisa/` for workspace config through Core's supported `PI_CONFIG_DIR`, `PI_CODING_AGENT_DIR`, and `PI_PROJECT_CONFIG_DIR` overrides. Standalone Core keeps its own defaults and files; Wisa never migrates `~/.omp`.
+
 ### Nhánh làm việc duy nhất: `main`
 
 - Nghiêm cấm tạo nhánh, worktree hoặc checkout dev song song để triển khai tính năng, sửa lỗi hoặc chuẩn bị release. Chỉ phát triển, kiểm thử, commit và push trên `main` của checkout chính. Tag release trỏ vào commit trên `main`, không dùng nhánh release.
@@ -72,7 +74,7 @@ The GUI runs the agent as a **bundled sidecar** (`resources/omp`, a compiled `Bu
 - The sidecar embeds the `pi_natives` native addon. After syncing the monorepo with upstream (version bump), re-provision natives **before** `build:omp` — `scripts/sync-upstream.sh` automates this.
 - Packaging reads the sidecar via `extraResources` (`electron-builder.yml` → `resources/omp` for arm64, `electron-builder.x64.yml` → `resources/omp.x64` for Intel). Building x64 from the default config ships the wrong-arch sidecar — always package Intel with `bun run package:mac:x64` (the x64 config), never plain `package:mac`.
 - A packaged GUI never consults a system-installed `omp`. `src/main/index.ts` (`resolveBundledOmp`) only accepts the bundled binary; missing binary = actionable error, not a fallback.
-- Dev isolation lives in `src/main/dev-profile.ts`: `wisa-studio-dev` userData, `~/.wisa-studio-dev/agent` profile, inherited `PI_SESSION_*` and profile variables dropped.
+- Dev isolation lives in `src/main/dev-profile.ts`: `~/.wisa/dev/desktop` userData and `~/.wisa/dev/agent` agent profile, separate from `~/.wisa/studio`. Inherited `PI_SESSION_*` and profile variables are dropped.
 
 ## Release Runbook
 
@@ -140,7 +142,7 @@ An npm natives leaf may ship only one x64 variant (`pi-natives-darwin-x64@18.8.0
 
 ### Phase 5 — Installers
 
-Build the offline Browser Use payload on each target OS and architecture with `bun run build:browser-use` before invoking electron-builder. The package hook rejects an absent or mismatched payload. Verify the bundled Core calls `browser_use` with `e2e/browser-use.e2e.ts` against the packaged executable; source-mode smoke does not cover the installer payload.
+Browser automation connects only to BrowserOS neo's native Streamable HTTP MCP server. The packaged app downloads a verified vendor build when needed; do not bundle a browser engine or Chrome DevTools connector, launch debug profiles in Wisa, or fall back to CDP. For native runtime proof, set `WISA_BROWSEROS_MCP_URL` to the actual endpoint of a running BrowserOS neo and run `e2e/browser-use.e2e.ts` against each packaged executable (`OMP_GUI_TEST_APP`). Packaged release proof must fail without the endpoint; local source-mode tests may skip with an explicit reason. Fixtures are not native proof. Keep the existing packaged sidecar/settings/installer gates unchanged.
 
 ```bash
 bun run package:mac:arm64 -- --publish never
@@ -152,7 +154,7 @@ Inspect every artifact before publishing:
 
 - Mount each DMG; verify the seal: `codesign --verify --deep --strict --verbose=2 "<path>/WISA STUDIO.app"`.
 - `file "<path>/WISA STUDIO.app/Contents/Resources/omp"` — the bundled sidecar arch must match the DMG (`wisa-studio-X.Y.Z-arm64.dmg` = arm64; `wisa-studio-X.Y.Z-x64.dmg` = Intel).
-- Launch each package on a compatible host: sidecar reaches `ready`, `get_settings` RPC succeeds, one settings toggle persists. From an agent shell, launch with `env -u ELECTRON_RUN_AS_NODE WISA_PROFILE_ROOT=/tmp/<dir> …/Contents/MacOS/<executable>` (Linux: the same `WISA_PROFILE_ROOT=` prefix on the AppImage or unpacked binary): a leaked `ELECTRON_RUN_AS_NODE=1` makes Electron exit 0 silently, and `WISA_PROFILE_ROOT` moves userData (`appData/wisa-studio`) and the agent dir (`.wisa-studio/agent`) together, so the app never touches the real profile or the single-instance lock of an installed copy. `--user-data-dir` is ignored; do not rely on it.
+- Launch each package on a compatible host: sidecar reaches `ready`, `get_settings` RPC succeeds, one settings toggle persists. From an agent shell use `env -u ELECTRON_RUN_AS_NODE WISA_PROFILE_ROOT=/tmp/<dir> …/Contents/MacOS/<executable>` (on Linux, use the same `WISA_PROFILE_ROOT=` prefix on the AppImage or unpacked binary). A leaked `ELECTRON_RUN_AS_NODE=1` makes Electron exit 0 silently. `WISA_PROFILE_ROOT` moves the entire `.wisa/studio` profile (including `desktop` and `agent`) under the specified directory, away from real data and the installed app's lock. `--user-data-dir` is ignored.
 - Windows CI (`release-windows.yml`, `windows-latest`) reproduces the pinned fork sidecar, checks the locale paks, and runs the unpacked app, installed NSIS app, and portable installer before stage upload. Local `bun run package:win -- --publish never` is available on Windows.
 - Linux CI (`release-linux.yml`, `ubuntu-latest`) reproduces the pinned fork sidecar and checks settings persistence in the unpacked app, the exact AppImage (extract-and-run, not FUSE), and the installed deb before stage upload.
 

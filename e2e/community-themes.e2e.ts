@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
 import { COMMUNITY_THEMES } from "../src/shared/community-themes";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 async function stop(app: ElectronApplication): Promise<void> {
 	const exited = once(app.process(), "exit");
@@ -14,7 +15,7 @@ async function stop(app: ElectronApplication): Promise<void> {
 
 test("community originals decode offline, apply, pause, survive restart and leave cleanly", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-community-themes-"));
-	const desktop = path.join(profile, "appData", "wisa-studio-dev");
+	const desktop = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await Promise.all([fs.mkdir(desktop, { recursive: true }), fs.mkdir(project)]);
 	await fs.writeFile(

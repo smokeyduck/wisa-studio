@@ -32,7 +32,16 @@ describe("session metrics", () => {
 		expect(sessionCacheUsage(null)).toBeNull();
 		expect(
 			sessionCacheUsage({ ...stats, tokens: { ...stats.tokens, input: 0, cacheRead: 0, cacheWrite: 0 } }),
-		).toEqual({ read: 0, write: 0, readPercent: null, writePercent: null });
+		).toEqual({ read: 0, write: null, readPercent: null, writePercent: null });
+	});
+
+	it("keeps the read hit rate but does not turn unconfirmed writes into zero percent or cache misses", () => {
+		expect(sessionCacheUsage({ ...stats, tokens: { ...stats.tokens, input: 150, cacheWrite: 0 } })).toEqual({
+			read: 300,
+			write: null,
+			readPercent: (300 / 450) * 100,
+			writePercent: null,
+		});
 	});
 
 	it("uses journal totals after compaction instead of mixing scopes", () => {

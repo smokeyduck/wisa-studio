@@ -329,6 +329,16 @@ body {
 	backdrop-filter: none;
 }
 
+.omp-sidebar-workspace-row:where([data-workspace-group]) {
+	border-radius: 12px;
+	background-image: var(--wisa-glass-sheen);
+	box-shadow: inset 0 0 0 1px var(--wisa-glass-edge), inset 0 1px 0 var(--wisa-glass-rim), inset 0 -1px 0 var(--wisa-glass-lower-rim);
+}
+
+.omp-sidebar-workspace-row:where([data-workspace-group]:not(:hover, :focus-within)) {
+	background-color: var(--wisa-glass-clear-background);
+}
+
 .omp-button:is(:hover, :focus-visible):not(:disabled),
 .omp-pressable:is(:hover, :focus-visible):not(:disabled),
 .omp-send-button:is(:hover, :focus-visible):not(:disabled),
@@ -370,59 +380,9 @@ body {
 	box-shadow: none;
 }
 
-/* One shared glass surface; project headers and their inset sessions stay tonal. */
+/* The shared glass surface belongs to the sidebar, not the project tree. */
 .omp-sidebar-projects-header {
-	border-bottom: 1px solid color-mix(in srgb, var(--omp-text) 8%, transparent);
-}
-
-.omp-sidebar-workspace-row,
-.omp-sidebar-session-row {
-	background-color: transparent;
-	background-image: none;
-	border-radius: 8px;
-	box-shadow: none;
-}
-
-.omp-sidebar-workspace-actions,
-.omp-sidebar-session-actions {
-	border-radius: inherit;
-}
-
-.omp-sidebar-workspace-actions {
-	background: linear-gradient(to right, transparent, var(--omp-sidebar-bg) 12px);
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity var(--omp-motion-fast) var(--omp-ease);
-}
-
-.omp-sidebar-workspace-row:is(:hover, :focus-within, :has([aria-expanded="true"][aria-haspopup="menu"])) .omp-sidebar-workspace-actions {
-	opacity: 1;
-	pointer-events: auto;
-}
-
-.omp-sidebar-workspace-row:is(:hover, :focus-within) .omp-sidebar-group-count {
-	opacity: 0;
-}
-
-@media (hover: none) {
-	.omp-sidebar-workspace-row:has(.omp-sidebar-workspace-actions) {
-		padding-inline-end: 76px;
-	}
-
-	.omp-sidebar-workspace-actions {
-		opacity: 1;
-		pointer-events: auto;
-	}
-}
-
-.omp-sidebar-workspace-row:is(:hover, :focus-within),
-.omp-sidebar-session-row:is(:hover, :focus-within, [data-switch-pending="true"], [data-pair-hover]) {
-	background-color: var(--omp-sidebar-item-hover);
-}
-
-.omp-sidebar-session-row:is([data-active="true"], [data-selected="true"]) {
-	background-color: var(--omp-selected-bg);
-	box-shadow: inset 2px 0 var(--omp-accent);
+	border-bottom: 1px solid var(--omp-border-muted);
 }
 
 .omp-sidebar-workspace-row[data-workspace-drop="before"] {
@@ -431,38 +391,6 @@ body {
 
 .omp-sidebar-workspace-row[data-workspace-drop="after"] {
 	box-shadow: inset 0 -2px var(--omp-accent);
-}
-
-.omp-sidebar-action,
-.omp-sidebar-select {
-	background-color: transparent;
-	border-radius: 6px;
-	transition:
-		background-color var(--omp-motion-fast) var(--omp-ease),
-		color var(--omp-motion-fast) var(--omp-ease);
-}
-
-.omp-sidebar-action:is(:hover, :focus-visible, [aria-expanded="true"]),
-.omp-sidebar-select:is(:hover, :focus-visible, [aria-pressed="true"]) {
-	background-color: var(--omp-selected-bg);
-	color: var(--omp-text);
-}
-
-.omp-sidebar-action:focus-visible,
-.omp-sidebar-select:focus-visible,
-.omp-sidebar-workspace-row > button:focus-visible {
-	outline: 2px solid var(--omp-accent);
-	outline-offset: -2px;
-}
-
-.omp-sidebar-session-row .omp-sidebar-agent-pill {
-	border-color: transparent;
-	border-radius: 4px;
-	padding-inline: 4px;
-}
-
-.omp-sidebar-session-row .omp-sidebar-agent-pill[data-holds-active] {
-	color: var(--omp-accent);
 }
 
 input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], .bg-transparent),

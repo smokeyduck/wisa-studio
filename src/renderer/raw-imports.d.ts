@@ -11,6 +11,16 @@ declare module "*.md?raw" {
 	export default content;
 }
 
+declare module "*.html?raw" {
+	const content: string;
+	export default content;
+}
+
+declare module "*LICENSE?raw" {
+	const content: string;
+	export default content;
+}
+
 declare module "*.png" {
 	const url: string;
 	export default url;

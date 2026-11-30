@@ -317,6 +317,10 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			hasStreamingThinking ||
 			isVisibleTranscriptMessage(streamingMessage) ||
 			hasLiveToolsForStream);
+	const hasStreamingProcess =
+		hasStreamingThinking ||
+		hasLiveToolsForStream ||
+		(Array.isArray(streamingMessage?.content) && streamingMessage.content.some(block => block.type === "toolCall"));
 
 	// One status row for every "agent busy but nothing visible" window,
 	// mirroring the TUI's loader line: auto-retry delay/attempt (warning),
@@ -347,24 +351,26 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// Streaming deltas rerender this component for the live row, but they do not
 	// change finalized history. Keep the O(history) row/key projection stable so
 	// a long transcript does not get rebuilt for every token.
-	const { rows, rowKeys } = useMemo(() => {
+	const { rows, rowKeys, liveProcessKey } = useMemo(() => {
 		const nextRows: Row[] = [...historyRows];
 		if (turnChanges && lastPromptAt !== null && !isStreaming && !showStatusRow) {
 			nextRows.push({ kind: "turnChanges", since: lastPromptAt, summary: turnChanges });
 		}
 		if (showNoReply && lastPromptAt !== null) nextRows.push({ kind: "noReply", since: lastPromptAt });
+		// A tool result or a new prose delta is not the end of the activity phase.
+		// Keep its disclosure until new work starts or Core settles the run.
+		const previousProcess = isStreaming ? historyRows.findLast(row => row.kind === "process") : undefined;
+		const candidate = previousProcess?.messages[0];
+		const latestProcess =
+			candidate && lastPromptAt !== null && messageTimestampMs(candidate) >= lastPromptAt
+				? previousProcess
+				: undefined;
+		let phaseMessage = latestProcess?.messages[0];
 		if (hasStreamedContent && streamingMessage) {
 			const tail = historyRows.at(-1);
-			// Reuse the phase's disclosure and virtual row as the next message
-			// streams, never borrowing work from an earlier user turn.
-			const process =
-				isStreaming &&
-				lastPromptAt !== null &&
-				tail?.kind === "process" &&
-				messageTimestampMs(tail.messages[0]!) >= lastPromptAt
-					? tail
-					: undefined;
+			const process = tail?.kind === "process" && tail === latestProcess ? tail : undefined;
 			if (process) nextRows.pop();
+			else if (isStreaming && hasStreamingProcess) phaseMessage = streamingMessage;
 			nextRows.push({ kind: "streaming", message: streamingMessage, process });
 		}
 		if (showStatusRow) {
@@ -379,6 +385,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		return {
 			rows: nextRows,
 			rowKeys: buildTranscriptRowKeys(nextRows),
+			liveProcessKey: phaseMessage ? processExpansionKey(phaseMessage) : null,
 		};
 	}, [
 		historyRows,
@@ -386,6 +393,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		lastPromptAt,
 		isStreaming,
 		hasStreamedContent,
+		hasStreamingProcess,
 		showStatusRow,
 		showNoReply,
 		queued.steering,
@@ -1120,11 +1128,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 											? (row.process?.messages[0] ?? row.message)
 											: undefined;
 								const processKey = processMessage ? processExpansionKey(processMessage) : rowKey;
-								const liveProcess =
-									isStreaming &&
-									processMessage !== undefined &&
-									lastPromptAt !== null &&
-									messageTimestampMs(processMessage) >= lastPromptAt;
+								const liveProcess = processKey === liveProcessKey;
 								const previous = rows[item.index - 1];
 								return (
 									<div
@@ -1164,11 +1168,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 												/>
 											) : row.kind === "readGroup" ? (
 												<ReadGroupCard entries={row.entries} runningIndicator="dot" usage={row.usage} />
-											) : row.kind === "process" ? (
-												<ProcessGroup
+											) : row.kind === "process" || row.kind === "streaming" ? (
+												<ProcessTurn
 													expanded={
-														liveProcess && liveProcessExpansion?.key === processKey
-															? liveProcessExpansion.expanded
+														liveProcess
+															? liveProcessExpansion?.key !== processKey || liveProcessExpansion.expanded
 															: processExpansion.get(processKey) === true
 													}
 													onExpandedChange={expanded =>
@@ -1176,7 +1180,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 															? setLiveProcessExpansion({ key: processKey, expanded })
 															: updateProcessExpanded(processKey, expanded)
 													}
-													row={row}
+													process={row.kind === "process" ? row : row.process}
+													streamingMessage={row.kind === "streaming" ? row.message : undefined}
 												/>
 											) : row.kind === "subagent" ? (
 												<SubagentHistoryCard
@@ -1185,18 +1190,6 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 													onOpen={setSelectedSubagent}
 													replied={repliedRows.has(row)}
 													reused={row.reuse !== undefined}
-												/>
-											) : row.kind === "streaming" ? (
-												<StreamingRows
-													expanded={
-														liveProcessExpansion?.key === processKey
-															? liveProcessExpansion.expanded
-															: processExpansion.get(processKey) === true
-													}
-													onExpandedChange={expanded =>
-														setLiveProcessExpansion({ key: processKey, expanded })
-													}
-													process={row.process}
 												/>
 											) : row.kind === "queued" ? (
 												<QueuedMessageBubble item={row.item} lane={row.lane} />
@@ -1252,33 +1245,6 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	);
 }
 
-function ProcessGroup({
-	expanded,
-	onExpandedChange,
-	row,
-}: {
-	expanded: boolean;
-	onExpandedChange: (expanded: boolean) => void;
-	row: ProcessRow;
-}) {
-	return (
-		<div className="ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
-			<ExecutionGroup
-				backgroundEvents={row.backgroundEvents}
-				expanded={expanded}
-				failureCount={row.failedEvents}
-				onExpandedChange={onExpandedChange}
-				stepCount={row.stepCount}
-				toolCallIds={row.toolCallIds}
-			>
-				<div className="omp-process-group">
-					<ProcessMessages messages={row.messages} />
-				</div>
-			</ExecutionGroup>
-		</div>
-	);
-}
-
 function ProcessMessages({ messages }: { messages: readonly AgentMessage[] }) {
 	const rows = groupReadRows(messages.map(message => ({ kind: "message" as const, message })));
 	return rows.map((row, index) =>
@@ -1301,148 +1267,120 @@ function ProcessMessages({ messages }: { messages: readonly AgentMessage[] }) {
 	);
 }
 
-/**
- * The in-flight assistant turn: thinking block, any tool calls already
- * emitted, and the live text tail. Replaces itself with a finalized
- * MessageBubble on message_end.
- */
-export function StreamingRows({
+/** The process stays mounted when the same virtual row gains or loses live prose. */
+export function ProcessTurn({
 	expanded,
 	onExpandedChange,
 	process,
+	streamingMessage,
 }: {
 	expanded: boolean;
 	onExpandedChange: (expanded: boolean) => void;
 	process?: ProcessRow;
+	streamingMessage?: AgentMessage;
 }) {
-	const streamingMessage = useMessagesStore(s => s.streamingMessage);
-	const hasThinking = useMessagesStore(s => isRenderableMessageText(s.streamingThinking));
-	const hasText = useMessagesStore(s => isRenderableMessageText(s.streamingText));
-	// Full-map subscription is intentional here: this ONE live row legitimately
-	// watches the whole active set (it renders every pending/running card).
-	// Per-row isolation lives in ExecutionGroup/ToolCard.
-	const activeTools = useToolsStore(s => s.activeTools);
-	if (!streamingMessage) return null;
-	const content = Array.isArray(streamingMessage.content) ? streamingMessage.content : [];
-	const toolCalls = content.filter(block => block.type === "toolCall");
-
-	// streamingMessage.content only fills at message_end; mid-stream the live
-	// tool calls accumulate in the tools store (toolcall_delta → pending while
-	// args stream, tool_execution_start → running). Render those store entries
-	// as live cards; on message_end this row unmounts and MessageBubble takes
-	// over with the same toolCallIds. Entries from before this stream started
-	// (hydrated history that never finished) are excluded by start time.
-	const streamStart = messageTimestampMs(streamingMessage);
-	const contentIds = new Set(process?.toolCallIds);
-	for (const block of toolCalls) contentIds.add(toolEntryKey(block));
-	const liveTools: Array<{ id: string; entry: ToolEntry }> = [];
-	for (const [id, entry] of activeTools) {
-		if (contentIds.has(id)) continue;
-		if (entry.status !== "pending" && entry.status !== "running") continue;
-		if (entry.startTime < streamStart) continue;
-		liveTools.push({ id, entry });
-	}
-
-	const hasProcess = process !== undefined || hasThinking || toolCalls.length > 0 || liveTools.length > 0;
-	const compactChrome = !hasText;
-	const turnClass = compactChrome ? "omp-assistant-turn--compact" : "omp-assistant-turn";
-
-	// Keep live read grouping identical to the finalized path.
-	const allCards: Array<{ id: string; name: string; args: Record<string, unknown> }> = [
-		...toolCalls.map(block => ({
-			id: toolEntryKey(block),
-			name: block.name,
-			args: block.arguments as Record<string, unknown>,
-		})),
-		...liveTools.map(({ id, entry }) => ({ id, name: entry.toolName, args: entry.args as Record<string, unknown> })),
-	];
-	const groupedLiveCards = (() => {
-		const segments: Array<
-			{ type: "group"; entries: ReadGroupEntry[] } | { type: "card"; card: (typeof allCards)[number] }
-		> = [];
-		let run: ReadGroupEntry[] = [];
-		const flush = () => {
-			if (run.length > 0) {
-				segments.push({ type: "group", entries: run });
-				run = [];
-			}
-		};
-		for (const card of allCards) {
-			const read = card.name === "read" ? collapsibleReadTarget(card.args) : null;
-			if (read) {
-				run.push({ callId: card.id, toolKey: card.id, ...read, args: card.args });
-				continue;
-			}
-			flush();
-			segments.push({ type: "card", card });
-		}
-		flush();
-		// Keep the live shape identical to finalized `groupReadRows`: even one
-		// collapsible read uses ReadGroupCard, preventing a card-type swap at
-		// message_end.
-		if (!segments.some(segment => segment.type === "group")) return null;
-		return segments.map((segment, index) =>
-			segment.type === "group" ? (
-				<ReadGroupCard
-					inset
-					key={`rg-${segment.entries[0]?.callId ?? index}`}
-					entries={segment.entries}
-					runningIndicator="dot"
-				/>
-			) : (
-				<ToolCard
-					key={segment.card.id}
-					toolCallId={segment.card.id}
-					toolName={segment.card.name}
-					args={segment.card.args}
-					runningIndicator="dot"
-				/>
-			),
-		);
-	})();
-
-	const toolCards = groupedLiveCards ?? (
-		<>
-			{toolCalls.map(block => (
-				<ToolCard
-					key={toolEntryKey(block)}
-					toolCallId={toolEntryKey(block)}
-					toolName={block.name}
-					args={block.arguments}
-					runningIndicator="dot"
-				/>
-			))}
-			{liveTools.map(({ id, entry }) => (
-				<ToolCard key={id} toolCallId={id} toolName={entry.toolName} args={entry.args} runningIndicator="dot" />
-			))}
-		</>
-	);
+	const hasThinking = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingThinking));
+	const hasText = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingText));
+	// Only the live row watches pending tool cards. Historical groups subscribe
+	// to their own calls in ExecutionGroup and ToolCard.
+	const activeTools = useToolsStore(s => (streamingMessage ? s.activeTools : null));
+	const cards = streamingMessage && activeTools ? streamingProcessCards(streamingMessage, activeTools, process) : null;
+	const liveSteps = cards?.length ?? 0;
+	const hasLiveWork = hasThinking || liveSteps > 0;
+	const turnClass = hasText ? "omp-assistant-turn" : "omp-assistant-turn--compact";
 
 	return (
-		<div className={cx("omp-streaming-turn group flex px-6", turnClass)}>
-			<div className="omp-transcript-content min-w-0">
-				{hasProcess ? (
+		<>
+			{(process || hasLiveWork) && (
+				<div className="omp-transcript-process ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
 					<ExecutionGroup
 						backgroundEvents={process?.backgroundEvents}
 						expanded={expanded}
 						failureCount={process?.failedEvents}
-						live
+						live={hasLiveWork}
 						onExpandedChange={onExpandedChange}
-						stepCount={(process?.stepCount ?? 0) + allCards.length + (hasThinking ? 1 : 0)}
-						thinking={hasThinking && !hasText && allCards.length === 0}
-						toolCallIds={[...(process?.toolCallIds ?? []), ...allCards.map(card => card.id)]}
+						stepCount={(process?.stepCount ?? 0) + liveSteps + (hasThinking ? 1 : 0)}
+						thinking={hasThinking && !hasText && liveSteps === 0}
+						toolCallIds={
+							cards?.length
+								? [...(process?.toolCallIds ?? []), ...cards.map(card => card.id)]
+								: (process?.toolCallIds ?? [])
+						}
 					>
-						<div className="omp-process-group omp-process-group--live">
+						<div className="omp-process-group">
 							{process && <ProcessMessages messages={process.messages} />}
-							{hasThinking ? <ThinkingBlock live /> : null}
-							{toolCalls.length + liveTools.length > 0 ? <div>{toolCards}</div> : null}
+							{hasThinking && <ThinkingBlock live />}
+							{cards && cards.length > 0 && <StreamingToolCards cards={cards} />}
 						</div>
 					</ExecutionGroup>
-				) : null}
-				<StreamingText />
-			</div>
-		</div>
+				</div>
+			)}
+			{streamingMessage && (
+				<div className={cx("omp-streaming-turn group flex px-6", turnClass)}>
+					<div className="omp-transcript-content min-w-0">
+						<StreamingText />
+					</div>
+				</div>
+			)}
+		</>
 	);
+}
+
+interface StreamingToolCard {
+	id: string;
+	name: string;
+	args: Record<string, unknown>;
+}
+
+function streamingProcessCards(
+	message: AgentMessage,
+	activeTools: ReadonlyMap<string, ToolEntry>,
+	process: ProcessRow | undefined,
+): StreamingToolCard[] {
+	const cards: StreamingToolCard[] = [];
+	const seen = new Set(process?.toolCallIds);
+	if (Array.isArray(message.content)) {
+		for (const block of message.content) {
+			if (block.type !== "toolCall") continue;
+			const id = toolEntryKey(block);
+			if (seen.has(id)) continue;
+			seen.add(id);
+			cards.push({ id, name: block.name, args: block.arguments });
+		}
+	}
+	// Until message_end, toolcall deltas are present only in the tools store.
+	// Never pick up stale active entries from an earlier assistant message.
+	const streamStart = messageTimestampMs(message);
+	for (const [id, entry] of activeTools) {
+		if (seen.has(id) || (entry.status !== "pending" && entry.status !== "running") || entry.startTime < streamStart)
+			continue;
+		cards.push({ id, name: entry.toolName, args: entry.args });
+	}
+	return cards;
+}
+
+function StreamingToolCards({ cards }: { cards: readonly StreamingToolCard[] }) {
+	// Keep read grouping identical to the finalized path, including lone reads.
+	const children: ReactNode[] = [];
+	let reads: ReadGroupEntry[] = [];
+	const flush = () => {
+		if (reads.length === 0) return;
+		children.push(<ReadGroupCard inset key={`rg-${reads[0]?.callId}`} entries={reads} runningIndicator="dot" />);
+		reads = [];
+	};
+	for (const card of cards) {
+		const read = card.name === "read" ? collapsibleReadTarget(card.args) : null;
+		if (read) {
+			reads.push({ callId: card.id, toolKey: card.id, ...read, args: card.args });
+			continue;
+		}
+		flush();
+		children.push(
+			<ToolCard key={card.id} toolCallId={card.id} toolName={card.name} args={card.args} runningIndicator="dot" />,
+		);
+	}
+	flush();
+	return <div>{children}</div>;
 }
 
 /** Elapsed time stays hidden for answers that arrive promptly — a counter on every turn is noise. */

@@ -377,6 +377,21 @@ describe("OverviewPanel", () => {
 		expect(context?.querySelector("[data-session-cache]")?.textContent).not.toContain("20.0%");
 	});
 
+	it("keeps the journal hit rate visible when Core cannot confirm the write count", async () => {
+		rpc.getSessionStats.mockResolvedValueOnce(
+			ok("get_session_stats", {
+				sessionId: "s1",
+				tokens: { input: 100, cacheRead: 300, cacheWrite: 100, output: 20 },
+				history: { input: 150, cacheRead: 350, cacheWrite: 0, output: 200 },
+			}),
+		);
+		await mount("chat");
+		const cache = card("Context")?.querySelector("[data-session-cache]");
+		expect(cache?.textContent).toContain("70.0%");
+		expect(cache?.textContent).toContain("Not confirmed");
+		expect(cache?.textContent).not.toMatch(/(?<!\d)0\.0%/);
+	});
+
 	it("shows actual todo progress and a bounded timeline around the current task", async () => {
 		useSessionStore.setState({ isStreaming: true });
 		useTodoStore.getState().setPhases([

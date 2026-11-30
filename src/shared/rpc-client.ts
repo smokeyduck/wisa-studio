@@ -1,8 +1,8 @@
 import type { OmpApi } from "./ipc-types";
 import type { SessionModelOverride } from "./model-restore";
 import {
-	deriveThinkingSelectors,
 	type DiscoverProviderModelsParams,
+	deriveThinkingSelectors,
 	type ImageContent,
 	type MessagesPage,
 	type RpcChatConfig,
@@ -102,10 +102,16 @@ export function createSessionRpcClient(transport: RpcTransport): SessionRpcClien
 	return {
 		command: rpcCommand,
 		getState: () => rpcCommand({ type: "get_state" }),
-		prompt: (message: string, images?: ImageContent[], streamingBehavior?: "steer" | "followUp") =>
-			rpcCommand({ type: "prompt", message, images, streamingBehavior }),
-		steer: (message: string, images?: ImageContent[]) => rpcCommand({ type: "steer", message, images }),
-		followUp: (message: string, images?: ImageContent[]) => rpcCommand({ type: "follow_up", message, images }),
+		prompt: (
+			message: string,
+			images?: ImageContent[],
+			streamingBehavior?: "steer" | "followUp",
+			voiceLanguage?: string,
+		) => rpcCommand({ type: "prompt", message, images, streamingBehavior, ...(voiceLanguage && { voiceLanguage }) }),
+		steer: (message: string, images?: ImageContent[], voiceLanguage?: string) =>
+			rpcCommand({ type: "steer", message, images, ...(voiceLanguage && { voiceLanguage }) }),
+		followUp: (message: string, images?: ImageContent[], voiceLanguage?: string) =>
+			rpcCommand({ type: "follow_up", message, images, ...(voiceLanguage && { voiceLanguage }) }),
 		abort: () => rpcCommand({ type: "abort" }),
 		abortCompaction: () => rpcCommand({ type: "abort_compaction" }),
 		abortAndPrompt: (message: string) => rpcCommand({ type: "abort_and_prompt", message }),
@@ -199,7 +205,7 @@ export function createSessionRpcClient(transport: RpcTransport): SessionRpcClien
 		liveMute: (muted?: boolean) => rpcCommand({ type: "live_mute", muted }),
 		liveStop: () => rpcCommand({ type: "live_stop" }, 30_000),
 		// Start waits on the model (a first use may download it); stop waits on the final words.
-		dictationStart: () => rpcCommand({ type: "host_dictation_start" }, 30 * 60_000),
+		dictationStart: (language?: string) => rpcCommand({ type: "host_dictation_start", language }, 30 * 60_000),
 		dictationAudio: (pcm16Base64: string) => rpcCommand({ type: "host_dictation_audio", pcm16Base64 }),
 		dictationStop: () => rpcCommand({ type: "host_dictation_stop" }, 120_000),
 		dictationCancel: () => rpcCommand({ type: "host_dictation_cancel" }),
@@ -208,7 +214,8 @@ export function createSessionRpcClient(transport: RpcTransport): SessionRpcClien
 		collabJoin: (link: string) => rpcCommand({ type: "collab_join", link }, 120_000),
 		collabLeave: () => rpcCommand({ type: "collab_leave" }, 60_000),
 		getCollabState: () => rpcCommand({ type: "get_collab_state" }),
-		getAvailableModels: (forceRefresh?: boolean) => rpcCommand({ type: "get_available_models", forceRefresh }),
+		getAvailableModels: (forceRefresh?: boolean, provider?: string) =>
+			rpcCommand({ type: "get_available_models", forceRefresh, provider }, provider ? 30_000 : undefined),
 		discoverProviderModels: (params: DiscoverProviderModelsParams) =>
 			rpcCommand({ type: "discover_provider_models", ...params }, 30_000),
 		setThinkingLevel: (level: ThinkingLevel | "auto") => rpcCommand({ type: "set_thinking_level", level }),

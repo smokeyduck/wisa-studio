@@ -6,6 +6,7 @@ import { $ } from "bun";
 import { en } from "../src/renderer/locales/en";
 import { vi } from "../src/renderer/locales/vi";
 import { zh } from "../src/renderer/locales/zh";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import { projectFiles, showcaseTimestamp } from "./showcase-data";
 import { seedScheduledTasks } from "./showcase-tasks";
 
@@ -18,8 +19,7 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 	const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "omp-showcase-"));
 	const home = path.join(temporary, "home");
 	const project = path.join(home, "projects", "aurora-web");
-	const agent = path.join(temporary, ".wisa-studio", "agent");
-	const userData = path.join(temporary, "appData", "wisa-studio");
+	const { agentDir: agent, userData } = appProfilePaths(temporary, false);
 	const output = path.join(root, "docs", "screenshots", language);
 	await Promise.all([project, agent, userData, output].map(directory => fs.mkdir(directory, { recursive: true })));
 	await Bun.write(

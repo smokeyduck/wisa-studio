@@ -9,6 +9,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, net
 import Store from "electron-store";
 import type { NotchAgent } from "../shared/agent-notch";
 import { AGENT_NOTCH_CHANNELS, AGENT_NOTCH_PREF } from "../shared/agent-notch";
+import { BROWSER_CHANNELS, type BrowserCommand } from "../shared/browser";
 import { CONFIG_EDITOR_PREF, readConfigEditor } from "../shared/config-editor";
 import { KEYMAP_DISABLED_PREF, KEYMAP_OVERRIDES_PREF } from "../shared/hotkeys";
 import type {
@@ -243,6 +244,7 @@ const RESETTABLE_GUI_PREFS: ReadonlySet<string> = new Set([
 	"compactDensity",
 	"confirmSessionDelete",
 	"defaultPanelTab",
+	"lastPanelTab",
 	"displayPreferences",
 	"followAgentTheme",
 	"fontSize",
@@ -498,6 +500,22 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	const projectAudits = new Map<number, { id: string; controller: AbortController }>();
 	const { sidecarPool, sessionIndex, statsClient, logWatcher, memoryWatcher, customThemesWatcher, windowManager } =
 		deps;
+	const isBrowserSender = (event: Electron.IpcMainInvokeEvent): boolean =>
+		event.senderFrame === event.sender.mainFrame &&
+		windowManager.getAllWindows().some(window => !window.isDestroyed() && window.webContents === event.sender);
+	ipcMain.handle(BROWSER_CHANNELS.get, event => {
+		if (!isBrowserSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
+		return deps.browserUse.getState();
+	});
+	ipcMain.handle(BROWSER_CHANNELS.command, (event, value: unknown) => {
+		if (!isBrowserSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
+		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid browser command.");
+		const command = value as Record<string, unknown>;
+		const action = command.action;
+		if (Object.keys(command).length !== 1 || !["install", "open", "pause", "resume"].some(item => item === action))
+			throw new Error("Invalid browser command.");
+		return deps.browserUse.command(command as BrowserCommand);
+	});
 	const prefsStore = new Store<PrefsSchema>({ name: "prefs", defaults: { [NETWORK_LOOKUP_PREF]: true } });
 	const networkStatus = new NetworkStatusLookup({
 		allowed: () => prefsStore.get(NETWORK_LOOKUP_PREF),

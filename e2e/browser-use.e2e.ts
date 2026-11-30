@@ -1,46 +1,120 @@
-import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { expect, test } from "@playwright/test";
-import { _electron as electron } from "playwright";
+import { type ElectronApplication, _electron as electron } from "playwright";
+import { discoverNeoEndpoint } from "../src/main/browser-preferences";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcSessionState } from "../src/shared/rpc-types";
 
-const model = "browser-proof";
-const button = "Confirm Browser Use";
-const clicked = "Browser action completed";
-const answer = "Verified the local Browser Use action.";
+const model = "browseros-native-proof";
+type NativeTool = { name: string; inputSchema: Record<string, unknown> };
+type Visit = { round: number; stored: string | null; cookies: string; title: string };
+type ProofMode = "browse" | "blocked" | "pause";
 
-test("Browser Use preserves its private profile across sessions, Agent tabs and app restarts", async () => {
-	test.setTimeout(140_000);
-	// Resolve aliases in the runner's temporary root before launching Studio.
-	const profile = await mkdtemp(join(await realpath(tmpdir()), "wisa-browser-proof-"));
+// Core wraps MCP results in tool text; inspect JSON envelopes, never invent a
+// native tool name, element selector, page id or legacy browser_use action.
+function objects(value: unknown): Record<string, unknown>[] {
+	if (typeof value === "string") {
+		try {
+			return objects(JSON.parse(value));
+		} catch {
+			return [];
+		}
+	}
+	if (Array.isArray(value)) return value.flatMap(objects);
+	if (!value || typeof value !== "object") return [];
+	const record = value as Record<string, unknown>;
+	return [record, ...Object.values(record).flatMap(objects)];
+}
+
+function openPage(tools: NativeTool[], url: string) {
+	for (const tool of tools) {
+		const schema = tool.inputSchema;
+		const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
+		const urlType = properties?.url?.type;
+		if (urlType !== "string" && !(Array.isArray(urlType) && urlType.includes("string"))) continue;
+		const required = (schema.required ?? []) as string[];
+		if (
+			tool.name === "tabs" &&
+			Array.isArray(properties?.action?.enum) &&
+			properties.action.enum.includes("new") &&
+			required.every(key => key === "url" || key === "action")
+		) {
+			return { action: "call", tool: tool.name, arguments: { action: "new", url } };
+		}
+	}
+	throw new Error(
+		`Native endpoint has no supported vendor new-page schema: ${tools.map(tool => tool.name).join(", ")}`,
+	);
+}
+
+test("BrowserOS native MCP through real Core preserves external browser state across Wisa sessions and restart", async () => {
+	const endpoint = process.env.WISA_BROWSEROS_MCP_URL;
+	if (process.env.OMP_GUI_TEST_APP && !endpoint)
+		throw new Error("Packaged release proof requires a running BrowserOS neo and its WISA_BROWSEROS_MCP_URL.");
+	test.skip(
+		!endpoint,
+		"Native BrowserOS not configured: set WISA_BROWSEROS_MCP_URL to the URL copied from its MCP page; no native proof was run.",
+	);
+	if (!endpoint) return;
+	const url = new URL(endpoint);
+	expect(url.protocol).toBe("http:");
+	expect(["127.0.0.1", "localhost", "[::1]"]).toContain(url.hostname);
+	expect(url.pathname).toBe("/mcp");
+	expect(url.port).not.toBe("");
+	expect(url.username + url.password + url.search + url.hash).toBe("");
+	test.setTimeout(160_000);
+	const client = new Client({ name: "wisa-native-browser-proof", version: "1.0.0" });
+	const profile = await mkdtemp(join(await realpath(tmpdir()), "wisa-browseros-proof-"));
 	const project = join(profile, "project");
 	const executablePath = process.env.OMP_GUI_TEST_APP;
-	const name = executablePath ? "wisa-studio" : "wisa-studio-dev";
-	const agent = join(profile, `.${name}`, "agent");
-	const userData = join(profile, "appData", name);
-	const browser = process.env.WISA_BROWSER_USE_BROWSER ?? "chromium";
+	const { agentDir: agent, userData } = appProfilePaths(profile, Boolean(executablePath));
 	const failures: string[] = [];
-	let calls = 0;
-	let round = 0;
+	const visits = new Map<number, Visit>();
 	const receivedCookies = new Map<number, string>();
-	let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
+	let app: ElectronApplication | undefined;
 	const mainPage = () =>
 		app?.windows().find(page => !page.isClosed() && new URL(page.url()).pathname.endsWith("/renderer/index.html"));
-	let address: string;
-	let title: string;
+	let address = "";
+	let round = 0;
+	let step = 0;
+	let mode: ProofMode = "browse";
+	let answer = "";
+	let promptText = "";
+	const expectedTools: NativeTool[] = [];
+	let nativeTools: NativeTool[] = [];
+	let blockedRequests = 0;
 	const server = createServer(async (req, res) => {
+		if (req.url?.startsWith("/blocked?")) {
+			blockedRequests++;
+			res.writeHead(200).end("This page must never be opened while paused.");
+			return;
+		}
 		if (req.url?.startsWith("/page?round=")) {
 			const visitRound = Number(new URL(req.url, "http://localhost").searchParams.get("round"));
 			receivedCookies.set(visitRound, req.headers.cookie ?? "");
 			res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html>
-				<title>${title}</title><p id="saved"></p>
-				<script>document.getElementById('saved').textContent = localStorage.getItem('proof') || 'Fresh profile';</script>
-				<button onclick="localStorage.setItem('proof','Saved local state'); document.cookie='wisa_session=kept; path=/'; document.cookie='wisa_persist=kept; Max-Age=3600; path=/'; this.replaceWith(document.createTextNode('${clicked}'))">${button}</button>`);
+				<title>Native BrowserOS proof ${visitRound}</title><h1>Native BrowserOS local fixture</h1>
+				<script>
+				const stored = localStorage.getItem('wisa-native-proof');
+				localStorage.setItem('wisa-native-proof', 'saved');
+				document.cookie = 'wisa_native_${new URL(address).port}_persist=kept; Max-Age=3600; path=/';
+				document.cookie = 'wisa_native_${new URL(address).port}_session=kept; path=/';
+				fetch('/report', {method:'POST', body:JSON.stringify({round:${visitRound}, stored, cookies:document.cookie, title:document.title})});
+				</script>`);
+			return;
+		}
+		if (req.method === "POST" && req.url === "/report") {
+			let raw = "";
+			for await (const chunk of req) raw += chunk;
+			const visit = JSON.parse(raw) as Visit;
+			visits.set(visit.round, visit);
+			res.writeHead(204).end();
 			return;
 		}
 		if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
@@ -50,52 +124,58 @@ test("Browser Use preserves its private profile across sessions, Agent tabs and 
 		try {
 			let raw = "";
 			for await (const chunk of req) raw += chunk;
-			const request = JSON.parse(raw) as {
-				messages: { role: string; content: unknown }[];
-				tools?: { function?: { name?: string; description?: string } }[];
-			};
-			const turn = ((++calls - 1) % 3) + 1;
-			const toolOutput = JSON.stringify(request.messages.filter(message => message.role === "tool"));
+			const request = JSON.parse(raw) as { messages: { role: string; content: unknown }[] };
+			// Only drive tools on the explicit test turn, never on Core's auxiliary model requests.
+			const userIndex = request.messages.findLastIndex(message => message.role === "user");
+			if (!promptText || !JSON.stringify(request.messages[userIndex]?.content)?.includes(promptText)) {
+				res.writeHead(200, { "Content-Type": "text/event-stream" });
+				res.end(
+					`data: ${JSON.stringify({ id: "native-title", object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: "Native BrowserOS proof" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+				);
+				return;
+			}
+			const toolResults = request.messages.slice(userIndex + 1).filter(message => message.role === "tool");
+			const lastTool = toolResults.at(-1);
+			const nextStep = toolResults.length + 1;
+			step = Math.max(step, nextStep);
+			const output = JSON.stringify(lastTool?.content);
 			let args: object | undefined;
-			if (turn === 1) {
-				args = { action: "navigate", url: `${address}/page?round=${round}` };
-			} else if (turn === 2) {
-				expect(toolOutput).toContain(title);
-				expect(toolOutput).toContain(round === 0 ? "Fresh profile" : "Saved local state");
-				if (process.platform === "win32") {
-					// Headless Chromium returns AX and screenshots too, but has no native top-level window.
-					await expect
-						.poll(
-							async () => {
-								const { stdout } = await promisify(execFile)(
-									"powershell.exe",
-									[
-										"-NoProfile",
-										"-NonInteractive",
-										"-Command",
-										"Get-Process -Name chrome -ErrorAction SilentlyContinue | Where-Object MainWindowHandle | ForEach-Object MainWindowTitle",
-									],
-									{ windowsHide: true, timeout: 5_000 },
-								);
-								return stdout;
-							},
-							{ timeout: 8_000 },
-						)
-						.toContain(title);
+			if (mode === "browse") {
+				if (nextStep === 1) args = { action: "tools" };
+				else if (nextStep === 2) {
+					const names = objects(lastTool?.content).find(value => Array.isArray(value.tools))?.tools;
+					expect(names).toEqual(expectedTools.map(tool => tool.name));
+					args = { action: "tools", tool: "tabs" };
+				} else if (nextStep === 3) {
+					nativeTools = objects(lastTool?.content).filter(
+						(value): value is NativeTool =>
+							typeof value.name === "string" &&
+							typeof value.inputSchema === "object" &&
+							value.inputSchema !== null,
+					);
+					if (!nativeTools.length) {
+						throw new Error(`No native tool schemas in the Agent response: ${output?.slice(0, 650)}`);
+					}
+					expect(nativeTools[0]?.inputSchema).toEqual(
+						expectedTools.find(tool => tool.name === "tabs")?.inputSchema,
+					);
+					args = openPage(nativeTools, `${address}/page?round=${round}`);
+				} else {
+					expect(nextStep).toBe(4);
+					expect(objects(lastTool?.content).some(value => value.isError === true)).toBe(false);
+					await expect.poll(() => visits.has(round), { timeout: 15_000 }).toBe(true);
 				}
-				const element = /\[(\d+)\] button/.exec(toolOutput)?.[1];
-				expect(toolOutput).toContain(button);
-				expect(element).toBeDefined();
-				args = { action: "click", element: Number(element) };
+			} else if (nextStep === 1) {
+				args = mode === "pause" ? { action: "pause" } : openPage(nativeTools, `${address}/blocked?round=${round}`);
 			} else {
-				expect(turn).toBe(3);
-				expect(toolOutput).toContain(clicked);
+				expect(nextStep).toBe(2);
+				expect(output).toMatch(/paus/i);
 			}
 			const toolCalls = args
 				? [
 						{
 							index: 0,
-							id: `call_browser_${turn}`,
+							id: `native_${mode}_${round}_${nextStep}`,
 							type: "function",
 							function: { name: "browser_use", arguments: JSON.stringify(args) },
 						},
@@ -106,14 +186,9 @@ test("Browser Use preserves its private profile across sessions, Agent tabs and 
 				[{ role: "assistant", ...(toolCalls ? { tool_calls: toolCalls } : { content: answer }) }, null],
 				[{}, toolCalls ? "tool_calls" : "stop"],
 			]) {
-				const chunk = {
-					id: `chatcmpl-browser-${turn}`,
-					object: "chat.completion.chunk",
-					created: 1,
-					model,
-					choices: [{ index: 0, delta, finish_reason: finish }],
-				};
-				res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+				res.write(
+					`data: ${JSON.stringify({ id: `native-${mode}-${round}-${nextStep}`, object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
+				);
 			}
 			res.end("data: [DONE]\n\n");
 		} catch (error) {
@@ -124,12 +199,24 @@ test("Browser Use preserves its private profile across sessions, Agent tabs and 
 		}
 	});
 	try {
+		// This talks to the explicitly supplied external endpoint, not a mock MCP.
+		expect(await discoverNeoEndpoint()).toBe(url.href);
+		await client.connect(new StreamableHTTPClientTransport(url));
+		expect(client.getServerVersion()?.name).toBe("browseros-neo");
+		let cursor: string | undefined;
+		do {
+			const listed = await client.listTools({ cursor });
+			expectedTools.push(...listed.tools);
+			cursor = listed.nextCursor;
+		} while (cursor);
+		expect(expectedTools.length).toBeGreaterThan(0);
+		// Fail clearly on an incompatible native schema instead of falling back.
+		openPage(expectedTools, "http://127.0.0.1/");
 		server.listen(0, "127.0.0.1");
 		await once(server, "listening");
 		const port = server.address();
 		if (!port || typeof port === "string") throw new Error("Local fixture has no TCP port");
 		address = `http://127.0.0.1:${port.port}`;
-		title = `Local Browser Use proof ${port.port}`;
 		await Promise.all([mkdir(project), mkdir(agent, { recursive: true }), mkdir(userData, { recursive: true })]);
 		const canonicalProject = await realpath(project);
 		await Promise.all([
@@ -143,7 +230,6 @@ test("Browser Use preserves its private profile across sessions, Agent tabs and 
 				`providers:\n  proof:\n    baseUrl: ${address}/v1\n    api: openai-completions\n    apiKey: proof-local-only\n    models:\n      - id: ${model}\n        contextWindow: 65536\n        maxTokens: 4096\n`,
 			),
 		]);
-		// Exercise the package's bundled Browser Use, not a release fetched during the test.
 		const env = Object.fromEntries(
 			Object.entries(process.env).filter(
 				(entry): entry is [string, string] =>
@@ -151,76 +237,51 @@ test("Browser Use preserves its private profile across sessions, Agent tabs and 
 			),
 		);
 		env.WISA_PROFILE_ROOT = profile;
-		env.WISA_BROWSER_USE_AUTO_UPDATE = "0";
-		env.WISA_BROWSER_USE_BROWSER = browser;
 		const launch = () =>
 			electron.launch({
 				...(executablePath ? { executablePath } : {}),
 				args: executablePath ? [project] : [resolve("."), project],
 				env,
 			});
+		const quit = async () => {
+			const page = mainPage();
+			if (!app || !page) return;
+			await Promise.all([
+				once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) }),
+				page.evaluate(() => window.omp.app.quit()).catch(() => {}),
+			]);
+			app = undefined;
+		};
 		app = await launch();
-		const output: string[] = [];
-		app.process().stdout?.on("data", chunk => output.push(String(chunk)));
-		app.process().stderr?.on("data", chunk => output.push(String(chunk)));
-		await expect
-			.poll(() => mainPage() !== undefined, { timeout: 30_000 })
-			.toBe(true)
-			.catch(error => {
-				throw new Error(`Wisa did not open its main window:\n${output.join("")}`, { cause: error });
-			});
-		const initialPage = mainPage();
-		if (!initialPage) throw new Error("Wisa main window closed before the Browser Use proof");
-		let page = initialPage;
-		await page.waitForFunction(() => window.omp?.rpc != null);
-		await expect
-			.poll(
-				async () => {
-					const response = await page.evaluate(() => window.omp.rpc.getState());
-					const cwd = (response.data as RpcSessionState | undefined)?.cwd;
-					// Core can return the same directory through an alias, e.g. /var on macOS.
-					return response.success && cwd ? await realpath(cwd) : undefined;
-				},
-				{ timeout: 60_000 },
-			)
-			.toBe(canonicalProject);
-		await expect
-			.poll(async () => {
-				const response = await page.evaluate(() => window.omp.rpc.getActiveTools());
-				return (response.data as RpcActiveToolsResult | undefined)?.tools.map(tool => tool.name);
-			})
-			.toContain("browser_use");
-		const browserSetting = await page.evaluate(() => window.omp.rpc.getSettings(["browser.enabled"]));
-		expect(browserSetting.success).toBe(true);
-		expect(browserSetting.data).toMatchObject({ values: { "browser.enabled": false } });
-		await expect(page.getByRole("button", { name: "Open WISA Browser", exact: true })).toHaveCount(0);
-		expect(await page.evaluate(() => "browser" in window.omp)).toBe(false);
 		for (round = 0; round < 4; round++) {
-			if (round === 1) {
-				const fresh = await page.evaluate(() => window.omp.rpc.newSession());
-				if (!fresh.success) throw new Error(fresh.error);
-			} else if (round === 2) {
+			await expect.poll(() => mainPage() !== undefined, { timeout: 30_000 }).toBe(true);
+			const page = mainPage();
+			if (!page) throw new Error("Wisa main window closed during native MCP proof");
+			await page.waitForFunction(() => window.omp?.rpc != null);
+			await expect
+				.poll(
+					async () => {
+						const response = await page.evaluate(() => window.omp.rpc.getState());
+						const cwd = (response.data as RpcSessionState | undefined)?.cwd;
+						return response.success && cwd ? await realpath(cwd) : undefined;
+					},
+					{ timeout: 60_000 },
+				)
+				.toBe(canonicalProject);
+			if (round === 1) expect((await page.evaluate(() => window.omp.rpc.newSession())).success).toBe(true);
+			if (round === 2) {
 				const spawned = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
 				if (!spawned?.tabId) throw new Error("Second Agent tab was not created");
-				expect(await page.evaluate(id => window.omp.tabs.setActive(id), spawned.tabId)).toBe(true);
-			} else if (round === 3) {
-				await Promise.all([
-					once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) }),
-					page.evaluate(() => window.omp.app.quit()).catch(() => {}),
-				]);
-				const browserProfile = join(
-					userData,
-					"browser-use",
-					browser === "chrome" ? "chrome-profile" : "profile",
-					"Default",
-				);
-				expect((await readFile(join(browserProfile, "History"))).includes(Buffer.from(address))).toBe(true);
-				app = await launch();
-				await expect.poll(() => mainPage() !== undefined, { timeout: 30_000 }).toBe(true);
-				const reopened = mainPage();
-				if (!reopened) throw new Error("Wisa did not reopen its main window");
-				page = reopened;
-				await page.waitForFunction(() => window.omp?.rpc != null);
+				const newTab = page
+					.getByRole("tab")
+					.and(page.locator(`[id=${JSON.stringify(`omp-tab-${spawned.tabId}`)}]`));
+				const tutorial = page.getByRole("dialog", { name: "Getting started with Wisa" });
+				if (await tutorial.isVisible()) {
+					await tutorial.getByRole("button", { name: "Skip tutorial", exact: true }).click();
+					await expect(tutorial).toBeHidden();
+				}
+				await newTab.click();
+				await expect(newTab).toHaveAttribute("aria-selected", "true");
 			}
 			await expect
 				.poll(async () => {
@@ -228,48 +289,71 @@ test("Browser Use preserves its private profile across sessions, Agent tabs and 
 					return (response.data as RpcActiveToolsResult | undefined)?.tools.map(tool => tool.name);
 				})
 				.toContain("browser_use");
-			const named = await page.evaluate(() => window.omp.rpc.setSessionName("Browser Use proof"));
-			if (!named.success) throw new Error(named.error);
-			const selected = await page.evaluate(id => window.omp.rpc.setModel("proof", id), model);
-			if (!selected.success) throw new Error(selected.error);
-			const sent = await page.evaluate(
-				url =>
-					window.omp.rpc.command(
-						{
-							type: "prompt",
-							message: `Open ${url}/page and click its button.`,
-						},
-						60_000,
-					),
-				address,
-			);
-			if (!sent.success) throw new Error(`${sent.error}; model requests: ${calls}; ${failures.join("; ")}`);
-			await expect.poll(() => failures.length > 0 || calls >= (round + 1) * 3, { timeout: 60_000 }).toBe(true);
-			expect(failures).toEqual([]);
-			expect(calls).toBe((round + 1) * 3);
-			await expect(page.getByText(answer, { exact: true }).last()).toBeVisible();
-			if (round > 0) {
-				expect(receivedCookies.get(round)).toContain("wisa_persist=kept");
-				expect(receivedCookies.get(round)).toContain("wisa_session=kept");
+			if (round === 1 || round === 2) {
+				const resumed = await page.evaluate(() => window.omp.browser.command({ action: "resume" }));
+				expect(resumed.status).toBe("connected");
+			}
+			expect((await page.evaluate(id => window.omp.rpc.setModel("proof", id), model)).success).toBe(true);
+			const prompt = async (nextMode: ProofMode) => {
+				mode = nextMode;
+				step = 0;
+				answer = `Native proof ${mode} ${round} complete.`;
+				promptText = `Run the local native BrowserOS ${mode} proof, round ${round}.`;
+				const sent = await page.evaluate(
+					message => window.omp.rpc.command({ type: "prompt", message }, 60_000),
+					promptText,
+				);
+				if (!sent.success) throw new Error(`${sent.error}; ${failures.join("; ")}`);
+				await expect
+					.poll(() => failures.length > 0 || step >= (mode === "browse" ? 4 : 2), { timeout: 45_000 })
+					.toBe(true);
+				expect(failures).toEqual([]);
+				await expect(page.getByText(answer, { exact: true }).last()).toBeVisible();
+			};
+			await prompt("browse");
+			const connected = await page.evaluate(() => window.omp.browser.getState());
+			expect(connected.status).toBe("connected");
+			expect(connected.endpoint).toBe(endpoint);
+			expect(visits.get(round)?.title).toBe(`Native BrowserOS proof ${round}`);
+			expect(visits.get(round)?.cookies).toContain(`wisa_native_${port.port}_persist=kept`);
+			if (round === 0) expect(visits.get(round)?.stored).toBeNull();
+			else {
+				expect(visits.get(round)?.stored).toBe("saved");
+				expect(receivedCookies.get(round)).toContain(`wisa_native_${port.port}_persist=kept`);
+				expect(receivedCookies.get(round)).toContain(`wisa_native_${port.port}_session=kept`);
+			}
+			// Human command is distinct from the Agent's pause-only capability.
+			expect((await page.evaluate(() => window.omp.browser.command({ action: "pause" }))).status).toBe("paused");
+			await prompt("blocked");
+			expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("paused");
+			expect(blockedRequests).toBe(0);
+			if (round === 0) {
+				expect((await page.evaluate(() => window.omp.browser.command({ action: "resume" }))).status).toBe(
+					"connected",
+				);
+				await prompt("pause");
+				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("paused");
+			}
+			if (round === 2) {
+				await quit();
+				// Closing Wisa must leave external BrowserOS and its MCP endpoint alive.
+				expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+				app = await launch();
 			}
 		}
-		await page.screenshot({ path: "test-results/browser-use-profile.png" });
+		await quit();
+		expect((await client.listTools()).tools.length).toBeGreaterThan(0);
 	} finally {
-		try {
-			const page = mainPage();
-			if (app && page) {
-				// Quit through Studio so its sidecar and Chromium shut down first.
-				await Promise.all([
-					once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) }),
-					page.evaluate(() => window.omp.app.quit()).catch(() => {}),
-				]);
-			} else {
-				await app?.close();
-			}
-		} finally {
-			server.closeAllConnections();
-			await new Promise<void>(resolveClose => server.close(() => resolveClose()));
-			await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+		// Terminate only this disposable Wisa instance; never external BrowserOS.
+		if (app) {
+			await app.evaluate(({ app }) => app.exit(0));
+			await app.close();
 		}
+		await client.close();
+		server.closeAllConnections();
+		const closed = Promise.withResolvers<void>();
+		server.close(() => closed.resolve());
+		await closed.promise;
+		await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });

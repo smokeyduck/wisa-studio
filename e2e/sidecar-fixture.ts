@@ -45,7 +45,7 @@ if (process.argv.includes("stats")) {
 				{
 					id: 1,
 					entryId: "err-1",
-					sessionFile: "/home/dev/.omp/agent/sessions/2026-09-21-workspace-alpha.jsonl",
+					sessionFile: "/home/dev/.wisa/dev/agent/sessions/2026-09-21-workspace-alpha.jsonl",
 					folder: "/home/dev/projects/workspace-alpha",
 					model: "claude-opus-4-1",
 					provider: "anthropic",
@@ -165,6 +165,7 @@ if (process.argv.includes("stats")) {
 		input: process.env.OMP_GUI_TEST_VISION === "1" ? ["text", "image"] : ["text"],
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	};
+	const sessionArg = process.argv.indexOf("--session");
 	const state: RpcSessionState = {
 		model,
 		thinkingLevel: "medium",
@@ -174,7 +175,7 @@ if (process.argv.includes("stats")) {
 		steeringMode: "all",
 		followUpMode: "all",
 		interruptMode: "immediate",
-		sessionFile: null,
+		sessionFile: sessionArg >= 0 ? (process.argv[sessionArg + 1] ?? null) : null,
 		cwd: process.cwd(),
 		sessionId: `fixture-${process.pid}`,
 		sessionName: "Audit session",
@@ -259,6 +260,12 @@ if (process.argv.includes("stats")) {
 	};
 	const commentaryText =
 		"Có nhánh trong Core ép Computer sang `prompt` khi thiếu cờ UI trong context, nên vẫn có thể hỏi dù đang ở Full access. Tôi sẽ bỏ nhánh này trong Wisa và dùng chính sách quyền chung: mặc định tự duyệt, vẫn giữ các chặn được cấu hình rõ và xác nhận bắt buộc từ hệ điều hành/nhà cung cấp.";
+	const commentaryBefore: ToolCallContent = {
+		type: "toolCall",
+		id: "commentary-before",
+		name: "bash",
+		arguments: { command: "bun run check:types" },
+	};
 	const commentaryCalls: ToolCallContent[] = Array.from({ length: 6 }, (_, index) => ({
 		type: "toolCall",
 		id: `commentary-after-${index}`,
@@ -281,6 +288,7 @@ if (process.argv.includes("stats")) {
 	let releaseSettings: (() => void) | undefined;
 	let configWarnings: string[] = [];
 	const jevFixture = process.env.OMP_GUI_TEST_JEV === "1";
+	const browserOnboardingMarker = process.env.OMP_GUI_TEST_BROWSER_MODEL_MARKER;
 	let typesafeAuthenticated = false;
 	let judgeSelector: string | undefined;
 	const nativeJudge = {
@@ -298,6 +306,7 @@ if (process.argv.includes("stats")) {
 		"security.enabled": false,
 		"task.judgeRouting": false,
 		"compaction.reserveTokens": 8192,
+		...(process.env.OMP_GUI_TEST_VOICE && { "stt.enabled": true, "speech.enabled": true }),
 	};
 	const stats = {
 		sessionId: state.sessionId,
@@ -378,10 +387,18 @@ if (process.argv.includes("stats")) {
 			case "get_available_models":
 				ok({ models: [model], discoveryStates: [], refreshPending: false, generation: 1 });
 				break;
-			case "get_providers":
+			case "get_providers": {
+				const modelLinked = !browserOnboardingMarker || fs.existsSync(browserOnboardingMarker);
 				ok({
 					providers: [
-						{ id: "fixture", name: "Local fixture", hasAuth: true, authenticated: true, modelCount: 1 },
+						{
+							id: "fixture",
+							name: "Local fixture",
+							hasAuth: modelLinked,
+							authenticated: modelLinked,
+							...(browserOnboardingMarker ? { loginAvailable: false, disabled: false } : {}),
+							modelCount: modelLinked ? 1 : 0,
+						},
 						...(jevFixture
 							? [
 									{
@@ -396,12 +413,13 @@ if (process.argv.includes("stats")) {
 								]
 							: []),
 					],
-					models: [model],
+					models: modelLinked ? [model] : [],
 					discoveryStates: [],
 					refreshPending: false,
 					generation: 1,
 				});
 				break;
+			}
 			case "get_login_providers":
 				ok({ providers: [] });
 				break;
@@ -680,6 +698,20 @@ if (process.argv.includes("stats")) {
 				write({ type: "live_end" });
 				ok();
 				break;
+			case "host_dictation_start":
+				write({ type: "host_dictation_state", state: "recording" });
+				ok({ state: "recording" });
+				break;
+			case "host_dictation_stop":
+				write({ type: "host_dictation_state", state: "transcribing" });
+				write({ type: "host_dictation_text", op: "commit", text: "Vérifie le résultat" });
+				write({ type: "host_dictation_state", state: "idle" });
+				ok();
+				break;
+			case "host_dictation_cancel":
+				write({ type: "host_dictation_state", state: "idle" });
+				ok();
+				break;
 			case "btw": {
 				const now = Date.now();
 				const turn = {
@@ -706,8 +738,24 @@ if (process.argv.includes("stats")) {
 				ok({ plugins: [] });
 				break;
 			case "get_marketplaces":
-				ok({ marketplaces: [] });
+				ok({
+					marketplaces: process.env.OMP_GUI_TEST_CATALOG ? [{ name: "fixture", source: "/fixture/catalog" }] : [],
+				});
 				break;
+			case "marketplace_action": {
+				const count = Number(process.env.OMP_GUI_TEST_CATALOG ?? 0);
+				const plugins =
+					command.action === "list_available"
+						? Array.from({ length: count }, (_, index) => ({
+								name: `fixture-pack-${String(index + 1).padStart(4, "0")}`,
+								category: index % 3 === 0 ? undefined : index % 3 === 1 ? "development" : "utilities",
+								description: "Example catalog entry for browsing and searching.",
+								installed: false,
+							}))
+						: [];
+				ok({ ok: true, plugins });
+				break;
+			}
 			case "get_prompt_templates":
 				ok({ templates: [] });
 				break;
@@ -826,6 +874,25 @@ if (process.argv.includes("stats")) {
 			case "bash": {
 				if (command.command === "fixture:progress") {
 					ok({ chunks: streamChunks });
+					break;
+				}
+				if (command.command === "fixture:commentary:complete-first") {
+					finishActivityTool(commentaryBefore, true);
+					write({ type: "turn_start" });
+					ok();
+					break;
+				}
+				if (command.command === "fixture:commentary:begin") {
+					commentaryMessage = {
+						role: "assistant",
+						timestamp: Date.now(),
+						entryId: crypto.randomUUID(),
+						content: [],
+					};
+					commentaryOffset = 0;
+					write({ type: "message_start", message: commentaryMessage });
+					appendCommentary(60);
+					ok();
 					break;
 				}
 				if (command.command === "fixture:commentary:append") {
@@ -992,6 +1059,7 @@ if (process.argv.includes("stats")) {
 				state.isStreaming = true;
 				const user: AgentMessage = {
 					role: "user",
+					...(command.voiceLanguage && { voiceLanguage: command.voiceLanguage }),
 					content: [{ type: "text", text: command.message }],
 					timestamp: Date.now(),
 					entryId: crypto.randomUUID(),
@@ -1024,6 +1092,14 @@ if (process.argv.includes("stats")) {
 							},
 						});
 					}, 16);
+				} else if (command.message === "fixture thinking") {
+					const message: AgentMessage = { role: "assistant", content: [], timestamp: Date.now() };
+					write({ type: "message_start", message });
+					write({
+						type: "message_update",
+						message,
+						assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "Planning the next step." },
+					});
 				} else if (command.message === "fixture question") {
 					write({
 						type: "extension_ui_request",
@@ -1048,32 +1124,21 @@ if (process.argv.includes("stats")) {
 						options: ["Approve", "Deny"],
 					});
 				} else if (command.message === "fixture commentary overlap") {
-					const call: ToolCallContent = {
-						type: "toolCall",
-						id: "commentary-before",
-						name: "bash",
-						arguments: { command: "bun run check:types" },
-					};
 					const previous: AgentMessage = {
 						role: "assistant",
 						timestamp: Date.now(),
 						entryId: crypto.randomUUID(),
-						content: [call],
+						content: [commentaryBefore],
 						stopReason: "toolUse",
 					};
 					messages.push(previous);
 					write({ type: "message_end", message: previous });
-					write({ type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.arguments });
-					finishActivityTool(call, true);
-					commentaryMessage = {
-						role: "assistant",
-						timestamp: Date.now() + 1,
-						entryId: crypto.randomUUID(),
-						content: [],
-					};
-					commentaryOffset = 0;
-					write({ type: "message_start", message: commentaryMessage });
-					appendCommentary(60);
+					write({
+						type: "tool_execution_start",
+						toolCallId: commentaryBefore.id,
+						toolName: commentaryBefore.name,
+						args: commentaryBefore.arguments,
+					});
 				} else if (command.message === "fixture activity") {
 					const work: AgentMessage = {
 						role: "assistant",

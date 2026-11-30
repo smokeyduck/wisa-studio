@@ -2,8 +2,7 @@
  * Thinking-display helpers, ported from the TUI
  * (packages/coding-agent/src/utils/thinking-display.ts +
  * modes/components/assistant-message.ts) so the GUI's ThinkingBlock matches
- * the terminal rendering: prose-only fence elision, comment-noise filtering,
- * the hidden-thinking glyph pulse, and the windowed tok/s speed gauge.
+ * the terminal rendering: prose-only fence elision and comment-noise filtering.
  *
  * The TUI memoizes formatThinkingForDisplay module-wide; the GUI instead
  * memoizes per component (useMemo), so these functions stay pure.
@@ -133,66 +132,4 @@ export function hasDisplayableThinking(
 	// comment noise (`<!-- -->\n`) formats to whitespace and stays hidden. The
 	// raw canonicalize check still hides dot/ellipsis-only placeholder blocks.
 	return formattedText.trim().length > 0 && canonicalizeThinking(text).length > 0;
-}
-
-/** Number of steps in the hidden-thinking loading pulse's rotation. */
-export const THINKING_PULSE_STEPS = 8;
-
-const THINKING_PULSE_FRAME_MS_MIN = 70;
-const THINKING_PULSE_FRAME_MS_MAX = 230;
-
-/**
- * Eased dwell (ms) for a pulse frame: a raised cosine over the 8-frame cycle,
- * continuous across the wrap, so the rotation breathes (quickest at cycle
- * start, slowest at midpoint) instead of ticking at one fixed rate.
- */
-export function thinkingPulseFrameDelay(frame: number): number {
-	const phase = (1 - Math.cos((2 * Math.PI * frame) / THINKING_PULSE_STEPS)) / 2;
-	return THINKING_PULSE_FRAME_MS_MIN + (THINKING_PULSE_FRAME_MS_MAX - THINKING_PULSE_FRAME_MS_MIN) * phase;
-}
-
-/** Rolling window (ms) over which streaming-rate observations are averaged. */
-const SPEED_WINDOW_MS = 3000;
-/** Clamp ceiling: a rate at or above this maps to the full accent color. */
-export const SPEED_MAX = 200;
-
-/**
- * Streaming-speed gauge (TUI SpeedTracker port). Accumulates instantaneous
- * tok/s observations and reports their windowed average · smoothing the jumpy
- * per-delta numbers. Fed with deltas (not cumulative totals), so a fresh
- * block restarting its count at zero never produces a spike. The GUI observes
- * thinking-buffer character growth (the wire carries no per-delta reasoning
- * token count), so its unit is an approximation of reasoning tok/s.
- */
-export class SpeedTracker {
-	#observations: Array<{ time: number; rate: number }> = [];
-
-	#prune(now: number): void {
-		const threshold = now - SPEED_WINDOW_MS;
-		while (this.#observations.length > 0 && this.#observations[0]!.time < threshold) {
-			this.#observations.shift();
-		}
-	}
-
-	/** Record one instantaneous tok/s reading, clamped to {@link SPEED_MAX} so a
-	 *  single oversized delta (e.g. a batched reflow tick) can't poison the
-	 *  windowed average. Non-finite/negative rates ignored. */
-	observe(rate: number, now = performance.now()): void {
-		if (!Number.isFinite(rate) || rate < 0) return;
-		this.#observations.push({ time: now, rate: Math.min(rate, SPEED_MAX) });
-		this.#prune(now);
-	}
-
-	/** Windowed-average tok/s; 0 once observations age out of the window. */
-	getSpeed(now = performance.now()): number {
-		this.#prune(now);
-		if (this.#observations.length === 0) return 0;
-		let sum = 0;
-		for (const o of this.#observations) sum += o.rate;
-		return sum / this.#observations.length;
-	}
-
-	reset(): void {
-		this.#observations = [];
-	}
 }

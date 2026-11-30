@@ -105,7 +105,7 @@ export interface CatalogPlugin {
 export interface CatalogFilter {
 	query: string;
 	view: "all" | "installed";
-	/** Category id, or null for every category. */
+	/** Category id; empty string means uncategorized, null means every category. */
 	category: string | null;
 	/** Catalog name, or null for every catalog. */
 	catalog: string | null;
@@ -228,24 +228,31 @@ export function dedupeCatalog(plugins: readonly CatalogPlugin[]): CatalogPlugin[
 	return kept;
 }
 
+export function catalogCategory(plugin: CatalogPlugin): string {
+	return plugin.info.category?.trim() ?? "";
+}
+
 /** Plugins matching every filter, in title order. */
 export function filterCatalog(plugins: readonly CatalogPlugin[], filter: CatalogFilter): CatalogPlugin[] {
 	const terms = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
 	const matches = plugins.filter(
 		plugin =>
 			(filter.view === "all" || plugin.info.installed) &&
-			(filter.category === null || plugin.info.category === filter.category) &&
 			(filter.catalog === null || plugin.marketplace === filter.catalog) &&
 			matchesQuery(plugin, terms),
 	);
-	return (filter.catalog === null ? dedupeCatalog(matches) : matches).sort((a, b) => a.title.localeCompare(b.title));
+	const unique = filter.catalog === null ? dedupeCatalog(matches) : matches;
+	return (
+		filter.category === null ? unique : unique.filter(plugin => catalogCategory(plugin) === filter.category)
+	).sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /** Categories present in the catalog, most plugins first. */
 export function catalogCategories(plugins: readonly CatalogPlugin[]): Array<{ id: string; count: number }> {
 	const counts = new Map<string, number>();
-	for (const { info } of plugins) {
-		if (info.category) counts.set(info.category, (counts.get(info.category) ?? 0) + 1);
+	for (const plugin of plugins) {
+		const category = catalogCategory(plugin);
+		counts.set(category, (counts.get(category) ?? 0) + 1);
 	}
 	return [...counts]
 		.map(([id, count]) => ({ id, count }))

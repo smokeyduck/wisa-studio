@@ -806,7 +806,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"speech.enabled": {
 		label: "Đọc to phản hồi",
-		description: "Đọc to phản hồi mới ngay trên thiết bị",
+		description: "Đọc to phản hồi cho tin nhắn gửi bằng Chế độ thoại ngay trên thiết bị này.",
 	},
 	"speech.mode": {
 		label: "Chế độ đọc to",
@@ -1587,6 +1587,10 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Tạo hình ảnh",
 		description:
 			"Bật công cụ generate_image để tạo và chỉnh sửa hình ảnh từ mô tả văn bản. Công cụ này được gắn dưới dạng lệnh công cụ khi bật tools.commands.",
+	},
+	"generate_video.enabled": {
+		label: "Tạo video",
+		description: "Bật công cụ generate_video để tạo tệp MP4 bằng mô hình video đã cấu hình.",
 	},
 	"computer.enabled": {
 		label: "Máy tính",

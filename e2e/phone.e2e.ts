@@ -12,26 +12,23 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 test("phone dialog hosts a tab, shows a QR and link, and persists auto-host", async () => {
 	test.setTimeout(180_000);
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-phone-"));
-	const desktop = path.join(profile, "desktop"),
-		agent = path.join(profile, "agent"),
-		project = path.join(profile, "project");
-	await Promise.all([fs.mkdir(desktop), fs.mkdir(agent), fs.mkdir(project)]);
+	const { userData: desktop } = appProfilePaths(profile, false);
+	const project = path.join(profile, "project");
+	await Promise.all([fs.mkdir(desktop, { recursive: true }), fs.mkdir(project)]);
 	await fs.writeFile(path.join(desktop, "prefs.json"), JSON.stringify({ language: "en" }));
 	const env = {
 		...process.env,
-		PI_CODING_AGENT_DIR: agent,
-		PI_CONFIG_DIR: path.relative(os.homedir(), profile),
-		OMP_PROFILE: "",
-		PI_PROFILE: "",
+		WISA_PROFILE_ROOT: profile,
 		OMP_BUNDLED_OMP: path.resolve("e2e/sidecar-fixture.ts"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 	const app = await electron.launch({
-		args: [path.resolve("out/main/index.js"), project, `--user-data-dir=${desktop}`],
+		args: [path.resolve("out/main/index.js"), project],
 		env,
 	});
 	const page = await app.firstWindow();
@@ -78,5 +75,6 @@ test("phone dialog hosts a tab, shows a QR and link, and persists auto-host", as
 		expect(errors).toEqual([]);
 	} finally {
 		await app.close();
+		await fs.rm(profile, { recursive: true, force: true, maxRetries: 5 });
 	}
 });

@@ -49,7 +49,7 @@ export function activeTabCommand(command: RpcCommand, timeoutMs?: number): Promi
 		case "set_setting":
 			return rpc.setSetting(command.path, command.value);
 		case "get_available_models":
-			return rpc.getAvailableModels(command.forceRefresh);
+			return rpc.getAvailableModels(command.forceRefresh, command.provider);
 		case "get_providers":
 			return rpc.getProviders(command.forceRefresh);
 		case "set_fast_mode":

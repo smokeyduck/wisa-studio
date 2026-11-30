@@ -5,12 +5,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 // Actual bundled Core and HTTP transport. No model, credentials, or external service.
 test("personal MCP installed after startup becomes usable and stays in sync across management and Overview", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-mcp-live-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
-	const agent = path.join(profile, ".wisa-studio-dev", "agent");
+	const { agentDir: agent, userData } = appProfilePaths(profile, false);
 	const project = path.join(profile, "project");
 	await Promise.all([
 		fs.mkdir(userData, { recursive: true }),

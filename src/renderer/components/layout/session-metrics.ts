@@ -50,11 +50,13 @@ export function sessionCacheUsage(stats: SessionStats | null) {
 	if (!stats) return null;
 	const tokens = stats.history ?? stats.tokens;
 	const input = tokens.input + tokens.cacheRead + tokens.cacheWrite;
+	// Core's zero also represents missing provider write usage, not a measured zero.
+	const write = tokens.cacheWrite > 0 ? tokens.cacheWrite : null;
 	return {
 		read: tokens.cacheRead,
-		write: tokens.cacheWrite,
+		write,
 		readPercent: input > 0 ? (tokens.cacheRead / input) * 100 : null,
-		writePercent: input > 0 ? (tokens.cacheWrite / input) * 100 : null,
+		writePercent: input > 0 && write !== null ? (write / input) * 100 : null,
 	};
 }
 

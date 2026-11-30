@@ -63,6 +63,23 @@ describe("models-config", () => {
 			expect(saved?.models).toEqual([]);
 		});
 
+		test("preserves media protocols on model rows when reopening and saving a provider", () => {
+			const input = {
+				id: "wisa",
+				baseUrl: "https://api.askwisa.com/v1",
+				auth: "none",
+				models: [
+					{ id: "gpt-image-2.6", api: "openai-images" },
+					{ id: "grok-imagine-video-1.5", api: "openrouter-video" },
+					{ id: "grok-voice-tts-1.0", api: "openai-speech" },
+				],
+			} satisfies CustomProviderInput;
+			upsertModelsProvider(input);
+			const saved = listModelsProviders().find(provider => provider.id === input.id)!;
+			upsertModelsProvider(saved);
+			expect(listModelsProviders().find(provider => provider.id === input.id)?.models).toEqual(input.models);
+		});
+
 		test("Auto stays omitted on reload while every model receives a concrete API", () => {
 			upsertModelsProvider({
 				id: "auto-endpoint",

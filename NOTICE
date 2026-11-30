@@ -52,11 +52,37 @@ https://doi.org/10.21227/H2B887
 https://creativecommons.org/licenses/by/4.0/
 https://huggingface.co/rhasspy/piper-voices/blob/217ddc79818708b078d0d14a8fae9608b9d77141/vi/vi_VN/vais1000/medium/MODEL_CARD
 
-Browser Use (https://github.com/browser-use/browser-use, MIT) ships as the
-unmodified upstream Python distribution. The package's license is in its
-wheel metadata. The local browser is Chromium from the official snapshots
-archive, not Google Chrome. Its BSD license is at `browser-use/chromium/LICENSE`
-in the app resources; Chromium lists third-party notices at `chrome://credits`.
+@modelcontextprotocol/sdk 1.32.2
+https://github.com/modelcontextprotocol/typescript-sdk
+Bundled into Wisa's main-process client to connect directly to the external
+BrowserOS native Streamable HTTP MCP endpoint.
+
+MIT License
+
+Copyright (c) 2024 Anthropic, PBC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+BrowserOS neo (https://github.com/browseros-ai/BrowserOS, AGPL-3.0) is a
+separate application. Wisa installers do not contain the browser. Wisa
+downloads the unmodified browser from the vendor's CDN only on request.
+The setup dialog shows the BrowserOS neo product mark in monochrome.
 
 Notch Island (macOS helper)
 https://github.com/MANISH007700/notch-island
@@ -96,6 +122,18 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Community app Plugins
+---------------------
+Timestamp Converter (unix-timestamp.html) and Word & Character Counter
+(word-counter.html) come from Simon Willison's simonw/tools, Apache-2.0:
+https://github.com/simonw/tools/tree/001b9a4991ce3a47d4eb2e4ccb279411700a3aa2
+The upstream license is preserved in examples/plugins/simonw-tools/LICENSE.
+Each offline Plugin package contains the full license in its view under
+"Third-party license (Apache-2.0)". Wisa adds the Plugin manifests, preserves
+the original light color scheme in the sandbox, and adapts Word & Character
+Counter to the existing Wisa Plugin storage API with literal text restoration.
+The Timestamp Converter source file is unchanged.
 
 Manufacturer and agent icons
 ----------------------------

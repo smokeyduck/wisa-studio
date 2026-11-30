@@ -29,9 +29,22 @@ Từ checkout Wisa đã cài dependencies:
 bun run plugin:pack examples/plugins/workbench /tmp/workbench.wisa-app-plugin.json
 ```
 
-Trên Windows, thay `/tmp/workbench.wisa-app-plugin.json` bằng đường dẫn đầu ra phù hợp. Trong Wisa, mở **Plugin → Nhập Plugin**, chọn tệp, đọc tên/tác giả/phiên bản/vị trí giao diện/quyền mạng rồi xác nhận. Workbench Notes xuất hiện ở sidebar, có view bảng ghi chú, panel cạnh cuộc hội thoại và ba component. Ghi chú được giữ qua reload và lần mở Wisa sau, không gửi cho Agent.
+Trên Windows, thay `/tmp/workbench.wisa-app-plugin.json` bằng đường dẫn đầu ra phù hợp. Trong Wisa, mở **Plugin → Nhập tệp JSON**, chọn tệp, đọc tên/tác giả/phiên bản/vị trí giao diện/quyền mạng rồi xác nhận. Workbench Notes xuất hiện ở sidebar, có view bảng ghi chú, panel cạnh cuộc hội thoại và ba component. Ghi chú được giữ qua reload và lần mở Wisa sau, không gửi cho Agent.
 
 Nguồn ví dụ: [`examples/plugins/workbench`](../../examples/plugins/workbench). Kiểu TypeScript: [`sdk/app-plugins/index.d.ts`](../../sdk/app-plugins/index.d.ts). Nếu dùng TypeScript, thêm đường dẫn tệp khai báo này vào `include` của dự án Plugin; bundle mã thành HTML tự chứa trước khi đóng gói. SDK được Wisa nạp trước mã của bạn; không cần nhúng thư viện runtime.
+
+## Danh mục Plugin
+
+**Đã cài** hiển thị Plugin đã nhập hoặc đã tạo. Mở một thẻ để xem quyền, bật/tắt, mở giao diện hoặc gỡ Plugin. **Cộng đồng** là danh mục tuyển chọn cho Plugin giao diện Wisa; không lấy mục từ danh mục Kỹ năng hay Gói Agent. Mở một thẻ rồi chọn **Xem trên GitHub** để đọc mã nguồn, hoặc chọn **Cài đặt**. Workbench Notes là ví dụ chính thức đi kèm Wisa nên cài được cả khi ngoại tuyến. Xác nhận cài chỉ lưu gói ở trạng thái tắt; chọn **Bật** trong **Đã cài** khi muốn chạy.
+
+## Nhập từ GitHub
+
+Mở **Plugin → Nhập từ GitHub** và dán một liên kết HTTPS công khai:
+
+- Repo `https://github.com/chủ-sở-hữu/tên-repo` (có thể có đuôi `.git`): Wisa chỉ đọc `<tên-repo>.wisa-app-plugin.json` ở thư mục gốc nhánh mặc định. Tên tệp phân biệt chữ hoa và chữ thường.
+- Liên kết tới tệp `*.wisa-app-plugin.json` đã đóng gói trên GitHub (`blob` hoặc URL raw), hoặc liên kết tải trực tiếp tới asset `*.wisa-app-plugin.json` của một release có phiên bản cụ thể.
+
+Wisa không clone repo, không build và không cài dependencies. Sau khi bạn xác nhận, Plugin được lưu ở trạng thái tắt. Để chạy, chọn **Bật** và kiểm tra lại các quyền trong hộp thoại. Nếu repo không cung cấp gói Plugin Wisa, kiểm tra README của dự án; nếu dự án cung cấp MCP, hãy làm theo hướng dẫn MCP riêng của dự án.
 
 ## Manifest và gói nguồn
 

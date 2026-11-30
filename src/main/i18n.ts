@@ -15,7 +15,7 @@ export type MainLanguage = Language;
 
 export type MainTextKey =
 	| `pluginStudio.${"confirmTitle" | "applyMessage" | "applyDetail" | "apply" | "cancel" | "exportTitle" | "importTitle" | "bundle"}`
-	| `appPlugins.${"importTitle" | "exportTitle" | "confirmTitle" | "installMessage" | "installDetail" | "install" | "enableMessage" | "removeMessage" | "removeDetail" | "remove" | "cancel"}`
+	| `appPlugins.${"importTitle" | "exportTitle" | "confirmTitle" | "installMessage" | "installDetail" | "install" | "installDisabledMessage" | "installDisabled" | "enableMessage" | "removeMessage" | "removeDetail" | "remove" | "cancel" | "githubInvalidUrl" | "githubNotFound" | "githubDownloadFailed" | "githubInvalidPackage"}`
 	| `notch.${"title" | "open" | "allow" | "always" | "deny" | "empty" | "working" | "done" | "waiting" | "failed" | "activity" | "close" | "export" | "import" | "setup" | "idle" | "hideSession" | "mute" | "unmute" | "send" | "retrying" | "compacting" | "sessions" | "needsAttention" | "models" | "elapsed" | "source" | "provider" | "model"}`
 	| `notchApp.${"confirmTitle" | "apply" | "allow" | "cancel" | "applyMessage" | "applyDetail" | "capabilityMessage" | "capabilityDetail" | "stop" | "revert" | "preview" | "restoreError" | "loadError"}`
 	| "notchApp.storeError"
@@ -118,6 +118,24 @@ const TEXT: Record<MainTextKey, Record<"en" | "zh", string>> = {
 	"appPlugins.exportTitle": { en: "Export Plugin source package", zh: "导出插件源码包" },
 	"appPlugins.confirmTitle": { en: "Wisa — Plugin permissions", zh: "Wisa — 插件权限" },
 	"appPlugins.installMessage": { en: "Install and enable {name}?", zh: "安装并启用 {name}？" },
+	"appPlugins.installDisabledMessage": { en: "Install {name} without enabling it?", zh: "安装 {name} 但暂不启用？" },
+	"appPlugins.installDisabled": { en: "Install disabled", zh: "安装但不启用" },
+	"appPlugins.githubInvalidUrl": {
+		en: "Enter an HTTPS GitHub repository URL or a link to a .wisa-app-plugin.json file or release asset.",
+		zh: "请输入 GitHub HTTPS 仓库链接，或 .wisa-app-plugin.json 文件或发行资源链接。",
+	},
+	"appPlugins.githubNotFound": {
+		en: "No Wisa Plugin package was found at this GitHub location. Check the project's README. If the project provides MCP, follow its separate MCP setup instructions.",
+		zh: "此 GitHub 位置没有找到 Wisa 插件包。请查看项目的 README；如果项目提供 MCP，请按其独立的 MCP 配置指南操作。",
+	},
+	"appPlugins.githubDownloadFailed": {
+		en: "Could not download the GitHub package (8 MiB limit).",
+		zh: "无法下载 GitHub 插件包（上限 8 MiB）。",
+	},
+	"appPlugins.githubInvalidPackage": {
+		en: "This file is not a valid Wisa Plugin package.",
+		zh: "此文件不是有效的 Wisa 插件包。",
+	},
 	"appPlugins.installDetail": {
 		en: "Author (self-declared): {author}\nVersion: {version}\nSurfaces:\n{surfaces}\n\nAllowed network origins:\n{origins}\n\nThis Plugin runs isolated from the Wisa interface. It cannot access Agent credentials, files or shell commands. It can send data to the listed origins. Its own saved data is not encrypted. An update replaces the installed version and requires this approval again. Only install sources you trust.",
 		zh: "作者（自行声明）：{author}\n版本：{version}\n界面位置：\n{surfaces}\n\n允许访问的网络来源：\n{origins}\n\n插件与 Wisa 界面隔离运行，无法访问智能体凭据、文件或 shell 命令，但可向以上来源发送数据。插件自身保存的数据未经加密。更新会替换已安装版本，并需要重新确认。仅安装可信来源。",

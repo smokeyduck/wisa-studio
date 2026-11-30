@@ -8,17 +8,18 @@ import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
 import { IPC_EVENTS } from "../src/shared/ipc-types";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcSessionState } from "../src/shared/rpc-types";
 
 test("real bundled sidecar persists settings and sessions and serves every stats route", async () => {
 	test.setTimeout(process.env.OMP_GUI_TEST_APP ? 360_000 : 180_000);
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-real-core-"));
 	const project = path.join(profile, "project");
-	const desktop = path.join(profile, "desktop");
-	const agent = path.join(profile, "agent");
+	const executablePath = process.env.OMP_GUI_TEST_APP;
+	const { userData: desktop } = appProfilePaths(profile, Boolean(executablePath));
 	const addedProject = path.join(profile, "drawing-folder");
 	const marketplace = path.join(profile, "openai-marketplace-fixture");
-	await Promise.all([fs.mkdir(project), fs.mkdir(desktop), fs.mkdir(agent), fs.mkdir(addedProject)]);
+	await Promise.all([fs.mkdir(project), fs.mkdir(desktop, { recursive: true }), fs.mkdir(addedProject)]);
 	await fs.mkdir(path.join(marketplace, ".omp-plugin"), { recursive: true });
 	await fs.writeFile(
 		path.join(marketplace, ".omp-plugin", "marketplace.json"),
@@ -62,19 +63,15 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 	await fs.writeFile(attachmentPath, "ISO-10303-21;");
 	const env = {
 		...process.env,
-		PI_CODING_AGENT_DIR: agent,
-		PI_CONFIG_DIR: path.relative(os.homedir(), profile),
-		OMP_PROFILE: "",
-		PI_PROFILE: "",
+		WISA_PROFILE_ROOT: profile,
 		OMP_BUNDLED_OMP: path.resolve("resources/omp"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 	Reflect.deleteProperty(env, "OMP_SIDECAR");
-	const executablePath = process.env.OMP_GUI_TEST_APP;
 	if (executablePath) Reflect.deleteProperty(env, "OMP_BUNDLED_OMP");
 	const app = await electron.launch({
 		...(executablePath ? { executablePath } : {}),
-		args: [...(executablePath ? [] : [path.resolve("out/main/index.js")]), project, `--user-data-dir=${desktop}`],
+		args: [...(executablePath ? [] : [path.resolve("out/main/index.js")]), project],
 		env,
 	});
 	const mainOutput: string[] = [];

@@ -1,7 +1,8 @@
-import { CheckCircle2, Download, FolderOpen, RefreshCw, RotateCcw, ServerCog } from "lucide-react";
+import { CheckCircle2, Download, FolderOpen, Globe2, RefreshCw, RotateCcw, ServerCog } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { UpdateStatus } from "../../../shared/ipc-types";
 import type { RpcOmpUpdateResult } from "../../../shared/rpc-types";
+import { useBrowserStatus } from "../../hooks/use-browser-status";
 import { describeError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { useTabRpc } from "../../lib/tab-rpc";
@@ -38,6 +39,7 @@ export function updateOverviewState(
 export function UpdatesSettingsPage() {
 	const tabRpc = useTabRpc();
 	const t = useT();
+	const browser = useBrowserStatus();
 	const sidecarReady = useSessionStore(state => state.status) === "ready";
 	const status = useUpdaterStore(state => state.status);
 	const setStatus = useUpdaterStore(state => state.setStatus);
@@ -84,6 +86,8 @@ export function UpdatesSettingsPage() {
 
 	const coreUpdateAvailable = core?.updateAvailable === true;
 	const overview = updateOverviewState(status, core, coreError, checking);
+	const managedLinuxBrowser = window.omp.platform === "linux";
+	const installingBrowser = browser.pending || browser.state?.status === "installing";
 	const errorMessage = [status.state === "error" ? status.message : undefined, coreError]
 		.filter(Boolean)
 		.map(describeError)
@@ -218,6 +222,44 @@ export function UpdatesSettingsPage() {
 									? t("updates.coreBundledPending")
 									: t("updates.upToDate")}
 					</div>
+				</section>
+
+				<section className="flex items-start gap-3 px-4 py-3" aria-label="BrowserOS neo">
+					<div className="flex size-8 shrink-0 items-center justify-center text-(--omp-muted)">
+						<Globe2 size={15} aria-hidden="true" />
+					</div>
+					<div className="min-w-0 flex-1">
+						<h3 className="text-omp-md font-semibold text-(--omp-text)">{t("browser.install")}</h3>
+						<p className="mt-0.5 text-omp-xs text-(--omp-dim)">
+							{t(
+								browser.state?.installed
+									? managedLinuxBrowser
+										? "updates.browser.managedLinux"
+										: "updates.browser.auto"
+									: "updates.browser.optional",
+							)}
+						</p>
+						{!browser.state?.installed && (browser.error || !browser.available) && (
+							<p className="mt-1 break-words text-omp-xs text-(--omp-error)" role="alert">
+								{browser.error
+									? t("browser.setup.installFailed", { error: browser.error })
+									: t("browser.unavailable")}
+							</p>
+						)}
+					</div>
+					{browser.state?.installed ? (
+						<span className="text-omp-sm text-(--omp-success)">{t("browser.setup.installed")}</span>
+					) : (
+						<Button
+							disabled={!browser.available || !browser.state}
+							icon={<Download size={13} />}
+							loading={installingBrowser}
+							onClick={() => void browser.command("install")}
+							size="sm"
+						>
+							{t(installingBrowser ? "browser.status.installing" : "browser.install")}
+						</Button>
+					)}
 				</section>
 			</div>
 			{errorMessage && <p className="mt-3 text-omp-sm text-(--omp-error)">{errorMessage}</p>}

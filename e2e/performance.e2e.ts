@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 test("bounded history rendering and input responsiveness", async () => {
 	test.skip(process.env.OMP_GUI_PERFORMANCE !== "1", "Explicit local performance audit");
@@ -21,7 +22,7 @@ test("bounded history rendering and input responsiveness", async () => {
 			for (const subject of run % 2 ? [...roots].reverse() : roots) {
 				const profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-perf-"));
 				const project = path.join(profile, "project");
-				const desktop = path.join(profile, "appData", "wisa-studio-dev");
+				const desktop = appProfilePaths(profile, false).userData;
 				await Promise.all([fs.mkdir(project), fs.mkdir(desktop, { recursive: true })]);
 				await fs.writeFile(
 					path.join(desktop, "prefs.json"),

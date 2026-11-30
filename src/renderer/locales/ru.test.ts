@@ -31,10 +31,6 @@ describe("Russian locale completeness", () => {
 		for (const [key, value] of Object.entries(en)) {
 			if (/\bMCP\b/.test(value)) expect(ru[key], key).toMatch(/\bMCP\b/);
 		}
-		expect(ru["tabs.new.agent"]).toContain("Agent");
-		expect(ru["tabs.new.chat"]).toContain("Chat");
-		expect(ru["tabs.new.agentHint"]).toContain("Agent");
-		expect(ru["tabs.new.chatHint"]).toContain("Chat");
 		expect(ru["tabs.kind.chat"]).toContain("Chat");
 		expect(ru["tabs.kindMismatch"]).toContain("Agent");
 		expect(ru["tabs.kindMismatch"]).toContain("Chat");

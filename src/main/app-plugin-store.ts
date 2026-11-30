@@ -206,12 +206,12 @@ export class AppPluginStore {
 			})),
 		};
 	}
-	install(source: AppPluginPackage): void {
+	install(source: AppPluginPackage, enabled = true): void {
 		const pkg = parseAppPlugin(source);
 		const entries = this.#load().plugins;
 		const old = entries.find(entry => entry.source.manifest.id === pkg.manifest.id);
 		if (!old && entries.length >= 32) throw new Error("Installed Plugin limit");
-		const next = { source: pkg, revision: packageRevision(pkg), enabled: true, storage: old?.storage ?? {} };
+		const next = { source: pkg, revision: packageRevision(pkg), enabled, storage: old?.storage ?? {} };
 		this.#commit([...entries.filter(entry => entry !== old), next]);
 	}
 	setEnabled(id: string, enabled: boolean): void {

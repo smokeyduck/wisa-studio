@@ -7,7 +7,6 @@
  * rest of the install path is the same marketplace_action the Settings list uses.
  */
 
-import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { Puzzle, RefreshCw, Search, Settings2, ShieldAlert, X } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cx } from "../../lib/format";
@@ -22,11 +21,13 @@ import { useSessionStore } from "../../stores/session";
 import { useTabsStore } from "../../stores/tabs";
 import { useUiStore } from "../../stores/ui";
 import { Button, ConfirmDialog, Modal, Spinner, Tabs } from "../common";
+import { CatalogPagination, useCatalogPagination } from "../common/CatalogPagination";
 import { CopyableError } from "./inventory/ErrorNote";
 import {
 	type CatalogFilter,
 	type CatalogPlugin,
 	catalogCategories,
+	catalogCategory,
 	dedupeCatalog,
 	filterCatalog,
 	OPENAI_MARKETPLACE,
@@ -41,10 +42,6 @@ import { PanelEmpty } from "./workspace-ui";
 
 /** Catalogs bring dozens of categories, most with a plugin or two; the rest sit behind "More". */
 const TOP_CATEGORIES = 12;
-const CARD_MIN_WIDTH = 280;
-const CARD_GAP = 12;
-const ESTIMATED_ROW_HEIGHT = 140;
-const UNMEASURED_CARDS = 40;
 
 type PluginCatalogSurfaceProps =
 	| { query: string; onOpenSection: (tab: "marketplaces" | "plugins") => void }
@@ -59,7 +56,8 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 	const studioTabId = useTabsStore(s => s.activeTabId);
 
 	const [localQuery, setQuery] = useState("");
-	const query = embedded ? props.query : localQuery;
+	const externalQuery = embedded ? props.query.trim() : "";
+	const query = [externalQuery, localQuery.trim()].filter(Boolean).join(" ");
 	const [view, setView] = useState<CatalogFilter["view"]>("all");
 	const [category, setCategory] = useState<string | null>(null);
 	const [catalogFilter, setCatalogFilter] = useState<string | null>(null);
@@ -71,9 +69,6 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 		cwd: string;
 	} | null>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
-	const warningsRef = useRef<HTMLDivElement>(null);
-	const gridRef = useRef<HTMLDivElement>(null);
-	const [{ columns, scrollMargin }, setGridLayout] = useState({ columns: 1, scrollMargin: 0 });
 
 	// Opening the page starts at the list. Search and filters stay, as they're easy to clear and slow to redo.
 	useLayoutEffect(() => {
@@ -91,22 +86,31 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 				: plugins.filter(plugin => plugin.marketplace === activeCatalog),
 		[activeCatalog, plugins],
 	);
-	const categories = useMemo(() => catalogCategories(inCatalog), [inCatalog]);
-	const shownCategories = allCategories ? categories : categories.slice(0, TOP_CATEGORIES);
-	const visible = useMemo(() => {
-		const trimmedQuery = query.trim();
-		if (!trimmedQuery && view === "all" && category === null) {
-			return inCatalog.toSorted((a, b) => a.title.localeCompare(b.title));
-		}
-		// Under All Catalogs, match before deduplicating: search can match a
-		// catalog name or metadata that's present only on a non-preferred copy.
+	const matches = useMemo(() => {
+		if (!query && view === "all") return inCatalog.toSorted((a, b) => a.title.localeCompare(b.title));
+		// Search can match metadata that's present only on a non-preferred copy.
 		return filterCatalog(activeCatalog === null ? plugins : inCatalog, {
-			query: trimmedQuery,
+			query,
 			view,
-			category,
+			category: null,
 			catalog: activeCatalog,
 		});
-	}, [activeCatalog, inCatalog, plugins, query, view, category]);
+	}, [activeCatalog, inCatalog, plugins, query, view]);
+	const categories = useMemo(() => catalogCategories(matches), [matches]);
+	const shownCategories = allCategories
+		? categories
+		: categories.filter((entry, index) => index < TOP_CATEGORIES || entry.id === category);
+	const hiddenCategories = categories.length - shownCategories.length;
+	const visible = useMemo(
+		() => (category === null ? matches : matches.filter(plugin => catalogCategory(plugin) === category)),
+		[category, matches],
+	);
+	const pagination = useCatalogPagination(
+		"agent-packs",
+		visible.length,
+		Boolean(query) || view !== "all" || category !== null || activeCatalog !== null,
+	);
+	const { page, start, end, resetFilterPage } = pagination;
 	const installedCount = useMemo(() => inCatalog.filter(plugin => plugin.info.installed).length, [inCatalog]);
 	const catalogCounts = useMemo(() => {
 		const counts = new Map<string, number>();
@@ -115,54 +119,12 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 	}, [plugins]);
 	const selected = selectedId ? plugins.find(plugin => plugin.id === selectedId) : undefined;
 
-	// Virtualize rows rather than cards so an install error can enlarge its whole row.
-	const rowKey = useCallback(
-		(index: number) => `${columns}:${visible[index * columns]?.id ?? index}`,
-		[columns, visible],
-	);
-	const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
-		count: Math.ceil(visible.length / columns),
-		getScrollElement: () => scrollRef.current,
-		getItemKey: rowKey,
-		estimateSize: () => ESTIMATED_ROW_HEIGHT,
-		gap: CARD_GAP,
-		overscan: 4,
-		scrollMargin,
-		useFlushSync: false,
-		observeElementRect: (instance, onRect) => {
-			const updateLayout = () => {
-				const grid = gridRef.current;
-				const width = grid?.clientWidth;
-				if (!grid || !width) return;
-				const nextColumns = Math.max(1, Math.floor((width + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)));
-				const nextMargin = grid.offsetTop;
-				setGridLayout(current =>
-					current.columns === nextColumns && current.scrollMargin === nextMargin
-						? current
-						: { columns: nextColumns, scrollMargin: nextMargin },
-				);
-			};
-			const stop = observeElementRect(instance, rect => {
-				if (!(rect.width > 0 && rect.height > 0)) return;
-				updateLayout();
-				onRect(rect);
-			});
-			// Errors are above the grid and scroll with it; wrapping or dismissing
-			// one changes the origin without necessarily resizing the viewport.
-			const warnings = warningsRef.current;
-			const observer = warnings && typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateLayout) : null;
-			if (warnings) observer?.observe(warnings);
-			return () => {
-				stop?.();
-				observer?.disconnect();
-			};
-		},
-	});
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the view's filter controls change.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only reset when a search or filter changes.
+	useLayoutEffect(resetFilterPage, [activeCatalog, category, query, view]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: preserve scroll when opening or closing details.
 	useLayoutEffect(() => {
 		if (scrollRef.current) scrollRef.current.scrollTop = 0;
-	}, [activeCatalog, category, query, view]);
+	}, [activeCatalog, category, query, view, page]);
 
 	const requestAction = useCallback(
 		(plugin: CatalogPlugin, action: PluginAction): void => {
@@ -287,18 +249,9 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 				</div>
 			);
 		}
-		const virtualRows = virtualizer.getVirtualItems();
-		// Settings normally sizes its pages to their content. Bound its inner
-		// scroller so that the estimated full catalog does not become the viewport.
 		return (
-			<div
-				className={cx(
-					"relative min-h-0 overflow-y-auto px-4 py-3 [overflow-anchor:none] [scrollbar-gutter:stable]",
-					embedded ? "max-h-[65dvh]" : "flex-1",
-				)}
-				ref={scrollRef}
-			>
-				<div className="flow-root" ref={warningsRef}>
+			<div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-3 [scrollbar-gutter:stable]" ref={scrollRef}>
+				<div className="flow-root">
 					{catalog.seedError && (
 						<div className="mb-2">
 							<CopyableError
@@ -322,7 +275,7 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 					) : (
 						<PanelEmpty
 							action={
-								(!embedded || category !== null || activeCatalog !== null || view !== "all") && (
+								(localQuery || category !== null || activeCatalog !== null || view !== "all") && (
 									<Button onClick={clearFilters} size="sm" variant="ghost">
 										{t("plugins.clearFilters")}
 									</Button>
@@ -333,43 +286,17 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 						/>
 					)
 				) : null}
-				<div ref={gridRef}>
-					{visible.length > 0 &&
-						(virtualRows.length > 0 ? (
-							<div className="relative" style={{ height: virtualizer.getTotalSize() }}>
-								{virtualRows.map(row => (
-									<div
-										className="absolute inset-x-0 top-0 grid"
-										data-index={row.index}
-										key={row.key}
-										ref={virtualizer.measureElement}
-										style={{
-											columnGap: CARD_GAP,
-											gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-											transform: `translateY(${row.start - scrollMargin}px)`,
-										}}
-									>
-										{visible.slice(row.index * columns, (row.index + 1) * columns).map(renderCard)}
-									</div>
-								))}
-							</div>
-						) : (
-							// Before layout (or in a DOM without measurements), show a bounded first batch.
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-3">
-								{visible.slice(0, UNMEASURED_CARDS).map(renderCard)}
-							</div>
-						))}
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-3">
+					{visible.slice(start, end).map(renderCard)}
 				</div>
 			</div>
 		);
 	})();
 
-	const showFilters = plugins.length > 0;
-
 	const contents = (
 		<>
-			<div className={cx("grid min-h-0", !embedded && "h-full grid-rows-[minmax(0,1fr)]")}>
-				{/* Keep the list's layout and measurements behind detail so Back preserves scroll. */}
+			<div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)]">
+				{/* Keep the list mounted behind detail so Back preserves scroll and page. */}
 				<div
 					className={cx("col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col", selected && "invisible")}
 					inert={selected !== undefined}
@@ -378,33 +305,31 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 						{t("plugins.description")}
 					</p>
 					<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-(--omp-border-muted) px-4 py-2.5">
-						{!embedded && (
-							<div className="relative min-w-[12rem] flex-1">
-								<Search
-									className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-(--omp-dim)"
-									size={13}
-								/>
-								<input
-									aria-label={t("plugins.search")}
-									className="w-full rounded-md border border-(--omp-input-border) bg-(--omp-input-bg) py-1.5 pr-7 pl-8 text-omp-sm text-(--omp-text) placeholder:text-(--omp-dim) focus:border-(--omp-input-focus-border) focus:outline-none"
-									onChange={event => setQuery(event.target.value)}
-									placeholder={t("plugins.search")}
-									spellCheck={false}
-									type="text"
-									value={query}
-								/>
-								{query && (
-									<button
-										aria-label={t("plugins.clearSearch")}
-										className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-(--omp-dim) hover:text-(--omp-text)"
-										onClick={() => setQuery("")}
-										type="button"
-									>
-										<X size={12} />
-									</button>
-								)}
-							</div>
-						)}
+						<div className="relative min-w-[12rem] flex-1">
+							<Search
+								className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-(--omp-dim)"
+								size={13}
+							/>
+							<input
+								aria-label={t("plugins.search")}
+								className="w-full rounded-md border border-(--omp-input-border) bg-(--omp-input-bg) py-1.5 pr-7 pl-8 text-omp-sm text-(--omp-text) placeholder:text-(--omp-dim) focus:border-(--omp-input-focus-border) focus:outline-none"
+								onChange={event => setQuery(event.target.value)}
+								placeholder={t("plugins.search")}
+								spellCheck={false}
+								type="text"
+								value={localQuery}
+							/>
+							{localQuery && (
+								<button
+									aria-label={t("plugins.clearSearch")}
+									className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-(--omp-dim) hover:text-(--omp-text)"
+									onClick={() => setQuery("")}
+									type="button"
+								>
+									<X size={12} />
+								</button>
+							)}
+						</div>
 						{marketplaces.length > 0 && (
 							<select
 								aria-label={t("plugins.catalogFilter")}
@@ -466,9 +391,9 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 							<RefreshCw className={catalog.refreshing ? "animate-spin" : undefined} size={12} />
 						</Button>
 					</div>
-					{showFilters && categories.length > 1 && (
-						<div className="flex shrink-0 flex-wrap gap-1 border-b border-(--omp-border-muted) px-4 py-2">
-							{[{ id: null, count: inCatalog.length }, ...shownCategories].map(entry => (
+					{(categories.length > 0 || category !== null) && (
+						<div className="flex max-h-28 shrink-0 flex-wrap items-start gap-1 overflow-y-auto border-b border-(--omp-border-muted) px-4 py-2">
+							{[{ id: null, count: matches.length }, ...shownCategories].map(entry => (
 								<button
 									aria-pressed={category === entry.id}
 									className={cx(
@@ -477,15 +402,19 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 											? "bg-(--omp-selected-bg) text-(--omp-text)"
 											: "text-(--omp-muted) hover:bg-(--omp-selected-bg)",
 									)}
-									key={entry.id ?? "all"}
+									key={entry.id === null ? "all" : `category:${entry.id}`}
 									onClick={() => setCategory(entry.id)}
 									type="button"
 								>
-									{entry.id === null ? t("plugins.category.all") : categoryLabel(entry.id)}
+									{entry.id === null
+										? t("plugins.category.all")
+										: entry.id === ""
+											? t("plugins.category.uncategorized")
+											: categoryLabel(entry.id)}
 									<span className="ml-1 tabular-nums text-(--omp-dim)">{entry.count}</span>
 								</button>
 							))}
-							{categories.length > TOP_CATEGORIES && (
+							{(hiddenCategories > 0 || (allCategories && categories.length > TOP_CATEGORIES)) && (
 								<button
 									aria-expanded={allCategories}
 									className="omp-pressable rounded-full px-2.5 py-0.5 text-omp-xs text-(--omp-dim) transition-colors hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
@@ -494,7 +423,7 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 								>
 									{allCategories
 										? t("plugins.categories.fewer")
-										: t("plugins.categories.more", { count: categories.length - TOP_CATEGORIES })}
+										: t("plugins.categories.more", { count: hiddenCategories })}
 								</button>
 							)}
 						</div>
@@ -510,6 +439,7 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 						</div>
 					)}
 					{body}
+					<CatalogPagination {...pagination} count={visible.length} />
 					<div className="flex shrink-0 items-center gap-1.5 border-t border-(--omp-border-muted) px-4 py-1.5 text-omp-xs text-(--omp-dim)">
 						<ShieldAlert className="shrink-0" size={12} />
 						<span>{t("plugins.trustNote")}</span>

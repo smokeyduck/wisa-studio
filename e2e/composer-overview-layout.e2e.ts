@@ -5,10 +5,11 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { vi } from "../src/renderer/locales/vi";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-composer-overview-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	await fs.mkdir(userData, { recursive: true });
 	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "vi", firstRunComplete: true }));
 	const env = {

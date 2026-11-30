@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -285,6 +294,17 @@ describe("Plugin Studio immutable native marketplace preparation", () => {
 		restored.execute({ action: "delete", id: "brief", expectedRevision: second.revision });
 		expect(restored.snapshot().plugins).toEqual([]);
 		expect(readFileSync(join(nativeRoot, ".claude-plugin", "plugin.json"), "utf8")).toBe(originalPrepared);
+	});
+	it("keeps installed pack identity when its profile moves", () => {
+		const legacy = directory();
+		const studio = new PluginStudio(legacy);
+		const first = save(studio);
+		const original = studio.prepare("brief", first.revision);
+		const canonical = directory();
+		cpSync(legacy, canonical, { recursive: true });
+		const migrated = new PluginStudio(canonical);
+		const next = save(migrated, files("brief", "Updated after moving"), first.revision);
+		expect(migrated.prepare("brief", next.revision)).toEqual({ ...original, source: join(canonical, "catalog") });
 	});
 	it("retains other published plugins and rejects modified snapshots instead of rewriting them", () => {
 		const studio = new PluginStudio(directory());

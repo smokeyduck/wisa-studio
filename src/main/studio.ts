@@ -10,21 +10,21 @@ import { join } from "node:path";
 import { app, BrowserWindow, desktopCapturer, nativeImage, session, webContents } from "electron";
 import Store from "electron-store";
 import { APP_PLUGINS_CHANNELS } from "../shared/app-plugins";
+import { BROWSER_CHANNELS } from "../shared/browser";
 import type { SessionKind } from "../shared/ipc-types";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
 import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
 import { AppPluginAuthoring } from "./app-plugin-authoring";
 import { registerAppPluginHost } from "./app-plugin-host";
 import { installQuitGuard, requestQuit } from "./app-quit";
+import { BrowserController } from "./browser-controller";
 import { BROWSER_USE_TOOL, BrowserUseHost } from "./browser-use-host";
-import { BrowserUseRuntime } from "./browser-use-runtime";
 import { resolveBundledOmp } from "./bundled-omp-path";
 import { CollabPhoneHost } from "./collab-phone";
 import { type ConversationIndex, openConversationIndex } from "./conversation-index";
 import { CustomThemesWatcher } from "./custom-themes";
 import { setupDeepLinks, startupFolder } from "./deep-link";
 import { ensureDefaultWorkspace } from "./default-workspace";
-import { agentSpawnEnv } from "./dev-profile";
 import { applyGpuFallbackIfNeeded, handleGpuProcessGone } from "./gpu-fallback";
 import { firstUsableCwd } from "./initial-cwd";
 import { registerIpcHandlers } from "./ipc";
@@ -166,7 +166,6 @@ let phoneHub: PhoneHub | null = null;
 let browserUse: BrowserUseHost | undefined;
 let notchApps: NotchApps | undefined;
 let notchCustomize: NotchCustomizeHost | undefined;
-let browserUseUpdateTimer: NodeJS.Timeout | undefined;
 let browserUseShutdown: Promise<void> | undefined;
 
 function errorMessage(value: unknown): { message: string; stack?: string } {
@@ -291,7 +290,16 @@ app.whenReady().then(() => {
 	const sourceCli = resolveSourceCli();
 	const resources = app.isPackaged ? process.resourcesPath : join(import.meta.dirname, "..", "..", "resources");
 	const studioConfig = join(resources, "studio-agent.yml");
-	const browserRuntime = new BrowserUseRuntime(resources, app.getPath("userData"));
+	const browserRuntime = new BrowserController(
+		app.getPath("userData"),
+		state => {
+			for (const win of windowManager.getAllWindows()) {
+				if (!win.isDestroyed()) win.webContents.send(BROWSER_CHANNELS.changed, state);
+			}
+		},
+		undefined,
+		!process.env.WISA_PROFILE_ROOT,
+	);
 	const browserHost = new BrowserUseHost(browserRuntime);
 	browserUse = browserHost;
 	const apps = new NotchApps({
@@ -330,18 +338,6 @@ app.whenReady().then(() => {
 		(args, signal) => appPluginDrafts.execute(args, signal),
 	);
 	notchCustomize = customize;
-	if (app.isPackaged && process.env.WISA_BROWSER_USE_AUTO_UPDATE !== "0") {
-		const checkBrowserUpdate = () => {
-			browserRuntime.checkForUpdate().then(
-				version => {
-					if (version) writeRuntimeLog({ source: "browser-use", message: `Installed Browser Use ${version}` });
-				},
-				error => writeRuntimeLog({ source: "browser-use", ...errorMessage(error) }),
-			);
-		};
-		checkBrowserUpdate();
-		browserUseUpdateTimer = setInterval(checkBrowserUpdate, 86_400_000).unref();
-	}
 	// Finder-launched omp has no terminal, and a sidecar that dies before
 	// it can write its own log only speaks through stderr — land the tail
 	// in gui-runtime.jsonl so it is readable after the fact.
@@ -502,9 +498,7 @@ app.whenReady().then(() => {
 		windowManager,
 		benchmarkBinaryPath: bundledOmp,
 		benchmarkEnv: async () =>
-			dropUnsupportedProxies(
-				agentSpawnEnv({ ...process.env, ...(await shellSpawnEnv()), ...(await resolveProxyEnvForSpawn()) }),
-			),
+			dropUnsupportedProxies({ ...process.env, ...(await shellSpawnEnv()), ...(await resolveProxyEnvForSpawn()) }),
 		proxyWarnings: async () => (await resolveProxy()).dropped,
 		spawnWindow,
 		initialCwd: resolveInitialCwd,
@@ -584,6 +578,7 @@ app.whenReady().then(() => {
 	createMenu(windowManager, spawnWindow);
 	setupDeepLinks(windowManager, spawnWindow);
 	setupUpdater();
+	browserRuntime.startMaintenance();
 
 	// Probe stats server (non-blocking)
 	statsClient.probe().catch(() => {});
@@ -609,7 +604,6 @@ app.on("window-all-closed", () => {
 installQuitGuard(
 	() => (sidecarPool ? sidecarPool.tabInventory() : []),
 	() => {
-		clearInterval(browserUseUpdateTimer);
 		browserUseShutdown = browserUse?.dispose();
 		notchCustomize?.dispose();
 		notchApps?.dispose();
@@ -626,7 +620,7 @@ installQuitGuard(
 	() => schedulerHost?.scheduler.liveRunCount ?? 0,
 );
 
-// Flush Chromium's saved profile before Electron exits, including development restarts.
+// Finish any installer cleanup and detach MCP without closing the user's browser.
 app.on("will-quit", event => {
 	if (!browserUseShutdown) return;
 	event.preventDefault();

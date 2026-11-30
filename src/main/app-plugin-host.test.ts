@@ -89,6 +89,8 @@ beforeEach(() => {
 	mocks.save.mockReset();
 });
 afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 	delete process.env.ELECTRON_RENDERER_URL;
 	for (const dir of directories.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -128,6 +130,167 @@ describe("trusted application Plugin host", () => {
 		mocks.confirm.mockResolvedValue({ response: 1 });
 		await invoke(APP_PLUGINS_CHANNELS.remove, "clock");
 		expect(new AppPluginStore(dir).snapshot().plugins).toHaveLength(0);
+	});
+	it("installs only an approved community entry, disabled, without replacing an installed Plugin", async () => {
+		const { invoke, dir } = setup();
+		const channel = APP_PLUGINS_CHANNELS.installCommunity;
+		await expect(invoke(channel, "not-in-catalog")).rejects.toThrow("Unknown community Plugin");
+		expect(mocks.confirm).not.toHaveBeenCalled();
+		mocks.confirm.mockResolvedValueOnce({ response: 0 }).mockResolvedValueOnce({ response: 1 });
+		const id = "workbench-notes";
+		expect(await invoke(channel, id)).toEqual({ plugins: [] });
+		await invoke(channel, id);
+		const store = new AppPluginStore(dir);
+		const installed = store.get(id);
+		expect(installed.enabled).toBe(false);
+		store.setEnabled(id, true);
+		await invoke(channel, id);
+		expect(new AppPluginStore(dir).get(id)).toEqual({ ...installed, enabled: true });
+		expect(mocks.confirm).toHaveBeenCalledTimes(2);
+	});
+	it("imports a GitHub repository only with native consent and saves it disabled", async () => {
+		const { dir, invoke } = setup();
+		const fetcher = vi.fn(async () => Response.json(source()));
+		vi.stubGlobal("fetch", fetcher);
+		const repo = "https://github.com/example/clock.git";
+		mocks.confirm.mockResolvedValueOnce({ response: 0 }).mockResolvedValueOnce({ response: 1 });
+		expect(await invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).toEqual({ plugins: [] });
+		await invoke(APP_PLUGINS_CHANNELS.importGitHub, repo);
+		expect(fetcher).toHaveBeenCalledWith(
+			new URL("https://raw.githubusercontent.com/example/clock/HEAD/clock.wisa-app-plugin.json"),
+			expect.objectContaining({ credentials: "omit", redirect: "manual", signal: expect.any(AbortSignal) }),
+		);
+		expect(mocks.confirm).toHaveBeenLastCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				message: "appPlugins.installDisabledMessage",
+				buttons: ["appPlugins.cancel", "appPlugins.installDisabled"],
+			}),
+		);
+		const clock = new AppPluginStore(dir).get("clock");
+		expect(clock.enabled).toBe(false);
+		expect(mocks.protocol?.(new Request(`wisa-plugin://clock/main?revision=${clock.revision}`)).status).toBe(403);
+		await expect(
+			invoke(APP_PLUGINS_CHANNELS.request, "clock", clock.revision, "storage.get", { key: "a" }),
+		).rejects.toThrow("permission revoked");
+		mocks.confirm.mockResolvedValue({ response: 1 });
+		await invoke(APP_PLUGINS_CHANNELS.enabled, "clock", true);
+		expect(new AppPluginStore(dir).get("clock").enabled).toBe(true);
+	});
+	it("imports explicit GitHub blob and raw package links", async () => {
+		const { dir, invoke } = setup();
+		const fetcher = vi.fn(async () => Response.json(source()));
+		vi.stubGlobal("fetch", fetcher);
+		mocks.confirm.mockResolvedValue({ response: 1 });
+		const raw = "https://raw.githubusercontent.com/example/clock/v1/dist/hello.wisa-app-plugin.json";
+		for (const url of ["https://github.com/example/clock/blob/v1/dist/hello.wisa-app-plugin.json", raw]) {
+			await invoke(APP_PLUGINS_CHANNELS.importGitHub, url);
+			expect(fetcher).toHaveBeenLastCalledWith(new URL(raw), expect.anything());
+		}
+		expect(new AppPluginStore(dir).get("clock").enabled).toBe(false);
+	});
+	it("only follows one allowlisted GitHub release asset redirect", async () => {
+		const { dir, invoke } = setup();
+		const fetcher = vi.fn<typeof fetch>();
+		vi.stubGlobal("fetch", fetcher);
+		const release = "https://github.com/example/clock/releases/download/v1/clock.wisa-app-plugin.json";
+		const asset =
+			"https://release-assets.githubusercontent.com/github-production-release-asset-2e65be/fixture?sig=test";
+		const outside = "https://outside.example/github-production-release-asset-2e65be/fixture";
+		fetcher.mockResolvedValueOnce(Response.redirect(outside));
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, release)).rejects.toThrow("githubDownloadFailed");
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		fetcher.mockResolvedValueOnce(Response.redirect(asset)).mockResolvedValueOnce(Response.redirect(asset));
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, release)).rejects.toThrow("githubDownloadFailed");
+		expect(fetcher).toHaveBeenCalledTimes(3);
+		expect(mocks.confirm).not.toHaveBeenCalled();
+		fetcher.mockResolvedValueOnce(Response.redirect(asset)).mockResolvedValueOnce(Response.json(source()));
+		mocks.confirm.mockResolvedValue({ response: 1 });
+		await invoke(APP_PLUGINS_CHANNELS.importGitHub, release);
+		expect(fetcher).toHaveBeenLastCalledWith(new URL(asset), expect.objectContaining({ redirect: "manual" }));
+		expect(new AppPluginStore(dir).get("clock").enabled).toBe(false);
+	});
+	it("rejects non-GitHub and incompatible repositories or packages before showing consent", async () => {
+		const { dir, invoke } = setup();
+		const fetcher = vi.fn<typeof fetch>();
+		vi.stubGlobal("fetch", fetcher);
+		for (const url of [
+			"http://github.com/example/clock.git",
+			"https://github.com.outside.example/example/clock.git",
+			"https://github.com@outside.example/example/clock.git",
+			"https://raw.githubusercontent.com/example/clock/main/package.json",
+			"https://github.com/example/clock/blob/main/clock.wisaplugin.json",
+		]) {
+			await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, url)).rejects.toThrow("githubInvalidUrl");
+		}
+		expect(fetcher).not.toHaveBeenCalled();
+		const repo = "https://github.com/example/not-a-plugin.git";
+		fetcher.mockResolvedValueOnce(new Response(null, { status: 404 }));
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("githubNotFound");
+		fetcher.mockResolvedValueOnce(Response.json({ name: "Not an app plugin", mcpServers: {} }));
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("githubNotFound");
+		const raw = "https://raw.githubusercontent.com/example/not-a-plugin/HEAD/invalid.wisa-app-plugin.json";
+		fetcher.mockResolvedValueOnce(Response.json({ format: "wisa-app-plugin", manifest: {}, files: {} }));
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, raw)).rejects.toThrow("githubInvalidPackage");
+		fetcher.mockResolvedValueOnce(
+			Response.redirect("https://raw.githubusercontent.com/example/clock/HEAD/package.json"),
+		);
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, raw)).rejects.toThrow("githubDownloadFailed");
+		expect(fetcher).toHaveBeenCalledTimes(4);
+		expect(mocks.confirm).not.toHaveBeenCalled();
+		expect(new AppPluginStore(dir).snapshot().plugins).toEqual([]);
+	});
+	it("bounds GitHub headers, streamed bytes and time before showing consent", async () => {
+		const { invoke } = setup();
+		const fetcher = vi.fn<typeof fetch>();
+		vi.stubGlobal("fetch", fetcher);
+		const repo = "https://github.com/example/clock";
+		const overLimit = APP_PLUGIN_PACKAGE_LIMIT + 1;
+		fetcher.mockResolvedValueOnce(new Response("", { headers: { "content-length": String(overLimit) } }));
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("githubDownloadFailed");
+		fetcher.mockResolvedValueOnce(new Response(new Uint8Array(overLimit)));
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("githubDownloadFailed");
+		const deadline = new AbortController();
+		const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+		fetcher.mockImplementationOnce(async (_url, options) => {
+			const signal = options?.signal;
+			const response = new Response(
+				new ReadableStream({
+					start: controller =>
+						signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true }),
+				}),
+			);
+			deadline.abort();
+			return response;
+		});
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("githubDownloadFailed");
+		expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000);
+		expect(mocks.confirm).not.toHaveBeenCalled();
+	});
+	it("checks the sender before fetching and again before confirming or saving a GitHub package", async () => {
+		const { dir, invoke, event } = setup();
+		const frame = event.sender.mainFrame;
+		const fetcher = vi.fn<typeof fetch>();
+		vi.stubGlobal("fetch", fetcher);
+		const repo = "https://github.com/example/clock";
+		Object.assign(frame, { url: "https://outside.example" });
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("Untrusted");
+		expect(fetcher).not.toHaveBeenCalled();
+		Object.assign(frame, { url: rendererUrl });
+		fetcher.mockImplementationOnce(async () => {
+			Object.assign(frame, { url: "https://outside.example" });
+			return Response.json(source());
+		});
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("Untrusted");
+		expect(mocks.confirm).not.toHaveBeenCalled();
+		Object.assign(frame, { url: rendererUrl });
+		fetcher.mockResolvedValueOnce(Response.json(source()));
+		mocks.confirm.mockImplementationOnce(async () => {
+			Object.assign(frame, { url: "https://outside.example" });
+			return { response: 1 };
+		});
+		await expect(invoke(APP_PLUGINS_CHANNELS.importGitHub, repo)).rejects.toThrow("Untrusted");
+		expect(new AppPluginStore(dir).snapshot().plugins).toEqual([]);
 	});
 	it("rechecks trust after asynchronous dialogs, and rejects malformed channels before consent", async () => {
 		const { dir, invoke, event } = setup();

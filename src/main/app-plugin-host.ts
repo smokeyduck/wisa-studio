@@ -4,9 +4,17 @@ import { pathToFileURL } from "node:url";
 import { type BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, protocol } from "electron";
 import type { AppPluginAuthoringResult } from "../shared/app-plugin-authoring";
 import { APP_PLUGIN_CSP, appPluginDocument } from "../shared/app-plugin-sdk";
-import { APP_PLUGINS_CHANNELS, type AppPluginManifest } from "../shared/app-plugins";
+import {
+	APP_PLUGIN_PACKAGE_SUFFIX,
+	APP_PLUGINS_CHANNELS,
+	type AppPluginManifest,
+	type AppPluginPackage,
+	type AppPluginsSnapshot,
+} from "../shared/app-plugins";
 import type { AppPluginAuthoring } from "./app-plugin-authoring";
 import { AppPluginBridge } from "./app-plugin-bridge";
+import { communityAppPlugin, listCommunityAppPlugins } from "./app-plugin-community";
+import { readGitHubAppPluginPackage } from "./app-plugin-github";
 import { APP_PLUGIN_PACKAGE_LIMIT, AppPluginStore, exact, parseAppPlugin, pluginId, record } from "./app-plugin-store";
 import { mainT } from "./i18n";
 
@@ -106,34 +114,39 @@ export function registerAppPluginHost({
 			surfaces: manifest.contributes.map(surface => `${surface.title} (${surface.kind})`).join("\n"),
 			origins: manifest.permissions?.network?.join("\n") || "—",
 		});
-	const confirm = async (owner: BrowserWindow, manifest: AppPluginManifest, kind: "install" | "enable" | "remove") => {
+	const confirm = async (
+		owner: BrowserWindow,
+		manifest: AppPluginManifest,
+		kind: "install" | "installDisabled" | "enable" | "remove",
+	) => {
+		const accept =
+			kind === "remove"
+				? "appPlugins.remove"
+				: kind === "installDisabled"
+					? "appPlugins.installDisabled"
+					: "appPlugins.install";
 		const result = await dialog.showMessageBox(owner, {
 			type: "warning",
 			title: mainT("appPlugins.confirmTitle"),
-			message: mainT(
-				kind === "install"
-					? "appPlugins.installMessage"
-					: kind === "enable"
-						? "appPlugins.enableMessage"
-						: "appPlugins.removeMessage",
-				undefined,
-				{ name: manifest.name },
-			),
+			message: mainT(`appPlugins.${kind}Message`, undefined, { name: manifest.name }),
 			detail: kind === "remove" ? mainT("appPlugins.removeDetail") : detail(manifest),
-			buttons: [mainT("appPlugins.cancel"), mainT(kind === "remove" ? "appPlugins.remove" : "appPlugins.install")],
+			buttons: [mainT("appPlugins.cancel"), mainT(accept)],
 			defaultId: 0,
 			cancelId: 0,
 			noLink: true,
 		});
 		return result.response === 1;
 	};
-	const manage = async (event: IpcMainInvokeEvent, action: (owner: BrowserWindow) => Promise<void>) => {
+	const manage = async (
+		event: IpcMainInvokeEvent,
+		action: (owner: BrowserWindow, snapshot: AppPluginsSnapshot) => Promise<void>,
+	) => {
 		const owner = ownerFor(event);
-		store.snapshot(); // Corrupt data must fail before displaying consent or modifying files.
+		const snapshot = store.snapshot(); // Corrupt data must fail before displaying consent or modifying files.
 		if (managing) throw new Error("Another Plugin management operation is pending");
 		managing = true;
 		try {
-			await action(owner);
+			await action(owner, snapshot);
 			return changed();
 		} finally {
 			managing = false;
@@ -184,7 +197,7 @@ export function registerAppPluginHost({
 				} else {
 					const result = await dialog.showSaveDialog(owner, {
 						title: mainT("appPlugins.exportTitle"),
-						defaultPath: `${draft.source.manifest.id}.wisa-app-plugin.json`,
+						defaultPath: `${draft.source.manifest.id}${APP_PLUGIN_PACKAGE_SUFFIX}`,
 						filters: [{ name: "JSON", extensions: ["json"] }],
 					});
 					check();
@@ -203,6 +216,11 @@ export function registerAppPluginHost({
 		if (args.length) throw new Error("Unexpected list arguments");
 		return store.snapshot();
 	});
+	ipcMain.handle(APP_PLUGINS_CHANNELS.listCommunity, (event, ...args: unknown[]) => {
+		ownerFor(event);
+		if (args.length) throw new Error("Unexpected community list arguments");
+		return listCommunityAppPlugins();
+	});
 	ipcMain.handle(APP_PLUGINS_CHANNELS.import, (event, ...args: unknown[]) =>
 		manage(event, async owner => {
 			if (args.length) throw new Error("Unexpected import arguments");
@@ -219,6 +237,27 @@ export function registerAppPluginHost({
 			ownerFor(event);
 			bridge.revoke(source.manifest.id);
 			store.install(source);
+		}),
+	);
+	const installDisabled = async (event: IpcMainInvokeEvent, owner: BrowserWindow, source: AppPluginPackage) => {
+		ownerFor(event);
+		if (!(await confirm(owner, source.manifest, "installDisabled"))) return;
+		ownerFor(event);
+		bridge.revoke(source.manifest.id);
+		store.install(source, false);
+	};
+	ipcMain.handle(APP_PLUGINS_CHANNELS.installCommunity, (event, id: unknown, ...extra: unknown[]) =>
+		manage(event, async (owner, snapshot) => {
+			if (extra.length) throw new Error("Unexpected community install arguments");
+			const source = communityAppPlugin(pluginId(id));
+			if (snapshot.plugins.some(item => item.manifest.id === source.manifest.id)) return;
+			await installDisabled(event, owner, source);
+		}),
+	);
+	ipcMain.handle(APP_PLUGINS_CHANNELS.importGitHub, (event, url: unknown, ...extra: unknown[]) =>
+		manage(event, async owner => {
+			if (extra.length) throw new Error("Unexpected GitHub import arguments");
+			await installDisabled(event, owner, await readGitHubAppPluginPackage(url));
 		}),
 	);
 	ipcMain.handle(APP_PLUGINS_CHANNELS.enabled, (event, id: unknown, enabled: unknown, ...extra: unknown[]) =>

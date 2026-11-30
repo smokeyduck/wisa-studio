@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 /** Distance from the bottom that still counts as "riding the live edge". Row
  * re-measurement during streaming overshoots a few pixels, so this is deliberately
@@ -12,7 +13,7 @@ const LIVE_EDGE_PX = 200;
 test("a bottom-pinned transcript rides the stream, and 'jump to latest' re-engages it", async () => {
 	test.setTimeout(150_000);
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-follow-"));
-	const desktop = path.join(profile, "appData", "wisa-studio-dev");
+	const desktop = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await Promise.all([fs.mkdir(desktop, { recursive: true }), fs.mkdir(project)]);
 	await fs.writeFile(path.join(desktop, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));

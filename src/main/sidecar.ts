@@ -37,6 +37,7 @@ import type {
 	SubagentFrame,
 } from "../shared/rpc-types";
 import { BTW_FRAME_TYPES, DICTATION_FRAME_TYPES, LIVE_FRAME_TYPES, TERMINAL_FRAME_TYPES } from "../shared/rpc-types";
+import { agentDir } from "./agent-paths";
 import { defaultWorkspacePath } from "./default-workspace";
 import { agentSpawnEnv } from "./dev-profile";
 import { EventBatcher } from "./event-batcher";
@@ -201,9 +202,7 @@ export interface SidecarFailureReport {
 /** Read the workspace launch profile at each spawn/restart. */
 function loadLaunchFlags(cwd: string): string[] {
 	try {
-		// With Electron, its userData path wins, matching the preferences IPC.
-		const storeOptions = { name: "prefs", projectName: "wisa-studio" };
-		const prefs = new Store<Record<string, unknown>>(storeOptions);
+		const prefs = new Store<Record<string, unknown>>({ name: "prefs", cwd: join(agentDir(), "..", "desktop") });
 		const profiles = prefs.get("launchProfiles");
 		if (profiles && typeof profiles === "object") {
 			return profileToFlags(parseLaunchProfile((profiles as Record<string, unknown>)[cwd]));
@@ -414,22 +413,25 @@ export class SidecarManager extends EventEmitter {
 
 		let child: ChildProcess;
 		try {
-			const env = agentSpawnEnv({
-				...process.env,
-				// Login-shell PATH first so the GUI proxy pref (and inherited
-				// proxy env) keeps precedence over rc-file proxy exports.
-				...this.#shellEnvVars,
-				...this.#proxyEnvVars,
-				PI_RPC_EMIT_TITLE: "1",
-				PI_NO_PTY: "1",
-				PI_NOTIFICATIONS: "off",
-				PI_GUI_NATIVE_THINKING: "1",
-				// Registry defaults, not argv overrides: global/project/--config settings still win.
-				WISA_STUDIO_DEFAULTS: runPolicy ? "0" : "1",
-				WISA_RPC_HOST_MODE: runPolicy?.hostToolsOnly ? "host-tools-only" : work ? "work" : "",
-				WISA_RPC_INTERACTIVE_COMPUTER: this.#allowsInteractiveHostTools ? "1" : "0",
-				WISA_BTW_WORKSPACE_READ: !chat && !runPolicy?.hostToolsOnly ? "1" : "0",
-			});
+			const env = agentSpawnEnv(
+				{
+					...process.env,
+					// Login-shell PATH first so the GUI proxy pref (and inherited
+					// proxy env) keeps precedence over rc-file proxy exports.
+					...this.#shellEnvVars,
+					...this.#proxyEnvVars,
+					PI_RPC_EMIT_TITLE: "1",
+					PI_NO_PTY: "1",
+					PI_NOTIFICATIONS: "off",
+					PI_GUI_NATIVE_THINKING: "1",
+					// Registry defaults, not argv overrides: global/project/--config settings still win.
+					WISA_STUDIO_DEFAULTS: runPolicy ? "0" : "1",
+					WISA_RPC_HOST_MODE: runPolicy?.hostToolsOnly ? "host-tools-only" : work ? "work" : "",
+					WISA_RPC_INTERACTIVE_COMPUTER: this.#allowsInteractiveHostTools ? "1" : "0",
+					WISA_BTW_WORKSPACE_READ: !chat && !runPolicy?.hostToolsOnly ? "1" : "0",
+				},
+				cwd,
+			);
 			if (!runPolicy) {
 				// Core owns stream timeouts and retries; renderer silence does not justify replaying a prompt.
 				const keys = new Set(Object.keys(env).map(key => (process.platform === "win32" ? key.toUpperCase() : key)));

@@ -303,6 +303,7 @@ export function App() {
 	useEffect(() => {
 		let cancelled = false;
 		const changedPreferences = new Set<string>();
+		const initialPanelSelectionVersion = useUiStore.getState().panelSelectionVersion;
 		const unsubscribe = useUiStore.subscribe((next, previous) => {
 			for (const key of [
 				"compactDensity",
@@ -384,17 +385,17 @@ export function App() {
 				if (typeof prefs.collapseLargePastes === "boolean" && !changedPreferences.has("collapseLargePastes")) {
 					useUiStore.setState({ collapseLargePastes: prefs.collapseLargePastes });
 				}
-				// Restore the default workspace panel tab (written by Settings → GUI).
+				// The configured default is only used until a previous selection exists.
 				if (
 					!changedPreferences.has("defaultPanelTab") &&
 					typeof prefs.defaultPanelTab === "string" &&
 					["diff", "files"].includes(prefs.defaultPanelTab)
 				) {
 					useUiStore.setState({
-						...(!changedPreferences.has("panelTab") ? { panelTab: prefs.defaultPanelTab as PanelTab } : {}),
 						defaultPanelTab: prefs.defaultPanelTab as PanelTab,
 					});
 				}
+				useUiStore.getState().hydratePanelTab(prefs.lastPanelTab, initialPanelSelectionVersion);
 			})
 			.catch(() => {})
 			.finally(unsubscribe);

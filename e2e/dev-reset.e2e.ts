@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { type Browser, chromium } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 const exec = promisify(execFile);
 
@@ -13,7 +14,7 @@ test("resetting preferences restarts both Electron and the renderer server in de
 	test.setTimeout(120_000);
 	const profile = await mkdtemp(join(tmpdir(), "wisa-dev-reset-"));
 	const project = join(profile, "project");
-	const data = join(profile, "appData", "wisa-studio-dev");
+	const data = appProfilePaths(profile, false).userData;
 	const prefs = join(data, "prefs.json");
 	await Promise.all([mkdir(project), mkdir(data, { recursive: true })]);
 	await writeFile(prefs, JSON.stringify({ language: "en", sidebarWidth: 274, lastProject: project }));

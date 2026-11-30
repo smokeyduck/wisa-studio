@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "word-counter",
+  "name": "Word & Character Counter",
+  "version": "1.0.0",
+  "description": "Count words and characters across multiple writing sections with local autosave and no network access.",
+  "author": "Simon Willison (simonw/tools)",
+  "contributes": [
+    { "id": "counter", "title": "Word & Character Counter", "kind": "view", "entry": "word-counter.html" }
+  ]
+}

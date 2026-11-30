@@ -4,13 +4,14 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import type { AppPluginPackage } from "../src/shared/app-plugins";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult } from "../src/shared/rpc-types";
 
 // Real bundled Core for host-tool registration; no model/provider requests.
 test("customize-plugin authors application Plugins while Agent Packs use their separate command", async () => {
 	const profile = await fs.mkdtemp("/tmp/wisa-plugin-authoring-");
 	const project = path.join(profile, "project");
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	const exported = path.join(profile, "quick-notes.wisa-app-plugin.json");
 	await fs.mkdir(project);
 	await fs.mkdir(userData, { recursive: true });
@@ -93,6 +94,7 @@ test("customize-plugin authors application Plugins while Agent Packs use their s
 				(await page.evaluate(() => window.omp.appPlugins.list())).plugins.map(plugin => plugin.manifest.id),
 			)
 			.toContain("quick-notes");
+		await manager.getByRole("button", { name: "View details for Quick notes", exact: true }).click();
 		await manager.getByRole("button", { name: "Open", exact: true }).click();
 		const notes = page.frameLocator('iframe[title="Quick notes: Quick notes"]');
 		await expect(notes.locator("textarea")).toBeVisible();

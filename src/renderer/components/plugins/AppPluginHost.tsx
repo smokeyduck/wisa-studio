@@ -1,7 +1,10 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { ExternalLink, Puzzle, X } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AppPluginDraft, AppPluginDraftSnapshot } from "../../../shared/app-plugin-authoring";
 import type { AppPluginContext } from "../../../shared/app-plugin-sdk";
 import {
+	type AppPluginCommunityEntry,
+	type AppPluginManifest,
 	type AppPluginSurface,
 	appPluginSurfaceUrl,
 	type InstalledAppPlugin,
@@ -10,7 +13,11 @@ import {
 import { useLang, useT } from "../../lib/i18n";
 import { subscribeAppPlugins, useAppPluginsStore } from "../../stores/app-plugins";
 import { useTabsStore } from "../../stores/tabs";
+import { toast } from "../../stores/toast";
 import { activeWorkspacePage, useUiStore } from "../../stores/ui";
+import { Button } from "../common/Button";
+import { CatalogCard } from "../common/CatalogCard";
+import { Tabs } from "../common/Tabs";
 import { type AppPluginBridge, createAppPluginBridge } from "./app-plugin-bridge";
 
 const buttonClass = "omp-pressable rounded-lg px-3 py-2 text-sm text-left hover:bg-white/5 disabled:opacity-50";
@@ -182,125 +189,376 @@ function AppPluginDrafts({ tabId }: { tabId: string }) {
 	);
 }
 
+function AppPluginDetails({
+	id,
+	manifest,
+	githubUrl,
+	children,
+	open,
+	onClose,
+}: {
+	id: string;
+	manifest: AppPluginManifest;
+	githubUrl?: string;
+	children: ReactNode;
+	open?: (surfaceId: string) => void;
+	onClose: () => void;
+}) {
+	const t = useT();
+	const heading = useRef<HTMLHeadingElement>(null);
+	const closeLabel = t("appPlugins.closeDetails");
+	useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+	return (
+		<aside
+			id={id}
+			aria-labelledby={`${id}-title`}
+			className="flex w-[min(48%,24rem)] min-w-0 shrink-0 flex-col border-s border-(--omp-border-muted) bg-(--omp-bg-primary)"
+			onKeyDown={event => {
+				if (event.key !== "Escape" || event.defaultPrevented) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onClose();
+			}}
+		>
+			<header className="flex shrink-0 items-start justify-between gap-2 border-b border-(--omp-border-muted) px-4 py-3">
+				<h2
+					id={`${id}-title`}
+					ref={heading}
+					tabIndex={-1}
+					className="min-w-0 break-words pt-1 text-base font-semibold"
+				>
+					{manifest.name}
+				</h2>
+				<button
+					type="button"
+					aria-label={closeLabel}
+					title={closeLabel}
+					className="grid size-8 shrink-0 place-items-center rounded-lg text-(--omp-text) hover:bg-(--omp-selected-bg) focus-visible:outline-2 focus-visible:outline-(--omp-accent)"
+					onClick={onClose}
+				>
+					<X aria-hidden="true" size={16} />
+				</button>
+			</header>
+			<div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4">
+				<p className="break-words text-sm text-(--omp-text-secondary)">{manifest.description}</p>
+				<div className="mt-4 flex flex-wrap items-center gap-2">
+					{children}
+					{githubUrl && (
+						<Button
+							icon={<ExternalLink aria-hidden="true" size={14} />}
+							onClick={() =>
+								void window.omp.system
+									.openExternal(githubUrl)
+									.catch(error =>
+										toast({ variant: "error", title: t("appPlugins.failed"), message: String(error) }),
+									)
+							}
+						>
+							{t("appPlugins.viewGitHub")}
+						</Button>
+					)}
+				</div>
+				<dl className="my-4 grid gap-3 text-sm">
+					<div>
+						<dt className="text-xs text-(--omp-text-secondary)">{t("appPlugins.version")}</dt>
+						<dd className="break-words">
+							{manifest.version} · {manifest.id}
+						</dd>
+					</div>
+					{manifest.author && (
+						<div>
+							<dt className="text-xs text-(--omp-text-secondary)">{t("appPlugins.author")}</dt>
+							<dd className="break-words">{manifest.author}</dd>
+						</div>
+					)}
+					<div>
+						<dt className="text-xs text-(--omp-text-secondary)">{t("appPlugins.permissions")}</dt>
+						<dd className="break-all">
+							{manifest.permissions?.network?.length ? (
+								<ul>
+									{manifest.permissions.network.map(origin => (
+										<li key={origin}>
+											<code>{origin}</code>
+										</li>
+									))}
+								</ul>
+							) : (
+								t("appPlugins.networkNone")
+							)}
+						</dd>
+					</div>
+				</dl>
+				<p className="text-xs text-(--omp-text-secondary)">{t("appPlugins.storageWarning")}</p>
+				<h3 className="mt-4 text-sm font-medium">{t("appPlugins.surfaces")}</h3>
+				<ul className="mt-2 grid gap-2">
+					{manifest.contributes.map(surface => (
+						<li key={surface.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+							<span className="min-w-0 break-words">
+								{surface.title}{" "}
+								<code className="text-xs text-(--omp-text-secondary)">
+									{surface.kind}
+									{surface.kind === "component" ? ` · ${surface.slot}` : ""}
+								</code>
+							</span>
+							{open && surface.kind !== "component" && (
+								<Button size="sm" onClick={() => open(surface.id)}>
+									{t("appPlugins.open")}
+								</Button>
+							)}
+						</li>
+					))}
+				</ul>
+			</div>
+		</aside>
+	);
+}
+
 function AppPluginManager() {
 	const t = useT();
 	const { plugins, loading, error, run, managerTabId } = useAppPluginsStore();
+	const [tab, setTab] = useState<"installed" | "community">("installed");
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [community, setCommunity] = useState<AppPluginCommunityEntry[] | null>(null);
+	const [communityError, setCommunityError] = useState<string | null>(null);
+	const [showGitHub, setShowGitHub] = useState(false);
+	const githubUrl = useRef<HTMLInputElement>(null);
+	const detailsId = useId();
+	const detailsTrigger = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (showGitHub) githubUrl.current?.focus();
+	}, [showGitHub]);
+	useEffect(() => {
+		let current = true;
+		void window.omp.appPlugins.listCommunity().then(
+			entries => {
+				if (current) setCommunity(entries);
+			},
+			cause => {
+				if (current) setCommunityError(String(cause));
+			},
+		);
+		return () => {
+			current = false;
+		};
+	}, []);
+	const installed = plugins.find(plugin => plugin.manifest.id === selectedId);
+	const communityEntry = community?.find(item => item.manifest.id === selectedId);
+	const selected = tab === "community" ? communityEntry?.manifest : installed?.manifest;
+	const install = (id: string) => void run(() => window.omp.appPlugins.installCommunity(id));
+	const installedLabel = t("skills.tab.installed");
+	const communityLabel = t("skills.tab.community");
+	const installLabel = t("marketplace.install");
+	const catalog = tab === "community" ? (community ?? []) : plugins;
+	function closeDetails() {
+		setSelectedId(null);
+		detailsTrigger.current?.focus({ preventScroll: true });
+		detailsTrigger.current = null;
+	}
+	function changeTab(id: string) {
+		if (id === tab || (id !== "installed" && id !== "community")) return;
+		setTab(id);
+		setSelectedId(null);
+		detailsTrigger.current = null;
+	}
 	return (
-		<section className="app-plugin-manager h-full min-h-0 overflow-auto p-6" aria-label={t("appPlugins.title")}>
-			<header className="mb-6 flex items-start justify-between gap-4">
-				<div>
-					<h1 className="text-xl font-semibold">{t("appPlugins.title")}</h1>
-					<p className="mt-2 text-sm text-[var(--omp-text-secondary)]">{t("appPlugins.description")}</p>
+		<section className="app-plugin-manager flex h-full min-h-0 overflow-hidden" aria-label={t("appPlugins.title")}>
+			<div className="min-w-0 flex-1 overflow-auto p-4 sm:p-6">
+				<header className="mb-4 flex flex-wrap items-start justify-between gap-3">
+					<div>
+						<h1 className="text-xl font-semibold">{t("appPlugins.title")}</h1>
+						<p className="mt-2 text-sm text-[var(--omp-text-secondary)]">{t("appPlugins.description")}</p>
+					</div>
+					<button type="button" className={buttonClass} onClick={() => useAppPluginsStore.getState().close()}>
+						{t("appPlugins.close")}
+					</button>
+				</header>
+				<Tabs
+					activeId={tab}
+					ariaLabel={t("appPlugins.title")}
+					className="mb-4"
+					onChange={changeTab}
+					tabs={[
+						{ id: "installed", label: installedLabel, badge: plugins.length },
+						{ id: "community", label: communityLabel, badge: community?.length },
+					]}
+				/>
+				<div className="mb-4 flex flex-wrap gap-2">
+					<button
+						type="button"
+						className={buttonClass}
+						disabled={loading}
+						onClick={() => void run(() => window.omp.appPlugins.importPlugin())}
+					>
+						{t("appPlugins.import")}
+					</button>
+					<button
+						type="button"
+						className={buttonClass}
+						disabled={loading}
+						aria-expanded={showGitHub}
+						aria-controls="app-plugin-github-import"
+						onClick={() => setShowGitHub(open => !open)}
+					>
+						{t("appPlugins.importGitHub")}
+					</button>
+					<button
+						type="button"
+						className={buttonClass}
+						disabled={loading}
+						onClick={() => void run(() => window.omp.appPlugins.list())}
+					>
+						{t("appPlugins.reload")}
+					</button>
 				</div>
-				<button type="button" className={buttonClass} onClick={() => useAppPluginsStore.getState().close()}>
-					{t("appPlugins.close")}
-				</button>
-			</header>
-			<div className="mb-4 flex gap-2">
-				<button
-					type="button"
-					className={buttonClass}
-					disabled={loading}
-					onClick={() => void run(() => window.omp.appPlugins.importPlugin())}
-				>
-					{t("appPlugins.import")}
-				</button>
-				<button
-					type="button"
-					className={buttonClass}
-					disabled={loading}
-					onClick={() => void run(() => window.omp.appPlugins.list())}
-				>
-					{t("appPlugins.reload")}
-				</button>
-			</div>
-			{loading && <p role="status">{t("appPlugins.loading")}</p>}
-			{error && (
-				<p role="alert" className="mb-4 text-[var(--omp-error)]">
-					{t("appPlugins.failed")}: {error}
-				</p>
-			)}
-			{managerTabId && <AppPluginDrafts key={managerTabId} tabId={managerTabId} />}
-			{plugins.length === 0 && <p>{t("appPlugins.empty")}</p>}
-			<div className="flex flex-col gap-4">
-				{plugins.map(plugin => (
-					<article key={plugin.manifest.id} className="rounded-xl border border-[var(--omp-border)] p-4">
-						<h2 className="font-semibold">{plugin.manifest.name}</h2>
-						<p className="mt-1 text-sm">{plugin.manifest.description}</p>
-						<dl className="my-3 text-sm text-[var(--omp-text-secondary)]">
-							<dt>{t("appPlugins.version")}</dt>
-							<dd>
-								{plugin.manifest.version} · {plugin.manifest.id}
-							</dd>
-							{plugin.manifest.author && (
-								<>
-									<dt>{t("appPlugins.author")}</dt>
-									<dd>{plugin.manifest.author}</dd>
-								</>
-							)}
-							<dt className="mt-2">{t("appPlugins.permissions")}</dt>
-							<dd>
-								{plugin.manifest.permissions?.network?.length ? (
-									<ul>
-										{plugin.manifest.permissions.network.map(origin => (
-											<li key={origin}>
-												<code>{origin}</code>
-											</li>
-										))}
-									</ul>
-								) : (
-									t("appPlugins.networkNone")
-								)}
-							</dd>
-						</dl>
-						<p className="text-xs text-[var(--omp-text-secondary)]">{t("appPlugins.storageWarning")}</p>
-						<h3 className="mt-4 text-sm font-medium">{t("appPlugins.surfaces")}</h3>
-						<ul className="my-2">
-							{plugin.manifest.contributes.map(surface => (
-								<li key={surface.id} className="flex items-center justify-between gap-3 text-sm">
-									<span>
-										{surface.title}{" "}
-										<code className="text-xs text-[var(--omp-text-secondary)]">
-											{surface.kind}
-											{surface.kind === "component" ? ` · ${surface.slot}` : ""}
-										</code>
-									</span>
-									{surface.kind !== "component" && (
-										<button
-											type="button"
-											className={buttonClass}
-											disabled={!plugin.enabled || loading}
-											onClick={() => openSurface(plugin.manifest.id, surface.id)}
-										>
-											{t("appPlugins.open")}
-										</button>
-									)}
-								</li>
-							))}
-						</ul>
-						<div className="flex gap-2">
-							<button
-								type="button"
-								className={buttonClass}
+				{showGitHub && (
+					<form
+						id="app-plugin-github-import"
+						className="mb-4 rounded-xl border border-(--omp-border) p-4"
+						onSubmit={event => {
+							event.preventDefault();
+							const url = githubUrl.current?.value.trim();
+							if (url) void run(() => window.omp.appPlugins.importGitHub(url));
+						}}
+					>
+						<label htmlFor="app-plugin-github-url" className="text-sm font-medium">
+							{t("appPlugins.githubUrl")}
+						</label>
+						<div className="mt-2 flex flex-wrap items-center gap-2">
+							<input
+								id="app-plugin-github-url"
+								ref={githubUrl}
+								type="url"
+								required
 								disabled={loading}
-								onClick={() =>
-									void run(() => window.omp.appPlugins.setEnabled(plugin.manifest.id, !plugin.enabled))
-								}
-							>
-								{t(plugin.enabled ? "appPlugins.disable" : "appPlugins.enable")}
-							</button>
-							<button
-								type="button"
-								className={buttonClass}
-								disabled={loading}
-								onClick={() => void run(() => window.omp.appPlugins.remove(plugin.manifest.id))}
-							>
-								{t("appPlugins.remove")}
+								maxLength={2048}
+								spellCheck={false}
+								placeholder="https://github.com/owner/repo"
+								aria-describedby="app-plugin-github-hint"
+								className="min-w-0 flex-[1_1_15rem] rounded-lg border border-(--omp-input-border) bg-(--omp-input-bg) px-3 py-2 text-sm focus:border-(--omp-input-focus-border) focus:outline-none"
+							/>
+							<button type="submit" className={buttonClass} disabled={loading}>
+								{t("appPlugins.githubReview")}
 							</button>
 						</div>
-					</article>
-				))}
+						<p id="app-plugin-github-hint" className="mt-2 text-xs text-(--omp-text-secondary)">
+							{t("appPlugins.githubHint")}
+						</p>
+					</form>
+				)}
+				{loading && <p role="status">{t("appPlugins.loading")}</p>}
+				{error && (
+					<p role="alert" className="mb-4 text-[var(--omp-error)]">
+						{t("appPlugins.failed")}: {error}
+					</p>
+				)}
+				{tab === "community" && communityError && (
+					<p role="alert" className="text-sm text-(--omp-error)">
+						{t("appPlugins.failed")}: {communityError}
+					</p>
+				)}
+				{tab === "community" && !community && !communityError && <p role="status">{t("appPlugins.loading")}</p>}
+				{tab === "installed" && !loading && plugins.length === 0 && (
+					<div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-(--omp-border) p-4 text-sm">
+						<p className="text-(--omp-text-secondary)">{t("appPlugins.empty")}</p>
+						<Button size="sm" onClick={() => changeTab("community")}>
+							{communityLabel}
+						</Button>
+					</div>
+				)}
+				{catalog.length > 0 && (
+					<div className="mb-5 grid grid-cols-[repeat(auto-fill,minmax(min(14rem,100%),14rem))] gap-4">
+						{catalog.map(({ manifest }) => {
+							const item = plugins.find(plugin => plugin.manifest.id === manifest.id);
+							return (
+								<div key={manifest.id} className="min-w-0">
+									<CatalogCard
+										square
+										title={manifest.name}
+										byline={manifest.author}
+										description={manifest.description}
+										metadata={<span className="font-mono tabular-nums">{manifest.version}</span>}
+										logo={
+											<span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-(--omp-accent-soft) text-(--omp-accent)">
+												<Puzzle aria-hidden="true" size={18} />
+											</span>
+										}
+										openLabel={t("appPlugins.openDetails", { name: manifest.name })}
+										detailsPanel={{ id: detailsId, expanded: selected?.id === manifest.id }}
+										onOpen={trigger => {
+											if (selected?.id === manifest.id) {
+												closeDetails();
+											} else {
+												detailsTrigger.current = trigger;
+												setSelectedId(manifest.id);
+											}
+										}}
+										install={
+											item
+												? tab === "installed"
+													? {
+															unavailable: true,
+															label: t(
+																item.enabled ? "appPlugins.statusEnabled" : "appPlugins.statusDisabled",
+															),
+														}
+													: { installed: true, label: installedLabel }
+												: {
+														installed: false,
+														label: installLabel,
+														disabled: loading,
+														onClick: () => install(manifest.id),
+													}
+										}
+									/>
+								</div>
+							);
+						})}
+					</div>
+				)}
+				{tab === "installed" && managerTabId && <AppPluginDrafts key={managerTabId} tabId={managerTabId} />}
 			</div>
+			{selected && (
+				<AppPluginDetails
+					key={`${tab}:${selected.id}`}
+					id={detailsId}
+					onClose={closeDetails}
+					manifest={selected}
+					githubUrl={tab === "community" ? communityEntry?.githubUrl : undefined}
+					open={
+						tab === "installed" && installed?.enabled && !loading ? id => openSurface(selected.id, id) : undefined
+					}
+				>
+					{tab === "community" ? (
+						installed ? (
+							<Button onClick={() => setTab("installed")}>{installedLabel}</Button>
+						) : (
+							<Button variant="primary" disabled={loading} onClick={() => install(selected.id)}>
+								{installLabel}
+							</Button>
+						)
+					) : (
+						installed && (
+							<>
+								<Button
+									disabled={loading}
+									onClick={() =>
+										void run(() => window.omp.appPlugins.setEnabled(selected.id, !installed.enabled))
+									}
+								>
+									{t(installed.enabled ? "appPlugins.disable" : "appPlugins.enable")}
+								</Button>
+								<Button
+									disabled={loading}
+									variant="ghost"
+									onClick={() => void run(() => window.omp.appPlugins.remove(selected.id))}
+								>
+									{t("appPlugins.remove")}
+								</Button>
+							</>
+						)
+					)}
+				</AppPluginDetails>
+			)}
 		</section>
 	);
 }

@@ -2,28 +2,21 @@
  * Session tab strip, mounted between TitleBar and SidecarBanner. One chip per
  * pooled sidecar tab: session title (or cwd basename; identical untitled
  * labels disambiguate with an index suffix), a slow status signal, the
- * workspace in its tooltip and accessible name, a close × (hidden at the single-tab floor,
- * inline-confirmed while a run is live), and a trailing "+" that opens a
- * fresh session tab in the current cwd.
+ * workspace in its tooltip and accessible name, and a close × (hidden at the
+ * single-tab floor and inline-confirmed while a run is live).
  *
  * gui#30: chips drag to reorder; a split pair is one merged chip whose halves
  * select its tabs; chips shrink to their set minimum width before the strip
- * scrolls (or wraps onto up to three rows), and an "all tabs" list reaches
- * whatever is out of view.
+ * scrolls or wraps onto up to three rows.
  */
 
 import {
 	Check,
-	ChevronDown,
 	Columns2,
 	GitBranch,
-	GitBranchPlus,
 	MessageCircle,
-	MessageCirclePlus,
 	MessageCircleQuestion,
-	MoreHorizontal,
 	PanelRight,
-	Plus,
 	Rows2,
 	SplitSquareHorizontal,
 	Unlink,
@@ -45,7 +38,7 @@ import { useAwaitingConfirmationTabIds } from "../../hooks/use-awaiting-confirma
 import { useSessionList } from "../../hooks/use-session-list";
 import { basename, cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import { actionChords, KEYMAP_ACTION_BY_ID, onEscape } from "../../lib/keymap";
+import { onEscape } from "../../lib/keymap";
 import { sessionHasContent } from "../../lib/session-title";
 import { isSubagentSession } from "../../lib/session-tree";
 import { scrollStripOnWheel } from "../../lib/strip-scroll";
@@ -70,14 +63,13 @@ import {
 	type TabUnit,
 	tabDisplayTitle,
 	tabUnits,
-	unitFocusTabId,
 	useTabsStore,
 	visibleTabIds,
 } from "../../stores/tabs";
-import { type TabWidth, useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
+import { type TabWidth, useUiStore } from "../../stores/ui";
 import { isWorkCwd, useDefaultWorkspace } from "../../stores/workspace-mode";
 import { anchorFromEvent, ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
-import { type TabSearchEntry, TabSearchMenu } from "./TabSearchMenu";
+import { TabSearchMenu } from "./TabSearchMenu";
 
 /** Auto-cancel window for the armed close confirm (injectable for tests). */
 const CONFIRM_CLOSE_MS = 3000;
@@ -164,7 +156,6 @@ function TabChip({
 			aria-selected={selected}
 			tabIndex={active ? 0 : -1}
 			data-needs-reply={needsReply || undefined}
-			data-tab-unit={paired ? undefined : ""}
 			{...dropProps}
 			onClick={select}
 			onContextMenu={onContextMenu}
@@ -192,9 +183,10 @@ function TabChip({
 			}}
 			title={`${label} - ${workspaceLabel}${tab.worktree ? ` - ${tab.worktree.branch}` : ""}${needsReply ? ` - ${waitingLabel}` : ""}`}
 			className={cx(
-				"no-drag group relative flex shrink cursor-pointer items-center gap-2 overflow-hidden text-omp-md select-none",
+				"no-drag relative flex shrink cursor-pointer items-center gap-2 overflow-hidden text-omp-md select-none",
 				CHIP_WIDTH[width],
-				paired ? "h-7 rounded-md px-2" : "omp-tab-unit h-8 rounded-lg px-3",
+				paired ? "h-7 rounded-md ps-2" : "omp-tab-unit h-8 rounded-lg ps-3",
+				closable ? "pe-1" : "pe-3",
 				needsReply && "omp-tab-attention",
 				selected
 					? "bg-[var(--omp-selected-bg)] font-medium text-[var(--omp-text)]"
@@ -241,7 +233,7 @@ function TabChip({
 			)}
 			{closable &&
 				(confirmingClose ? (
-					<span className="-mr-1 flex shrink-0 items-center gap-0.5">
+					<span className="flex shrink-0 items-center gap-0.5">
 						<button
 							type="button"
 							aria-label={t("common.confirm")}
@@ -281,12 +273,9 @@ function TabChip({
 							if (closeNeedsConfirm) onArmClose();
 							else onConfirmClose();
 						}}
-						className={cx(
-							"omp-pressable -mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[var(--omp-dim)] hover:bg-[var(--omp-bg-primary)] hover:text-[var(--omp-text)]",
-							active ? "flex" : "hidden group-hover:flex",
-						)}
+						className="omp-tab-close flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md"
 					>
-						<X size={11} />
+						<X aria-hidden="true" size={14} />
 					</button>
 				))}
 		</div>
@@ -309,7 +298,6 @@ function PairChip({
 	const PairIcon = unit.group?.axis === "rows" ? Rows2 : Columns2;
 	return (
 		<div
-			data-tab-unit=""
 			data-tab-pair=""
 			{...dropProps}
 			className={cx(
@@ -387,11 +375,10 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 	const armCloseTab = useUiStore(s => s.armCloseTab);
 	const cancelCloseTab = useUiStore(s => s.cancelCloseTab);
 	const [tabMenu, setTabMenu] = useState<{ anchor: ContextMenuAnchor; tabId: string } | null>(null);
-	/** The all-tabs list ("switch"), or the partner picker for one tab's "Split with…". */
-	const [searchMenu, setSearchMenu] = useState<{ anchor: ContextMenuAnchor; pairWith: string | null } | null>(null);
+	const [searchMenu, setSearchMenu] = useState<{ anchor: ContextMenuAnchor; pairWith: string } | null>(null);
 	const [dragTabId, setDragTabId] = useState<string | null>(null);
 	const [dropMark, setDropMark] = useState<{ tabId: string; side: TabDropSide } | null>(null);
-	const [overflow, setOverflow] = useState({ hidden: 0, start: false, end: false });
+	const [overflow, setOverflow] = useState({ start: false, end: false });
 	const tabOrder = useMemo(() => stripTabs.map(tab => tab.id), [stripTabs]);
 	const units = useMemo(() => tabUnits(stripTabs, groups), [stripTabs, groups]);
 	const multiRow = tabRows === "multi";
@@ -417,25 +404,15 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 		return () => window.removeEventListener("omp:tab-drag", onTabDrag);
 	}, []);
 
-	// How many chips are out of view (the all-tabs button's count), and which
-	// ends of the strip fade because more chips lie beyond them.
+	// Fade the ends of the strip where more chips lie beyond the viewport.
 	const measure = useCallback(() => {
 		const strip = stripRef.current;
 		if (!strip) return;
-		const bounds = strip.getBoundingClientRect();
-		let hidden = 0;
-		for (const chip of strip.querySelectorAll<HTMLElement>("[data-tab-unit]")) {
-			const box = chip.getBoundingClientRect();
-			if (box.left < bounds.left - 1 || box.right > bounds.right + 1) hidden++;
-			else if (box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1) hidden++;
-		}
 		const start = multiRow ? strip.scrollTop > 1 : strip.scrollLeft > 1;
 		const end = multiRow
 			? strip.scrollTop + strip.clientHeight < strip.scrollHeight - 1
 			: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
-		setOverflow(current =>
-			current.hidden === hidden && current.start === start && current.end === end ? current : { hidden, start, end },
-		);
+		setOverflow(current => (current.start === start && current.end === end ? current : { start, end }));
 	}, [multiRow]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, width and labels change the strip's extent.
 	useLayoutEffect(measure, [measure, units, tabWidth, sessions]);
@@ -572,7 +549,6 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 		compacting: liveCompacting,
 	};
 	const protectedFromBatchClose = (tab: SessionTab) => tab.worktree != null || tabNeedsCloseConfirm(tab, liveRuntime);
-	const actionTabId = stripTabs.some(tab => tab.id === activeTabId) ? activeTabId : stripTabs[0]?.id;
 
 	/** Reorder drop wiring for one chip (a pair's frame): drop before or after it. */
 	const unitDropProps = (unit: TabUnit): ChipDropProps => {
@@ -659,39 +635,7 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 		/>
 	);
 
-	const searchEntries = (excludeTabId: string | null): TabSearchEntry[] =>
-		excludeTabId
-			? stripTabs
-					.filter(tab => tab.id !== excludeTabId)
-					.map(tab => ({
-						tabId: tab.id,
-						labels: [labelOf(tab)],
-						detail: `${waitingTabIds.includes(tab.id) ? `${t("tabs.needsReply")} - ` : ""}${workspaceOf(tab)}`,
-						current: tab.id === activeTabId,
-					}))
-			: units.flatMap(unit => {
-					const tabId = unit.tabs.find(tab => waitingTabIds.includes(tab.id))?.id ?? unitFocusTabId(unit);
-					if (!tabId) return [];
-					return [
-						{
-							tabId,
-							labels: unit.tabs.map(labelOf),
-							detail: `${unit.tabs.some(tab => waitingTabIds.includes(tab.id)) ? `${t("tabs.needsReply")} - ` : ""}${[...new Set(unit.tabs.map(workspaceOf))].join(" - ")}`,
-							axis: unit.group?.axis,
-							current: unit.tabs.some(tab => tab.id === activeTabId),
-						},
-					];
-				});
-
-	const iconButtonClass =
-		"no-drag omp-pressable flex h-6 shrink-0 items-center justify-center gap-0.5 rounded-lg text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]";
-	const anchorBelow = (element: HTMLElement): ContextMenuAnchor => {
-		const rect = element.getBoundingClientRect();
-		return {
-			x: Number.isFinite(rect.left) ? rect.left : 8,
-			y: (Number.isFinite(rect.bottom) ? rect.bottom : 40) + 4,
-		};
-	};
+	const partnerAnchor = searchMenu ? stripTabs.find(tab => tab.id === searchMenu.pairWith) : undefined;
 
 	return (
 		<>
@@ -702,7 +646,7 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 					multiRow ? "min-h-11 items-start py-1.5" : "h-11 items-center",
 				)}
 			>
-				{/* Only the chips scroll; tab actions and Review stay reachable. */}
+				{/* Only the chips scroll; attention and Review controls stay reachable. */}
 				<div
 					ref={stripRef}
 					role="tablist"
@@ -760,59 +704,36 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 						</span>
 					</button>
 				)}
-				{stripTabs.length > 1 && (
+				{!split && (
 					<button
 						type="button"
-						aria-label={
-							overflow.hidden > 0 ? t("tabs.allTabsHidden", { count: overflow.hidden }) : t("tabs.allTabs")
-						}
-						title={overflow.hidden > 0 ? t("tabs.allTabsHidden", { count: overflow.hidden }) : t("tabs.allTabs")}
-						onClick={event => setSearchMenu({ anchor: anchorBelow(event.currentTarget), pairWith: null })}
-						className={cx(iconButtonClass, overflow.hidden > 0 ? "px-1.5" : "w-6", multiRow && "mt-1")}
+						aria-label={panelLabel}
+						aria-pressed={panelVisible}
+						onClick={togglePanel}
+						title={panelLabel}
+						className="omp-review-toggle no-drag omp-pressable ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg border border-(--omp-border-muted) text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:border-(--omp-border-accent) aria-pressed:bg-(--omp-accent-dim)"
 					>
-						<ChevronDown aria-hidden="true" size={14} />
-						{overflow.hidden > 0 && (
-							<span className="text-omp-xs tabular-nums text-[var(--omp-text)]">{overflow.hidden}</span>
-						)}
+						<PanelRight aria-hidden="true" size={17} />
 					</button>
 				)}
-				{actionTabId && (
-					<button
-						type="button"
-						aria-label={t("tabs.actions")}
-						title={t("tabs.actions")}
-						onClick={event => setTabMenu({ anchor: anchorBelow(event.currentTarget), tabId: actionTabId })}
-						className={cx(iconButtonClass, "w-6", multiRow && "mt-1")}
-					>
-						<MoreHorizontal aria-hidden="true" size={14} />
-					</button>
-				)}
-				<NewTabMenu buttonClass={cx(iconButtonClass, "w-6", multiRow && "mt-1")} />
-				<button
-					type="button"
-					aria-label={panelLabel}
-					aria-pressed={panelVisible}
-					onClick={togglePanel}
-					title={panelLabel}
-					className="omp-review-toggle no-drag omp-pressable ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg border border-(--omp-border-muted) text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:border-(--omp-border-accent) aria-pressed:bg-(--omp-accent-dim)"
-				>
-					<PanelRight aria-hidden="true" size={17} />
-				</button>
 			</div>
-			{searchMenu && (
+			{searchMenu && partnerAnchor && (
 				<TabSearchMenu
 					x={searchMenu.anchor.x}
 					y={searchMenu.anchor.y}
-					title={(() => {
-						const anchorTab = searchMenu.pairWith ? tabs.find(tab => tab.id === searchMenu.pairWith) : undefined;
-						return anchorTab ? t("tabs.pickPartner", { title: labelOf(anchorTab) }) : undefined;
-					})()}
-					entries={searchEntries(searchMenu.pairWith)}
+					title={t("tabs.pickPartner", { title: labelOf(partnerAnchor) })}
+					entries={stripTabs
+						.filter(tab => tab.id !== partnerAnchor.id)
+						.map(tab => ({
+							tabId: tab.id,
+							label: labelOf(tab),
+							detail: `${waitingTabIds.includes(tab.id) ? `${t("tabs.needsReply")} - ` : ""}${workspaceOf(tab)}`,
+							current: tab.id === activeTabId,
+						}))}
 					onClose={() => setSearchMenu(null)}
 					onPick={tabId => {
 						useAppPluginsStore.getState().close();
-						if (searchMenu.pairWith) void splitTab(tabId, "right", searchMenu.pairWith);
-						else void useTabsStore.getState().switchTab(tabId);
+						void splitTab(tabId, "right", partnerAnchor.id);
 					}}
 				/>
 			)}
@@ -921,49 +842,6 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 						/>
 					);
 				})()}
-		</>
-	);
-}
-
-/**
- * New-tab affordance: agent, tool-free chat, and worktree.
- */
-function NewTabMenu({ buttonClass }: { buttonClass: string }) {
-	const t = useT();
-	const openTab = useTabsStore(s => s.openTab);
-	const openWorktreeDialog = useUiStore(s => s.openWorktreeDialog);
-	const keymapOverrides = useEffectiveKeymapOverrides();
-	const [agentChord = ""] = actionChords(KEYMAP_ACTION_BY_ID["tab.new"], keymapOverrides);
-	const [chatChord = ""] = actionChords(KEYMAP_ACTION_BY_ID["tab.newChat"], keymapOverrides);
-	return (
-		<>
-			<button
-				type="button"
-				aria-label={t("tabs.new.agent")}
-				title={t("tabs.new.agentHint", { chord: agentChord })}
-				onClick={() => void useUiStore.getState().openNewAgentTab()}
-				className={buttonClass}
-			>
-				<Plus size={14} />
-			</button>
-			<button
-				type="button"
-				aria-label={t("tabs.new.chat")}
-				title={t("tabs.new.chatHint", { chord: chatChord })}
-				onClick={() => void openTab({ kind: "chat" })}
-				className={buttonClass}
-			>
-				<MessageCirclePlus size={14} />
-			</button>
-			<button
-				type="button"
-				aria-label={t("tabs.new.worktree")}
-				title={t("tabs.new.worktreeHint")}
-				onClick={() => openWorktreeDialog()}
-				className={buttonClass}
-			>
-				<GitBranchPlus size={14} />
-			</button>
 		</>
 	);
 }

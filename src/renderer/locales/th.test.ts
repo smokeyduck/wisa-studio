@@ -31,10 +31,6 @@ describe("Thai locale completeness", () => {
 		for (const [key, value] of Object.entries(en)) {
 			if (/\bMCP\b/.test(value)) expect(th[key], key).toMatch(/\bMCP\b/);
 		}
-		expect(th["tabs.new.agent"]).toContain("Agent");
-		expect(th["tabs.new.chat"]).toContain("Chat");
-		expect(th["tabs.new.agentHint"]).toContain("Agent");
-		expect(th["tabs.new.chatHint"]).toContain("Chat");
 		expect(th["tabs.kind.chat"]).toContain("Chat");
 		expect(th["tabs.kindMismatch"]).toContain("Agent");
 		expect(th["tabs.kindMismatch"]).toContain("Chat");

@@ -41,14 +41,16 @@ function StatefulExecutionGroup({
 	children,
 	failureCount,
 	live,
+	initiallyExpanded,
 	toolCallIds,
 }: {
 	children: ReactNode;
 	failureCount: number;
 	live: boolean;
+	initiallyExpanded: boolean;
 	toolCallIds: string[];
 }) {
-	const [expanded, setExpanded] = useState(false);
+	const [expanded, setExpanded] = useState(initiallyExpanded);
 	return (
 		<ExecutionGroup
 			expanded={expanded}
@@ -68,6 +70,7 @@ async function mount(
 	live = false,
 	children: ReactNode = <div data-testid="details">tool details</div>,
 	failureCount = 0,
+	initiallyExpanded = live,
 ): Promise<void> {
 	container = document.createElement("div") as unknown as HTMLElement;
 	document.body.appendChild(container as never);
@@ -75,7 +78,12 @@ async function mount(
 	await act(async () => {
 		root.render(
 			<I18nProvider>
-				<StatefulExecutionGroup failureCount={failureCount} live={live} toolCallIds={toolCallIds}>
+				<StatefulExecutionGroup
+					failureCount={failureCount}
+					initiallyExpanded={initiallyExpanded}
+					live={live}
+					toolCallIds={toolCallIds}
+				>
 					{children}
 				</StatefulExecutionGroup>
 			</I18nProvider>,
@@ -145,7 +153,7 @@ describe("ExecutionGroup", () => {
 				["new", { ...toolEntry("running"), toolName: "grep", args: { pattern: "transcriptDetail" } }],
 			]),
 		});
-		await mount(["old", "done", "broken", "new"]);
+		await mount(["old", "done", "broken", "new"], false, undefined, 0, true);
 		expect(container.querySelector(".omp-execution-group-header")?.getAttribute("aria-expanded")).toBe("true");
 		await act(async () => container.querySelector<HTMLButtonElement>(".omp-execution-group-header")?.click());
 		await act(async () => {
@@ -178,9 +186,9 @@ describe("ExecutionGroup", () => {
 		expect(container.querySelector('[data-status="interrupted"]')?.textContent).toContain("long-running-check");
 	});
 
-	it("opens active work, respects manual toggles within the phase, and closes on completion", async () => {
+	it("keeps the reader's disclosure choice when individual tool statuses change", async () => {
 		useToolsStore.setState({ activeTools: new Map([["tool-1", toolEntry("running")]]) });
-		await mount(["tool-1"]);
+		await mount(["tool-1"], false, undefined, 0, true);
 		const header = () => container.querySelector<HTMLButtonElement>(".omp-execution-group-header")!;
 		expect(header().getAttribute("aria-expanded")).toBe("true");
 		expect(container.querySelector('[data-testid="details"]')).not.toBeNull();
@@ -199,59 +207,19 @@ describe("ExecutionGroup", () => {
 		await act(async () => {
 			useToolsStore.setState({ activeTools: new Map([["tool-1", toolEntry("done")]]) });
 		});
-		expect(header().getAttribute("aria-expanded")).toBe("false");
-		await act(async () => {
-			const { promise, resolve } = Promise.withResolvers<void>();
-			setTimeout(resolve, OVERLAY_EXIT_MS + 40);
-			await promise;
-		});
-		expect(container.querySelector('[data-testid="details"]')).toBeNull();
-
-		await act(async () => header().click());
-		expect(container.querySelector('[data-testid="details"]')).not.toBeNull();
-		await act(async () => {
-			useToolsStore.setState({
-				activeTools: new Map([["tool-1", { ...toolEntry("done"), result: "late result" }]]),
-			});
-		});
 		expect(header().getAttribute("aria-expanded")).toBe("true");
+		expect(container.querySelector('[role="status"]')?.textContent).toContain("complete");
 	});
 
-	it.each(["error", "aborted"] as const)("closes active details when work ends as %s", async status => {
+	it.each(["error", "aborted"] as const)("reports %s without taking over the disclosure", async status => {
 		useToolsStore.setState({ activeTools: new Map([["tool-1", toolEntry("running")]]) });
-		await mount(["tool-1"]);
+		await mount(["tool-1"], false, undefined, 0, true);
 		expect(container.querySelector(".omp-execution-group-header")?.getAttribute("aria-expanded")).toBe("true");
 		await act(async () => {
 			useToolsStore.setState({ activeTools: new Map([["tool-1", toolEntry(status, status === "error")]]) });
 		});
-		expect(container.querySelector(".omp-execution-group-header")?.getAttribute("aria-expanded")).toBe("false");
-		expect(container.querySelector(`[data-state="${status === "error" ? "failed" : "interrupted"}"]`)).not.toBeNull();
-	});
-
-	it("opens a remounted live group and closes when its live phase ends without tool calls", async () => {
-		await mount([], true);
-		await act(async () => container.querySelector<HTMLButtonElement>(".omp-execution-group-header")?.click());
-		expect(container.querySelector(".omp-execution-group-header")?.getAttribute("aria-expanded")).toBe("false");
-		await act(async () => {
-			root.render(
-				<I18nProvider>
-					<StatefulExecutionGroup key="remounted" failureCount={0} live={true} toolCallIds={[]}>
-						<div data-testid="details">tool details</div>
-					</StatefulExecutionGroup>
-				</I18nProvider>,
-			);
-		});
 		expect(container.querySelector(".omp-execution-group-header")?.getAttribute("aria-expanded")).toBe("true");
-		await act(async () => {
-			root.render(
-				<I18nProvider>
-					<StatefulExecutionGroup key="remounted" failureCount={0} live={false} toolCallIds={[]}>
-						<div data-testid="details">tool details</div>
-					</StatefulExecutionGroup>
-				</I18nProvider>,
-			);
-		});
-		expect(container.querySelector(".omp-execution-group-header")?.getAttribute("aria-expanded")).toBe("false");
+		expect(container.querySelector(`[data-state="${status === "error" ? "failed" : "interrupted"}"]`)).not.toBeNull();
 	});
 
 	it("keeps one animated status for a live group while running child steps remain visible", async () => {

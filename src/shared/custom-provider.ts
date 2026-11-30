@@ -2,7 +2,11 @@
  * Rules for models.yml provider entries that both the main process (which
  * writes the file) and the renderer form (which validates before saving) apply.
  */
-import { CUSTOM_PROVIDER_APIS, type CustomProviderApi } from "./ipc-types";
+import { CUSTOM_MEDIA_APIS, CUSTOM_PROVIDER_APIS, type CustomProviderApi } from "./ipc-types";
+
+export function isMediaModelApi(api: unknown): api is (typeof CUSTOM_MEDIA_APIS)[number] {
+	return CUSTOM_MEDIA_APIS.some(candidate => candidate === api);
+}
 
 /** Family defaults are a Wisa gateway contract, never a generic vendor heuristic. */
 export function isWisaGateway(provider: string, baseUrl: string): boolean {

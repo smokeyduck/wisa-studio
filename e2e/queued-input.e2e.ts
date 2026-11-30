@@ -4,11 +4,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcCommand } from "../src/shared/rpc-types";
 
 test("queued logs stay bounded and both send shortcuts reduce wire input", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-queued-input-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	const record = path.join(profile, "commands.jsonl");
 	await fs.mkdir(userData, { recursive: true });
 	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));

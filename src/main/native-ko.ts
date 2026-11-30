@@ -6,6 +6,13 @@ export const KO_MAIN_TEXT: Record<MainTextKey, string> = {
 	"appPlugins.importTitle": "Wisa 플러그인 가져오기",
 	"appPlugins.confirmTitle": "Wisa — 플러그인 권한",
 	"appPlugins.installMessage": "{name}을(를) 설치하고 사용할까요?",
+	"appPlugins.installDisabledMessage": "{name}을(를) 활성화하지 않고 설치할까요?",
+	"appPlugins.installDisabled": "활성화하지 않고 설치",
+	"appPlugins.githubInvalidUrl": "GitHub 저장소의 HTTPS URL 또는 .wisa-app-plugin.json 파일이나 릴리스 자산의 링크를 입력하세요.",
+	"appPlugins.githubNotFound":
+		"이 GitHub 위치에서 Wisa 플러그인 패키지를 찾지 못했습니다. 프로젝트의 README를 확인하세요. MCP를 제공하는 프로젝트는 별도의 MCP 설정 안내를 따르세요.",
+	"appPlugins.githubDownloadFailed": "GitHub 패키지를 다운로드하지 못했습니다(8 MiB 제한).",
+	"appPlugins.githubInvalidPackage": "유효한 Wisa 플러그인 패키지 파일이 아닙니다.",
 	"appPlugins.installDetail":
 		"작성자(자체 신고): {author}\n버전: {version}\n인터페이스 위치:\n{surfaces}\n\n허용할 네트워크 출처:\n{origins}\n\n플러그인은 Wisa 인터페이스와 격리되며 에이전트 인증 정보, 파일, 셸 명령에 접근할 수 없습니다. 위 출처로 데이터를 전송할 수 있습니다. 플러그인 저장 데이터는 암호화되지 않습니다. 업데이트는 설치된 버전을 대체하며 다시 승인이 필요합니다. 신뢰하는 소스만 설치하세요.",
 	"appPlugins.install": "설치 및 사용",

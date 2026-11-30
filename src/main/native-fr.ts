@@ -6,6 +6,14 @@ export const FR_MAIN_TEXT: Record<MainTextKey, string> = {
 	"appPlugins.importTitle": "Importer un plugin Wisa",
 	"appPlugins.confirmTitle": "Wisa — Autorisations du plugin",
 	"appPlugins.installMessage": "Installer et activer {name} ?",
+	"appPlugins.installDisabledMessage": "Installer {name} sans l’activer ?",
+	"appPlugins.installDisabled": "Installer sans activer",
+	"appPlugins.githubInvalidUrl":
+		"Saisissez l’URL HTTPS d’un dépôt GitHub ou un lien vers un fichier .wisa-app-plugin.json dans un dépôt ou une version publiée.",
+	"appPlugins.githubNotFound":
+		"Aucun paquet de plugin Wisa n’a été trouvé à cet emplacement GitHub. Consultez le README du projet. S’il propose MCP, suivez ses instructions de configuration séparées.",
+	"appPlugins.githubDownloadFailed": "Impossible de télécharger le paquet GitHub (limite de 8 Mio).",
+	"appPlugins.githubInvalidPackage": "Ce fichier n’est pas un paquet de plugin Wisa valide.",
 	"appPlugins.installDetail":
 		"Auteur (autodéclaré) : {author}\nVersion : {version}\nEmplacements :\n{surfaces}\n\nOrigines réseau autorisées :\n{origins}\n\nCe plugin est isolé de l’interface Wisa et ne peut accéder aux identifiants de l’agent, aux fichiers ni aux commandes système. Il peut envoyer des données aux origines indiquées. Ses données ne sont pas chiffrées. Une mise à jour remplace la version installée et nécessite une nouvelle approbation. N’installez que des sources fiables.",
 	"appPlugins.install": "Installer et activer",

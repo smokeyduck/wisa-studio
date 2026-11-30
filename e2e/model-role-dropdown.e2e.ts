@@ -4,10 +4,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 test("long model-role dropdowns flip upward and stay inside a short scrolling page", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-role-dropdown-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(project)]);
 	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));

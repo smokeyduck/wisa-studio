@@ -8,6 +8,7 @@
  * are not lost: audio heard before the model is ready is held and sent once it is. A model
  * that must be downloaded first closes the microphone until it is ready instead.
  */
+import type { Language } from "../../shared/languages";
 import type { RpcDictationFrame, RpcDictationStartResult, RpcResponse } from "../../shared/rpc-types";
 import { describeError } from "./errors";
 
@@ -50,7 +51,7 @@ export interface MicCapture {
 export type OpenMic = (onChunk: (pcm: Int16Array, level: number) => void) => Promise<MicCapture>;
 
 export interface DictationRpc {
-	dictationStart(): Promise<RpcResponse>;
+	dictationStart(language?: string): Promise<RpcResponse>;
 	dictationAudio(pcm16Base64: string): Promise<RpcResponse>;
 	dictationStop(): Promise<RpcResponse>;
 	dictationCancel(): Promise<RpcResponse>;
@@ -58,6 +59,7 @@ export interface DictationRpc {
 
 export interface DictationDeps {
 	rpc: DictationRpc;
+	language: Language;
 	/** This tab's dictation frames; returns the unsubscribe. */
 	subscribe(listener: (frame: RpcDictationFrame) => void): () => void;
 	openMic: OpenMic;
@@ -109,7 +111,7 @@ export class DictationSession {
 	start(): void {
 		this.#emit();
 		this.#openMic();
-		void this.#deps.rpc.dictationStart().then(
+		void this.#deps.rpc.dictationStart(this.#deps.language).then(
 			response => {
 				if (this.#ended) return;
 				if (!response.success) return this.#fail(response.error);

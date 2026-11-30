@@ -586,11 +586,7 @@ export function ThemePickerDialog() {
 					<div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-(--omp-border-muted) px-4 py-3">
 						<span className="min-w-0 basis-full break-words text-omp-sm text-(--omp-dim) sm:basis-auto sm:flex-1">
 							{t("themePicker.custom.hint", {
-								dir: customDir
-									? shortenPath(customDir)
-									: import.meta.env.DEV
-										? "~/.wisa-studio-dev/gui/themes"
-										: "~/.wisa-studio/gui/themes",
+								dir: customDir ? shortenPath(customDir) : "~/.wisa/{studio,dev}/gui/themes",
 							})}
 						</span>
 						<Button size="sm" variant="secondary" onClick={() => openThemeEditor()}>

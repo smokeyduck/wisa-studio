@@ -19,7 +19,6 @@
 	"chat.exec.python",
 	"chat.exec.shell",
 	"chat.thinking.live",
-	"chat.thinking.speed",
 	"cmd.advisor",
 	"cmd.git",
 	"cmd.handoff",

@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { SettingEntry, SettingsSchemaResult } from "../src/shared/rpc-types";
 
 type JsonRecord = Record<string, unknown>;
@@ -639,14 +640,11 @@ async function mutateEntry(
 	}
 }
 
-async function launchAuditApp(
-	profile: string,
-	project: string,
-	desktop: string,
-	agent: string,
-): Promise<ElectronApplication> {
+async function launchAuditApp(profile: string, project: string): Promise<ElectronApplication> {
+	const { userData } = appProfilePaths(profile, false);
+	await fs.mkdir(userData, { recursive: true });
 	await fs.writeFile(
-		path.join(desktop, "prefs.json"),
+		path.join(userData, "prefs.json"),
 		JSON.stringify({
 			language: "en",
 			firstRunComplete: true,
@@ -655,16 +653,13 @@ async function launchAuditApp(
 	);
 	const env = {
 		...process.env,
-		PI_CODING_AGENT_DIR: agent,
-		PI_CONFIG_DIR: path.relative(os.homedir(), profile),
-		OMP_PROFILE: "",
-		PI_PROFILE: "",
+		WISA_PROFILE_ROOT: profile,
 		OMP_BUNDLED_OMP: path.resolve("resources/omp"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 	Reflect.deleteProperty(env, "OMP_SIDECAR");
 	return electron.launch({
-		args: [path.resolve("out/main/index.js"), project, `--user-data-dir=${desktop}`],
+		args: [path.resolve("out/main/index.js"), project],
 		env,
 	});
 }
@@ -673,9 +668,7 @@ test("deep GUI audit: settings rows, nested controls, and command discoverabilit
 	test.setTimeout(600_000);
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-deep-audit-"));
 	const project = path.join(profile, "project");
-	const desktop = path.join(profile, "desktop");
-	const agent = path.join(profile, "agent");
-	await Promise.all([fs.mkdir(project), fs.mkdir(desktop), fs.mkdir(agent)]);
+	await fs.mkdir(project);
 	await fs.writeFile(path.join(project, "README.md"), "# GUI deep audit\n");
 	const evidence: DeepAuditEvidence = {
 		startedAt: new Date().toISOString(),
@@ -699,7 +692,7 @@ test("deep GUI audit: settings rows, nested controls, and command discoverabilit
 	};
 	let app: ElectronApplication | null = null;
 	try {
-		app = await launchAuditApp(profile, project, desktop, agent);
+		app = await launchAuditApp(profile, project);
 		const page = await app.firstWindow();
 		await expect
 			.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status, { timeout: 90_000 })

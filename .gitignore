@@ -13,9 +13,8 @@ dist/
 resources/omp
 resources/omp.*
 
-# Generated offline Browser Use payload and its temporary staging directory
+# Local output left by older offline Browser Use builds; not packaged.
 /resources/browser-use/
-/resources/.browser-use-*/
 
 # Generated universal macOS Notch Island helper
 /resources/notch-island/
@@ -42,5 +41,8 @@ test-results/
 # Local-only tooling state
 .codegraph/
 
-# Local agent state written by an omp session run from this checkout
+# Local agent state written in this checkout; never commit profile credentials.
 .omp/
+.wisa/
+.wisa-studio/
+.wisa-studio-dev/

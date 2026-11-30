@@ -1,4 +1,4 @@
-# Studio registers Browser Use as an OMP host tool. Do not advertise the old
-# Core browser prelude in Studio, including when the Browser Use payload is unavailable.
+# Studio registers its integrated browser as an OMP host tool. Do not advertise
+# the separate Core browser prelude, including when the connector is unavailable.
 browser:
   enabled: false

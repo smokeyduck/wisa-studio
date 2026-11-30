@@ -57,7 +57,7 @@ Phần đọc file, chạy lệnh, sửa mã, gọi tool, MCP và Skills do agen
 - **Cổng WISA:** provider `wisa` được tạo sẵn, xuất hiện đầu tiên trong onboarding.
 - **Bản phát hành:** trỏ về repo này.
 
-Dữ liệu của WISA STUDIO nằm riêng ở `~/.wisa-studio/agent` (không phải `~/.omp`), nên phiên và cấu hình không dùng chung với omp CLI.
+Dữ liệu agent của WISA STUDIO nằm riêng ở `~/.wisa/studio/agent` (không phải `~/.omp`), nên phiên và cấu hình không dùng chung với omp CLI.
 
 ## Giao diện có gì
 
@@ -131,19 +131,13 @@ Vào Cài đặt → Nhà cung cấp → Dịch vụ, chọn **Giọng đọc ti
 
 ### Duyệt web bằng Browser Use
 
-Nhập yêu cầu trong tab Agent, ví dụ: “Dùng `browser_use` mở https://example.com và cho tôi biết tiêu đề trang.” Agent gọi công cụ `browser_use` của OMP; không còn nút quả địa cầu hay cửa sổ Trình duyệt WISA tích hợp.
+Bấm nút quả địa cầu trên thanh tiêu đề để mở [BrowserOS neo](https://www.browseros.com/download), trình duyệt của Agent. Bản Wisa đóng gói tự tải và cài bản chính thức đã xác minh khi mở lần đầu nếu cần. Trên macOS và Windows, Wisa dùng lại BrowserOS neo đã cài; trên Linux, Wisa quản lý bản AppImage riêng, không sửa gói hệ thống. Wisa không đổi trình duyệt mặc định hay ứng dụng mở liên kết. Không còn Marketplace hay ô nhập địa chỉ MCP; inspector vẫn nhớ tab đã chọn qua các lần khởi động lại.
 
-Browser Use luôn chạy bằng cửa sổ trình duyệt đầy đủ, không có chế độ headless; bạn có thể theo dõi và tự thao tác. Kiểm tra gói khi cập nhật cũng mở cửa sổ hiển thị với hồ sơ tạm riêng, rồi đóng sau khi kiểm tra xong.
+Wisa đọc địa chỉ cục bộ do BrowserOS neo công bố và kết nối qua MCP Streamable HTTP tích hợp. Không đoán cổng, không bật remote debugging, không dùng CDP và không chuyển sang trình duyệt khác. Ví dụ: “Dùng `browser_use` mở https://example.com và cho tôi biết tiêu đề trang.” Wisa dùng schema công cụ thật của trình duyệt.
 
-Studio đi kèm gói Python chính thức [Browser Use](https://github.com/browser-use/browser-use) và Chromium cục bộ. Khi agent bắt đầu duyệt, Chromium mở một cửa sổ riêng; bạn có thể bấm, gõ và chuyển tab trực tiếp. Browser Use dùng một hồ sơ bền vững riêng của Studio tại `<userData>/browser-use/profile`, dùng chung giữa các tab Agent tương tác. Cookies, lịch sử, local storage và dữ liệu trình duyệt đã lưu được giữ qua đổi phiên và khởi động lại app. Các tab trình duyệt cũng dùng chung khi app đang chạy; các lệnh phải chạy tuần tự. Studio không nhập hồ sơ Chrome cá nhân hay dữ liệu Trình duyệt WISA cũ, và không xóa hồ sơ này khi đóng phiên. Hồ sơ chứa dữ liệu đăng nhập nhạy cảm: không chia sẻ hoặc commit thư mục này. Chromium dùng mock keychain trên macOS và password-store basic trên Linux như launcher Browser Use chính thức: không coi dữ liệu lưu tại đây là được mã hóa an toàn; cần bảo vệ tài khoản OS và ổ đĩa. Chức năng lưu mật khẩu phụ thuộc Chromium, không phải kho mật khẩu của Studio.
+BrowserOS neo giữ tab, hồ sơ, cookie, localStorage và đăng nhập đã lưu. Wisa không nhập hay di chuyển dữ liệu trình duyệt; thoát Wisa không đóng BrowserOS. Trên macOS và Windows, BrowserOS tự cập nhật. Trên Linux, Wisa kiểm tra bản AppImage mới khi khởi động và định kỳ, rồi cài bản đã xác minh trong nền. Bản mới có hiệu lực khi mở lại trình duyệt.
 
-Nếu máy đã cài Google Chrome, Browser Use ưu tiên executable Chrome chính thức và dùng hồ sơ riêng tại `<userData>/browser-use/chrome-profile`; không kết nối Chrome cá nhân đang mở, không sao chép cookies/mật khẩu và không dùng chung hồ sơ với Chromium đóng gói. Nếu chưa có Chrome, Studio dùng Chromium đi kèm. Có thể chọn rõ bằng `WISA_BROWSER_USE_BROWSER=chrome` hoặc `WISA_BROWSER_USE_BROWSER=chromium` khi mở Studio; chọn Chrome mà chưa cài sẽ báo lỗi, không âm thầm đổi engine sau lỗi đăng nhập. Đổi engine không di chuyển dữ liệu giữa hai hồ sơ. Luồng Google/SSO phải được kiểm chứng bằng đăng nhập thật do người dùng thao tác; kiểm thử local không chứng minh đăng nhập Google thành công.
-
-Agent ưu tiên Browser Use, không bắt buộc dùng độc quyền: có thể chọn Playwright MCP hoặc công cụ khác đang có khi phù hợp, theo quyền được cấp và yêu cầu của bạn. Nhãn “Test Browser” không phải nguyên nhân duy nhất khiến Gmail từ chối: [Google có thể chặn trình duyệt được điều khiển bằng phần mềm](https://support.google.com/accounts/answer/7675428). Hồ sơ bền vững giữ đăng nhập được chấp nhận nhưng không bảo đảm Google cho đăng nhập mới. Không giả mạo trình duyệt hoặc né kiểm tra bảo mật; khi bị chặn, dùng trình duyệt được Google hỗ trợ hoặc kết nối Gmail được cấp quyền riêng.
-
-Studio kiểm tra bản ổn định mới nhất của gói Python Browser Use trên GitHub khi mở app và mỗi ngày app còn chạy. Nếu cài đặt và kiểm thử Chromium thành công, lần mở trình duyệt sau khi trình duyệt hiện tại đã thoát dùng gói mới; trình duyệt đang mở tiếp tục dùng gói cũ. Kiểm thử cập nhật dùng hồ sơ tạm, không chạm hồ sơ đã lưu. Cập nhật này không thay phiên bản Chromium đóng gói; Chromium được cập nhật cùng bản Studio. Không cần cài Python hay tải Chromium ở lần chạy đầu. Nếu mất mạng hoặc bản mới lỗi, Studio giữ nguyên bản đang hoạt động.
-
-Để chạy ngoại tuyến hoặc kiểm thử với phiên bản cố định, mở Studio với `WISA_BROWSER_USE_AUTO_UPDATE=0`. Thiết lập này chỉ tắt cập nhật Browser Use, không tắt công cụ duyệt web.
+Khi cần mật khẩu, passkey, mã xác minh hoặc kiểm tra bảo mật, Agent tạm dừng truy cập và mời bạn thao tác trực tiếp trong BrowserOS. Khi xong, bấm **Tiếp tục Agent** trên thanh tiêu đề Wisa. Agent không thể tự tiếp tục. Website vẫn có thể làm hết hạn phiên đăng nhập hoặc từ chối automation; không trình duyệt nào bảo đảm Google, Apple hay Cloudflare chấp nhận.
 
 ### Plugin mở rộng giao diện Wisa
 
@@ -183,26 +177,34 @@ Mở chức năng nhập dữ liệu, chọn bản xuất chính thức và mở
 
 ## Vị trí dữ liệu và cùng tồn tại
 
-WISA STUDIO giữ dữ liệu riêng và không đọc hay ghi `~/.omp`. Không có di chuyển dữ liệu tự động từ bản cũ.
+Hồ sơ bản cài nằm ở `~/.wisa/studio` trên macOS/Linux và `%USERPROFILE%\.wisa\studio` trên Windows, kể cả bản portable. Hồ sơ phát triển dùng `~/.wisa/dev` hoặc `%USERPROFILE%\.wisa\dev`.
 
-| Dữ liệu | macOS | Windows | Linux |
-|---|---|---|---|
-| Cài đặt app, tab, lịch tác vụ, chỉ mục hội thoại, `logs/gui-runtime.jsonl` | `~/Library/Application Support/wisa-studio` | `%APPDATA%\wisa-studio` | `~/.config/wisa-studio` |
-| Cấu hình agent: `models.yml`, MCP, skills, phiên | `~/.wisa-studio/agent` | `%USERPROFILE%\.wisa-studio\agent` | `~/.wisa-studio/agent` |
-| Nhật ký agent | `~/.wisa-studio/logs` | `%USERPROFILE%\.wisa-studio\logs` | `~/.wisa-studio/logs` |
-| Cấu hình dự án (trong thư mục làm việc) | `.wisa-studio/` | `.wisa-studio\` | `.wisa-studio/` |
+| Trong mỗi hồ sơ | Dữ liệu |
+|---|---|
+| `desktop/` | Cài đặt ứng dụng, tab, lịch tác vụ, chỉ mục hội thoại, `logs/gui-runtime.jsonl` |
+| `agent/` | Cấu hình agent (`models.yml`, MCP, Skills) và các phiên |
+| `logs/` và `tmp/` | Nhật ký và tệp tạm của agent |
 
-Chạy phát triển (`bun run dev`) dùng `wisa-studio-dev` và `~/.wisa-studio-dev/agent`. Thư mục tạm của agent là `~/.wisa-studio-dev/tmp`.
+Trước khi cập nhật, thoát hẳn Wisa và cả bản dev nếu đang chạy. Sao lưu riêng tư hồ sơ hiện có và các thư mục Wisa cũ trong bảng dưới đây. Bản sao có thể chứa khóa API, thông tin đăng nhập và nội dung hội thoại; không đưa vào Git hoặc đính kèm vào issue.
 
-Kiểm thử và tự động hóa có thể đặt `WISA_PROFILE_ROOT` (đường dẫn tuyệt đối) để chuyển toàn bộ dữ liệu trên sang `<root>/appData/wisa-studio` và `<root>/.wisa-studio/agent`. Đây là biến dành cho kiểm thử, không phải cách chọn thư mục dữ liệu tùy ý.
+| Hồ sơ trước đây | Bản cài | Bản phát triển |
+|---|---|---|
+| Agent và dữ liệu Wisa toàn cục khác (mọi hệ điều hành) | `~/.wisa-studio` | `~/.wisa-studio-dev` |
+| Electron trên macOS | `~/Library/Application Support/wisa-studio` | `~/Library/Application Support/wisa-studio-dev` |
+| Electron trên Windows | `%APPDATA%\wisa-studio` | `%APPDATA%\wisa-studio-dev` |
+| Electron trên Linux | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio` | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio-dev` |
 
-Các bản cũ lưu dữ liệu ở `…/omp` (userData) và `~/.omp` (agent). WISA STUDIO không sao chép, di chuyển hay xoá dữ liệu đó. API key đã lưu phải dán lại trong bản mới.
+Trong bảng, trên Windows `~` là `%USERPROFILE%`. Lần mở đầu tiên, nếu chưa có hồ sơ đích, Wisa sao chép cục bộ dữ liệu riêng của Wisa theo đúng chế độ và giữ nguyên bản gốc. Wisa không trộn vào hồ sơ đích đã có, không sao chép Git worktree cũ và không nhập `~/.omp`, thư mục `…/omp` hay hồ sơ trình duyệt của nhà cung cấp. Kiểm tra phiên và cấu hình nhà cung cấp trước khi bỏ bản sao lưu. Nếu bản trước lưu thông tin xác thực trong `~/.omp`, hãy nhập lại trong Wisa.
+
+Trong thư mục làm việc, Wisa ưu tiên `.wisa/`. Nếu thư mục đó chưa có, Wisa dùng thư mục cũ của đúng chế độ (`.wisa-studio/` cho bản cài, `.wisa-studio-dev/` cho dev). Wisa không tự sao chép hoặc đổi tên chúng; nếu muốn chuyển sang `.wisa/`, hãy sao lưu rồi chủ động chuyển cấu hình dự án.
+
+Để kiểm thử hoặc tự động hóa cách ly, đặt `WISA_PROFILE_ROOT` thành đường dẫn tuyệt đối thay cho thư mục home: `<root>/.wisa/{studio,dev}`. Thư mục cấu hình trong dự án không thay đổi. Với chế độ cách ly, hồ sơ Electron cũ nằm ở `<root>/appData/wisa-studio` và `<root>/appData/wisa-studio-dev`.
 
 Cùng tồn tại:
 
 - Với bản upstream `omp` (`productName: omp`, `appId: sh.omp.gui`) bản mới cài riêng: khác thư mục cài và định danh.
 - Bản WISA STUDIO cũ (`appId: sh.omp.gui`) dùng `WISA STUDIO.app`; bản mới dùng tên hiển thị Wisa và `Wisa.app`. Thư mục dữ liệu cũ không bị đụng tới; hai tệp ứng dụng có thể cùng tồn tại nhưng không dùng chung định danh hoặc hồ sơ.
-- Bản WISA cũ đọc cùng feed phát hành, nên trình tự cập nhật có thể cài bản mới tại chỗ. Cập nhật đó không mang theo dữ liệu: ứng dụng mở trên thư mục dữ liệu mới, còn key và quyền macOS gắn với định danh cũ không đi theo.
+- Bản WISA cũ đọc cùng feed phát hành, nên trình cập nhật có thể cài bản mới tại chỗ. Chỉ dữ liệu Wisa riêng được sao chép như trên; quyền macOS gắn với một định danh ứng dụng khác không đi theo.
 - Bản upstream `nornzach/oh-my-pi-gui` đọc feed riêng, không nhận bản WISA.
 - WISA STUDIO không phải sandbox. Agent chạy với môi trường shell đăng nhập, PATH, cấu hình Git và SSH, và các thư mục làm việc bạn mở. Những thứ này được dùng chung có chủ ý.
 
@@ -230,7 +232,7 @@ bun run check:locale       # ru + vi phủ đủ mọi setting mà sidecar cung 
 bun run build
 ```
 
-`bun run dev` chạy tách biệt với bản đã cài: userData `wisa-studio-dev`, profile agent `~/.wisa-studio-dev/agent`, không đăng ký URL scheme với hệ điều hành, không chiếm phím tắt toàn cục.
+`bun run dev` chạy tách biệt với bản đã cài: dữ liệu Electron ở `~/.wisa/dev/desktop`, dữ liệu agent ở `~/.wisa/dev/agent`, không đăng ký URL scheme với hệ điều hành và không chiếm phím tắt toàn cục.
 
 Main và preload cũng được theo dõi thay đổi; khi chúng được dựng lại, Electron khởi động lại hoặc tải lại cửa sổ để giữ IPC đồng bộ với renderer. Nếu một phiên dev cũ báo cần khởi động lại, thoát và chạy lại `bun run dev` một lần; chỉ tải lại cửa sổ không cập nhật main process.
 
@@ -249,7 +251,7 @@ Workflow Pages dựng và xuất bản `dist/site/`; không đưa mã test hay d
 
 ## Đóng gói và phát hành
 
-Chạy `bun run build:browser-use` trên đúng hệ điều hành và kiến trúc đích trước khi đóng gói hoặc thử công cụ duyệt web ở chế độ phát triển. Lệnh này chuẩn bị gói Python chính thức và bản Chromium mã nguồn mở đã ghim trong `resources/browser-use`.
+Bộ cài chứa MCP client, không chứa engine BrowserOS. Để chạy E2E native thật, đặt `WISA_BROWSEROS_MCP_URL` bằng địa chỉ thực của BrowserOS neo đang chạy. Thiếu biến này, kiểm thử bản source sẽ bỏ qua và kiểm thử bản đóng gói sẽ báo lỗi.
 
 ```bash
 bun run package:mac:arm64 -- --publish never   # dist/wisa-studio-<ver>-arm64.dmg
@@ -260,7 +262,7 @@ bun run package:linux     -- --publish never   # AppImage + deb
 
 Quy trình phát hành đầy đủ, gồm thứ tự build sidecar và kiểm tra gói, nằm trong [AGENTS.md](AGENTS.md) — đọc trước khi cắt bản. Định danh đóng gói và các bước cutover nằm trong [docs/vi/appid-va-cap-nhat.md](docs/vi/appid-va-cap-nhat.md).
 
-Mỗi push `main` (trừ thay đổi chỉ trong `site/**`) dựng và kiểm chứng candidate đầy đủ trên Windows, Linux, macOS arm64/Intel, nhưng không có quyền ghi release. Chốt version và Core pin trước khi push; đợi cả ba workflow thành công, rồi gắn tag đúng commit đó. Dispatch thủ công chỉ promote các byte đã kiểm chứng nếu trùng toàn bộ GUI/Core SHA: kiểm lại provenance, digest artifact, SHA-256 installer và SHA-512/size của feed; không build lại và không ghi đè asset. Candidate giữ bảy ngày; thiếu/hết hạn thì build và kiểm chứng đầy đủ, candidate sai hash thì dừng. Override nguồn luôn chạy đường build đầy đủ. Mục tiêu 2–3 phút là độ trễ promote khi candidate đã sẵn sàng, không phải tổng thời gian từ thay đổi source tới installer; chưa có số đo CI xác nhận mục tiêu này. Cache dependency/Browser Use/native addon vẫn hỗ trợ đường cold, không thay thế native runtime gate.
+Mỗi push `main` (trừ thay đổi chỉ trong `site/**`) dựng và kiểm chứng candidate đầy đủ trên Windows, Linux, macOS arm64/Intel, nhưng không có quyền ghi release. Chốt version và Core pin trước khi push; đợi cả ba workflow thành công, rồi gắn tag đúng commit đó. Dispatch thủ công chỉ promote các byte đã kiểm chứng nếu trùng toàn bộ GUI/Core SHA: kiểm lại provenance, digest artifact, SHA-256 installer và SHA-512/size của feed; không build lại và không ghi đè asset. Candidate giữ bảy ngày; thiếu/hết hạn thì build và kiểm chứng đầy đủ, candidate sai hash thì dừng. Override nguồn luôn chạy đường build đầy đủ. Mục tiêu 2–3 phút là độ trễ promote khi candidate đã sẵn sàng, không phải tổng thời gian từ thay đổi source tới installer; chưa có số đo CI xác nhận mục tiêu này. Cache dependency và native addon vẫn hỗ trợ đường cold, không thay thế native runtime gate.
 
 ## Giấy phép và ghi công
 

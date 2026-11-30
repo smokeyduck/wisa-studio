@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcSessionState } from "../src/shared/rpc-types";
 
 const model = "computer-approval-proof";
@@ -16,8 +17,7 @@ test("Computer executes without default approval, while explicit prompt and deny
 	test.setTimeout(120_000);
 	const profile = await mkdtemp(join(await realpath(tmpdir()), "wisa-computer-approval-"));
 	const project = join(profile, "project");
-	const agent = join(profile, ".wisa-studio-dev", "agent");
-	const userData = join(profile, "appData", "wisa-studio-dev");
+	const { agentDir: agent, userData } = appProfilePaths(profile, false);
 	const title = `Wisa Computer proof ${profile.split("/").at(-1)}`;
 	let app: ElectronApplication | undefined;
 	let round: Round = "default";

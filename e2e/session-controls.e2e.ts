@@ -6,13 +6,14 @@ import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { en } from "../src/renderer/locales/en";
 import { vi } from "../src/renderer/locales/vi";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcCommand } from "../src/shared/rpc-types";
 
 for (const language of ["vi", "en"] as const) {
 	test(`session controls are independent and start guided goals (${language})`, async () => {
 		const t = language === "vi" ? vi : en;
 		const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-session-controls-"));
-		const userData = path.join(profile, "appData", "wisa-studio-dev");
+		const userData = appProfilePaths(profile, false).userData;
 		const record = path.join(profile, "commands.jsonl");
 		await fs.mkdir(userData, { recursive: true });
 		await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language, firstRunComplete: true }));

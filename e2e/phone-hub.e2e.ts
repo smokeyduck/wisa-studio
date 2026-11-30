@@ -19,6 +19,7 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "playwright";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 test("the phone hub lists, opens and creates sessions from one link", async () => {
 	test.setTimeout(240_000);
@@ -26,24 +27,20 @@ test("the phone hub lists, opens and creates sessions from one link", async () =
 	// runs as a bun subprocess — the same pattern the sidecar fixture uses.
 	const relay = await startRelay();
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-hub-"));
-	const desktop = path.join(profile, "desktop"),
-		agent = path.join(profile, "agent"),
-		project = path.join(profile, "project");
-	await Promise.all([fs.mkdir(desktop), fs.mkdir(agent), fs.mkdir(project)]);
+	const { userData: desktop } = appProfilePaths(profile, false);
+	const project = path.join(profile, "project");
+	await Promise.all([fs.mkdir(desktop, { recursive: true }), fs.mkdir(project)]);
 	await fs.writeFile(path.join(desktop, "prefs.json"), JSON.stringify({ language: "en" }));
 	const env = {
 		...process.env,
-		PI_CODING_AGENT_DIR: agent,
-		PI_CONFIG_DIR: path.relative(os.homedir(), profile),
-		OMP_PROFILE: "",
-		PI_PROFILE: "",
+		WISA_PROFILE_ROOT: profile,
 		OMP_BUNDLED_OMP: path.resolve("e2e/sidecar-fixture.ts"),
 		// The hub honours this, so the test never touches the public relay.
 		OMP_COLLAB_RELAY_URL: relay.url.replace("http://", "ws://"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 	const app = await electron.launch({
-		args: [path.resolve("out/main/index.js"), project, `--user-data-dir=${desktop}`],
+		args: [path.resolve("out/main/index.js"), project],
 		env,
 	});
 	const page = await app.firstWindow();

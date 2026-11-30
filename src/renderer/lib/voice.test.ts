@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentMessage } from "../../shared/rpc-types";
 import { useSettingsStore } from "../stores/settings";
 import { useTabsStore } from "../stores/tabs";
-import { handleVoiceEvent, previewVietnameseVoice, startVoiceAutoSpeak, stopTabSpeech, stopVoicePreview } from "./voice";
+import {
+	handleVoiceEvent,
+	previewVietnameseVoice,
+	startVoiceAutoSpeak,
+	stopTabSpeech,
+	stopVoicePreview,
+} from "./voice";
 
 const speak = vi.fn(async (_text: string, _language: string, _voice?: string) => ({ ok: true }));
 const stopSpeech = vi.fn(async () => undefined);
@@ -36,12 +42,43 @@ function message(content: string, role: AgentMessage["role"] = "assistant", tabI
 	handleVoiceEvent(tabId, { type: "message_end", message: { role, content } });
 }
 
+function dictated(voiceLanguage = "vi", tabId = "tab-a"): void {
+	handleVoiceEvent(tabId, {
+		type: "message_end",
+		message: { role: "user", content: "Lời nói", voiceLanguage },
+	});
+}
+
 describe("live speech queue", () => {
+	it("speaks only replies after delivered voice input, including queued voice input", async () => {
+		handleVoiceEvent("tab-a", { type: "agent_start" });
+		message("Typed prompt", "user");
+		message("Silent typed reply");
+		expect(speak).not.toHaveBeenCalled();
+		dictated("fr");
+		message("Bonjour");
+		await vi.waitFor(() => expect(speak).toHaveBeenCalledExactlyOnceWith("Bonjour", "fr", undefined));
+		message("Typed steer", "user");
+		message("Silent after the steer");
+		handleVoiceEvent("tab-a", { type: "agent_end", isTerminal: true });
+		expect(speak).toHaveBeenCalledTimes(1);
+		expect(synthesizeSpeech).not.toHaveBeenCalled();
+	});
+
+	it("leaves Voice Mode silent when read-aloud is explicitly disabled", () => {
+		useSettingsStore.setState({ speechEnabled: false });
+		dictated();
+		message("Xin chào");
+		expect(speak).not.toHaveBeenCalled();
+		expect(synthesizeSpeech).not.toHaveBeenCalled();
+	});
+
 	it("preserves assistant and tool result order while local playback is busy", async () => {
 		useSettingsStore.setState({ speechMode: "all" });
 		const first = Promise.withResolvers<{ ok: boolean }>();
 		speak.mockImplementationOnce(() => first.promise);
 		handleVoiceEvent("tab-a", { type: "agent_start" });
+		dictated();
 		message("Xin chào");
 		message("Đã chạy công cụ", "toolResult");
 		message("Đã xong");
@@ -56,6 +93,7 @@ describe("live speech queue", () => {
 		useSettingsStore.setState({ speechMode: "yield" });
 		message("Tin nhắn cũ");
 		handleVoiceEvent("tab-a", { type: "agent_start" });
+		dictated();
 		message("Xin chào");
 		handleVoiceEvent("tab-a", { type: "agent_end", isTerminal: false });
 		message("Đã xong");
@@ -69,6 +107,7 @@ describe("live speech queue", () => {
 		const first = Promise.withResolvers<{ ok: boolean }>();
 		speak.mockImplementationOnce(() => first.promise);
 		handleVoiceEvent("tab-a", { type: "agent_start" });
+		dictated();
 		message("Xin chào");
 		message("Không đọc câu này");
 		await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
@@ -78,6 +117,7 @@ describe("live speech queue", () => {
 		expect(stopSpeech).toHaveBeenCalledTimes(1);
 		first.resolve({ ok: true });
 		handleVoiceEvent("tab-b", { type: "agent_start" });
+		dictated("vi", "tab-b");
 		message("Đã mở tab mới", "assistant", "tab-b");
 		await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(2));
 		expect(speak.mock.calls.map(([text]) => text)).toEqual(["Xin chào", "Đã mở tab mới"]);

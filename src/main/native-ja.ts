@@ -6,6 +6,13 @@ export const JA_MAIN_TEXT: Record<MainTextKey, string> = {
 	"appPlugins.importTitle": "Wisaプラグインをインポート",
 	"appPlugins.confirmTitle": "Wisa — プラグインの権限",
 	"appPlugins.installMessage": "{name} をインストールして有効にしますか？",
+	"appPlugins.installDisabledMessage": "{name} を有効にせずにインストールしますか？",
+	"appPlugins.installDisabled": "有効にせずインストール",
+	"appPlugins.githubInvalidUrl": "GitHub リポジトリの HTTPS URL、または .wisa-app-plugin.json ファイルやリリースアセットのリンクを入力してください。",
+	"appPlugins.githubNotFound":
+		"この GitHub の場所には Wisa プラグインパッケージが見つかりませんでした。プロジェクトの README を確認してください。MCP が提供されている場合は、別途 MCP の設定手順に従ってください。",
+	"appPlugins.githubDownloadFailed": "GitHub パッケージをダウンロードできませんでした（上限 8 MiB）。",
+	"appPlugins.githubInvalidPackage": "このファイルは有効な Wisa プラグインパッケージではありません。",
 	"appPlugins.installDetail":
 		"作者（自己申告）: {author}\nバージョン: {version}\n表示場所:\n{surfaces}\n\n許可するネットワーク接続先:\n{origins}\n\nプラグインはWisaの画面と分離され、エージェントの認証情報、ファイル、シェルコマンドにはアクセスできません。上記の接続先にデータを送信できます。プラグインの保存データは暗号化されません。更新はインストール済みバージョンを置き換え、再承認が必要です。信頼できるソースのみインストールしてください。",
 	"appPlugins.install": "インストールして有効化",

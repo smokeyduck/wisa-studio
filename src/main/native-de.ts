@@ -6,6 +6,14 @@ export const DE_MAIN_TEXT: Record<MainTextKey, string> = {
 	"appPlugins.importTitle": "Wisa-Plugin importieren",
 	"appPlugins.confirmTitle": "Wisa — Plugin-Berechtigungen",
 	"appPlugins.installMessage": "{name} installieren und aktivieren?",
+	"appPlugins.installDisabledMessage": "{name} installieren, ohne es zu aktivieren?",
+	"appPlugins.installDisabled": "Ohne Aktivierung installieren",
+	"appPlugins.githubInvalidUrl":
+		"Gib eine GitHub-HTTPS-Repository-URL oder einen Link zu einer .wisa-app-plugin.json-Datei bzw. einem Release-Asset ein.",
+	"appPlugins.githubNotFound":
+		"An diesem GitHub-Speicherort wurde kein Wisa-Plugin-Paket gefunden. Lies die README des Projekts. Falls das Projekt MCP anbietet, folge der separaten MCP-Anleitung.",
+	"appPlugins.githubDownloadFailed": "Das GitHub-Paket konnte nicht heruntergeladen werden (maximal 8 MiB).",
+	"appPlugins.githubInvalidPackage": "Diese Datei ist kein gültiges Wisa-Plugin-Paket.",
 	"appPlugins.installDetail":
 		"Autor (Selbstauskunft): {author}\nVersion: {version}\nOberflächenbereiche:\n{surfaces}\n\nErlaubte Netzwerkursprünge:\n{origins}\n\nDieses Plugin ist von der Wisa-Oberfläche isoliert und kann nicht auf Agent-Zugangsdaten, Dateien oder Shell-Befehle zugreifen. Es kann Daten an die genannten Ursprünge senden. Seine gespeicherten Daten sind nicht verschlüsselt. Ein Update ersetzt die installierte Version und benötigt erneut Ihre Zustimmung. Installieren Sie nur vertrauenswürdige Quellen.",
 	"appPlugins.install": "Installieren und aktivieren",

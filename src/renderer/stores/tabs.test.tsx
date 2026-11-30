@@ -602,19 +602,31 @@ describe("tabs store switch", () => {
 	it("restores a failed submit to its background tab without touching the visible composer", async () => {
 		seedTabs();
 		fillLiveStores("t0");
+		useComposerStore.getState().setDraft("draft-t0", "en");
 		await useTabsStore.getState().switchTab("t1");
 		useComposerStore.getState().setDraft("visible-t1");
 
 		restoreTabComposer("t0", "replaced-session", "stale-submit", []);
-		restoreTabComposer("t0", "s-t0", "failed-t0", [
-			{ content: { type: "image", data: "failed-image", mimeType: "image/png" }, preview: "failed-preview" },
-		]);
+		restoreTabComposer(
+			"t0",
+			"s-t0",
+			"failed-t0",
+			[{ content: { type: "image", data: "failed-image", mimeType: "image/png" }, preview: "failed-preview" }],
+			undefined,
+			[],
+			[{ start: 0, end: 6, language: "vi" }],
+		);
 
 		expect(useComposerStore.getState().draft).toBe("visible-t1");
 		expect(useComposerStore.getState().images).toEqual([]);
 
 		await useTabsStore.getState().switchTab("t0");
 		expect(useComposerStore.getState().draft).toBe("failed-t0\ndraft-t0");
+		expect(useComposerStore.getState().draftVoiceRanges).toEqual([
+			{ start: 0, end: 6, language: "vi" },
+			{ start: 10, end: 18, language: "en" },
+		]);
+		expect(useComposerStore.getState().draftVoiceLanguage).toBe("en");
 		expect(useComposerStore.getState().images.map(image => image.content.data)).toEqual(["failed-image", "image-t0"]);
 	});
 

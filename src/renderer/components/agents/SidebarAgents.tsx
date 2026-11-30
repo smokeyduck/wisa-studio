@@ -6,9 +6,10 @@
  * away: the row keeps its arrow and count, closed until you open it.
  *
  * The scope renders the session row through a render prop, so the row can
- * carry the disclosure chevron and the collapsed count pill.
+ * carry the disclosure and the number of hidden children.
  */
 
+import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
@@ -252,7 +253,7 @@ function SidebarAgentRow({
 	const activityLabel = useActivityLabel();
 	const hover = useAgentHoverCard(tabId, row.agent.id, "right");
 	const level = Math.min(row.depth, MAX_LEVEL - 1) + 1;
-	// The session's signal dot sits at 16 px; each level's dot 14 px further in.
+	// The parent's disclosure column is centered at 16 px, then steps in by 14 px per level.
 	const parentDot = 16 + (level - 1) * INDENT + offset;
 	const title = subagentPrimaryLabel(row.agent);
 	const state = activityLabel(row.agent);
@@ -262,7 +263,7 @@ function SidebarAgentRow({
 			aria-current={selected ? "page" : undefined}
 			aria-label={t("agents.sidebar.rowLabel", { title, state })}
 			className={cx(
-				"omp-sidebar-agent-row omp-color-fade relative flex h-7 w-full items-center rounded-lg pr-2 text-left",
+				"omp-sidebar-agent-row omp-color-fade relative flex h-7 w-full items-center gap-1 rounded-md pe-1 text-start",
 				selected ? "bg-[var(--omp-selected-bg)]" : "hover:bg-[var(--omp-sidebar-item-hover)]",
 			)}
 			onClick={event => useAgentPagesStore.getState().open(tabId, row.agent.id, { beside: event.altKey })}
@@ -279,9 +280,6 @@ function SidebarAgentRow({
 					style={{ left: 15 + offset }}
 				/>
 			)}
-			<span aria-hidden className="mr-2 flex w-4 shrink-0 justify-center">
-				<AgentSignal activity={row.activity} />
-			</span>
 			<span
 				className={cx(
 					"min-w-0 flex-1 truncate text-omp-sm",
@@ -292,9 +290,18 @@ function SidebarAgentRow({
 			>
 				{title}
 			</span>
-			{row.activity === "failed" && (
-				<span className="ml-2 shrink-0 text-omp-xs text-[var(--omp-error)]">{state}</span>
-			)}
+			{row.activity === "working" && !row.context ? (
+				<LoaderCircle
+					aria-hidden="true"
+					size={14}
+					strokeWidth={1.5}
+					className="me-1 shrink-0 text-(--omp-accent) motion-safe:animate-spin"
+				/>
+			) : row.activity === "failed" ? (
+				<span className="me-1 shrink-0 text-omp-xs text-(--omp-error)">{state}</span>
+			) : row.activity === "waiting" ? (
+				<AgentSignal activity="waiting" className="me-1" />
+			) : null}
 		</button>
 	);
 }

@@ -66,6 +66,18 @@ describe("dedupeCatalog", () => {
 		]);
 	});
 
+	it("assigns a duplicate to the same category for counts and filtering without losing search hits from its other source", () => {
+		const source = { source: "url", url: "https://github.com/apolloio/plugin" } as const;
+		const rows = [
+			from(FIRST, { source, category: "productivity" }),
+			from(SECOND, { source, category: "monitoring", description: "unique query" }),
+		];
+		const filter = { catalog: null, view: "all", query: "", category: null } as const;
+		expect(catalogCategories(filterCatalog(rows, filter))).toEqual([{ id: "productivity", count: 1 }]);
+		expect(filterCatalog(rows, { ...filter, category: "monitoring" })).toEqual([]);
+		expect(filterCatalog(rows, { ...filter, query: "unique query", category: "monitoring" })).toEqual([rows[1]]);
+	});
+
 	it("shows the earlier catalog's copy of a plugin hosted in the same place, whatever commit each pins", () => {
 		const url = "https://github.com/apolloio/plugin";
 		expect(
@@ -201,9 +213,10 @@ describe("isCatalogListed", () => {
 });
 
 describe("catalogCategories", () => {
-	it("orders by size and leaves out plugins with no category", () => {
+	it("counts every item, including entries without a category", () => {
 		expect(catalogCategories([...PLUGINS, plugin({ name: "bare" })])).toEqual([
 			{ id: "productivity", count: 2 },
+			{ id: "", count: 1 },
 			{ id: "monitoring", count: 1 },
 		]);
 	});

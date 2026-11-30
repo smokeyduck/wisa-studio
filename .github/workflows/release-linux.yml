@@ -318,28 +318,6 @@ jobs:
         working-directory: oh-my-pi/packages/gui
         run: bun run check:locale
 
-      - name: Cache the offline Browser Use payload
-        id: browser-use-cache
-        uses: actions/cache@v5
-        with:
-          path: oh-my-pi/packages/gui/resources/browser-use
-          # No partial restore: the script pins uv, CPython and Chromium and
-          # installs Browser Use's Python dependencies. Include build inputs,
-          # licenses and packaging hooks rather than just the app version.
-          key: wisa-browser-use-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oh-my-pi/packages/gui/scripts/build-browser-use.cjs', 'oh-my-pi/packages/gui/resources/LICENSE-CHROMIUM', 'oh-my-pi/packages/gui/resources/browser-use-bridge.py', 'oh-my-pi/packages/gui/resources/studio-agent.yml', 'oh-my-pi/packages/gui/scripts/after-pack.cjs', 'oh-my-pi/packages/gui/electron-builder*.yml') }}
-
-      - name: Build the offline Browser Use payload on cache miss
-        if: steps.browser-use-cache.outputs.cache-hit != 'true'
-        working-directory: oh-my-pi/packages/gui
-        # The builder is standalone Node code: its full contents contain every
-        # payload version, source URL and pinned archive checksum. Do not key on
-        # package.json's unrelated app version (which changes every release).
-        run: node scripts/build-browser-use.cjs
-
-      - name: Verify the built or restored offline Browser Use payload
-        working-directory: oh-my-pi/packages/gui
-        run: node scripts/build-browser-use.cjs --verify resources/browser-use
-
       - name: Build GUI + Linux packages
         working-directory: oh-my-pi/packages/gui
         # NOTE: invoke electron-builder through bun — the bunx shim falls back
@@ -347,10 +325,19 @@ jobs:
         # The monorepo's bun install hoists deps to the workspace root, so the
         # cli.js lives two levels up, not in packages/gui/node_modules.
         run: |
-          # Browser Use was built or restored and verified in the preceding steps.
           bun run build
           bun ../../node_modules/electron-builder/cli.js \
             --config electron-builder.yml --linux AppImage deb --publish never
+
+      - name: Install verified BrowserOS neo on the disposable runner
+        shell: bash
+        run: |
+          # Use the vendor DEB so Chromium uses the vendor's AppArmor policy without disabling its sandbox.
+          vendor_deb="$RUNNER_TEMP/BrowserOS_neo_v0.52.1.1_amd64.deb"
+          curl -fS --connect-timeout 20 --max-time 300 -o "$vendor_deb" \
+            'https://cdn.browseros.com/releases/browserclaw/0.52.1.1/linux/BrowserOS_neo_v0.52.1.1_amd64.deb'
+          echo "d5ebe332d863768afb3c63995b092f6cab0db59290ac5859cbcc47ae001e6ada  $vendor_deb" | sha256sum --check --strict
+          sudo apt-get install -y --no-install-recommends "$vendor_deb"
 
       - name: Verify unpacked, AppImage, and installed deb runtime
         working-directory: oh-my-pi/packages/gui
@@ -362,16 +349,14 @@ jobs:
           debs=("$PWD"/dist/*.deb)
           test "${#appimages[@]}" -eq 1
           test "${#debs[@]}" -eq 1
-          node scripts/build-browser-use.cjs --verify dist/linux-unpacked/resources/browser-use
           xvfb-run -a node scripts/smoke-packaged-gui.mjs dist/linux-unpacked/wisa-studio
           xvfb-run -a node scripts/smoke-packaged-gui.mjs "${appimages[0]}"
           sudo apt-get install -y "${debs[0]}"
           package=$(dpkg-deb -f "${debs[0]}" Package)
           executable=$(dpkg-query -L "$package" | grep -E '^/opt/.+/wisa-studio$')
           test -x "$executable"
-          node scripts/build-browser-use.cjs --verify "$(dirname "$executable")/resources/browser-use"
           xvfb-run -a node scripts/smoke-packaged-gui.mjs "$executable"
-          OMP_GUI_TEST_APP="$executable" xvfb-run -a node ../../node_modules/@playwright/test/cli.js test e2e/browser-use.e2e.ts
+          xvfb-run -a bun scripts/smoke-browseros.ts "$executable"
 
       - name: Seal the release candidate after all native and runtime gates
         working-directory: oh-my-pi/packages/gui

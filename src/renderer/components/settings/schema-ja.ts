@@ -798,7 +798,7 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"speech.enabled": {
 		label: "応答を読み上げる",
-		description: "新しい応答をデバイス上で読み上げます",
+		description: "音声入力で送信したメッセージへの応答を、このデバイスで読み上げます。",
 	},
 	"speech.mode": {
 		label: "読み上げモード",

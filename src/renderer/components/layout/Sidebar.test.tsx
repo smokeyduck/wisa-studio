@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { SessionInfo } from "../../../shared/ipc-types";
 import type { AgentMessage } from "../../../shared/rpc-types";
 import { useSidebarRecency } from "../../hooks/use-sidebar-recency";
+import { buildCurrentCommandMenu } from "../../lib/command-registry";
 import { I18nProvider } from "../../lib/i18n";
 import { IS_MAC } from "../../lib/keymap";
 import { useAgentPagesStore } from "../../stores/agent-pages";
@@ -27,7 +28,6 @@ import { useUiStore } from "../../stores/ui";
 import { useWorkspaceMode } from "../../stores/workspace-mode";
 import { NewCodeSessionDialog } from "../dialogs/WorkspaceDialog";
 import { Sidebar } from "./Sidebar";
-import { TabBar } from "./TabBar";
 
 const { document, window, Event, HTMLElement, Node } = parseHTML("<html><body></body></html>");
 
@@ -207,6 +207,14 @@ async function fire(
 
 function menuItemLabels(): string[] {
 	return [...document.body.querySelectorAll('[role="menu"] button')].map(b => (b.textContent ?? "").trim());
+}
+
+async function chooseRowAction(row: Element | TestElement | null, label: string) {
+	await fire(row, "onContextMenu");
+	const item = [...document.body.querySelectorAll('[role="menuitem"]')].find(
+		node => node.textContent?.trim() === label,
+	);
+	await fire(item ?? null, "onClick");
 }
 
 afterEach(async () => {
@@ -608,7 +616,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 	});
 
-	it("chooses a project from the plus button after switching from Work to Code", async () => {
+	it("chooses a project from the New Tab command after switching from Work to Code", async () => {
 		const omp = installMockOmp(LIST);
 		useSessionStore.setState({ cwd: "/default/work" });
 		useTabsStore.setState({
@@ -619,13 +627,16 @@ describe("Sidebar menus and pinned ordering", () => {
 		await mount(
 			<>
 				<Sidebar />
-				<TabBar />
 				<NewCodeSessionDialog />
 			</>,
 		);
 		const code = [...document.querySelectorAll("button")].find(button => button.textContent === "Code");
 		await fire(code ?? null, "onClick");
-		await fire(container.querySelector('[aria-label="New Agent Tab"]'), "onClick");
+		const command = buildCurrentCommandMenu([]).find(item => item.name === "new-tab")?.affordance;
+		if (command?.kind !== "action") throw new Error("New Tab command not found");
+		await act(async () => {
+			await command.run();
+		});
 		const dialog = document.querySelector('[role="dialog"]');
 		expect(omp.tabs.spawn).not.toHaveBeenCalled();
 		expect(dialog?.textContent).not.toContain("/default/work");
@@ -647,10 +658,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		});
 		await mount(<Sidebar />);
 
-		await fire(
-			container.querySelector('[data-workspace-group="/work/alpha"] [aria-label="New session in alpha"]'),
-			"onClick",
-		);
+		await chooseRowAction(container.querySelector('[data-workspace-group="/work/alpha"]'), "New agent session here");
 
 		expect(omp.tabs.spawn).toHaveBeenCalledWith({
 			cwd: "/work/alpha",
@@ -673,16 +681,15 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(useUiStore.getState().sessionPickerOpen).toBe(true);
 	});
 
-	it("uses visible vertical signal lights for session state", async () => {
+	it("does not show an icon for a finished transcript", async () => {
 		installMockOmp(LIST);
 		seedStores();
 		await mount(<Sidebar />);
 
-		const rows = container.querySelectorAll(".omp-sidebar-session-row");
-		expect(rows.length).toBeGreaterThan(0);
-		expect(rows.every(row => row.querySelector(".omp-signal-light") !== null)).toBe(true);
-		expect(rows.every(row => row.querySelector(".omp-signal-light--active") === null)).toBe(true);
-		expect(rows[0]?.querySelector('[aria-label="Completed"]')).not.toBeNull();
+		const completed = container.querySelector('.omp-sidebar-session-row [aria-label="Completed"]');
+		expect(completed).not.toBeNull();
+		expect(completed?.querySelector("svg")).toBeNull();
+		expect(completed?.querySelector("span")).toBeNull();
 	});
 
 	it("uses the open tab's live status instead of the session file's stale completion status", async () => {
@@ -703,7 +710,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		});
 		await mount(<Sidebar />);
 
-		const signal = () => container.querySelector('[data-active="true"] .omp-signal-light') as unknown as Element;
+		const signal = () => document.querySelector('[data-active="true"] [data-sidebar-session-status]')!;
 		expect(signal().getAttribute("aria-label")).toBe("Ready");
 		expect(signal().getAttribute("style")).toContain("--omp-dim");
 
@@ -711,7 +718,7 @@ describe("Sidebar menus and pinned ordering", () => {
 			useTabsStore.setState({ tabs: [{ ...useTabsStore.getState().tabs[0]!, status: "running" }] });
 		});
 		expect(signal().getAttribute("aria-label")).toBe("Working");
-		expect(signal().className).toContain("omp-signal-light--active");
+		expect(signal().querySelector("svg")).not.toBeNull();
 	});
 
 	it("right-click on a workspace header opens workspace-specific actions, including keyboard reorder", async () => {
@@ -986,7 +993,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		await mount(<Sidebar />);
 
 		const header = container.querySelector(`[data-workspace-group="${cwd}"]`);
-		await fire(header?.querySelector(`button[aria-label="New session in ${project}"]`) ?? null, "onClick");
+		await chooseRowAction(header ?? null, "New agent session here");
 
 		expect(omp.tabs.spawn).toHaveBeenCalledExactlyOnceWith({
 			cwd,
@@ -1009,14 +1016,17 @@ describe("Sidebar menus and pinned ordering", () => {
 		// A manually collapsed workspace must not build invisible rows.
 		const alphaContent = () =>
 			container.querySelector('[data-session-group="/work/alpha"]') as unknown as Element | null;
-		expect(alphaContent()?.getAttribute("data-state")).toBe("expanded");
+		expect(alphaHeader?.getAttribute("aria-expanded")).toBe("true");
+		expect(alphaContent()).not.toBeNull();
 		expect(container.querySelector('[data-session-group="/work/beta"]')).not.toBeNull();
 
 		await fire(alphaHeader as unknown as TestElement, "onClick");
+		expect(alphaHeader?.getAttribute("aria-expanded")).toBe("false");
 		expect(alphaContent()).toBeNull();
 
 		await fire(alphaHeader as unknown as TestElement, "onClick");
-		expect(alphaContent()?.getAttribute("data-state")).toBe("expanded");
+		expect(alphaHeader?.getAttribute("aria-expanded")).toBe("true");
+		expect(alphaContent()).not.toBeNull();
 	});
 
 	it("opens unvisited workspace histories by default and keeps manual collapse on session switches", async () => {
@@ -1068,24 +1078,6 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(twoIndex).toBeLessThan(oneIndex);
 	});
 
-	it("session titles truncate in place and hover actions do not claim row width", async () => {
-		installMockOmp(LIST);
-		seedStores();
-		await mount(<Sidebar />);
-
-		const row = [...document.querySelectorAll(".omp-sidebar-session-row")].find(el =>
-			(el.textContent ?? "").includes("Session /work/alpha/one"),
-		);
-		expect(row).toBeDefined();
-		const title = row?.querySelector(".omp-sidebar-title");
-		const actions = row?.querySelector(".omp-sidebar-session-actions");
-		expect(title).not.toBeNull();
-		expect(title?.className).toContain("truncate");
-		expect(actions).not.toBeNull();
-		expect(actions?.className).not.toMatch(/\bw-\d|\bwidth/);
-		expect(row?.querySelector("[data-overflow]")).toBeNull();
-	});
-
 	it("asks before removing a session transcript, and only deletes once confirmed", async () => {
 		const omp = installMockOmp(LIST);
 		seedStores();
@@ -1094,9 +1086,9 @@ describe("Sidebar menus and pinned ordering", () => {
 		const row = [...document.querySelectorAll(".omp-sidebar-session-row")].find(el =>
 			(el.textContent ?? "").includes("Session /work/alpha/one"),
 		) as unknown as Element;
-		await fire(row.querySelector('[aria-label="Delete session"]') as Element, "onClick");
+		await chooseRowAction(row, "Delete");
 
-		// Queued, not executed: the trash click must never reach the hard delete.
+		// Choosing Delete must not reach the hard delete until confirmation.
 		expect(omp.sessions.delete).not.toHaveBeenCalled();
 		const dialog = document.body.querySelector('[role="dialog"]');
 		expect(dialog?.textContent).toContain("/work/alpha/one");
@@ -1107,7 +1099,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(omp.sessions.delete).not.toHaveBeenCalled();
 		expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 
-		await fire(row.querySelector('[aria-label="Delete session"]') as Element, "onClick");
+		await chooseRowAction(row, "Delete");
 		const confirm = [...document.body.querySelectorAll('[role="dialog"] button')].find(
 			b => (b.textContent ?? "").trim() === "Delete",
 		) as unknown as Element;
@@ -1141,7 +1133,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(rows).toHaveLength(1);
 		expect(useSidebarPrefs.getState().pinnedSessions).toEqual([after.path]);
 
-		await fire(rows[0]?.querySelector('[aria-label="Delete session"]') as unknown as Element, "onClick");
+		await chooseRowAction(rows[0] ?? null, "Delete");
 		const confirm = [...document.body.querySelectorAll('[role="dialog"] button')].find(
 			b => (b.textContent ?? "").trim() === "Delete",
 		) as unknown as Element;
@@ -1329,7 +1321,7 @@ describe("Sidebar split pairs (gui#30)", () => {
 		const two = [...document.querySelectorAll(".omp-sidebar-session-row")].find(el =>
 			(el.textContent ?? "").includes("alpha/two"),
 		);
-		await fire(two?.querySelector(".omp-sidebar-agent-pill") as unknown as Element, "onClick");
+		await fire(two?.querySelector('button[aria-label^="Show sessions"]') ?? null, "onClick");
 		const frame = document.querySelector("[data-sidebar-pair]");
 		expect(titles(frame as ParentNode, ".omp-sidebar-session-row")).toEqual([
 			"Session /work/alpha/two.jsonl",
@@ -1365,7 +1357,7 @@ describe("Sidebar bulk selection", () => {
 		expect(container.querySelector('[data-workspace-group="/work/alpha"]')).toBeNull();
 		const archived = container.querySelector("[data-archived-section]");
 		expect(archived?.textContent).toContain("Archived");
-		expect(archived?.textContent).toContain("2");
+		expect(archived?.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
 		expect(omp.prefs.set).toHaveBeenLastCalledWith(
 			"sidebar",
 			expect.objectContaining({ archivedSessions: ["/work/alpha/one.jsonl", "/work/alpha/two.jsonl"] }),
@@ -1557,13 +1549,8 @@ describe("Sidebar session hierarchy", () => {
 		expect(titles()).toEqual(["Main session", "Other session"]);
 		const parentRow = rowOf("Main session");
 		expect(parentRow?.getAttribute("aria-expanded")).toBe("false");
-		const pill = button("1 session started from this one", parentRow);
-		expect(pill?.textContent).toBe("1");
-		// One disclosure per row, in the status slot: the title column does not move.
-		expect(parentRow?.querySelectorAll("button[aria-label='Show sessions started from this one']").length).toBe(1);
-		expect(rowOf("Other session")?.querySelector("[data-sidebar-session-icon]")).not.toBeNull();
-
-		await fire(pill as unknown as Element, "onClick");
+		expect(parentRow?.textContent).toBe(`Main session${parentRow?.querySelector("time")?.textContent ?? ""}`);
+		await fire(button("Show sessions started from this one", parentRow) ?? null, "onClick");
 		expect(titles()).toEqual(["Main session", "reply with OK only", "Other session"]);
 		const childRow = rowOf("reply with OK only");
 		expect(childRow?.getAttribute("data-session-depth")).toBe("1");
@@ -1642,13 +1629,10 @@ describe("Sidebar session hierarchy", () => {
 			const parentRow = [...document.querySelectorAll(".omp-sidebar-session-row")].find(row =>
 				(row.textContent ?? "").includes("Main session"),
 			);
-			// One agent, one earlier transcript and one fork behind one arrow; the
-			// agent's own transcript is the agent row, not another entry.
+			// One agent, one earlier transcript and one fork behind one arrow.
 			expect(parentRow?.getAttribute("aria-expanded")).toBe("false");
-			expect(parentRow?.querySelector(".omp-sidebar-agent-pill")?.textContent).toBe("3");
-			expect(parentRow?.querySelectorAll("[data-sidebar-session-icon] button").length).toBe(1);
-
-			await fire(parentRow?.querySelector(".omp-sidebar-agent-pill") as unknown as Element, "onClick");
+			expect(parentRow?.textContent).toBe(`Main session${parentRow?.querySelector("time")?.textContent ?? ""}`);
+			await fire(parentRow?.querySelector('button[aria-label="Show agents"]') ?? null, "onClick");
 			const group = document.querySelector('[data-session-group="/work/alpha"]');
 			expect(
 				[...(group?.querySelectorAll(".omp-sidebar-agent-row, .omp-sidebar-session-row") ?? [])].map(row =>
@@ -1693,12 +1677,10 @@ describe("Sidebar session hierarchy", () => {
 		const archivedHeader = [...document.querySelectorAll("[data-archived-section] button")].find(element =>
 			(element.textContent ?? "").includes("Archived"),
 		);
-		// The parent and its fork count; the subagent transcript sits inside the parent.
-		expect(document.querySelector("[data-archived-section] .omp-sidebar-group-count")?.textContent).toBe("2");
 		await fire(archivedHeader as unknown as Element, "onClick");
 		expect(titlesIn("[data-archived-section]")).toEqual(["Main session"]);
 		const parentRow = [...document.querySelectorAll("[data-archived-section] .omp-sidebar-session-row")][0];
-		await fire(parentRow?.querySelector(".omp-sidebar-agent-pill") as unknown as Element, "onClick");
+		await fire(parentRow?.querySelector('button[aria-label="Show sessions started from this one"]') ?? null, "onClick");
 		expect(titlesIn("[data-archived-section]").sort()).toEqual(["Forked session", "Main session", "Rain transcript"]);
 
 		const forkRow = [...document.querySelectorAll("[data-archived-section] .omp-sidebar-session-row")].find(row =>
@@ -1726,17 +1708,15 @@ describe("Sidebar session hierarchy", () => {
 
 		const rows = () => [...document.querySelectorAll('[data-session-group="/work/alpha"] .omp-sidebar-session-row')];
 		const parentRow = rows()[0];
-		const pill = parentRow?.querySelector(".omp-sidebar-agent-pill");
 		expect(rows().map(row => row.querySelector(".omp-sidebar-title")?.textContent)).toEqual(["Main session"]);
 		expect(parentRow?.getAttribute("aria-expanded")).toBe("false");
-		expect(pill?.getAttribute("data-holds-active")).toBe("true");
 
-		await fire(pill as unknown as Element, "onClick");
+		await fire(parentRow?.querySelector('button[aria-label="Show sessions started from this one"]') ?? null, "onClick");
 		expect(rows().map(row => row.querySelector(".omp-sidebar-title")?.textContent)).toEqual([
 			"Main session",
 			"Forked session",
 		]);
 		expect(parentRow?.getAttribute("aria-expanded")).toBe("true");
-		expect(rows()[1]?.getAttribute("data-active")).toBe("true");
+		expect(rows()[1]?.getAttribute("aria-current")).toBe("true");
 	});
 });

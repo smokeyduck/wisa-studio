@@ -44,7 +44,7 @@ const upsertProvider = vi.fn(async (_input: CustomProviderInput) => {});
 const deleteProvider = vi.fn(async (_id: string) => {});
 const listProviders = vi.fn(async (): Promise<CustomProviderView[]> => []);
 const getAvailableModels = vi.fn(
-	async (): Promise<RpcResponse> => ({
+	async (_forceRefresh?: boolean, _provider?: string): Promise<RpcResponse> => ({
 		type: "response",
 		command: "get_available_models",
 		success: true,
@@ -478,6 +478,62 @@ describe("ProviderConfigDialog", () => {
 		expect(upsertProvider.mock.calls[0]?.[0]).toMatchObject({
 			models: [{ id: "mock-1", name: "Mock One" }, { id: "mock-2" }],
 		});
+	});
+
+	it("refreshes a saved discovery provider and replaces stale rows without overwriting configuration", async () => {
+		const modelsResponse = (id: string, api: string): RpcResponse => ({
+			type: "response",
+			command: "get_available_models",
+			success: true,
+			data: { models: [{ provider: "mock", id, api }] },
+		});
+		getAvailableModels
+			.mockResolvedValueOnce(modelsResponse("old-route", "openai-completions"))
+			.mockResolvedValueOnce(modelsResponse("image-route", "openai-images"));
+		useUiStore.getState().openProviderConfig({ ...mockProvider(), discovery: { type: "openai-models-list" } });
+		await mountDialog();
+		const ids = () => Array.from(document.querySelectorAll("input")).map(field => field.value);
+		expect(ids()).toContain("old-route");
+		await click(translate("providerCfg.fetch.refresh"));
+		expect(getAvailableModels).toHaveBeenLastCalledWith(true, "mock");
+		expect(ids()).toContain("image-route");
+		expect(ids()).not.toContain("old-route");
+		expect(text()).toContain("openai-images");
+		expect(upsertProvider).not.toHaveBeenCalled();
+		getAvailableModels.mockResolvedValueOnce({
+			type: "response",
+			command: "get_available_models",
+			success: true,
+			data: {
+				models: [],
+				discoveryStates: [{ provider: "mock", status: "cached", stale: true, error: "Provider offline" }],
+			},
+		});
+		await click(translate("providerCfg.fetch.refresh"));
+		expect(text()).toContain("Provider offline");
+		expect(ids()).toContain("image-route");
+	});
+
+	it("refreshes and saves manual rows in one click without freezing a media model onto a chat API", async () => {
+		endpointLists([
+			discovered("old-image", { api: "openai-images" }),
+			discovered("new-video", { api: "openrouter-video" }),
+			discovered("new-voice", { api: "openai-speech" }),
+		]);
+		useUiStore.getState().openProviderConfig({
+			...mockProvider(),
+			id: "wisa",
+			baseUrl: "https://api.askwisa.com/v1",
+			models: [{ id: "old-image", name: "Custom name", api: "openai-responses" }, { id: "private-chat" }],
+		});
+		await mountDialog();
+		await click(translate("providerCfg.fetch.refresh"));
+		expect(upsertProvider.mock.calls[0]?.[0]?.models).toEqual([
+			{ id: "old-image", name: "Custom name", api: "openai-images" },
+			{ id: "private-chat" },
+			{ id: "new-video", api: "openrouter-video" },
+			{ id: "new-voice", api: "openai-speech" },
+		]);
 	});
 
 	it("shows why a fetch failed and leaves the rows as they were", async () => {

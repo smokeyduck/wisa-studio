@@ -27,6 +27,8 @@ macOS 构建采用 ad-hoc 签名，**未经公证**；Windows 构建**未签名*
 
 Windows 最低要求为 Windows 10 x64 1809（build 17763）及以上和支持 SSE4.2 的 x86-64-v2 CPU。这是运行时最低要求，不代表每个系统版本均已实机测试。安装细节见[英文指南](README.en.md#download)。
 
+正式版数据保存在 `~/.wisa/studio`（Windows：`%USERPROFILE%\.wisa\studio`），开发版使用独立的 `.wisa/dev`。首次启动时，仅在目标配置目录不存在时复制对应的旧版 Wisa 数据，保留原文件，不迁移 omp CLI 的 `~/.omp`。工作区优先使用 `.wisa/`，不会自动改动旧目录。升级前请退出 Wisa 并私下备份，详见[各平台的备份和迁移说明](README.en.md#data-locations-and-coexistence)。
+
 ## 安全与许可
 
 Wisa **不是操作系统沙箱**。不同会话不是安全边界；智能体、MCP、Agent Packs、扩展和 hooks 可能以当前用户权限执行代码。computer 工具遵循通用审批模式，当前默认是 **Full access**，不会为每次点击或输入单独询问。显式审批/拒绝策略、受限目录、工具限制、系统权限和提供商强制安全确认仍然有效。只安装可信代码。

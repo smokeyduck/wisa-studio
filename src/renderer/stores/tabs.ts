@@ -952,13 +952,33 @@ export function restoreTabComposer(
 	images: ComposerImage[],
 	originComposer?: StoreApi<ComposerStore>,
 	files: ComposerFile[] = [],
+	voiceRanges: ComposerStore["draftVoiceRanges"] = [],
 ): void {
 	if (!tabId) return;
-	const restore = (current: ComposerStore) => ({
-		draft: draft && current.draft ? `${draft}\n${current.draft}` : draft || current.draft,
-		images: [...images, ...current.images],
-		files: mergeComposerFiles(files, current.files),
-	});
+	const restore = (current: ComposerStore) => {
+		const combineDrafts = draft && current.draft;
+		const offset = combineDrafts ? draft.length + 1 : 0;
+		const ranges =
+			offset && current.draftVoiceRanges.length
+				? [
+						...voiceRanges,
+						...current.draftVoiceRanges.map(range => ({
+							...range,
+							start: range.start + offset,
+							end: range.end + offset,
+						})),
+					]
+				: draft
+					? voiceRanges
+					: current.draftVoiceRanges;
+		return {
+			draft: combineDrafts ? `${draft}\n${current.draft}` : draft || current.draft,
+			draftVoiceRanges: ranges,
+			draftVoiceLanguage: ranges.at(-1)?.language,
+			images: [...images, ...current.images],
+			files: mergeComposerFiles(files, current.files),
+		};
+	};
 	const session = sessionRuntimeStore<SessionStore>(tabId, "session");
 	const composer = sessionRuntimeStore<ComposerStore>(tabId, "composer");
 	if (!session || !composer) {

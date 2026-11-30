@@ -11,6 +11,7 @@ export function CatalogCard({
 	metadata,
 	openLabel,
 	onOpen,
+	detailsPanel,
 	install,
 	error,
 	square = false,
@@ -21,7 +22,8 @@ export function CatalogCard({
 	description: ReactNode;
 	metadata?: ReactNode;
 	openLabel: string;
-	onOpen: () => void;
+	onOpen: (trigger: HTMLButtonElement) => void;
+	detailsPanel?: { id: string; expanded: boolean };
 	install:
 		| { unavailable: true; label: string }
 		| { installed: true; label: string }
@@ -34,13 +36,16 @@ export function CatalogCard({
 			className={cx(
 				"omp-card relative flex min-w-0 flex-col gap-2 rounded-xl border border-(--omp-border-muted) p-3.5 transition-colors hover:border-(--omp-border) hover:bg-(--omp-selected-bg)",
 				square && "aspect-square",
+				detailsPanel?.expanded && "outline outline-(--omp-accent)",
 			)}
 		>
 			{/* The card opens the details; the install button sits above it as a sibling. */}
 			<button
+				aria-controls={detailsPanel?.expanded ? detailsPanel.id : undefined}
+				aria-expanded={detailsPanel?.expanded}
 				aria-label={openLabel}
 				className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-(--omp-accent)"
-				onClick={onOpen}
+				onClick={event => onOpen(event.currentTarget)}
 				type="button"
 			/>
 			<div className="pointer-events-none flex items-start gap-3">

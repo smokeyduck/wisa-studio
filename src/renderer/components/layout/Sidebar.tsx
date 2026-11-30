@@ -18,10 +18,10 @@ import {
 	Command,
 	ExternalLink,
 	Folder,
+	FolderOpen,
 	FolderPlus,
 	GitBranchPlus,
 	GitPullRequest,
-	GripVertical,
 	LayoutTemplate,
 	List,
 	ListChecks,
@@ -178,7 +178,7 @@ interface SessionListPreview {
 
 const SESSION_PREVIEW_LIMIT = 4;
 
-/** Tree lines line up with the parent's signal dot, as the agent rows under a session do. */
+/** Keep child-session guides centered under their parent's disclosure column. */
 function treeLineX(depth: number): number {
 	return 1 + Math.min(depth, 6) * 14;
 }
@@ -963,7 +963,7 @@ export function Sidebar() {
 	}, [selecting]);
 
 	const rowActionButton =
-		"omp-sidebar-action flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]";
+		"omp-sidebar-action flex size-6 shrink-0 items-center justify-center rounded-md text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)";
 
 	const renderSessionRow = (spec: SessionRowSpec) => {
 		// Sessions open in a tab list this turn's agents under them (plan/24 §3.1).
@@ -1016,7 +1016,7 @@ export function Sidebar() {
 						data-sidebar-overflow
 						aria-expanded={list.expanded}
 						onClick={() => void toggleListExpanded(listId)}
-						className="omp-pressable flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-omp-sm text-(--omp-muted) hover:bg-(--omp-sidebar-item-hover) hover:text-(--omp-text)"
+						className="flex h-8 w-full items-center gap-1 rounded-md ps-2 text-start text-omp-sm text-(--omp-muted) hover:bg-(--omp-sidebar-item-hover) hover:text-(--omp-text)"
 					>
 						<ChevronDown aria-hidden="true" size={13} className={cx("shrink-0", list.expanded && "rotate-180")} />
 						{list.expanded
@@ -1035,23 +1035,30 @@ export function Sidebar() {
 		const tabSignal = sessionTabSignal(session);
 		const waiting = active && awaitingConfirmation;
 		const externalRunning = tabSignal === null && isSessionBusy(session);
-		const signalActive = waiting || tabSignal?.active === true || externalRunning;
+		const switching = switchPendingTo === session.id;
+		const working = !waiting && (tabSignal?.active === true || externalRunning);
+		const showTime = !waiting && !working && !switching;
 		const signalLabel = waiting
 			? t("sidebar.signal.waiting")
-			: tabSignal
-				? t(tabSignal.labelKey)
-				: externalRunning
-					? t("sidebar.signal.running")
-					: t(STATUS_LABEL_KEY[session.status]);
+			: switching
+				? t("sidebar.loading")
+				: tabSignal
+					? t(tabSignal.labelKey)
+					: externalRunning
+						? t("sidebar.signal.running")
+						: t(STATUS_LABEL_KEY[session.status]);
 		const signalColor = waiting
 			? "var(--omp-warning)"
 			: (tabSignal?.color ?? (externalRunning ? "var(--omp-accent)" : STATUS_COLOR[session.status]));
 		const title = sessionDisplayTitle(session, t("sidebar.untitled"));
-		const hasActions = !signalActive;
+		const showSignal =
+			!showTime || (signalColor !== "var(--omp-dim)" && (tabSignal !== null || session.status !== "complete"));
 		const renaming = renamingSessionPath === session.path;
 		const pinned = pinnedSessions.includes(session.path);
-		const recency = recencyForSession(session);
+		const recency = showTime ? recencyForSession(session) : 0;
+		const modified = recency > 0 ? new Date(recency).toISOString() : null;
 		const selected = selection?.has(session.path) === true;
+		const menuOpen = sessionMenu?.session.path === session.path;
 		const SelectIcon = selected ? SquareCheck : Square;
 		// A pair split across sections can't share a frame: its rows carry a mark,
 		// and hovering one lights the other.
@@ -1074,8 +1081,6 @@ export function Sidebar() {
 				? {
 						expanded: agentsOpen || familyShown,
 						allOpen: (!agents || agentsOpen) && (spec.childCount === 0 || familyShown),
-						count: (agents?.count ?? 0) + spec.childCount,
-						working: agents?.working === true,
 						set: setDisclosure,
 						toggle: () => setDisclosure(!(agentsOpen || familyShown)),
 					}
@@ -1083,11 +1088,6 @@ export function Sidebar() {
 		const disclosureLabel = disclosure?.expanded
 			? t(agents ? "agents.sidebar.collapse" : "sidebar.subsessions.collapse")
 			: t(agents ? "agents.sidebar.expand" : "sidebar.subsessions.expand");
-		const pillLabel = !agents
-			? t("sidebar.subsessions.count", { count: spec.childCount, plural: spec.childCount === 1 ? "" : "s" })
-			: spec.childCount === 0
-				? t("agents.sidebar.pill", { count: agents.count })
-				: t("sidebar.subsessions.countWithAgents", { count: disclosure?.count ?? 0 });
 		const level = Math.min(spec.depth, 6);
 		const lineX = treeLineX;
 		return (
@@ -1125,22 +1125,15 @@ export function Sidebar() {
 						clickToSelect(session, event);
 					} else if (event.key === "Enter") void openSession(session);
 				}}
+				aria-current={(active && !selecting && !agents?.pageShown) || undefined}
 				data-active={active}
 				data-selected={selected || undefined}
-				data-glide-target={(active && !selecting && !agents?.pageShown) || undefined}
-				data-switch-pending={switchPendingTo === session.id || undefined}
-				data-has-actions={hasActions && !selecting}
-				data-actions-open={renaming}
+				data-switch-pending={switching || undefined}
 				data-session-kind={session.kind ?? "agent"}
 				data-session-depth={spec.depth > 0 ? spec.depth : undefined}
 				data-session-parent={spec.parentPath}
-				style={level > 0 ? { paddingLeft: 8 + level * 14 } : undefined}
-				className={cx(
-					"omp-sidebar-session-row omp-color-fade group relative flex h-8 cursor-pointer items-center rounded-lg px-2 select-none",
-					selected || (active && !selecting && !agents?.pageShown)
-						? "bg-[var(--omp-selected-bg)]"
-						: "hover:bg-[var(--omp-sidebar-item-hover)]",
-				)}
+				style={level > 0 ? { paddingInlineStart: 8 + level * 14 } : undefined}
+				className="omp-sidebar-session-row omp-sidebar-tree-row flex h-8 cursor-pointer items-center rounded-md pe-1 ps-2 select-none"
 			>
 				{level > 0 && (
 					<>
@@ -1158,12 +1151,15 @@ export function Sidebar() {
 						))}
 					</>
 				)}
-				{/* A fixed signal slot keeps sibling session titles aligned. */}
-				<span data-sidebar-session-icon className="mr-2 flex w-4 shrink-0 justify-center">
-					{disclosure && !selecting && (
-						// The sidebar has no free column for a chevron: the signal slot
-						// shows it while the row is hovered or focused (plan/24 §3.1),
-						// so titles stay aligned whether or not a row has a family.
+				<span className="me-1 flex w-4 shrink-0 justify-center">
+					{selecting ? (
+						<SelectIcon
+							aria-hidden="true"
+							size={14}
+							strokeWidth={1.5}
+							className={selected ? "text-(--omp-accent)" : "text-(--omp-muted)"}
+						/>
+					) : disclosure ? (
 						<button
 							type="button"
 							tabIndex={-1}
@@ -1172,54 +1168,21 @@ export function Sidebar() {
 								event.stopPropagation();
 								disclosure.toggle();
 							}}
-							className="hidden h-4 w-4 items-center justify-center rounded text-[var(--omp-dim)] group-hover:flex group-focus-visible:flex hover:text-[var(--omp-text)]"
-						>
-							{disclosure.expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-						</button>
-					)}
-					{selecting ? (
-						<SelectIcon
-							size={14}
-							strokeWidth={1.75}
-							className={selected ? "text-[var(--omp-accent)]" : "text-[var(--omp-dim)]"}
-						/>
-					) : (
-						<span
-							role="img"
-							aria-label={signalLabel}
-							title={signalLabel}
 							className={cx(
-								"omp-signal-light",
-								signalActive && "omp-signal-light--active",
-								disclosure && "group-hover:hidden group-focus-visible:hidden",
+								"flex size-4 items-center justify-center rounded hover:text-(--omp-text)",
+								!disclosure.expanded && (spec.holdsActive || agents?.working)
+									? "text-(--omp-accent)"
+									: "text-(--omp-muted)",
 							)}
-							data-idle={
-								// Past sessions that simply finished carry no signal; unread
-								// completions (an open tab) and anything live or failed do.
-								(!signalActive &&
-									(signalColor === "var(--omp-dim)" ||
-										(tabSignal === null && session.status === "complete"))) ||
-								undefined
-							}
-							style={{ color: signalColor }}
-						/>
-					)}
+						>
+							{disclosure.expanded ? (
+								<ChevronDown aria-hidden="true" size={14} strokeWidth={1.5} />
+							) : (
+								<ChevronRight aria-hidden="true" size={14} strokeWidth={1.5} />
+							)}
+						</button>
+					) : null}
 				</span>
-				{pinned && (
-					<Pin size={11} className="mr-1.5 shrink-0 text-[var(--omp-dim)]" aria-label={t("sidebar.pinned")} />
-				)}
-				{pair && !inPairFrame && (
-					<PairIcon
-						size={11}
-						className={cx(
-							"mr-1.5 shrink-0",
-							pair.onScreen ? "text-[var(--omp-accent)]" : "text-[var(--omp-dim)]",
-						)}
-						aria-label={t("sidebar.pairedWith", {
-							title: partnerSession ? sessionDisplayTitle(partnerSession, t("sidebar.untitled")) : "",
-						})}
-					/>
-				)}
 				{renaming ? (
 					<input
 						ref={renameRef}
@@ -1232,72 +1195,78 @@ export function Sidebar() {
 							onEscape(event, () => setRenamingSessionPath(null));
 						}}
 						onClick={event => event.stopPropagation()}
-						className="min-w-0 flex-1 rounded-md border border-[var(--omp-input-focus-border)] bg-[var(--omp-input-bg)] px-1.5 py-0.5 text-omp-md text-[var(--omp-text)] outline-none"
+						className="min-w-0 flex-1 rounded-md border border-(--omp-input-focus-border) bg-(--omp-input-bg) px-1 py-0.5 text-omp-sm text-(--omp-text) outline-none"
 					/>
 				) : (
 					<SidebarRowTitle
 						className={cx(
-							"text-omp-md leading-5",
-							active ? "text-[var(--omp-text)]" : "text-[var(--omp-text-secondary)]",
+							"text-omp-sm leading-5",
+							active ? "font-medium text-(--omp-text)" : "text-(--omp-text-secondary)",
 						)}
 						title={title}
 					/>
 				)}
-				{disclosure && !disclosure.expanded && !renaming && (
-					<button
-						type="button"
-						tabIndex={-1}
-						aria-label={pillLabel}
-						title={pillLabel}
-						onClick={event => {
-							event.stopPropagation();
-							disclosure.toggle();
-						}}
-						data-holds-active={spec.holdsActive || undefined}
-						className="omp-sidebar-agent-pill ml-1.5 shrink-0 hover:text-[var(--omp-text)]"
-					>
-						{disclosure.working && (
-							<span aria-hidden className="h-[5px] w-[5px] rounded-full bg-[var(--omp-accent)]" />
-						)}
-						{disclosure.count}
-					</button>
+				{pinned && (
+					<Pin
+						size={12}
+						strokeWidth={1.5}
+						className="ms-1 shrink-0 text-(--omp-muted)"
+						aria-label={t("sidebar.pinned")}
+					/>
 				)}
-				{!renaming && recency > 0 && (
-					<span className="omp-sidebar-time ml-2 shrink-0 text-omp-xs tabular-nums text-[var(--omp-dim)]">
-						{formatTimeAgo(new Date(recency).toISOString(), { compact: true })}
+				{pair && !inPairFrame && (
+					<PairIcon
+						size={12}
+						strokeWidth={1.5}
+						className={cx("ms-1 shrink-0", pair.onScreen ? "text-(--omp-accent)" : "text-(--omp-muted)")}
+						aria-label={t("sidebar.pairedWith", {
+							title: partnerSession ? sessionDisplayTitle(partnerSession, t("sidebar.untitled")) : "",
+						})}
+					/>
+				)}
+				{!renaming && (
+					<span className="omp-sidebar-row-end ms-1">
+						<span className="omp-sidebar-row-meta flex items-center justify-end gap-1 pe-1 text-omp-xs tabular-nums text-(--omp-muted)">
+							<span
+								data-sidebar-session-status
+								role="img"
+								aria-label={signalLabel}
+								title={signalLabel}
+								className={showSignal ? "flex shrink-0 items-center" : "sr-only"}
+								style={{ color: signalColor }}
+							>
+								{working || switching ? (
+									<LoaderCircle
+										aria-hidden="true"
+										size={14}
+										strokeWidth={1.5}
+										className="motion-safe:animate-spin"
+									/>
+								) : showSignal ? (
+									<span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+								) : null}
+							</span>
+							{modified && <time dateTime={modified}>{formatTimeAgo(modified, { compact: true })}</time>}
+						</span>
+						{showTime && !selecting && (
+							<button
+								type="button"
+								title={t("titlebar.actions")}
+								aria-label={t("titlebar.actions")}
+								aria-haspopup="menu"
+								aria-expanded={menuOpen}
+								className={cx(rowActionButton, "omp-sidebar-row-menu")}
+								onClick={event => {
+									event.stopPropagation();
+									const rect = event.currentTarget.getBoundingClientRect();
+									setSessionMenu(menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, session });
+								}}
+							>
+								<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
+							</button>
+						)}
 					</span>
 				)}
-				<span
-					hidden={selecting}
-					className="omp-sidebar-session-actions flex shrink-0 items-center justify-end gap-0.5"
-					onClick={event => event.stopPropagation()}
-				>
-					{!signalActive && !renaming && (
-						<button
-							type="button"
-							title={t("sidebar.rename")}
-							aria-label={t("sidebar.rename")}
-							onClick={() => startRename(session)}
-							className={rowActionButton}
-						>
-							<Pencil size={12} />
-						</button>
-					)}
-					{!signalActive && (
-						<button
-							className={cx(
-								rowActionButton,
-								"hover:!bg-[var(--omp-tool-error-bg)] hover:!text-[var(--omp-error)]",
-							)}
-							onClick={() => setPendingDelete({ kind: "session", session })}
-							title={t("sidebar.delete")}
-							type="button"
-							aria-label={t("sidebar.delete")}
-						>
-							<Trash2 size={12} />
-						</button>
-					)}
-				</span>
 			</div>
 		);
 	};
@@ -1306,7 +1275,7 @@ export function Sidebar() {
 	const renderGroupHeader = ({
 		id,
 		name,
-		count,
+		expandable = true,
 		icon: Icon,
 		collapsedState,
 		onToggle,
@@ -1318,7 +1287,7 @@ export function Sidebar() {
 	}: {
 		id: string;
 		name: string;
-		count: number;
+		expandable?: boolean;
 		icon: LucideIcon;
 		collapsedState: boolean;
 		onToggle: () => void;
@@ -1378,9 +1347,8 @@ export function Sidebar() {
 			onDragEnd={reorderable ? clearWorkspaceDrag : undefined}
 			onContextMenu={onContextMenu}
 			className={cx(
-				"omp-sidebar-workspace-row omp-color-fade group/header flex h-9 w-full items-center rounded-lg px-2 text-omp-md",
-				current ? "text-[var(--omp-text)]" : "text-[var(--omp-muted)] hover:text-[var(--omp-text)]",
-				"hover:bg-[var(--omp-sidebar-item-hover)]",
+				"omp-sidebar-workspace-row omp-sidebar-tree-row group/folder flex h-8 w-full items-center rounded-md pe-1 ps-2 text-omp-sm",
+				current ? "text-(--omp-text)" : "text-(--omp-text-secondary)",
 				reorderable && "select-none",
 				dropTarget?.cwd === id &&
 					(dropTarget.side === "before"
@@ -1391,46 +1359,37 @@ export function Sidebar() {
 			<button
 				type="button"
 				onClick={onToggle}
-				aria-expanded={!collapsedState}
-				className="flex min-h-8 min-w-0 flex-1 items-center text-left"
+				aria-expanded={expandable ? !collapsedState : undefined}
+				className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-start"
 			>
-				<span className="omp-sidebar-group-icon mr-2 flex w-8 shrink-0 items-center gap-1">
-					<ChevronRight
-						aria-hidden="true"
-						size={12}
-						className={cx("omp-disclosure-chevron shrink-0 text-(--omp-dim)", !collapsedState && "rotate-90")}
-					/>
+				<span className="grid size-4 shrink-0 place-items-center text-(--omp-muted)">
 					<Icon
 						aria-hidden="true"
-						data-sidebar-workspace-icon={id.startsWith("__") ? undefined : true}
-						size={16}
+						size={14}
 						strokeWidth={1.5}
+						className={cx(
+							"col-start-1 row-start-1",
+							expandable && "group-hover/folder:invisible group-focus-within/folder:invisible",
+						)}
 					/>
-				</span>
-				{pinned && (
-					<Pin size={11} className="mr-1.5 shrink-0 text-[var(--omp-dim)]" aria-label={t("sidebar.pinned")} />
-				)}
-				<SidebarRowTitle className="text-left font-medium" title={name} />
-			</button>
-			<span className="omp-sidebar-group-count ml-2 shrink-0 text-omp-xs tabular-nums text-[var(--omp-dim)]">
-				{count}
-			</span>
-			{(actions || reorderable) && (
-				<span
-					className="omp-sidebar-workspace-actions absolute inset-y-0 end-1 flex items-center gap-0.5 ps-3"
-					onClick={event => event.stopPropagation()}
-				>
-					{reorderable && (
-						<span
-							title={t("sidebar.workspace.reorder")}
-							className="flex shrink-0 cursor-grab text-(--omp-dim) active:cursor-grabbing"
-						>
-							<GripVertical aria-hidden="true" size={12} />
-						</span>
+					{expandable && (
+						<ChevronRight
+							aria-hidden="true"
+							size={14}
+							strokeWidth={1.5}
+							className={cx(
+								"invisible col-start-1 row-start-1 group-hover/folder:visible group-focus-within/folder:visible",
+								!collapsedState && "rotate-90",
+							)}
+						/>
 					)}
-					{actions}
 				</span>
-			)}
+				<SidebarRowTitle className="text-start font-medium" title={name} />
+				{pinned && (
+					<Pin size={12} strokeWidth={1.5} className="shrink-0 text-(--omp-muted)" aria-label={t("sidebar.pinned")} />
+				)}
+			</button>
+			{actions && <span className="omp-sidebar-row-end ms-1">{actions}</span>}
 		</div>
 	);
 
@@ -1795,8 +1754,8 @@ export function Sidebar() {
 					</nav>
 				</div>
 
-				<div className="omp-sidebar-projects-header mx-3 mb-1 flex h-10 shrink-0 items-center gap-1 pb-1">
-					<span className="min-w-0 flex-1 truncate text-omp-sm font-medium text-[var(--omp-text-secondary)]">
+				<div className="omp-sidebar-projects-header mx-2 mb-1 flex h-8 shrink-0 items-center gap-1 px-1">
+					<span className="min-w-0 flex-1 truncate ps-1 text-omp-xs font-medium text-(--omp-muted)">
 						{t("sidebar.projects")}
 					</span>
 					<button
@@ -1816,39 +1775,35 @@ export function Sidebar() {
 						}
 						className={rowActionButton}
 					>
-						<FolderPlus aria-hidden="true" size={14} />
+						<FolderPlus aria-hidden="true" size={14} strokeWidth={1.5} />
 					</button>
 					<button
 						type="button"
 						data-sidebar-select
 						aria-pressed={selecting}
+						aria-label={t("sidebar.bulk.select")}
 						onClick={() => (selecting ? endSelection() : startSelection([]))}
 						title={t("sidebar.bulk.selectHint")}
-						className={cx(
-							"omp-sidebar-select flex h-6 items-center gap-1 rounded-md px-1.5 text-omp-xs",
-							selecting
-								? "bg-[var(--omp-selected-bg)] text-[var(--omp-text)]"
-								: "text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]",
-						)}
+						className={rowActionButton}
 					>
-						<ListChecks aria-hidden="true" size={13} />
-						{t("sidebar.bulk.select")}
+						<ListChecks aria-hidden="true" size={14} strokeWidth={1.5} />
 					</button>
+					{isLoading && sessions.length === 0 && (
+						<span
+							role="status"
+							aria-label={t("sidebar.loading")}
+							className="flex size-6 shrink-0 items-center justify-center text-(--omp-muted)"
+						>
+							<LoaderCircle aria-hidden="true" size={14} strokeWidth={1.5} className="motion-safe:animate-spin" />
+						</span>
+					)}
 				</div>
 
 				<div className="omp-sidebar-list relative min-h-0 flex-1 overflow-y-auto px-2 pb-3 [overflow-anchor:none]">
-					<Glide activeKey={sessionId ?? null} selector="[data-glide-target]" variant="pill" />
 					{listError && sessions.length > 0 && (
 						<p role="alert" className="mx-2 mb-1 break-words text-omp-xs text-[var(--omp-error)]">
 							{t("sidebar.stale")}: {listError}
 						</p>
-					)}
-					{isLoading && sessions.length === 0 && (
-						<div className="space-y-1 px-2 py-1" aria-label={t("sidebar.loading")}>
-							{[72, 56, 64].map(width => (
-								<div key={width} className="omp-skeleton h-[22px] rounded-md" style={{ width: `${width}%` }} />
-							))}
-						</div>
 					)}
 					{listError && sessions.length === 0 && (
 						<div className="mx-1 mt-2 flex flex-col items-center gap-2 px-4 py-6 text-center">
@@ -1873,14 +1828,13 @@ export function Sidebar() {
 							const groupCollapsed = isCollapsedGroup(group.cwd);
 							const preview = projectRows.get(group.cwd);
 							const menuOpen = groupMenu?.group.cwd === group.cwd;
-							const newSessionLabel = t("sidebar.newSessionInProject", { name: group.name });
 							return (
-								<div key={group.cwd} className="mb-3">
+								<div key={group.cwd} className="mb-0.5">
 									{renderGroupHeader({
 										id: group.cwd,
 										name: group.name,
-										count: listedCount(group.sessions),
-										icon: Folder,
+										expandable: group.sessions.length > 0,
+										icon: group.sessions.length > 0 && !groupCollapsed ? FolderOpen : Folder,
 										collapsedState: groupCollapsed,
 										onToggle: () => {
 											if (group.sessions.length > 0) void setListCollapsed(group.cwd, !groupCollapsed);
@@ -1891,40 +1845,27 @@ export function Sidebar() {
 										reorderable: groups.length > 1 && !selecting,
 										onContextMenu: event => setGroupMenu({ anchor: anchorFromEvent(event), group }),
 										actions: (
-											<>
-												<button
-													type="button"
-													title={newSessionLabel}
-													aria-label={newSessionLabel}
-													className={rowActionButton}
-													onClick={() => startProjectSession(group.cwd)}
-												>
-													<Plus aria-hidden="true" size={14} />
-												</button>
-												<button
-													type="button"
-													title={t("sidebar.groupMenu")}
-													aria-label={t("sidebar.groupMenu")}
-													aria-haspopup="menu"
-													aria-expanded={menuOpen}
-													className={rowActionButton}
-													onClick={event => {
-														const rect = event.currentTarget.getBoundingClientRect();
-														setGroupMenu(
-															menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group },
-														);
-													}}
-												>
-													<MoreHorizontal aria-hidden="true" size={13} />
-												</button>
-											</>
+											<button
+												type="button"
+												title={t("sidebar.groupMenu")}
+												aria-label={t("sidebar.groupMenu")}
+												aria-haspopup="menu"
+												aria-expanded={menuOpen}
+												className={cx(rowActionButton, "omp-sidebar-row-menu")}
+												onClick={event => {
+													const rect = event.currentTarget.getBoundingClientRect();
+													setGroupMenu(
+														menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group },
+													);
+												}}
+											>
+												<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
+											</button>
 										),
 									})}
 									{preview && (
-										<div className="omp-sidebar-group" data-session-group={group.cwd} data-state="expanded">
-											<div className="omp-sidebar-group-content space-y-px">
-												{renderSessionRows(preview, group.cwd)}
-											</div>
+										<div className="omp-sidebar-group-content space-y-px" data-session-group={group.cwd}>
+											{renderSessionRows(preview, group.cwd)}
 										</div>
 									)}
 								</div>
@@ -1935,16 +1876,13 @@ export function Sidebar() {
 							{renderGroupHeader({
 								id: "__work__",
 								name: t("sidebar.work"),
-								count: listedCount(workSessions),
 								icon: SquareTerminal,
 								collapsedState: workCollapsed,
 								onToggle: () => void setListCollapsed("__work__", !workCollapsed),
 							})}
 							{workRows && (
-								<div className="omp-sidebar-group" data-session-group="__work__" data-state="expanded">
-									<div className="omp-sidebar-group-content space-y-px">
-										{renderSessionRows(workRows, "__work__")}
-									</div>
+								<div className="omp-sidebar-group-content space-y-px" data-session-group="__work__">
+									{renderSessionRows(workRows, "__work__")}
 								</div>
 							)}
 						</div>
@@ -1954,16 +1892,13 @@ export function Sidebar() {
 							{renderGroupHeader({
 								id: "__projectless__",
 								name: t("sidebar.recent"),
-								count: listedCount(projectlessSessions),
 								icon: MessageCircle,
 								collapsedState: projectlessCollapsed,
 								onToggle: () => void setListCollapsed("__projectless__", !projectlessCollapsed),
 							})}
 							{projectlessRows && (
-								<div className="omp-sidebar-group" data-session-group="__projectless__" data-state="expanded">
-									<div className="omp-sidebar-group-content space-y-px">
-										{renderSessionRows(projectlessRows, "__projectless__")}
-									</div>
+								<div className="omp-sidebar-group-content space-y-px" data-session-group="__projectless__">
+									{renderSessionRows(projectlessRows, "__projectless__")}
 								</div>
 							)}
 						</div>
@@ -1973,16 +1908,13 @@ export function Sidebar() {
 							{renderGroupHeader({
 								id: "__archived__",
 								name: t("sidebar.archived"),
-								count: listedCount(laneArchived),
 								icon: Archive,
 								collapsedState: archivedCollapsed,
 								onToggle: () => void setListCollapsed("__archived__", !archivedCollapsed),
 							})}
 							{archiveRows && (
-								<div className="omp-sidebar-group" data-session-group="__archived__" data-state="expanded">
-									<div className="omp-sidebar-group-content space-y-px">
-										{renderSessionRows(archiveRows, archiveListId)}
-									</div>
+								<div className="omp-sidebar-group-content space-y-px" data-session-group="__archived__">
+									{renderSessionRows(archiveRows, archiveListId)}
 								</div>
 							)}
 						</div>

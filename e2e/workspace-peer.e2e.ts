@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
 
 const model = "split-proof";
@@ -15,12 +16,11 @@ const prompts = {
 	reviewer: "Read the handoff from the writer.",
 };
 
-test("split layout stays usable and agents exchange a handoff through Core", async ({}, testInfo) => {
+test("split layout stays usable and agents exchange a handoff through Core", async () => {
 	test.setTimeout(90_000);
 	const profile = await mkdtemp(join(tmpdir(), "wisa-split-proof-"));
 	const project = join(profile, "project");
-	const agent = join(profile, ".wisa-studio-dev", "agent");
-	const userData = join(profile, "appData", "wisa-studio-dev");
+	const { agentDir: agent, userData } = appProfilePaths(profile, false);
 	const failures: string[] = [];
 	const turns: string[] = [];
 	let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
@@ -105,7 +105,17 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		await expect.poll(async () => (await tabs()).find(tab => tab.status === "ready")?.cwd).toBe(project);
 		const writer = (await tabs())[0]!.tabId;
 		const writerSession = await setupTab(writer, "Writer proof");
-		await page.getByRole("button", { name: "New Agent Tab", exact: true }).click();
+		const onboarding = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
+		if (await onboarding.isVisible()) await onboarding.getByRole("button", { name: "Close", exact: true }).click();
+		const tutorial = page.getByRole("dialog", { name: "Getting started with Wisa", exact: true });
+		if (await tutorial.isVisible()) {
+			await tutorial.getByRole("button", { name: "Skip tutorial", exact: true }).click();
+			await expect(tutorial).toBeHidden();
+		}
+		await page.getByRole("button", { name: /^Commands\b/ }).click();
+		const search = page.getByRole("dialog", { name: "Search commands" }).getByRole("textbox");
+		await search.fill("new-tab");
+		await search.press("Enter");
 		await expect.poll(async () => (await tabs()).length).toBe(2);
 		const reviewer = (await tabs()).find(tab => tab.tabId !== writer)!.tabId;
 		expect(await setupTab(reviewer, "Reviewer proof")).not.toBe(writerSession);
@@ -129,7 +139,7 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		await expect(inspector.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
 		await expect(reviewerPane.locator(".omp-inspector")).toHaveCount(0);
 		expect(await conversation.evaluate(node => node.getBoundingClientRect().width)).toBe(width);
-		await page.screenshot({ path: testInfo.outputPath("split-review.png"), animations: "disabled" });
+		await page.screenshot({ path: test.info().outputPath("split-review.png"), animations: "disabled" });
 		await review.click();
 		const composer = writerPane.locator("textarea").first();
 		await composer.press("Shift+Tab");

@@ -11,6 +11,7 @@ import type {
 	SidecarStatus,
 	SidecarStatusPayload,
 } from "../shared/rpc-types";
+import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
 import { missingSidecarMessage, type SidecarFailureReport, SidecarManager } from "./sidecar";
 
 async function waitForReady(sidecar: SidecarManager): Promise<void> {
@@ -287,18 +288,12 @@ describe("SidecarManager", () => {
 		);
 		await fs.chmod(binaryPath, 0o755);
 
-		// electron-store/conf resolves its prefs path from os.homedir() per
-		// construction, so a redirected HOME lands the store inside tempDir.
-		// Discover the exact path through the same stack rather than hardcoding
-		// conf internals, then seed the workspace profile into it.
-		const originalHome = process.env.HOME;
-		process.env.HOME = fakeHome;
+		const previousAgent = agentDir();
+		const previousConfig = agentConfigDir();
+		configureAgentProfile(path.join(fakeHome, "agent"));
 		const sidecar = new SidecarManager({ binaryPath, cwd: workspaceCwd });
 		try {
-			// Same options as the loader; a variable sidesteps the excess-property
-			// check on electron-store's Options type (projectName reaches conf).
-			const storeOptions = { name: "prefs", projectName: "wisa-studio" };
-			const probe = new Store(storeOptions);
+			const probe = new Store({ name: "prefs", cwd: path.join(fakeHome, "desktop") });
 			await fs.mkdir(path.dirname(probe.path), { recursive: true });
 			await fs.writeFile(
 				probe.path,
@@ -335,7 +330,7 @@ describe("SidecarManager", () => {
 				"read,bash",
 			]);
 		} finally {
-			process.env.HOME = originalHome;
+			configureAgentProfile(previousAgent, previousConfig);
 			sidecar.dispose();
 			await fs.rm(tempDir, { recursive: true, force: true });
 		}

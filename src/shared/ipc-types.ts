@@ -5,6 +5,7 @@
 
 import type { AgentNotchApi } from "./agent-notch";
 import type { AppPluginsApi } from "./app-plugins";
+import type { BrowserApi } from "./browser";
 import type { CollabAutoStartMode, CollabPhoneEntry, CollabPhoneSnapshot } from "./collab-phone";
 import type { DocumentPreviewResult } from "./document-preview";
 import type { Language, LanguagePreference } from "./languages";
@@ -689,6 +690,10 @@ export const CUSTOM_PROVIDER_APIS = [
 
 export type CustomProviderApi = (typeof CUSTOM_PROVIDER_APIS)[number];
 
+export const CUSTOM_MEDIA_APIS = ["openai-images", "openrouter-video", "openai-speech"] as const;
+export const CUSTOM_MODEL_APIS = [...CUSTOM_PROVIDER_APIS, ...CUSTOM_MEDIA_APIS] as const;
+export type CustomProviderModelApi = (typeof CUSTOM_MODEL_APIS)[number];
+
 /** Reasoning/thinking effort levels accepted by models.yml (EffortSchema). */
 export const CUSTOM_MODEL_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
@@ -734,7 +739,7 @@ export interface CustomProviderModelInput {
 	id: string;
 	name?: string;
 	/** Per-model protocol override (falls back to the provider's api). */
-	api?: CustomProviderApi;
+	api?: CustomProviderModelApi;
 	/** Per-model endpoint override. */
 	baseUrl?: string;
 	reasoning?: boolean;
@@ -1262,7 +1267,7 @@ export interface IpcSidecarRestartPayload {
 	sessionPath?: string;
 }
 
-/** What changed under ~/.omp/agent: learned skills, and which project memory folders. */
+/** What changed under the active Wisa agent profile: learned skills and project memory. */
 export interface IpcMemoryChange {
 	skills: boolean;
 	/** Memory folder names (encoded project paths) that changed. */
@@ -1284,7 +1289,7 @@ export interface IpcCustomThemeFile {
 }
 
 export interface IpcCustomThemes {
-	/** The custom themes folder (~/.omp/gui/themes). */
+	/** The active Wisa profile's gui/themes folder. */
 	dir: string;
 	files: IpcCustomThemeFile[];
 }
@@ -1349,6 +1354,7 @@ export interface CaptionColors {
 }
 
 export interface OmpApi {
+	browser: BrowserApi;
 	notch: AgentNotchApi;
 	notchApps: NotchAppsApi;
 	pluginStudio: PluginStudioApi;
@@ -1392,9 +1398,14 @@ export interface OmpApi {
 		command(cmd: RpcCommand, timeoutMs?: number): Promise<RpcResponse>;
 		commandForTab(tabId: string, cmd: RpcCommand, timeoutMs?: number): Promise<RpcResponse>;
 		getState(): Promise<RpcResponse>;
-		prompt(message: string, images?: ImageContent[], streamingBehavior?: "steer" | "followUp"): Promise<RpcResponse>;
-		steer(message: string, images?: ImageContent[]): Promise<RpcResponse>;
-		followUp(message: string, images?: ImageContent[]): Promise<RpcResponse>;
+		prompt(
+			message: string,
+			images?: ImageContent[],
+			streamingBehavior?: "steer" | "followUp",
+			voiceLanguage?: string,
+		): Promise<RpcResponse>;
+		steer(message: string, images?: ImageContent[], voiceLanguage?: string): Promise<RpcResponse>;
+		followUp(message: string, images?: ImageContent[], voiceLanguage?: string): Promise<RpcResponse>;
 		abort(): Promise<RpcResponse>;
 		abortCompaction(): Promise<RpcResponse>;
 		abortAndPrompt(message: string): Promise<RpcResponse>;
@@ -1472,7 +1483,7 @@ export interface OmpApi {
 		liveStart(options?: { voice?: string; instructions?: string }): Promise<RpcResponse>;
 		liveMute(muted?: boolean): Promise<RpcResponse>;
 		liveStop(): Promise<RpcResponse>;
-		dictationStart(): Promise<RpcResponse>;
+		dictationStart(language?: string): Promise<RpcResponse>;
 		dictationAudio(pcm16Base64: string): Promise<RpcResponse>;
 		dictationStop(): Promise<RpcResponse>;
 		dictationCancel(): Promise<RpcResponse>;
@@ -1481,7 +1492,7 @@ export interface OmpApi {
 		collabJoin(link: string): Promise<RpcResponse>;
 		collabLeave(): Promise<RpcResponse>;
 		getCollabState(): Promise<RpcResponse>;
-		getAvailableModels(forceRefresh?: boolean): Promise<RpcResponse>;
+		getAvailableModels(forceRefresh?: boolean, provider?: string): Promise<RpcResponse>;
 		discoverProviderModels(params: DiscoverProviderModelsParams): Promise<RpcResponse>;
 		setThinkingLevel(level: ThinkingLevel | "auto"): Promise<RpcResponse>;
 		cycleThinkingLevel(): Promise<RpcResponse>;

@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcSessionState } from "../src/shared/rpc-types";
 
 // UI proof uses a local protocol peer and an isolated profile, never a real TypeSafe key.
@@ -37,7 +38,7 @@ for (const language of ["en", "vi"] as const) {
 						defaultRole: "Model for Default",
 					};
 		const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-jev-ui-"));
-		const userData = path.join(profile, "appData", "wisa-studio-dev");
+		const userData = appProfilePaths(profile, false).userData;
 		const project = path.join(profile, "project");
 		await fs.mkdir(userData, { recursive: true });
 		await fs.mkdir(project);

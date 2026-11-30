@@ -50,7 +50,7 @@ export const MANAGEMENT_TAB_IDS = new Set([
 ]);
 
 /** Master-detail pages whose panes scroll on their own, sized to the window. */
-export const FILL_HEIGHT_TAB_IDS = new Set([SKILLS_TAB_ID, SSH_TAB_ID]);
+export const FILL_HEIGHT_TAB_IDS = new Set([SKILLS_TAB_ID, RESOURCES_TAB_ID, SSH_TAB_ID]);
 
 export function isAgentSchemaTab(tab: string, schema: { tabs: { id: string }[] } | null): boolean {
 	if (schema?.tabs.some(schemaTab => schemaTab.id === tab)) return true;

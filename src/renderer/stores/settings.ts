@@ -33,7 +33,7 @@ export interface SettingsStore {
 	goalStatusInFooter: boolean;
 	/** Agent `terminal.showProgress` setting: run progress in dock/tray. */
 	showProgress: boolean;
-	/** Agent `speech.enabled` setting: speak assistant output. */
+	/** Agent `speech.enabled` setting: read replies to Voice Mode submissions. */
 	speechEnabled: boolean;
 	speechMode: "all" | "assistant" | "yield";
 	speechSpeed: number;
@@ -164,7 +164,6 @@ const PINNED_AGENTS_PATH = "display.pinnedAgents";
  */
 const SEED_DEFAULTS: ReadonlyArray<readonly [string, unknown]> = [
 	["stt.enabled", true],
-	["stt.language", "vi"],
 	// The emoji picker stays out of the composer until it is asked for.
 	["emojiAutocomplete", false],
 	// No emoji badge on the agent's bubble.
@@ -175,7 +174,14 @@ const SEED_DEFAULTS: ReadonlyArray<readonly [string, unknown]> = [
 const SEED_KEYS = SEED_DEFAULTS.map(([path]) => path);
 /** Every setting this sync needs: display reads plus the seed candidates, once each. */
 const SYNC_KEYS = [
-	...new Set([...DISPLAY_SYNC_KEYS, ...DISPLAY_NUM_KEYS, PINNED_AGENTS_PATH, ...SEED_KEYS, "speech.mode", "speech.speed"]),
+	...new Set([
+		...DISPLAY_SYNC_KEYS,
+		...DISPLAY_NUM_KEYS,
+		PINNED_AGENTS_PATH,
+		...SEED_KEYS,
+		"speech.mode",
+		"speech.speed",
+	]),
 ];
 
 /**

@@ -33,7 +33,7 @@ The workspace keeps the conversation, files and agent activity together without 
 | **Readable execution** | Follow streaming replies, tool calls, reasoning, plans, Todos and subagent activity; expand details when needed. | A reported result is not a substitute for checking the files or external action. |
 | **Models & providers** | Connect Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter or compatible endpoints, including local servers. Assign models to roles and adjust supported reasoning controls. | Authentication, models and reasoning support depend on the provider. Role settings do not force delegation. |
 | **Agent Hub** | Inspect agent definitions, task progress and logs, with model overrides and controls for running work. | Available actions depend on the agent's state. |
-| **Browser use** | Let the agent browse in a visible window using an app-owned persistent profile. | It does not import your personal Chrome profile. Saved sign-ins are sensitive; respect site security checks. |
+| **Browser use** | Optionally install BrowserOS neo after connecting a model or in Settings → Updates, then open it from the title-bar globe. | BrowserOS owns profiles and saved sign-ins. Pause Agent access during human sign-in and security checks; site acceptance is not guaranteed. |
 | **Computer use** | Inspect and interact with native applications through desktop tools. | OS permissions and approval policies apply; the default is Full access, not confirmation for every click. |
 | **Scheduled tasks** | Schedule cron- or interval-based work and inspect run history, reports and verification steps. | The app must be running and the machine awake; this is not a hosted cloud scheduler. |
 | **MCP & reusable resources** | Configure MCP servers, check their connection/authentication state, and manage Skills, Agent Packs and hooks. | External executables and services may need separate setup. Agent Packs, hooks and MCP can execute code. |
@@ -60,7 +60,9 @@ The links below are the documented **v1.1.12** baseline. Use the latest release 
 | Linux x64 | [AppImage](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio-1.1.12.AppImage) | Make executable, then run in a graphical desktop session. |
 | Debian / Ubuntu x64 | [deb](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.12/wisa-studio_1.1.12_amd64.deb) | Install with your package manager. |
 
-**The packaged app includes the agent and browser runtime. No separate Node, Bun, Python or omp CLI installation is needed.** Git, SSH, project dependencies and third-party MCP services remain separate prerequisites when a workflow uses them.
+**The packaged app includes the agent and native MCP client. No separate Node, Bun, Python or omp CLI installation is needed.** Wisa uses [BrowserOS neo](https://www.browseros.com/download) as its optional Agent browser. Wisa downloads the verified vendor build only when you choose to install it, after connecting your first model or in Settings → Updates. The title-bar globe opens BrowserOS neo; Wisa reads the browser's published local MCP address without asking you to paste a URL. No remote debugging, CDP connector, fallback browser, or change to your system default. BrowserOS owns its profiles, saved sign-ins and tabs; quitting Wisa does not close it. Other inspector tabs still remember your selection. Git, SSH, project dependencies and third-party MCP services remain separate prerequisites when a workflow uses them.
+
+BrowserOS updates automatically: through its own updater on macOS and Windows, and through Wisa's managed AppImage on Linux. Wisa does not modify the Linux system package or restart a running browser.
 
 ## Get started
 
@@ -204,7 +206,7 @@ No. Scheduled desktop work requires Wisa to remain running and the machine awake
 <details>
 <summary><b>Where are my data, and are they shared with omp CLI?</b></summary>
 
-Agent configuration and sessions live in `~/.wisa-studio/agent` (`%USERPROFILE%\.wisa-studio\agent` on Windows). GUI state lives in the OS application-data directory. Wisa does not automatically share or migrate `~/.omp` data. See [data locations and coexistence](README.en.md#data-locations-and-coexistence) before backing up or moving files. Model requests still go to your configured provider.
+The installed app stores agent and desktop data in the `agent/` and `desktop/` folders under `~/.wisa/studio` (`%USERPROFILE%\.wisa\studio` on Windows). Wisa copies earlier Wisa-only profiles locally on first launch when the destination is absent. It does not share or migrate `~/.omp`. In a workspace, `.wisa/` takes priority and legacy workspace folders are left unchanged. See [backup and migration instructions](README.en.md#data-locations-and-coexistence) before upgrading. Model requests still go to your configured provider.
 
 </details>
 
@@ -254,7 +256,7 @@ bun run build:omp          # host-platform agent sidecar
 bun run dev                # Electron + renderer HMR
 ```
 
-For a standalone GUI checkout, set **`WISA_CORE_ROOT` to the absolute path of that Core checkout** when building the sidecar. Run `bun run build:browser-use` on the target OS/architecture before testing browser actions or packaging. Development uses a separate `wisa-studio-dev` / `~/.wisa-studio-dev/agent` profile; `bun run dev --stop` stops this checkout's dev instance.
+For a standalone GUI checkout, set **`WISA_CORE_ROOT` to the absolute path of that Core checkout** when building the sidecar. Opening Wisa does not install BrowserOS neo. An isolated `WISA_PROFILE_ROOT` launch never installs or updates BrowserOS. For native end-to-end checks, set `WISA_BROWSEROS_MCP_URL` to the actual endpoint of a running BrowserOS neo instance. Without it, source tests skip and packaged tests fail. Development uses the separate `~/.wisa/dev` profile; `bun run dev --stop` stops this checkout's dev instance.
 
 Checks for code contributions:
 

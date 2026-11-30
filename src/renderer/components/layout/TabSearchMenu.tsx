@@ -1,10 +1,6 @@
-/**
- * Searchable list of the window's tabs (gui#30), opened from the strip's "all
- * tabs" button to reach chips scrolled out of view, and from a chip's "Split
- * with…" to pick the partner. A split pair is one row, like its merged chip.
- */
+/** Search the window's tabs for a partner from a chip's "Split with…" menu. */
 
-import { Check, Columns2, Rows2, Search } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSurfaceMotion } from "../../hooks/use-overlay-presence";
@@ -13,17 +9,12 @@ import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { onEscape } from "../../lib/keymap";
-import type { SplitAxis } from "../../stores/tabs";
 
-export interface TabSearchEntry {
-	/** The tab a pick selects. */
+interface TabSearchEntry {
 	tabId: string;
-	/** One title per tab: two for a pair, in pane order. */
-	labels: string[];
-	/** Workspace names, searched along with the titles. */
+	label: string;
+	/** Workspace and attention status are searched along with the title. */
 	detail: string;
-	/** Set for a pair: how its panes sit. */
-	axis?: SplitAxis;
 	current: boolean;
 }
 
@@ -38,7 +29,7 @@ export function TabSearchMenu({
 	/** Viewport coordinates for the menu's top-left corner. */
 	x: number;
 	y: number;
-	title?: string;
+	title: string;
 	entries: readonly TabSearchEntry[];
 	onPick: (tabId: string) => void;
 	onClose: () => void;
@@ -52,7 +43,9 @@ export function TabSearchMenu({
 	const matches = useMemo(() => {
 		const needle = query.trim().toLowerCase();
 		if (!needle) return entries;
-		return entries.filter(entry => [...entry.labels, entry.detail].some(text => text.toLowerCase().includes(needle)));
+		return entries.filter(
+			entry => entry.label.toLowerCase().includes(needle) || entry.detail.toLowerCase().includes(needle),
+		);
 	}, [entries, query]);
 
 	useLayoutEffect(() => {
@@ -95,7 +88,7 @@ export function TabSearchMenu({
 		<div
 			ref={menuRef}
 			role="dialog"
-			aria-label={title ?? t("tabs.allTabs")}
+			aria-label={title}
 			style={{ left: pos.left, top: pos.top }}
 			onKeyDown={event => {
 				if (isImeKeyEvent(event)) return;
@@ -120,7 +113,7 @@ export function TabSearchMenu({
 			}}
 			className="fixed z-50 flex max-h-[min(28rem,70vh)] w-80 flex-col overflow-hidden rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] shadow-xl"
 		>
-			{title && <div className="truncate px-3 pt-2.5 text-omp-xs font-medium text-[var(--omp-dim)]">{title}</div>}
+			<div className="truncate px-3 pt-2.5 text-omp-xs font-medium text-[var(--omp-dim)]">{title}</div>
 			<label className="flex shrink-0 items-center gap-2 border-b border-[var(--omp-border-muted)] px-3 py-2">
 				<Search aria-hidden size={13} className="shrink-0 text-[var(--omp-dim)]" />
 				<input
@@ -135,57 +128,34 @@ export function TabSearchMenu({
 					className="min-w-0 flex-1 bg-transparent text-omp-md text-[var(--omp-text)] outline-none placeholder:text-[var(--omp-dim)]"
 				/>
 			</label>
-			<div role="listbox" aria-label={title ?? t("tabs.allTabs")} className="min-h-0 overflow-y-auto py-1">
+			<div role="listbox" aria-label={title} className="min-h-0 overflow-y-auto py-1">
 				{matches.length === 0 ? (
 					<div className="px-3 py-2 text-omp-sm text-[var(--omp-dim)]">{t("tabs.searchEmpty")}</div>
 				) : (
-					matches.map((entry, index) => {
-						const PairIcon = entry.axis === "rows" ? Rows2 : Columns2;
-						return (
-							<div
-								key={entry.tabId}
-								role="option"
-								tabIndex={-1}
-								aria-selected={index === activeIndex}
-								data-tab-search-index={index}
-								onPointerMove={() => setActiveIndex(index)}
-								onClick={() => pick(entry)}
-								onKeyDown={() => {}}
-								className={cx(
-									"mx-1 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-omp-md",
-									index === activeIndex ? "bg-[var(--omp-selected-bg)]" : "",
-								)}
-							>
-								{entry.axis ? (
-									<PairIcon aria-hidden size={12} className="shrink-0 text-[var(--omp-accent)]" />
-								) : (
-									<span aria-hidden className="w-3 shrink-0" />
-								)}
-								<span className="flex min-w-0 flex-1 flex-col leading-tight">
-									<span className="flex min-w-0 items-center gap-1.5 text-[var(--omp-text)]">
-										{entry.labels.map((label, labelIndex) => (
-											<span key={label + String(labelIndex)} className="flex min-w-0 items-center gap-1.5">
-												{labelIndex > 0 && (
-													<span aria-hidden className="text-[var(--omp-dim)]">
-														│
-													</span>
-												)}
-												<span className="truncate">{label}</span>
-											</span>
-										))}
-									</span>
-									<span className="truncate text-omp-xs text-[var(--omp-dim)]">{entry.detail}</span>
-								</span>
-								{entry.current && (
-									<Check
-										aria-label={t("tabs.current")}
-										size={13}
-										className="shrink-0 text-[var(--omp-accent)]"
-									/>
-								)}
-							</div>
-						);
-					})
+					matches.map((entry, index) => (
+						<div
+							key={entry.tabId}
+							role="option"
+							tabIndex={-1}
+							aria-selected={index === activeIndex}
+							data-tab-search-index={index}
+							onPointerMove={() => setActiveIndex(index)}
+							onClick={() => pick(entry)}
+							onKeyDown={() => {}}
+							className={cx(
+								"mx-1 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-omp-md",
+								index === activeIndex ? "bg-[var(--omp-selected-bg)]" : "",
+							)}
+						>
+							<span className="flex min-w-0 flex-1 flex-col leading-tight">
+								<span className="truncate text-[var(--omp-text)]">{entry.label}</span>
+								<span className="truncate text-omp-xs text-[var(--omp-dim)]">{entry.detail}</span>
+							</span>
+							{entry.current && (
+								<Check aria-label={t("tabs.current")} size={13} className="shrink-0 text-[var(--omp-accent)]" />
+							)}
+						</div>
+					))
 				)}
 			</div>
 		</div>,

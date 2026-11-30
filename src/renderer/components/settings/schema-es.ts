@@ -829,7 +829,7 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"speech.enabled": {
 		label: "Leer respuestas en voz alta",
-		description: "Leer en voz alta las nuevas respuestas directamente en el dispositivo",
+		description: "Lee en voz alta las respuestas a mensajes dictados en este dispositivo.",
 	},
 	"speech.mode": {
 		label: "Modo de lectura en voz alta",

@@ -339,6 +339,25 @@ describe("planComposerSubmit", () => {
 		expect(omp.rpc.followUp).toHaveBeenCalledWith("again", []);
 	});
 
+	it.each([
+		[false, "steer", "prompt", ["spoken text", [], undefined, "vi"]],
+		[true, "steer", "steer", ["spoken text", [], "vi"]],
+		[true, "followUp", "followUp", ["spoken text", [], "vi"]],
+	] as const)("carries dictated language through the %s %s route", async (isStreaming, mode, method, args) => {
+		const omp = installMockOmp();
+		const result = planComposerSubmit({
+			message: "spoken text",
+			voiceLanguage: "vi",
+			images: [],
+			isStreaming,
+			mode,
+			commands: [],
+		});
+		if (result.kind !== "send") throw new Error("expected send");
+		await result.request();
+		expect(omp.rpc[method]).toHaveBeenCalledExactlyOnceWith(...args);
+	});
+
 	it("routes exact /clear to the native clear path when idle — never to the model", () => {
 		const omp = installMockOmp();
 		const submit = planComposerSubmit({

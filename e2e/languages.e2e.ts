@@ -20,6 +20,7 @@ import { th } from "../src/renderer/locales/th";
 import { vi } from "../src/renderer/locales/vi";
 import { zh } from "../src/renderer/locales/zh";
 import { LANGUAGES, type Language } from "../src/shared/languages";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 const dictionaries = { en, ru, zh, th, vi, ja, ko, fr, de, es };
 const nativeFileLabels: Partial<Record<Language, string>> = {
@@ -71,7 +72,7 @@ async function openLanguageMenu(page: Page): Promise<void> {
 
 test("automatic language, ten translations and readable Overview survive window sync and restart", async () => {
 	const profile = await fs.mkdtemp("/tmp/wisa-languages-");
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	await fs.mkdir(userData, { recursive: true });
 	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ firstRunComplete: true }));
 	let running: ElectronApplication | undefined;

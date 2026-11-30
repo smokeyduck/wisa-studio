@@ -73,7 +73,7 @@ export interface FindRequest {
 
 /** Memory window tabs. */
 export type MemoryTabId = "knowledge" | "skills" | "sources";
-/** Drawer tabs that exist in a tool-free chat tab: no diffs, shells, or agent browsing without tools. */
+/** Drawer tabs that exist in a tool-free chat tab: no diffs, plans, or shells without tools. */
 export const CHAT_PANEL_TABS: ReadonlySet<PanelTab> = new Set(["overview", "btw", "files"]);
 /** What the Changes view compares: the checkout, this session's edits, their timeline, or virtual artifacts. */
 export type DiffScope = "repository" | "current" | "timeline" | "artifacts";
@@ -98,6 +98,9 @@ export interface UiStore {
 	panelVisible: boolean;
 	panelOwnerTabId: string | null;
 	panelTab: PanelTab;
+	lastPanelTab: PanelTab | null;
+	panelSelectionVersion: number;
+	hydratePanelTab: (value: unknown, selectionVersion: number) => void;
 	workspacePage: WorkspacePageId | null;
 	openCapabilitiesPage: () => void;
 	openSecurityPage: () => void;
@@ -226,7 +229,7 @@ export interface UiStore {
 	sidebarQuotas: boolean;
 	/** Ask before `/delete` (`/drop`) deletes the current session; off deletes at once (#57). */
 	confirmSessionDelete: boolean;
-	/** Which drawer tab the bare toggle opens (Settings → GUI → Panel default). */
+	/** Initial drawer tab when no previous inspector selection has been saved. */
 	defaultPanelTab: PanelTab;
 	tabWidth: TabWidth;
 	tabRows: TabRows;
@@ -404,12 +407,29 @@ function clampPanelTab(tab: PanelTab): PanelTab {
 	return activeKind === "chat" ? "files" : tab;
 }
 
+function isPanelTab(value: unknown): value is PanelTab {
+	return typeof value === "string" && ["overview", "plan", "btw", "diff", "files", "terminal"].includes(value);
+}
+
+function rememberPanelTab(tab: PanelTab): void {
+	if (typeof window !== "undefined" && window.omp?.prefs?.set) {
+		void window.omp.prefs.set("lastPanelTab", tab).catch(() => {});
+	}
+}
+
 export const useUiStore = create<UiStore>()((set, get) => ({
 	displayPreferences: {},
 	sidebarVisible: true,
 	panelVisible: false,
 	panelOwnerTabId: null,
 	panelTab: "files",
+	lastPanelTab: null,
+	panelSelectionVersion: 0,
+	hydratePanelTab: (value, selectionVersion) => {
+		if (get().panelSelectionVersion !== selectionVersion) return;
+		const lastPanelTab = isPanelTab(value) ? value : null;
+		set({ lastPanelTab, panelTab: clampPanelTab(lastPanelTab ?? get().defaultPanelTab) });
+	},
 	workspacePage: null,
 	openCapabilitiesPage: () => set(workspacePagePatch("capabilities")),
 	openSecurityPage: () => set(workspacePagePatch("security")),
@@ -451,19 +471,32 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	tabRows: "single",
 	collapseLargePastes: true,
 	toggleSidebar: () => set({ sidebarVisible: !get().sidebarVisible }),
-	// The bare toggle (title bar, shortcut) opens on the Panel default; links that
-	// open the drawer for a reason (Review, a file, /btw) go through setPanelTab.
+	// Reopening retains the last selection; the Settings default is only a first-open fallback.
 	togglePanel: () => {
 		const state = get();
 		const owner = useTabsStore.getState().activeTabId;
+		const selected = state.lastPanelTab ?? state.defaultPanelTab;
+		const closing = (state.panelVisible && state.panelOwnerTabId === owner) || activeWorkspacePage(state);
+		if (!closing) rememberPanelTab(selected);
 		set({
 			...workspacePagePatch(null),
-			...((state.panelVisible && state.panelOwnerTabId === owner) || activeWorkspacePage(state)
+			panelSelectionVersion: state.panelSelectionVersion + 1,
+			...(closing
 				? { panelVisible: false, panelOwnerTabId: null }
-				: { panelVisible: true, panelOwnerTabId: owner, panelTab: clampPanelTab(state.defaultPanelTab) }),
+				: {
+						panelVisible: true,
+						panelOwnerTabId: owner,
+						panelTab: clampPanelTab(selected),
+						lastPanelTab: selected,
+					}),
 		});
 	},
-	closePanel: () => set({ panelVisible: false, panelOwnerTabId: null }),
+	closePanel: () =>
+		set(state => ({
+			panelVisible: false,
+			panelOwnerTabId: null,
+			panelSelectionVersion: state.panelSelectionVersion + 1,
+		})),
 	toolsExpandAll: { expanded: false, seq: 0 },
 	toggleToolsExpandAll: () =>
 		set({ toolsExpandAll: { expanded: !get().toolsExpandAll.expanded, seq: get().toolsExpandAll.seq + 1 } }),
@@ -476,9 +509,12 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 				.tabs.find(t2 => t2.id === useTabsStore.getState().activeTabId)?.kind;
 			if (activeKind === "chat") return;
 		}
+		rememberPanelTab(tab);
 		set({
 			...workspacePagePatch(null),
 			panelTab: tab,
+			lastPanelTab: tab,
+			panelSelectionVersion: get().panelSelectionVersion + 1,
 			panelVisible: true,
 			panelOwnerTabId: useTabsStore.getState().activeTabId,
 		});
@@ -490,7 +526,8 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	},
 	openLogs: () => set(workspacePagePatch("logsOpen")),
 	closeLogs: () => set({ logsOpen: false }),
-	openFilePreview: (path, line) =>
+	openFilePreview: (path, line) => {
+		rememberPanelTab("files");
 		set({
 			...workspacePagePatch(null),
 			filePreviewPath: path,
@@ -499,10 +536,14 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 			filePreviewLine: line ?? null,
 			filePreviewImage: null,
 			panelTab: "files",
+			lastPanelTab: "files",
+			panelSelectionVersion: get().panelSelectionVersion + 1,
 			panelVisible: true,
 			panelOwnerTabId: useTabsStore.getState().activeTabId,
-		}),
-	openImagePreview: (src, label) =>
+		});
+	},
+	openImagePreview: (src, label) => {
+		rememberPanelTab("files");
 		set({
 			...workspacePagePatch(null),
 			filePreviewPath: null,
@@ -510,9 +551,12 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 			filePreviewLine: null,
 			filePreviewImage: { src, label },
 			panelTab: "files",
+			lastPanelTab: "files",
+			panelSelectionVersion: get().panelSelectionVersion + 1,
 			panelVisible: true,
 			panelOwnerTabId: useTabsStore.getState().activeTabId,
-		}),
+		});
+	},
 	closeFilePreview: () =>
 		set({ filePreviewScope: null, filePreviewPath: null, filePreviewLine: null, filePreviewImage: null }),
 	todoRibbonRequest: 0,

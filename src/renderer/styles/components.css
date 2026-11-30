@@ -941,7 +941,7 @@
 	width: 20px;
 }
 
-.omp-transcript-editorial [data-transcript-kind="process"] > .omp-transcript-row {
+.omp-transcript-editorial .omp-transcript-process {
 	padding-block: 2px;
 }
 
@@ -1476,7 +1476,6 @@
 
 .omp-transcript-editorial .omp-thinking-brain,
 .omp-transcript-editorial .omp-thinking-level,
-.omp-transcript-editorial .omp-thinking-gauge,
 .omp-transcript-editorial .omp-thinking-count,
 .omp-transcript-editorial .omp-thinking-duration {
 	display: none;
@@ -2654,10 +2653,6 @@
 	box-shadow: none;
 }
 
-.omp-sidebar-list[data-glide-ready] .omp-sidebar-session-row[data-glide-target] {
-	background: transparent;
-}
-
 .omp-tabs[data-glide-ready] > [role="tab"][aria-selected="true"] {
 	border-bottom-color: transparent;
 }
@@ -2842,6 +2837,30 @@
 	}
 }
 
+/* Reserve the close slot even at rest so hovering cannot move either tab in a pair. */
+.omp-tab-close {
+	color: var(--omp-text);
+	visibility: hidden;
+}
+
+[role="tab"]:is([aria-selected="true"], :hover, :focus-within) > .omp-tab-close {
+	visibility: visible;
+}
+
+.omp-tab-close:is(:hover, :focus-visible) {
+	background-color: var(--omp-bg-tertiary);
+}
+
+.omp-tab-close:focus-visible {
+	outline-offset: -2px;
+}
+
+@media (hover: none) {
+	.omp-tab-close {
+		visibility: visible;
+	}
+}
+
 /* Where a dragged tab will land: a bar on that side of the chip it is over. */
 .omp-tab-unit[data-drop]::after {
 	content: "";
@@ -2905,8 +2924,7 @@
 	mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25lh), transparent);
 }
 
-/* Agents under their session in the sidebar (plan/24 §5.3): elbow guides from
-   each parent's signal dot, in the border tone the sidebar canvas can show. */
+/* Child sessions and agents branch from their parent's disclosure column. */
 .omp-sidebar-agent-elbow {
 	position: absolute;
 	top: 0;
@@ -2941,25 +2959,6 @@
 
 .omp-sidebar-session-row > .omp-sidebar-agent-guide--full {
 	top: -1px;
-}
-
-.omp-sidebar-agent-pill {
-	display: inline-flex;
-	height: 16px;
-	align-items: center;
-	gap: 4px;
-	border: 1px solid var(--omp-border);
-	border-radius: 999px;
-	padding: 0 6px;
-	font-size: var(--text-omp-xxs);
-	font-variant-numeric: tabular-nums;
-	color: var(--omp-muted);
-}
-
-/* A folded family that holds the session on screen. */
-.omp-sidebar-agent-pill[data-holds-active] {
-	border-color: color-mix(in srgb, var(--omp-accent) 45%, transparent);
-	color: var(--omp-accent);
 }
 
 /* ============================================================================
@@ -3342,6 +3341,61 @@
 	.omp-onboarding-tile {
 		top: 18px;
 	}
+}
+
+.omp-dialog-panel.omp-browser-setup-panel {
+	width: min(480px, calc(100dvw - 32px));
+	max-height: calc(100dvh - 32px);
+	aspect-ratio: 1;
+}
+
+.omp-browser-setup {
+	display: flex;
+	min-height: 100%;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 12px;
+	padding: clamp(16px, 4dvw, 24px);
+}
+
+.omp-browser-setup-art {
+	display: grid;
+	height: 80px;
+	flex: none;
+	place-items: center;
+	position: relative;
+}
+
+.omp-browser-setup-art::before,
+.omp-browser-setup-tile {
+	width: 76px;
+	height: 76px;
+	border-radius: 18px;
+}
+
+.omp-browser-setup-art::before {
+	content: "";
+	position: absolute;
+	background: color-mix(in srgb, var(--omp-text) 12%, transparent);
+	filter: blur(5px);
+	transform: translate(13px, 5px) rotate(16deg);
+}
+
+.omp-browser-setup-tile {
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--omp-border);
+	background: var(--omp-bg-secondary);
+	transform: translateX(-5px) rotate(-12deg);
+}
+
+.omp-browser-setup-logo {
+	width: 52px;
+	height: 52px;
+	background: var(--omp-text);
+	mask-position: center;
+	mask-repeat: no-repeat;
+	mask-size: contain;
 }
 
 /* Read-only first-use tour. The cutout reveals the real surface, never a screenshot. */

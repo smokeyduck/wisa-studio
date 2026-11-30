@@ -8,6 +8,10 @@ import type * as Gui from "../../src/shared/rpc-types";
 type Wire<T> = T extends string ? `${T}` : T extends object ? { [K in keyof T]: Wire<T[K]> } : T;
 type Accepts<Consumer, Producer extends Consumer> = Producer;
 export type Commands = Accepts<Wire<Core.RpcCommand>, Gui.RpcCommand>;
+export type TerminalShells = Accepts<
+	Gui.RpcTerminalShellsResult,
+	Wire<Extract<Core.RpcResponse, { command: "terminal_shells"; success: true }>["data"]>
+>;
 export type State = Accepts<Gui.RpcSessionState, Wire<Core.RpcSessionState>>;
 type MaintenanceEventType =
 	| "manual_compaction_start"
@@ -50,6 +54,20 @@ export type RpcHookInfo = Accepts<Gui.RpcHookInfo, Wire<Core.RpcHookInfo>>;
 export type RpcHooksResult = Accepts<Gui.RpcHooksResult, Wire<Core.RpcHooksResult>>;
 export type RpcLiveFrame = Accepts<Gui.RpcLiveFrame, Wire<Core.RpcLiveFrame>>;
 export type RpcDictationFrame = Accepts<Gui.RpcDictationFrame, Wire<Core.RpcHostDictationFrame>>;
+type VoiceSubmissionKind = "prompt" | "steer" | "follow_up";
+export type VoiceSubmission = Accepts<
+	Wire<Pick<Extract<Core.RpcCommand, { type: VoiceSubmissionKind }>, "voiceLanguage">>,
+	Pick<Extract<Gui.RpcCommand, { type: VoiceSubmissionKind }>, "voiceLanguage">
+>;
+export type DictationLanguage = Accepts<
+	Wire<Pick<Extract<Core.RpcCommand, { type: "host_dictation_start" }>, "language">>,
+	Pick<Extract<Gui.RpcCommand, { type: "host_dictation_start" }>, "language">
+>;
+type CoreUserMessage = Extract<Extract<CoreAgentSessionEvent, { type: "message_end" }>["message"], { role: "user" }>;
+export type VoiceDelivery = Accepts<
+	Pick<Gui.AgentMessage, "voiceLanguage">,
+	Wire<Pick<CoreUserMessage, "voiceLanguage">>
+>;
 export type RpcManageSkillResult = Accepts<Gui.RpcManageSkillResult, Wire<Core.RpcManageSkillResult>>;
 export type RpcMarketplaceInfo = Accepts<Gui.RpcMarketplaceInfo, Wire<Core.RpcMarketplaceInfo>>;
 export type RpcMarketplacePluginInfo = Accepts<Gui.RpcMarketplacePluginInfo, Wire<Core.RpcMarketplacePluginInfo>>;

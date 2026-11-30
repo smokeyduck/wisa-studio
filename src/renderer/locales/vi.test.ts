@@ -50,8 +50,6 @@ describe("Vietnamese locale completeness", () => {
 			if (/\bMCP\b/.test(value)) expect(vi[key], key).toMatch(/\bMCP\b/);
 			if (/\bhooks?\b/i.test(value)) expect(vi[key], key).toMatch(/\bhooks?\b/i);
 		}
-		expect(vi["tabs.new.agent"]).toContain("Agent");
-		expect(vi["tabs.new.chat"]).toContain("Chat");
 	});
 
 	it("localizes plan approval prompts with Vietnamese diacritics", () => {

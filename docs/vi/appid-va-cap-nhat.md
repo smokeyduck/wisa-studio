@@ -6,7 +6,7 @@
 
 ```yaml
 appId: org.wisa.studio
-productName: WISA STUDIO
+productName: Wisa
 protocols/schemes: [wisa-studio]
 ```
 
@@ -14,35 +14,31 @@ Linux (`electron-builder.yml`): `desktop` có `StartupWMClass: wisa-studio`; art
 
 Runtime (`src/main/deep-link.ts`): `PROTOCOL = "wisa-studio"`, `LINUX_DESKTOP_FILE = "wisa-studio.desktop"`, `LINUX_DEV_DESKTOP_FILE = "wisa-studio-dev.desktop"`.
 
-Runtime (`src/main/dev-profile.ts`): AppUserModelID `org.wisa.studio` (đóng gói) và `org.wisa.studio.dev` (phát triển); `app.setName("WISA STUDIO")`.
+Runtime (`src/main/dev-profile.ts`): AppUserModelID `org.wisa.studio` (đóng gói) và `org.wisa.studio.dev` (phát triển); `app.setName("Wisa")`.
 
 Windows: GUID gỡ cài đặt NSIS = `UUID.v5(appId)` (`node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js:157`), nên đổi appId đổi luôn GUID; bản mới là mục chương trình riêng.
 
 ## Thư mục dữ liệu (theo `applyAppProfile()` trong `src/main/dev-profile.ts`)
 
-Thư mục dữ liệu được đặt theo tên, không suy ra từ appId:
+Thư mục dữ liệu không suy ra từ appId. Hồ sơ đóng gói nằm ở `~/.wisa/studio`, hồ sơ phát triển ở `~/.wisa/dev`. Trên Windows, `~` tương ứng `%USERPROFILE%`. Kiểm thử có thể thay thư mục home này bằng `WISA_PROFILE_ROOT` tuyệt đối.
 
-- userData đóng gói: `<appData>/wisa-studio` (`app.getPath("appData")`: macOS `~/Library/Application Support`, Windows `%APPDATA%`, Linux `~/.config`).
-- userData phát triển: `<appData>/wisa-studio-dev`.
-- Agent đóng gói: `~/.wisa-studio/agent`; phát triển: `~/.wisa-studio-dev/agent`.
-- Log runtime: `<userData>/logs/gui-runtime.jsonl` (`src/main/runtime-log.ts:6`); log agent: `~/.wisa-studio/logs` (dev `~/.wisa-studio-dev/logs`) (`src/main/log-watcher.ts:50`).
-- Thư mục tạm của agent: `~/.wisa-studio/tmp` (dev `~/.wisa-studio-dev/tmp`), có `tmp/runtime` (`src/main/dev-profile.ts:34`).
-- XDG của tiến trình agent: `<root>/xdg/{config,data,state,cache}`, `XDG_RUNTIME_DIR` = `<root>/tmp/runtime`, `TMPDIR` = `<root>/tmp` (`src/main/dev-profile.ts:64-73`). `HOME` không đổi: agent vẫn dùng HOME, Git/SSH và khoá API của người dùng (`dev-profile.ts:46-47`).
+- `desktop/`: Electron userData; nhật ký giao diện ở `desktop/logs/gui-runtime.jsonl`.
+- `agent/`: cấu hình, thông tin xác thực của agent và các phiên làm việc.
+- `logs/`: nhật ký agent; `tmp/`: tệp tạm, gồm `tmp/runtime`.
+- `xdg/{config,data,state,cache}`: thư mục XDG dành riêng cho tiến trình agent. Trong bản chạy thông thường, agent vẫn dùng HOME, Git/SSH và các khóa API do người dùng cấu hình.
 
 ## Cập nhật và cùng tồn tại
 
-electron-updater không kiểm tra appId. Bản WISA cũ đọc cùng feed `smokeyduck/wisa-studio`, nên có thể tự cài bản mới tại chỗ. Khi đó ứng dụng mở trên thư mục dữ liệu mới; key đã lưu và quyền đã cấp theo định danh cũ không đi theo.
-
-Bản WISA cũ dùng `productName: WISA STUDIO`, nên cài bản mới sẽ thay tệp ứng dụng cũ ở cùng đường dẫn `WISA STUDIO.app` (macOS) hoặc thư mục cài (Windows). Để chạy cả hai, phải đổi đường dẫn cài đặt thủ công.
-
-Không có di chuyển dữ liệu tự động. Không sao chép, di chuyển hay xoá `~/.omp` hoặc thư mục `omp` cũ. API key phải nhập lại trong bản mới.
+Trình cập nhật đọc feed `smokeyduck/wisa-studio`, nên có thể cài bản mới tại chỗ. Khi chưa có hồ sơ đích, lần mở đầu tiên sao chép cục bộ hồ sơ Wisa cũ tương ứng, gồm dữ liệu Electron theo hệ điều hành và dữ liệu `~/.wisa-studio` (bản dev: `~/.wisa-studio-dev`). Thư mục gốc được giữ lại; không di chuyển dữ liệu `~/.omp` hoặc thư mục `omp` cũ. Quyền hệ điều hành gắn với định danh khác không tự chuyển. Xem [cách sao lưu và chuyển hồ sơ](../../README.vi.md#vị-trí-dữ-liệu-và-cùng-tồn-tại) trước khi cập nhật.
 
 ## Không đổi theo định danh này
 
 - sidecar `resources/omp*`, `extraResources` tới `omp`, `resolveBundledOmp`; `omp.exe` trong gói Windows;
 - `window.omp`, biến môi trường `OMP_*` / `PI_*`, provider/model id, `@oh-my-pi/*`.
 
-## Trạng thái
+## Trạng thái lịch sử của đợt đổi appId
+
+Bản WISA cũ dùng `productName: WISA STUDIO`, nên cài bản mới sẽ thay tệp ứng dụng cũ ở cùng đường dẫn `WISA STUDIO.app` (macOS) hoặc thư mục cài (Windows). Để chạy cả hai, phải đổi đường dẫn cài đặt thủ công.
 
 - Chưa phát hành (not released).
 - Ứng dụng đang chạy chưa được khởi động lại (live app not restarted).

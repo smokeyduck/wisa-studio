@@ -7,13 +7,14 @@ import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { type Browser, chromium } from "playwright";
 import { vi } from "../src/renderer/locales/vi";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 const exec = promisify(execFile);
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6VQAAAAASUVORK5CYII=";
 
 test("native APIs, session changes, BTW history and image paste stay usable across a dev main rebuild", async () => {
 	const profile = await mkdtemp(join(tmpdir(), "wisa-feedback-"));
-	const data = join(profile, "appData", "wisa-studio-dev");
+	const data = appProfilePaths(profile, false).userData;
 	const project = join(profile, "project");
 	const record = join(profile, "rpc.jsonl");
 	await Promise.all([mkdir(data, { recursive: true }), mkdir(project)]);

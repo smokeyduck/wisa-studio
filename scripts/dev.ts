@@ -11,7 +11,7 @@ const checkout = realpathSync(join(import.meta.dir, ".."));
 const profileRoot = process.env.WISA_PROFILE_ROOT ?? homedir();
 if (!isAbsolute(profileRoot)) throw new Error("WISA_PROFILE_ROOT must be absolute");
 const checkoutId = createHash("sha256").update(checkout).digest("hex").slice(0, 24);
-const registry = join(profileRoot, ".wisa-studio-dev", "tmp", "launchers", checkoutId);
+const registry = join(profileRoot, ".wisa", "launchers", checkoutId);
 const windows = process.platform === "win32";
 
 function hasExited(child: ChildProcess): boolean {

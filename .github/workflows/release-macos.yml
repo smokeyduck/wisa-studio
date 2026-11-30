@@ -99,8 +99,7 @@ jobs:
   macos:
     needs: source
     if: needs.source.outputs.candidate_run == ''
-    # Each package includes native Python wheels and Chromium, built on the
-    # matching host. Both DMGs retain the existing ad-hoc signing policy.
+    # Native sidecars and Electron packages are proven on matching hardware.
     strategy:
       fail-fast: false
       matrix:
@@ -234,26 +233,14 @@ jobs:
             }
           '
 
-      - name: Cache the native offline Browser Use payload
-        id: browser-cache
-        uses: actions/cache@v5
-        with:
-          path: oh-my-pi/packages/gui/resources/browser-use
-          key: wisa-browser-use-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oh-my-pi/packages/gui/scripts/build-browser-use.cjs', 'oh-my-pi/packages/gui/resources/LICENSE-CHROMIUM') }}
-
-      - name: Build the native Browser Use payload and GUI packages
+      - name: Build GUI packages
         working-directory: oh-my-pi/packages/gui
         # Run the hoisted electron-builder CLI under Bun (see issue #10).
         shell: bash
         env:
           ARCH: ${{ matrix.arch }}
           CONFIG: ${{ matrix.config }}
-          BROWSER_CACHE_HIT: ${{ steps.browser-cache.outputs.cache-hit }}
         run: |
-          if [ "$BROWSER_CACHE_HIT" != true ]; then
-            bun run build:browser-use
-          fi
-          node scripts/build-browser-use.cjs --verify resources/browser-use
           bun run build
           bun ../../node_modules/electron-builder/cli.js \
             --config "$CONFIG" --mac "--$ARCH" --publish never
@@ -272,8 +259,7 @@ jobs:
             cp "$file" release-proof/
           done
           node -e 'const fs = require("node:fs"); const yaml = require("js-yaml"); fs.writeFileSync("release-proof/latest-mac.json", JSON.stringify(yaml.load(fs.readFileSync("dist/latest-mac.yml", "utf8"))));'
-          cp scripts/smoke-sidecar.mjs scripts/smoke-packaged-gui.mjs scripts/build-browser-use.cjs release-proof/
-          cp e2e/browser-use.e2e.ts release-proof/browser-use.spec.ts
+          cp scripts/smoke-sidecar.mjs scripts/smoke-packaged-gui.mjs release-proof/
       - name: Verify seals and execute both release packages on native hardware
         working-directory: oh-my-pi/packages/gui
         timeout-minutes: 12
@@ -311,9 +297,11 @@ jobs:
           shopt -s nullglob
           packages=(release-proof/*-"$ARCH".dmg release-proof/*-"$ARCH".zip)
           test "${#packages[@]}" = 2
+          executables=()
           for package in "${packages[@]}"; do
             echo "verifying package: $package"
-            mkdir -p "$root/extracted" "$root/mount"
+            extracted="$root/${package##*.}"
+            mkdir -p "$extracted" "$root/mount"
             case "$package" in
               *.dmg)
                 echo 'mounting DMG'
@@ -324,15 +312,15 @@ jobs:
                 test "${#apps[@]}" = 1
                 echo 'verifying mounted app seal'
                 codesign --verify --deep --strict --verbose=2 "${apps[0]}"
-                ditto "${apps[0]}" "$root/extracted/$(basename "${apps[0]}")"
+                ditto "${apps[0]}" "$extracted/$(basename "${apps[0]}")"
                 echo 'unmounting DMG'
                 hdiutil detach "$root/mount" >/dev/null &
                 wait_bounded "$!" 'DMG unmount' 30
                 mounted=0
                 ;;
-              *.zip) ditto -x -k "$package" "$root/extracted" ;;
+              *.zip) ditto -x -k "$package" "$extracted" ;;
             esac
-            apps=("$root/extracted/"*.app)
+            apps=("$extracted/"*.app)
             test "${#apps[@]}" = 1
             app="${apps[0]}"
             executable="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
@@ -340,16 +328,14 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$app"
             file -b "$executable" | grep -q "$MACHINE"
             file -b "$app/Contents/Resources/omp" | grep -q "$MACHINE"
-            node release-proof/build-browser-use.cjs --verify "$app/Contents/Resources/browser-use"
-            test -s "$app/Contents/Resources/browser-use-bridge.py"
             test -s "$app/Contents/Resources/studio-agent.yml"
             echo 'probing packaged sidecar RPC and persistence'
             bun release-proof/smoke-sidecar.mjs "$app/Contents/Resources/omp"
             echo 'probing packaged GUI READY, settings IPC, persistence, and live renderer'
             node release-proof/smoke-packaged-gui.mjs "$executable"
-            (cd release-proof && OMP_GUI_TEST_APP="$executable" node ../../../node_modules/@playwright/test/cli.js test browser-use.spec.ts)
-            rm -rf "$root/extracted"
+            executables+=("$executable")
           done
+          bun scripts/smoke-browseros.ts "${executables[@]}"
 
       - name: Seal the native-proven candidate
         working-directory: oh-my-pi/packages/gui

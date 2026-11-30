@@ -70,7 +70,14 @@ afterEach(async () => {
 	useTabsStore.getState().reset();
 	useTerminalsStore.setState({ byTab: {}, reveal: null });
 	useFileTabs.setState({ workspaces: new Map() });
-	useUiStore.setState({ panelTab: "files", panelVisible: true, filePreviewPath: null, filePreviewLine: null });
+	useUiStore.setState({
+		panelTab: "files",
+		lastPanelTab: null,
+		panelSelectionVersion: 0,
+		panelVisible: true,
+		filePreviewPath: null,
+		filePreviewLine: null,
+	});
 	useToastStore.setState({ toasts: [] });
 	if (initialOmp === undefined) delete ompWindow.omp;
 	else ompWindow.omp = initialOmp;
@@ -133,7 +140,7 @@ describe("PanelContainer chat tab filter", () => {
 		for (const visible of ["Plan", "Side questions", "Changes", "Files", "Terminal"]) {
 			expect(labels).toContain(visible);
 		}
-		for (const absent of ["Agents", "Browser", "Todo", "Queue", "Logs"]) {
+		for (const absent of ["Agents", "Todo", "Queue", "Logs", "Browsers"]) {
 			expect(labels).not.toContain(absent);
 		}
 		expect(document.querySelector('aside > header button[aria-label="Agents"]')).toBeNull();
@@ -142,12 +149,18 @@ describe("PanelContainer chat tab filter", () => {
 	it("selects the embedded terminal and opens a workspace shell through Core, reporting failures in place", async () => {
 		seedActiveTab("agent");
 		const openTerminal = vi.fn();
-		const commandForTab = vi.fn(async (_tabId: string, command: { type: string }) =>
-			command.type === "terminal_open"
-				? { success: false, error: "Shell failed" }
-				: { success: true, data: { terminals: [] } },
-		);
-		ompWindow.omp = { rpc: { commandForTab }, system: { openTerminal } };
+		const commandForTab = vi.fn(async (_tabId: string, command: { type: string }) => {
+			if (command.type === "terminal_open") return { success: false, error: "Shell failed" };
+			if (command.type === "terminal_shells") {
+				return { success: true, data: { shells: [{ id: "bash", path: "/bin/bash" }] } };
+			}
+			return { success: true, data: { terminals: [] } };
+		});
+		ompWindow.omp = {
+			rpc: { commandForTab },
+			prefs: { get: vi.fn(async () => "/bin/bash") },
+			system: { openTerminal },
+		};
 		useUiStore.getState().setPanelTab("files");
 		await mount(<PanelContainer open />);
 
@@ -159,7 +172,7 @@ describe("PanelContainer chat tab filter", () => {
 		const newShell = document.querySelector('aside button[aria-label="New shell"]');
 		expect(newShell).not.toBeNull();
 		await act(async () => newShell?.dispatchEvent(new Event("click", { bubbles: true, cancelable: true })));
-		expect(commandForTab).toHaveBeenCalledWith("t0", { type: "terminal_open" });
+		expect(commandForTab).toHaveBeenCalledWith("t0", { type: "terminal_open", shellPath: "/bin/bash" });
 		expect(openTerminal).not.toHaveBeenCalled();
 		expect(useToastStore.getState().toasts).toEqual([
 			expect.objectContaining({ variant: "error", message: "Couldn't start a terminal: Shell failed" }),

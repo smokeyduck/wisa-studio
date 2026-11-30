@@ -19,6 +19,7 @@ import { type Document, parseDocument } from "yaml";
 import {
 	customProviderNeedsApiKey,
 	effectiveProviderApi,
+	isMediaModelApi,
 	isWisaGateway,
 	wisaModelApi,
 } from "../shared/custom-provider";
@@ -342,7 +343,7 @@ function modelToView(raw: unknown): CustomProviderModelInput | null {
 	const view: CustomProviderModelInput = { id };
 	const fields: Array<[keyof CustomProviderModelInput, unknown]> = [
 		["name", asString(m.name)],
-		["api", asApi(m.api)],
+		["api", isMediaModelApi(m.api) ? m.api : asApi(m.api)],
 		["baseUrl", asString(m.baseUrl)],
 		["reasoning", m.reasoning === true ? true : undefined],
 		["thinking", asThinking(m.thinking)],

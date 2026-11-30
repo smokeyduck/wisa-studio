@@ -934,7 +934,7 @@ function InventoryContent({
 		<div
 			className={cx(
 				"relative flex flex-col overflow-hidden",
-				embedded ? "settings-embedded-panel" : "omp-docked-fill h-[72vh]",
+				embedded ? "settings-embedded-panel flex-1" : "omp-docked-fill h-[72vh]",
 				detailPlugin && "settings-plugin-detail-open",
 			)}
 		>
@@ -945,7 +945,7 @@ function InventoryContent({
 				className="shrink-0 px-2"
 				ariaLabel={t("invPanel.title")}
 			/>
-			<div className="min-h-0 flex-1 overflow-y-auto">
+			<div className={cx("min-h-0 flex-1", tab === "catalog" ? "overflow-hidden" : "overflow-y-auto")}>
 				{active && tab === "catalog" && <PluginCatalogSurface onOpenSection={setTab} query={query ?? ""} />}
 				<PluginsTab
 					externalQuery={query}
@@ -985,7 +985,7 @@ function InventoryContent({
 export function InventorySettingsPage({ initialTab = "catalog", query }: { initialTab?: TabId; query: string }) {
 	const t = useT();
 	return (
-		<div className="space-y-5">
+		<div className="flex min-h-[28rem] flex-1 flex-col gap-5">
 			<SettingsPageIntro description={t("settings.resources.description")} />
 			<InventoryContent active embedded initialTab={initialTab} query={query} />
 		</div>

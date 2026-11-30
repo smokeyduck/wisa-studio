@@ -113,8 +113,8 @@ describe("settings store display sync", () => {
 });
 
 describe("speech defaults seeding", () => {
-	it("turns dictation on with Vietnamese when the settings are unset", async () => {
-		// No layers = the profile never chose; the schema defaults are what it reads.
+	it("turns on the microphone when unset without writing a global dictation language", async () => {
+		// Voice Mode supplies the language on each capture; retain the existing Core setting.
 		getSettings.mockResolvedValue({
 			type: "response",
 			command: "get_settings",
@@ -132,7 +132,7 @@ describe("speech defaults seeding", () => {
 		});
 		await useSettingsStore.getState().syncDisplaySettings();
 		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "stt.enabled", value: true });
-		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "stt.language", value: "vi" });
+		expect(setSetting).not.toHaveBeenCalledWith(expect.objectContaining({ path: "stt.language" }));
 		// The display defaults travel with the same seed pass.
 		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "emojiAutocomplete", value: false });
 		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "tui.reactions", value: false });

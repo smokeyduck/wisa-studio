@@ -47,7 +47,7 @@ The oh-my-pi agent reads files, runs commands, edits code and calls tools, MCP a
 - **WISA gateway:** the `wisa` provider is pre-seeded and offered first in onboarding.
 - **Releases:** published from this repository.
 
-WISA STUDIO keeps its own agent data under `~/.wisa-studio/agent` (not `~/.omp`), so sessions and settings are not shared with the omp CLI.
+WISA STUDIO keeps its own agent data under `~/.wisa/studio/agent` (not `~/.omp`), so sessions and settings are not shared with the omp CLI.
 
 ## What the interface does
 
@@ -117,15 +117,13 @@ Open the import dialog, choose an official export, and select the downloaded ZIP
 
 ### Browse with Browser Use
 
-Enter a request in the Agent tab, for example: “Use `browser_use` to open https://example.com and tell me the page title.” The agent calls OMP’s `browser_use` tool; there is no longer a toolbar globe or an embedded WISA Browser window.
+Click the title-bar globe to open [BrowserOS neo](https://www.browseros.com/download), Wisa's Agent browser. On first launch, the packaged app installs a verified vendor build if needed. On macOS and Windows it reuses an existing BrowserOS neo installation; on Linux it manages its own AppImage without changing any system package. Wisa does not change your system browser or link defaults. There is no browser marketplace or endpoint form. The inspector still remembers its selected tab across restarts.
 
-Studio ships the official [Browser Use](https://github.com/browser-use/browser-use) Python package and local Chromium. Browsing opens a visible, separate window where you can also click, type and switch tabs. A persistent app-owned profile retains accepted logins across sessions and restarts; interactive Agent tabs share the running browser and must issue commands sequentially. Wisa does not import your personal Chrome profile. Treat the saved browser profile as sensitive data; do not share or commit it.
+Wisa reads BrowserOS neo's published local address and connects to its native Streamable HTTP MCP server. There is no assumed port, remote-debugging flag, CDP connector or fallback browser. Ask the Agent to use `browser_use`, for example: “Open https://example.com and tell me the page title.” Wisa uses the browser's actual native tool schemas.
 
-If Google Chrome is installed, Browser Use prefers its executable with a separate Wisa-owned `chrome-profile`; otherwise it uses bundled Chromium. Set `WISA_BROWSER_USE_BROWSER=chrome` or `WISA_BROWSER_USE_BROWSER=chromium` at launch to choose explicitly. Switching engines does not migrate profile data. Persistent profiles do not guarantee Google/SSO will accept automated browsers: complete sign-in yourself and respect provider security checks. See the [Vietnamese browser guide](README.vi.md#duyệt-web-bằng-browser-use) for profile paths and limitations.
+BrowserOS neo owns its tabs, profiles, cookies, local storage and saved sign-ins. Wisa does not import or migrate browser data or close BrowserOS when Wisa quits. On macOS and Windows, BrowserOS handles its own updates. On Linux, Wisa checks for new AppImages at launch and periodically, and installs verified updates in the background. Updates take effect the next time the browser opens.
 
-Studio checks GitHub for the latest stable Browser Use package at startup and daily while running. After installation and a visible Chromium check in a temporary profile succeed, the upgrade is used after the current browser exits; the open browser keeps its version. The saved profile is not used for the update check. Chromium itself updates with Wisa releases. No Python installation or first-launch Chromium download is needed. Offline or failed updates leave the working version in place.
-
-For offline or deterministic runs, start Studio with `WISA_BROWSER_USE_AUTO_UPDATE=0` to disable Browser Use updates without disabling browsing.
+For passwords, passkeys, verification codes or security challenges, the Agent pauses its browser access and asks you to continue in BrowserOS. Click **Resume Agent** in Wisa's title bar when finished. The Agent cannot resume itself. Sites may expire logins or reject automation; no browser guarantees Google, Apple or Cloudflare acceptance.
 
 ### Extend Wisa with application Plugins
 
@@ -145,26 +143,34 @@ Per-platform details, resetting data and first-launch troubleshooting: [docs/vi/
 
 ## Data locations and coexistence
 
-WISA STUDIO keeps its own data and does not read or write `~/.omp`. Nothing is migrated automatically from earlier builds.
+Wisa stores the installed profile under `~/.wisa/studio` on macOS/Linux and `%USERPROFILE%\.wisa\studio` on Windows, including Windows portable. The development profile uses `~/.wisa/dev` or `%USERPROFILE%\.wisa\dev` instead.
 
-| Data | macOS | Windows | Linux |
-|---|---|---|---|
-| App settings, tabs, scheduler, conversation index, `logs/gui-runtime.jsonl` | `~/Library/Application Support/wisa-studio` | `%APPDATA%\wisa-studio` | `~/.config/wisa-studio` |
-| Agent config: `models.yml`, MCP, skills, sessions | `~/.wisa-studio/agent` | `%USERPROFILE%\.wisa-studio\agent` | `~/.wisa-studio/agent` |
-| Agent logs | `~/.wisa-studio/logs` | `%USERPROFILE%\.wisa-studio\logs` | `~/.wisa-studio/logs` |
-| Project settings (inside a workspace) | `.wisa-studio/` | `.wisa-studio\` | `.wisa-studio/` |
+| Inside each profile | Data |
+|---|---|
+| `desktop/` | App settings, tabs, scheduler, conversation index, `logs/gui-runtime.jsonl` |
+| `agent/` | Agent configuration (`models.yml`, MCP, skills) and sessions |
+| `logs/` and `tmp/` | Agent logs and temporary files |
 
-Development runs (`bun run dev`) use `wisa-studio-dev` and `~/.wisa-studio-dev/agent`. The agent's temp folder is `~/.wisa-studio-dev/tmp`.
+Before upgrading, quit both Wisa and any dev instance. Make a private backup of your existing Wisa profile and the Wisa-specific legacy folders below. Backups can contain API keys, login state and conversations; do not commit them or attach them to an issue.
 
-Tests and automation may set `WISA_PROFILE_ROOT` (an absolute path) to move all of the above under `<root>/appData/wisa-studio` and `<root>/.wisa-studio/agent`. This variable exists for tests; it is not a way to pick an arbitrary data directory.
+| Previous profile | Installed | Development |
+|---|---|---|
+| Agent and other global Wisa data (all platforms) | `~/.wisa-studio` | `~/.wisa-studio-dev` |
+| Electron on macOS | `~/Library/Application Support/wisa-studio` | `~/Library/Application Support/wisa-studio-dev` |
+| Electron on Windows | `%APPDATA%\wisa-studio` | `%APPDATA%\wisa-studio-dev` |
+| Electron on Linux | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio` | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio-dev` |
 
-Earlier builds stored data in `…/omp` (userData) and `~/.omp` (agent). WISA STUDIO does not copy, move, or delete that data. Saved API keys must be re-entered in the new app.
+In the table, `~` means `%USERPROFILE%` on Windows. On first launch, if the destination profile does not already exist, Wisa copies the corresponding Wisa-only data locally and keeps the originals. It does not merge an existing destination, copy old Git worktrees or migrate `~/.omp`, `…/omp` or browser vendor profiles. Verify your sessions and provider settings before dropping any backups. If you are coming from a build that stored credentials in `~/.omp`, re-enter them in Wisa.
+
+Inside a workspace, `.wisa/` takes priority. If it is absent, Wisa reads that mode's earlier directory (`.wisa-studio/` for installed builds, `.wisa-studio-dev/` for dev). Wisa does not automatically copy or rename workspace folders; back up and move the configuration yourself if you want to adopt `.wisa/`.
+
+For isolated tests and automation, `WISA_PROFILE_ROOT` takes an absolute path in place of your home: `<root>/.wisa/{studio,dev}`. It does not change the workspace directory. In an isolated run, the earlier Electron profile locations are `<root>/appData/wisa-studio` and `<root>/appData/wisa-studio-dev`.
 
 Coexistence:
 
 - Against the upstream `omp` builds (`productName: omp`, `appId: sh.omp.gui`) the new build installs separately: different bundle or install folder, different identity.
 - Against earlier WISA STUDIO builds (`appId: sh.omp.gui`), the display name is now Wisa (`Wisa.app` on macOS). The old app and data are not removed automatically; verify Wisa opens the expected profile before removing the older application file. Do not delete its data folders.
-- An earlier WISA STUDIO install reads the same release feed, so its auto-updater may install the new build in place. That update does not carry data over: the app then opens on the new data folder, and keys and macOS permissions tied to the old identity do not follow it.
+- An earlier WISA STUDIO install reads the same release feed, so its auto-updater may install the new build in place. Only the Wisa-specific profile migration above applies; macOS permissions tied to a different app identity do not transfer.
 - Upstream `nornzach/oh-my-pi-gui` installs read their own feed and do not receive WISA releases.
 - WISA STUDIO is not a sandbox. It runs the agent with your login-shell environment, PATH, Git and SSH setup, and the workspace folders you open. These are shared with other programs on purpose.
 
@@ -192,7 +198,7 @@ bun run check:locale       # ru + vi cover every setting the sidecar ships
 bun run build
 ```
 
-`bun run dev` is isolated from the installed app: `wisa-studio-dev` userData, `~/.wisa-studio-dev/agent` agent profile, no OS URL-scheme registration, no global shortcut.
+`bun run dev` is isolated from the installed app: Electron data in `~/.wisa/dev/desktop`, agent data in `~/.wisa/dev/agent`, no OS URL-scheme registration, and no global shortcut.
 
 `bun run dev --stop` stops only the processes started by `bun run dev` for the current checkout and profile, not the installed app. If you set `WISA_PROFILE_ROOT` at startup, use the same value when stopping. The command interrupts work running in that dev session.
 
@@ -200,7 +206,7 @@ Development-only overrides, unpackaged runs only: `OMP_BUNDLED_OMP=<path>` runs 
 
 ## Packaging and releases
 
-Run `bun run build:browser-use` on the target OS and architecture before packaging or testing browser actions in development. This stages the official Python package and a pinned, open-source Chromium build in `resources/browser-use`.
+Installers contain the native MCP client, not the BrowserOS engine. For native browser E2E checks, set `WISA_BROWSEROS_MCP_URL` to the actual endpoint of a running BrowserOS neo instance. Source tests skip when it is absent; packaged tests fail.
 
 ```bash
 bun run package:mac:arm64 -- --publish never   # dist/wisa-studio-<ver>-arm64.dmg
@@ -211,7 +217,7 @@ bun run package:linux     -- --publish never   # AppImage + deb
 
 The full release runbook, including sidecar build order and artifact checks, is in [AGENTS.md](AGENTS.md) — read it before cutting a build. The packaging identity and cutover steps are in [docs/vi/appid-va-cap-nhat.md](docs/vi/appid-va-cap-nhat.md).
 
-Actions reuse dependency downloads and host-specific Browser Use payloads keyed by the build recipe and verified again before packaging. Native addons remain pinned to the exact Core commit; source rebuilds let Cargo revalidate cached intermediates. macOS proves DMG/ZIP packages on each build host before transferring artifacts; Windows uses 7z level 5 to reduce compression CPU. All runtime and updater gates remain mandatory; installers are never restored from cache.
+Actions reuse dependency downloads. Native addons remain pinned to the exact Core commit; source rebuilds let Cargo revalidate cached intermediates. macOS proves DMG/ZIP packages on each build host before transferring artifacts; Windows uses 7z level 5 to reduce compression CPU. All runtime and updater gates remain mandatory; installers are never restored from cache.
 
 ## License and credits
 

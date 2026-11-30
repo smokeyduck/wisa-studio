@@ -4,11 +4,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 // Geometry is checked in Electron: DOM-only tests cannot prove chat is not covered.
 test("right sidebar docks in a wide single chat and overlays narrow or split panes", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-inspector-layout-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await fs.mkdir(userData, { recursive: true });
 	await fs.mkdir(project);
@@ -52,7 +53,10 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		);
 		await expect(initialInspector.locator('[data-tree-id="file:inspector-project.txt"]')).toBeVisible();
 		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
-		await page.evaluate(() => window.omp.prefs.set("defaultPanelTab", "diff"));
+		await page.evaluate(async () => {
+			await window.omp.prefs.set("defaultPanelTab", "diff");
+			await window.omp.prefs.set("lastPanelTab", null);
+		});
 		await page.reload();
 		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
 		await expect(initialInspector.getByRole("button", { name: "Changes", exact: true })).toHaveAttribute(
@@ -60,14 +64,32 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			"true",
 		);
 		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
-		await page.evaluate(() => window.omp.prefs.set("defaultPanelTab", "files"));
+		await page.evaluate(async () => {
+			await window.omp.prefs.set("defaultPanelTab", "files");
+			await window.omp.prefs.set("lastPanelTab", null);
+		});
 		await page.reload();
-		await page.getByRole("button", { name: "New Chat Tab", exact: true }).click();
+		await page.locator(`[id="omp-tab-${firstTab}"]`).press("ControlOrMeta+Shift+t");
 		await expect.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).length).toBe(2);
 		const pane = page.locator('.omp-session-pane[data-active="true"]');
 		const conversation = pane.locator(".omp-session-conversation");
 		const inspector = pane.locator(".omp-inspector");
-		await page.evaluate(() => window.omp.rpc.prompt("fixture todo continuation"));
+		const continueTodos = async () => {
+			const activeTab = page.locator('.omp-tab-scroller [role="tab"][aria-selected="true"]');
+			const tabId = (await activeTab.getAttribute("id"))?.replace(/^omp-tab-/, "");
+			if (!tabId) throw new Error("No selected session tab");
+			await expect
+				.poll(() =>
+					page.evaluate(async id => (await window.omp.tabs.list()).find(tab => tab.tabId === id)?.status, tabId),
+				)
+				.toBe("ready");
+			const response = await page.evaluate(
+				id => window.omp.rpc.commandForTab(id, { type: "prompt", message: "fixture todo continuation" }),
+				tabId,
+			);
+			if (!response.success) throw new Error(response.error);
+		};
+		await continueTodos();
 		const todo = pane.locator("[data-todo-ribbon]");
 		await expect(todo).toBeVisible();
 		const expectTodoBounds = async () => {
@@ -168,6 +190,8 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await page.locator(`[id="omp-tab-${firstTab}"]`).click({ button: "right" });
 		await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
 		await expect(page.locator(".omp-session-pane")).toHaveCount(2);
+		await expect(page.locator(".omp-review-toggle")).toHaveCount(0);
+		await expect(page.locator("[data-pane-review]")).toHaveCount(2);
 		await pane.getByRole("button", { name: "Right sidebar", exact: true }).click();
 		await expect(inspector).toBeVisible();
 		await expect(inspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
@@ -187,7 +211,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect(inspector).toHaveAttribute("data-layout", "overlay");
 		await expect(page.locator('.omp-session-pane[data-active="false"] [data-todo-ribbon]')).toHaveCount(1);
 		await expect(todo).toHaveCount(0);
-		await page.evaluate(() => window.omp.rpc.prompt("fixture todo continuation"));
+		await continueTodos();
 		await expect(todo).toBeVisible();
 		await expectTodoBounds();
 		const platform = await page.locator("html").getAttribute("data-platform");

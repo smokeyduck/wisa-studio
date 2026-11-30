@@ -31,12 +31,18 @@ export function SessionCacheUsage({ stats }: { stats: SessionStats | null }) {
 				<div className="min-w-0 border-s border-(--omp-border-muted) ps-3">
 					<dt className="text-omp-xs text-(--omp-muted)">{t("metrics.cacheWrite")}</dt>
 					<dd className="mt-1 flex flex-wrap items-baseline gap-x-2 tabular-nums">
-						<span className="text-omp-lg font-medium text-(--omp-text)">
-							{formatPercent(cache?.writePercent, 1)}
-						</span>
-						<span className="font-mono text-omp-xs text-(--omp-dim)">
-							{cache ? formatTokens(cache.write) : "-"}
-						</span>
+						{cache?.readPercent != null && cache.write === null ? (
+							<span className="text-omp-xs text-(--omp-dim)">{t("metrics.cacheWriteUnconfirmed")}</span>
+						) : (
+							<>
+								<span className="text-omp-lg font-medium text-(--omp-text)">
+									{formatPercent(cache?.writePercent, 1)}
+								</span>
+								{cache?.write != null && (
+									<span className="font-mono text-omp-xs text-(--omp-dim)">{formatTokens(cache.write)}</span>
+								)}
+							</>
+						)}
 					</dd>
 				</div>
 			</dl>

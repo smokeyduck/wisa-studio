@@ -79,6 +79,15 @@ function catalog(
 	};
 }
 
+function numberedSkills(count: number): CommunitySkill[] {
+	return Array.from({ length: count }, (_, index) => ({
+		...PDF,
+		id: `owner/repo/skill-${index}`,
+		skillId: `skill-${index}`,
+		name: `skill-${index}`,
+	}));
+}
+
 const readCatalog = vi.fn(async (): Promise<IpcSkillsCommunityCatalogResult> => catalog());
 const refresh = vi.fn(async (): Promise<IpcSkillsCommunityCatalogResult> => catalog());
 const preview = vi.fn(
@@ -122,8 +131,16 @@ Object.assign(window as unknown as Record<string, unknown>, {
 });
 
 const roots: Root[] = [];
+const storage = new Map<string, string>();
+Object.assign(window, {
+	localStorage: {
+		getItem: (key: string) => storage.get(key) ?? null,
+		setItem: (key: string, value: string) => storage.set(key, value),
+	},
+});
 
 beforeEach(() => {
+	storage.clear();
 	useSessionStore.setState({ status: "ready", cwd: "/tmp/workspace" });
 	useTabsStore.setState({ activeTabId: "tab-a" });
 	catalogListeners = [];
@@ -189,7 +206,7 @@ async function filter(value: string): Promise<void> {
 }
 
 describe("SkillsCommunityTab", () => {
-	it("lists the whole catalogue on open, with provenance, rank, and install counts", async () => {
+	it("lists the catalogue's first page with provenance, rank, and install counts", async () => {
 		await mount();
 		expect(readCatalog).toHaveBeenCalledTimes(1);
 		expect(document.querySelectorAll("article")).toHaveLength(2);
@@ -219,27 +236,80 @@ describe("SkillsCommunityTab", () => {
 		const page = text();
 		expect(page).toContain("openai/skills");
 		expect(page).not.toContain("anthropics/skills");
-		expect(page).toContain("1 of 9,905 loaded skills match");
+		expect(page).toContain("1 of 2 loaded skills match");
 		expect(readCatalog).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders a bounded batch but searches the entire loaded catalogue", async () => {
-		const skills = Array.from({ length: 100 }, (_, index) => ({
-			...PDF,
-			id: `owner/repo/skill-${index}`,
-			skillId: `skill-${index}`,
-			name: `skill-${index}`,
-		}));
+	it("paginates the entire loaded board and keeps the original rank during search", async () => {
+		const skills = numberedSkills(127);
 		readCatalog.mockResolvedValueOnce(catalog({ "all-time": { skills, total: skills.length, complete: true } }));
 		await mount();
-		expect(document.querySelectorAll("article").length).toBeLessThan(skills.length);
+		expect(document.querySelectorAll("article")).toHaveLength(50);
+		expect(text()).toContain("1–50 of 127");
 		expect(document.querySelector('button[aria-label="Preview: skill-99"]')).toBeNull();
 
+		await click("Next page");
+		expect(document.querySelectorAll("article")).toHaveLength(50);
+		expect(text()).toContain("51–100 of 127");
+		expect(
+			document.querySelector('button[aria-label="Preview: skill-99"]')?.closest("article")?.textContent,
+		).toContain("#100");
+
+		await filter("repo/skill-");
+		expect(text()).toContain("1–50 of 127");
+		await click("Page 3");
+		expect(document.querySelectorAll("article")).toHaveLength(27);
+		expect(text()).toContain("101–127 of 127");
 		await filter("skill-99");
 		expect(document.querySelectorAll("article")).toHaveLength(1);
-		expect(document.querySelector('button[aria-label="Preview: skill-99"]')).not.toBeNull();
-		expect(text()).toContain("#100");
+		expect(
+			document.querySelector('button[aria-label="Preview: skill-99"]')?.closest("article")?.textContent,
+		).toContain("#100");
+		await filter("repo/skill-");
+		expect(text()).toContain("1–50 of 127");
+		await filter("");
+		expect(text()).toContain("51–100 of 127");
 		expect(readCatalog).toHaveBeenCalledTimes(1);
+	});
+
+	it("remembers the browse page separately for All Time, Trending, and Hot", async () => {
+		const skills = numberedSkills(127);
+		const board = { skills, total: skills.length, complete: true };
+		readCatalog.mockResolvedValueOnce(catalog({ "all-time": board, trending: board, hot: board }));
+		await mount();
+		await click("Page 3");
+		await click("Trending");
+		expect(text()).toContain("1–50 of 127");
+		await click("Page 2");
+		await click("Hot");
+		expect(text()).toContain("1–50 of 127");
+		await click("Page 3");
+		await click("All time");
+		expect(text()).toContain("101–127 of 127");
+		await click("Trending");
+		expect(text()).toContain("51–100 of 127");
+		await click("Hot");
+		expect(text()).toContain("101–127 of 127");
+	});
+
+	it("restores a saved page after more of a partially cached board arrives", async () => {
+		const skills = numberedSkills(127);
+		const board = { skills, total: skills.length, complete: true };
+		readCatalog.mockResolvedValueOnce(catalog({ "all-time": board }));
+		await mount();
+		await click("Page 3");
+		for (const root of roots.splice(0)) await act(async () => root.unmount());
+
+		readCatalog.mockResolvedValueOnce(
+			catalog({ "all-time": { ...board, skills: skills.slice(0, 70), complete: false } }),
+		);
+		await mount();
+		expect(text()).toContain("51–70 of 70");
+		expect(text()).toContain("Loading the rest of the catalogue");
+		await act(async () => catalogListeners[0]({ board: "all-time", state: board }));
+		expect(text()).toContain("101–127 of 127");
+		expect(document.querySelectorAll("article")).toHaveLength(27);
+		expect(text()).not.toContain("Loading the rest of the catalogue");
 	});
 
 	it("grows a board in place when the background pager pushes a page", async () => {
@@ -263,12 +333,7 @@ describe("SkillsCommunityTab", () => {
 	it("keeps a skill's board rank when the filter narrows the list, and marks only the first ten", async () => {
 		// Ranks 2, 11 and 12 all match "skill-1": the badge follows the board, not
 		// the filtered order.
-		const many = Array.from({ length: 12 }, (_, index) => ({
-			...PDF,
-			id: `owner/repo/skill-${index}`,
-			skillId: `skill-${index}`,
-			name: `skill-${index}`,
-		}));
+		const many = numberedSkills(12);
 		readCatalog.mockResolvedValueOnce(catalog({ "all-time": { skills: many, total: 12, complete: true } }));
 		await mount();
 		await filter("skill-1");

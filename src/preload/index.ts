@@ -7,7 +7,8 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { AGENT_NOTCH_CHANNELS, type AgentNotchState } from "../shared/agent-notch";
 import type { AppPluginAuthoringResult, AppPluginDraftSnapshot } from "../shared/app-plugin-authoring";
-import { APP_PLUGINS_CHANNELS, type AppPluginsSnapshot } from "../shared/app-plugins";
+import { APP_PLUGINS_CHANNELS, type AppPluginCommunityEntry, type AppPluginsSnapshot } from "../shared/app-plugins";
+import { BROWSER_CHANNELS, type BrowserState } from "../shared/browser";
 import type { DocumentPreviewResult } from "../shared/document-preview";
 import type {
 	ConversationSearchResponse,
@@ -172,6 +173,11 @@ const systemLanguage = process.argv
 	?.slice(systemLanguageArgument.length);
 
 const api: OmpApi = {
+	browser: {
+		getState: () => ipcRenderer.invoke(BROWSER_CHANNELS.get) as Promise<BrowserState>,
+		command: command => ipcRenderer.invoke(BROWSER_CHANNELS.command, command) as Promise<BrowserState>,
+		onChanged: callback => subscribe<BrowserState>(BROWSER_CHANNELS.changed, callback),
+	},
 	initialLanguage: isLanguage(initialLanguage) ? initialLanguage : undefined,
 	initialLanguagePreference: isLanguagePreference(initialLanguagePreference) ? initialLanguagePreference : undefined,
 	systemLanguage: isLanguage(systemLanguage) ? systemLanguage : undefined,
@@ -206,6 +212,10 @@ const api: OmpApi = {
 		onDraftsChanged: callback => subscribe<AppPluginDraftSnapshot>(APP_PLUGINS_CHANNELS.draftsChanged, callback),
 		list: () => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.list) as Promise<AppPluginsSnapshot>,
 		importPlugin: () => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.import) as Promise<AppPluginsSnapshot>,
+		importGitHub: url => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.importGitHub, url) as Promise<AppPluginsSnapshot>,
+		listCommunity: () => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.listCommunity) as Promise<AppPluginCommunityEntry[]>,
+		installCommunity: id =>
+			ipcRenderer.invoke(APP_PLUGINS_CHANNELS.installCommunity, id) as Promise<AppPluginsSnapshot>,
 		setEnabled: (id, enabled) =>
 			ipcRenderer.invoke(APP_PLUGINS_CHANNELS.enabled, id, enabled) as Promise<AppPluginsSnapshot>,
 		remove: id => ipcRenderer.invoke(APP_PLUGINS_CHANNELS.remove, id) as Promise<AppPluginsSnapshot>,

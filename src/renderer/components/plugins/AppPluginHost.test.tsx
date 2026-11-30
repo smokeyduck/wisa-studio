@@ -53,7 +53,9 @@ let root: Root | undefined;
 let container: HTMLElement | undefined;
 
 async function click(text: string) {
-	const button = Array.from(document.querySelectorAll("button")).find(button => button.textContent === text);
+	const button = Array.from(document.querySelectorAll("button")).find(
+		button => (button.getAttribute("aria-label") ?? button.textContent) === text,
+	);
 	if (!button) throw new Error(`Missing button: ${text}`);
 	await act(async () => {
 		button.dispatchEvent(new Event("click", { bubbles: true }));
@@ -71,6 +73,9 @@ function setupApi() {
 		onDraftsChanged: vi.fn((_callback: (snapshot: AppPluginDraftSnapshot) => void) => () => {}),
 		list: vi.fn(async (): Promise<AppPluginsSnapshot> => ({ plugins: [plugin] })),
 		importPlugin: vi.fn(async (): Promise<AppPluginsSnapshot> => ({ plugins: [plugin] })),
+		importGitHub: vi.fn(async (_url: string): Promise<AppPluginsSnapshot> => ({ plugins: [plugin] })),
+		listCommunity: vi.fn(async () => []),
+		installCommunity: vi.fn(async (_id: string): Promise<AppPluginsSnapshot> => ({ plugins: [plugin] })),
 		setEnabled: vi.fn(
 			async (_id: string, enabled: boolean): Promise<AppPluginsSnapshot> => ({ plugins: [{ ...plugin, enabled }] }),
 		),
@@ -175,8 +180,9 @@ describe("Plugin manager and surfaces", () => {
 		const api = setupApi();
 		useAppPluginsStore.getState().showManager();
 		await mount();
-		await click("Import Plugin");
+		await click(translate("appPlugins.import"));
 		expect(api.importPlugin).toHaveBeenCalledOnce();
+		await click(translate("appPlugins.openDetails", { name: plugin.manifest.name }));
 		expect(container?.textContent).toContain("https://example.com");
 		expect(container?.textContent).toContain("workspace.header");
 		expect(container?.textContent).toContain("1.2.3");
@@ -186,6 +192,25 @@ describe("Plugin manager and surfaces", () => {
 		expect(document.querySelector("iframe")?.getAttribute("src")).toBe("wisa-plugin://demo/header?revision=abc");
 		await click("Remove");
 		expect(api.remove).toHaveBeenCalledExactlyOnceWith("demo");
+		expect(document.querySelector("iframe")).toBeNull();
+	});
+	it("submits a GitHub package separately from JSON and keeps imported surfaces inactive", async () => {
+		const api = setupApi();
+		useAppPluginsStore.getState().showManager();
+		await mount();
+		await click(translate("appPlugins.importGitHub"));
+		const form = document.querySelector("#app-plugin-github-import");
+		const input = document.querySelector<HTMLInputElement>("#app-plugin-github-url");
+		if (!form || !input) throw new Error("GitHub import form missing");
+		const url = "https://github.com/example/demo.git";
+		input.value = url;
+		await act(async () => {
+			form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		});
+		expect(api.importGitHub).toHaveBeenCalledExactlyOnceWith(url);
+		expect(api.importPlugin).not.toHaveBeenCalled();
+		expect(api.setEnabled).not.toHaveBeenCalled();
+		expect(useAppPluginsStore.getState().plugins[0]?.enabled).toBe(false);
 		expect(document.querySelector("iframe")).toBeNull();
 	});
 

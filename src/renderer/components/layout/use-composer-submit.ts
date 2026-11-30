@@ -85,12 +85,21 @@ export function useComposerSubmit({
 		// While a turn runs, `mode` steers it (Enter) or queues a follow-up behind
 		// it (⌘Enter); an idle session starts a turn either way.
 		(overrideText?: string, mode: ComposerSendMode = "steer") => {
-			const message = (overrideText ?? text).trim();
+			const submittedDraft = overrideText ?? text;
+			const message = submittedDraft.trim();
 			if (sending || !routeReady || !runtimeTabId) return;
 			const originTabId = runtimeTabId;
 			const originSession = sessionRuntimeStore<SessionStore>(originTabId, "session");
 			const originComposer = sessionRuntimeStore<ComposerStore>(originTabId, "composer") ?? useComposerStore;
-			const { files, images, pendingImageReads, sending: inFlight, submissionUncertain } = originComposer.getState();
+			const {
+				files,
+				images,
+				pendingImageReads,
+				sending: inFlight,
+				submissionUncertain,
+				draftVoiceRanges,
+				draftVoiceLanguage,
+			} = originComposer.getState();
 			// Read from the owning draft, not the last render: FileReader can finish
 			// just before React commits the image strip, or still be in flight.
 			if (
@@ -117,7 +126,10 @@ export function useComposerSubmit({
 					? sessionRuntimeStore<ComposerStore>(originTabId, "composer") === originComposer
 					: useTabsStore.getState().activeTabId === originTabId &&
 						useSessionStore.getState().sessionId === originSessionId;
-			const restoreDraft = (draft: string, attachments: ComposerImage[], localFiles?: ComposerFile[]) =>
+			const restoreDraft = (draft: string, attachments: ComposerImage[], localFiles?: ComposerFile[]) => {
+				const leadingSpace = draftVoiceRanges.length
+					? submittedDraft.length - submittedDraft.trimStart().length
+					: 0;
 				restoreTabComposer(
 					originTabId,
 					originSessionId,
@@ -125,7 +137,15 @@ export function useComposerSubmit({
 					attachments,
 					originSession ? originComposer : undefined,
 					localFiles,
+					draft === message
+						? draftVoiceRanges.flatMap(range => {
+								const start = Math.max(0, range.start - leadingSpace);
+								const end = Math.min(draft.length, range.end - leadingSpace);
+								return start < end ? [{ start, end, language: range.language }] : [];
+							})
+						: undefined,
 				);
+			};
 
 			let uncertain = false;
 			const showSendError = (title: string, message: string) =>
@@ -353,6 +373,7 @@ export function useComposerSubmit({
 			const submit = planComposerSubmit({
 				message: expandedMessage,
 				wireMessage,
+				voiceLanguage: draftVoiceLanguage,
 				images: payload,
 				isStreaming,
 				mode,

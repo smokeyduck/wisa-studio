@@ -661,25 +661,11 @@ kbd,
 		color var(--omp-motion-fast) var(--omp-ease);
 }
 
-/* Hover actions overlay the row. Title width never changes. */
-.omp-sidebar-action {
-	opacity: 1;
-}
-
-.omp-sidebar-session-row,
-.omp-sidebar-workspace-row {
-	position: relative;
-}
-
-.omp-sidebar-session-row[data-switch-pending="true"] {
-	background: var(--omp-sidebar-item-hover);
-}
-
 /* A split pair's sessions (gui#30): one frame around both rows, like the
    pair's merged tab chip, brighter while the pair is on screen. An outline
    keeps the rows' own geometry lined up with every other row. */
 .omp-sidebar-pair {
-	border-radius: 0.5rem;
+	border-radius: 6px;
 	outline: 1px solid var(--omp-border-muted);
 	outline-offset: -1px;
 }
@@ -692,92 +678,85 @@ kbd,
 	background: var(--omp-sidebar-item-hover);
 }
 
-.omp-sidebar-session-actions {
-	position: absolute;
-	top: 50%;
-	right: 4px;
-	z-index: 1;
-	display: flex;
-	visibility: hidden;
-	pointer-events: none;
-	opacity: 0;
-	padding-left: 14px;
-	transform: translateY(-50%);
-	/* Two layers: the opaque rail colour fades in under the row's own tint,
-	   so a long title disappears cleanly behind the actions. */
-	background:
-		linear-gradient(to right, transparent, var(--omp-sidebar-item-hover) 14px),
-		linear-gradient(to right, transparent, var(--omp-sidebar-bg) 14px);
-	transition:
-		opacity var(--omp-motion-fast) var(--omp-ease),
-		visibility 0s linear var(--omp-motion-fast);
+.omp-sidebar-tree-row {
+	position: relative;
+	transition: background-color var(--omp-motion-fast) var(--omp-ease);
 }
 
-.omp-sidebar-session-row[data-has-actions="true"]:hover .omp-sidebar-session-actions,
-.omp-sidebar-session-row[data-has-actions="true"]:is(:focus-visible, :has(:focus-visible)) .omp-sidebar-session-actions,
-.omp-sidebar-session-row[data-actions-open="true"] .omp-sidebar-session-actions {
-	visibility: visible;
-	pointer-events: auto;
-	opacity: 1;
-	transition-delay: 0s;
+.omp-sidebar-tree-row:is(:hover, :focus-within, [data-switch-pending="true"]) {
+	background-color: var(--omp-sidebar-item-hover);
 }
 
-.omp-sidebar-session-row[data-active="true"] .omp-sidebar-session-actions {
-	background:
-		linear-gradient(to right, transparent, var(--omp-selected-bg) 14px),
-		linear-gradient(to right, transparent, var(--omp-sidebar-bg) 14px);
+.omp-sidebar-tree-row:is([aria-current="true"], [data-selected="true"]),
+.omp-sidebar-action[aria-pressed="true"] {
+	background-color: var(--omp-selected-bg);
 }
 
-/* Recency and family counts step aside for session actions. */
-.omp-sidebar-time,
-.omp-sidebar-session-row .omp-sidebar-agent-pill {
-	transition: opacity var(--omp-motion-fast) var(--omp-ease);
+.omp-sidebar-tree-row:focus-visible,
+.omp-sidebar-workspace-row > button:focus-visible,
+.omp-sidebar-action:focus-visible {
+	outline: 2px solid var(--omp-accent);
+	outline-offset: -2px;
 }
 
-.omp-sidebar-session-row[data-has-actions="true"]:hover .omp-sidebar-time,
-.omp-sidebar-session-row[data-has-actions="true"]:is(:focus-visible, :has(:focus-visible)) .omp-sidebar-time,
-.omp-sidebar-session-row[data-actions-open="true"] .omp-sidebar-time,
-.omp-sidebar-session-row[data-has-actions="true"]:hover .omp-sidebar-agent-pill,
-.omp-sidebar-session-row[data-has-actions="true"]:is(:focus-visible, :has(:focus-visible)) .omp-sidebar-agent-pill {
-	opacity: 0;
-}
-
-.omp-sidebar-session-row[data-has-actions="true"]:hover .omp-sidebar-agent-pill {
-	pointer-events: none;
-}
-
-/* Workspace disclosure stays visible; opening a group only rotates its arrow. */
-.omp-sidebar-group-icon > .omp-disclosure-chevron {
-	transition: transform var(--omp-motion-fast) var(--omp-ease);
-}
-
-/* A freshly opened group eases its rows in instead of snapping. */
-.omp-sidebar-group[data-state="expanded"] > .omp-sidebar-group-content {
-	animation: omp-fade-in var(--omp-motion-med) var(--omp-ease-enter) both;
-}
-
-.omp-sidebar-group {
+/* The timestamp and menu share a cell: hover/focus never moves the title. */
+.omp-sidebar-row-end {
 	display: grid;
-	grid-template-rows: 1fr;
-	opacity: 1;
-	transition:
-		grid-template-rows var(--omp-motion-med) var(--omp-ease-enter),
-		opacity var(--omp-motion-fast) var(--omp-ease);
+	min-inline-size: 24px;
+	flex: none;
+	align-items: center;
+	justify-items: end;
 }
 
-.omp-sidebar-group[data-state="collapsed"] {
-	grid-template-rows: 0fr;
+.omp-sidebar-row-end > * {
+	grid-area: 1 / 1;
+}
+
+.omp-sidebar-row-menu {
 	opacity: 0;
 	pointer-events: none;
+}
+
+.omp-sidebar-tree-row:is(:hover, :focus-within) .omp-sidebar-row-menu,
+.omp-sidebar-row-menu[aria-expanded="true"] {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+@media (hover: hover) {
+	.omp-sidebar-tree-row:is(:hover, :focus-within) .omp-sidebar-row-meta:has(+ .omp-sidebar-row-menu),
+	.omp-sidebar-row-meta:has(+ .omp-sidebar-row-menu[aria-expanded="true"]) {
+		visibility: hidden;
+	}
+}
+
+@media (hover: none) {
+	.omp-sidebar-row-end > .omp-sidebar-row-meta:has(+ .omp-sidebar-row-menu) {
+		grid-column: 1;
+		padding-inline-end: 0;
+	}
+
+	.omp-sidebar-row-end > .omp-sidebar-row-menu {
+		grid-column: 2;
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
+@media (forced-colors: active) {
+	.omp-sidebar-tree-row:is([aria-current="true"], [data-selected="true"]):not(:focus-visible) {
+		outline: 1px solid Highlight;
+		outline-offset: -1px;
+	}
 }
 
 .omp-sidebar-group-content {
-	margin-inline: 20px 4px;
-	padding-inline-start: 4px;
-	border-inline-start: 1px solid var(--omp-border-muted);
-	min-height: 0;
-	overflow: hidden;
-	contain: paint;
+	margin-inline-start: 24px;
+}
+
+/* Make up the 4px difference between the folder and session icon gaps. */
+.omp-sidebar-workspace-row[data-workspace-group] + .omp-sidebar-group-content {
+	margin-inline-start: 4px;
 }
 
 .omp-lift {

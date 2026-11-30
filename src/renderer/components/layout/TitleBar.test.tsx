@@ -142,7 +142,7 @@ describe("TitleBar", () => {
 
 		// Cache read/write shares are visible, with exact token counts in the tooltip.
 		const metrics = container.querySelectorAll(".omp-session-metrics")[0] as unknown as HTMLElement | undefined;
-		expect(metrics?.textContent).toBe("1.5k tokens-$0.123-5.0s-Cache R 50% · W 25%");
+		expect(metrics?.textContent).toBe("1.5k tokens-5.0s-Cache R 50% · W 25%");
 		expect(metrics?.getAttribute("title")).toContain("$0.1234");
 		expect(metrics?.getAttribute("title")).toContain("50.0% · 200");
 		expect(metrics?.getAttribute("title")).toContain("25.0% · 100");
@@ -220,10 +220,10 @@ describe("TitleBar", () => {
 		getSessionStats.mockImplementation(() => new Promise(() => {}));
 		await act(async () => useSessionStore.setState({ sessionId: "session-2" }));
 		expect(container.textContent).not.toContain("1.5k tokens");
-		expect(container.textContent).not.toContain("$0.123");
+		expect(container.querySelectorAll(".omp-session-metrics")).toHaveLength(0);
 	});
 
-	it("picks up spend that landed without a transcript entry", async () => {
+	it("updates the cost tooltip when spend lands without a transcript entry", async () => {
 		let reads = 0;
 		getSessionStats.mockImplementation(async () => ({
 			type: "response" as const,
@@ -251,13 +251,16 @@ describe("TitleBar", () => {
 		});
 		await mount();
 		await act(async () => Promise.resolve());
-		expect(container.textContent).toContain("$0.1");
+		const metrics = container.querySelectorAll(".omp-session-metrics")[0] as unknown as HTMLElement | undefined;
+		expect(metrics?.getAttribute("title")).toContain("$0.1000");
+		expect(metrics?.textContent).not.toContain("$");
 
 		await act(async () => {
 			useSessionStore.setState(state => ({ statsPulse: state.statsPulse + 1 }));
 		});
 		await act(async () => Promise.resolve());
-		expect(container.textContent).toContain("$0.25");
+		expect(metrics?.getAttribute("title")).toContain("$0.2500");
+		expect(metrics?.textContent).not.toContain("$");
 		expect(getSessionStats).toHaveBeenCalledTimes(2);
 	});
 
@@ -267,6 +270,15 @@ describe("TitleBar", () => {
 
 		expect(container.querySelectorAll(".omp-session-metrics")).toHaveLength(0);
 		expect(container.textContent).not.toContain("$0.0000");
+	});
+
+	it("opens the worktree dialog from the button immediately before the browser", async () => {
+		await mount();
+		const worktree = `button[aria-label="${en["tabs.new.worktree"]}"]`;
+		expect(container.querySelectorAll(`${worktree} + button[aria-label="${en["browser.open"]}"]`)).toHaveLength(1);
+		expect(useUiStore.getState().worktreeDialog).toBeNull();
+		await act(async () => container.querySelectorAll(worktree)[0]?.click());
+		expect(useUiStore.getState().worktreeDialog).toEqual({});
 	});
 
 	it("opens the command center and session actions from visible toolbar buttons", async () => {

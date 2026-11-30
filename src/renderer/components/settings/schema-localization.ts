@@ -75,8 +75,8 @@ export function settingTranslation(language: Language, path: string) {
 	if (language === "th" && TH_SKILL_SETTINGS[path]) return TH_SKILL_SETTINGS[path];
 	if (path === "speech.enabled") {
 		return language === "th"
-			? { label: "อ่านออกเสียง", description: "อ่านคำตอบที่ส่งเข้ามาใหม่บนอุปกรณ์นี้" }
-			: { label: "Read aloud", description: "Read new responses aloud on this device." };
+			? { label: "อ่านออกเสียง", description: "อ่านออกเสียงคำตอบของข้อความที่ส่งด้วยเสียงบนอุปกรณ์นี้" }
+			: { label: "Read aloud", description: "Read replies to Voice Mode messages aloud on this device." };
 	}
 	if (path === "speech.mode") {
 		return language === "th"

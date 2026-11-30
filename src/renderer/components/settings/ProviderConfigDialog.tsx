@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	customProviderNeedsApiKey,
 	effectiveProviderApi,
+	isMediaModelApi,
 	isWisaGateway,
 	wisaModelApi,
 } from "../../../shared/custom-provider";
@@ -31,7 +32,7 @@ import type {
 	CustomProviderView,
 } from "../../../shared/ipc-types";
 import { CUSTOM_PROVIDER_APIS } from "../../../shared/ipc-types";
-import type { DiscoveredModel, ModelInfo } from "../../../shared/rpc-types";
+import type { AvailableModelsResult, DiscoveredModel, ModelInfo } from "../../../shared/rpc-types";
 import { describeError, describeProviderError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { beginProviderConnection } from "../../lib/model-preference";
@@ -143,37 +144,39 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 	const [api, setApi] = useState<CustomProviderApi | undefined>(editing?.api);
 	const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
 	const catalog = useModelStore(state => state.availableModels);
-	const [endpointModels, setEndpointModels] = useState<ModelInfo[]>([]);
+	const [endpointModels, setEndpointModels] = useState<ModelInfo[] | null>(null);
 	useEffect(() => {
 		if (!editing) return;
 		let cancelled = false;
 		void rpc
-			.getAvailableModels()
+			.getAvailableModels(false, editing.id)
 			.then(response => {
 				if (cancelled || !response.success) return;
-				const rows = (response.data as { models?: ModelInfo[] }).models ?? [];
-				setEndpointModels(rows.filter(row => row.provider === editing.id));
+				const { models: rows } = response.data as AvailableModelsResult;
+				const ownRows = rows.filter(row => row.provider === editing.id);
+				if (ownRows.length > 0) setEndpointModels(ownRows);
 			})
 			.catch(() => {});
 		return () => {
 			cancelled = true;
 		};
 	}, [editing, rpc]);
-	const runtimeModels = useMemo(() => {
-		const rows = new Map<string, ModelInfo>();
-		for (const row of [...catalog, ...endpointModels]) if (row.provider === editing?.id) rows.set(row.id, row);
-		return [...rows.values()];
-	}, [catalog, endpointModels, editing?.id]);
+	const runtimeModels = useMemo(
+		() => endpointModels ?? catalog.filter(row => row.provider === editing?.id),
+		[catalog, endpointModels, editing?.id],
+	);
 	const wisaDefaults = !api && isWisaGateway(id, baseUrl);
 	const effectiveModelApi = (model: ModelRow) => {
+		if (isMediaModelApi(model.api)) return model.api;
+		const runtimeApi = runtimeModels.find(row => row.id === model.id)?.api;
+		if (!model.api && !model.baseUrl && baseUrl === editing?.baseUrl && isMediaModelApi(runtimeApi))
+			return runtimeApi;
 		if (wisaDefaults && !model.api && !model.baseUrl) return wisaModelApi(model.id);
 		const savedEndpoint = editing?.models.find(row => row.id === model.id)?.baseUrl ?? editing?.baseUrl;
 		return effectiveProviderApi(
 			model.baseUrl ?? baseUrl,
 			model.api ?? api,
-			editing && (model.baseUrl ?? baseUrl) === savedEndpoint
-				? runtimeModels.find(row => row.id === model.id)?.api
-				: undefined,
+			editing && (model.baseUrl ?? baseUrl) === savedEndpoint ? runtimeApi : undefined,
 		);
 	};
 	const [apiKey, setApiKey] = useState("");
@@ -189,6 +192,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		editing?.discovery?.type ?? "openai-models-list",
 	);
 	const [fetching, setFetching] = useState(false);
+	const [refreshing, setRefreshing] = useState(false);
 	const [fetched, setFetched] = useState<DiscoveredModel[] | null>(null);
 	const [fetchError, setFetchError] = useState<string | null>(null);
 	const [disableStrictTools, setDisableStrictTools] = useState(editing?.disableStrictTools ?? false);
@@ -228,7 +232,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 			editing?.transport !== undefined ||
 			editing?.extraBody !== undefined,
 	);
-	const formRef = useRef<HTMLDivElement>(null);
+	const formRef = useRef<HTMLFieldSetElement>(null);
 	const fetchOutcomeRef = useRef<HTMLDivElement>(null);
 	// The button can sit at the form's bottom edge, leaving what it produced below the fold.
 	useEffect(() => {
@@ -246,7 +250,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 	const removeModel = (key: number) =>
 		setModels(prev => (prev.length > 1 ? prev.filter(row => row.key !== key) : prev));
 
-	const fetchModels = async () => {
+	const requestModels = async (): Promise<DiscoveredModel[] | undefined> => {
 		const url = baseUrl.trim();
 		if (!isValidHttpUrl(url)) {
 			setErrors(prev => ({
@@ -256,13 +260,10 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 			return;
 		}
 		const headerEntries = headers.filter(row => row.name.trim().length > 0);
-		setFetching(true);
-		setFetchError(null);
-		setFetched(null);
 		try {
 			const response = await rpc.discoverProviderModels({
 				// A saved key only ever goes with the provider it was saved for.
-				...(editing && !clearKey ? { provider: editing.id } : {}),
+				...(editing && !clearKey && url === editing.baseUrl ? { provider: editing.id } : {}),
 				api: wisaDefaults ? "" : effectiveProviderApi(url, api),
 				baseUrl: url,
 				...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
@@ -276,9 +277,19 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 			if (!response.success) throw new Error(response.error);
 			const found = (response.data as { models: DiscoveredModel[] }).models;
 			if (found.length === 0) setFetchError(t("providerCfg.fetch.empty"));
-			else setFetched(found.toSorted((a, b) => a.id.localeCompare(b.id)));
+			else return found.toSorted((a, b) => a.id.localeCompare(b.id));
 		} catch (cause) {
 			setFetchError(t("providerCfg.fetch.failed", { error: describeProviderError(cause) }));
+		}
+		return undefined;
+	};
+	const fetchModels = async () => {
+		setFetchError(null);
+		setFetched(null);
+		setFetching(true);
+		try {
+			const found = await requestModels();
+			if (found) setFetched(found);
 		} finally {
 			setFetching(false);
 		}
@@ -296,7 +307,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 	const addHeader = () => setHeaders(prev => [...prev, { key: nextKey.current++, name: "", value: "" }]);
 	const removeHeader = (key: number) => setHeaders(prev => prev.filter(row => row.key !== key));
 
-	const validate = (): Record<string, string> => {
+	const validate = (modelRows: ModelRow[]): Record<string, string> => {
 		const errs: Record<string, string> = {};
 		if (!editing) {
 			const candidate = id.trim();
@@ -308,7 +319,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		if (!url) errs.baseUrl = t("providerCfg.form.baseUrlRequired");
 		else if (!isValidHttpUrl(url)) errs.baseUrl = t("providerCfg.form.baseUrlInvalid");
 
-		const filled = models.filter(row => row.id.trim().length > 0);
+		const filled = modelRows.filter(row => row.id.trim().length > 0);
 		const keySaved = editing?.hasApiKey === true && !clearKey;
 		if (
 			customProviderNeedsApiKey({
@@ -321,7 +332,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		}
 		if (filled.length === 0 && providerRequiresManualModels(discoveryType)) {
 			errs.models = t("providerCfg.form.modelsRequired");
-		} else if (models.some(row => row.id.trim().length === 0 && (row.name?.trim().length ?? 0) > 0)) {
+		} else if (modelRows.some(row => row.id.trim().length === 0 && (row.name?.trim().length ?? 0) > 0)) {
 			errs.models = t("providerCfg.form.modelIdRequired");
 		} else {
 			const seen = new Set<string>();
@@ -364,8 +375,8 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		return errs;
 	};
 
-	const handleSubmit = async () => {
-		const errs = validate();
+	const handleSubmit = async (modelRows = models) => {
+		const errs = validate(modelRows);
 		setErrors(errs);
 		if (Object.keys(errs).length > 0) {
 			// The save button sits below a long form: a message rendered above the
@@ -414,7 +425,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 			...(disableStrictTools ? { disableStrictTools: true } : {}),
 			...(transport ? { transport } : {}),
 			...(parsedExtraBody ? { extraBody: parsedExtraBody } : {}),
-			models: models
+			models: modelRows
 				.filter(row => row.id.trim().length > 0)
 				.map(row => {
 					const { key: _key, ...modelInput } = row;
@@ -463,11 +474,54 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		}
 	};
 
+	const refreshModels = async () => {
+		if (!editing) return;
+		setRefreshing(true);
+		setFetchError(null);
+		setFetched(null);
+		try {
+			if (editing.discovery) {
+				const response = await rpc.getAvailableModels(true, editing.id);
+				if (!response.success) throw new Error(response.error);
+				const { models: rows, discoveryStates } = response.data as AvailableModelsResult;
+				const failure = discoveryStates?.find(
+					state => state.provider === editing.id && (state.status === "unavailable" || state.error),
+				);
+				if (failure) throw new Error(failure.error ?? t("providers.discoveryUnavailable"));
+				setEndpointModels(rows.filter(row => row.provider === editing.id));
+				toast({ variant: "success", message: t("providerCfg.fetch.refreshed") });
+				return;
+			}
+			const found = await requestModels();
+			if (!found) return;
+			const routes = isWisaGateway(id, baseUrl) ? new Map(found.map(row => [row.id, row.api])) : undefined;
+			const updated = routes
+				? models.map(row => {
+						const route = routes.get(row.id.trim());
+						return isMediaModelApi(route) && !row.baseUrl && !isMediaModelApi(row.api)
+							? { ...row, api: route }
+							: row;
+					})
+				: models;
+			const merged = mergeFetchedModels(updated, found, () => nextKey.current++);
+			setModels(merged);
+			await handleSubmit(merged);
+		} catch (cause) {
+			setFetchError(t("providerCfg.fetch.failed", { error: describeProviderError(cause) }));
+		} finally {
+			setRefreshing(false);
+		}
+	};
+
 	const close = directEdit ? onCancel : onBack;
 
 	return (
 		<div className="flex max-h-[70vh] flex-col">
-			<div ref={formRef} className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+			<fieldset
+				ref={formRef}
+				disabled={refreshing}
+				className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
+			>
 				{readonly && (
 					<div className="rounded-md border border-(--omp-border-muted) bg-transparent px-3 py-2 text-omp-md text-(--omp-muted)">
 						{t("providerCfg.form.builtinReadonly")}
@@ -624,10 +678,10 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 				</div>
 
 				<div>
-					<div className="flex items-end justify-between gap-2">
+					<div className="flex flex-wrap items-end justify-between gap-2">
 						<FieldLabel>{t("providerCfg.form.models")}</FieldLabel>
 						{!readonly && (
-							<div className="mb-1 flex shrink-0 items-center gap-1.5">
+							<div className="mb-1 flex flex-wrap items-center gap-1.5">
 								<select
 									aria-label={t("providerCfg.fetch.server")}
 									className="h-7 max-w-52 rounded-md border border-(--omp-input-border) bg-(--omp-input-bg) px-1.5 text-omp-sm text-(--omp-text) outline-none focus:border-(--omp-input-focus-border) disabled:opacity-50"
@@ -647,6 +701,18 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 								>
 									{t("providerCfg.fetch.action")}
 								</Button>
+								{editing && (
+									<Button
+										disabled={fetching || submitting}
+										icon={<RefreshCw size={12} />}
+										loading={refreshing}
+										onClick={() => void refreshModels()}
+										size="sm"
+										variant="ghost"
+									>
+										{t("providerCfg.fetch.refresh")}
+									</Button>
+								)}
 							</div>
 						)}
 					</div>
@@ -899,7 +965,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 						{t("providerCfg.toast.saveFailed")}: {submitError}
 					</div>
 				)}
-			</div>
+			</fieldset>
 
 			<div className="flex shrink-0 items-center justify-end gap-2 border-t border-(--omp-border-muted) px-4 py-3">
 				{editing && !readonly && onDelete && (
@@ -908,16 +974,16 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 						className="mr-auto text-(--omp-error)"
 						icon={<Trash2 size={12} />}
 						onClick={onDelete}
-						disabled={submitting}
+						disabled={submitting || refreshing}
 					>
 						{t("providerCfg.list.delete")}
 					</Button>
 				)}
-				<Button variant="ghost" onClick={close} disabled={submitting}>
+				<Button variant="ghost" onClick={close} disabled={submitting || refreshing}>
 					{t("providerCfg.form.cancel")}
 				</Button>
 				{!readonly && (
-					<Button variant="primary" loading={submitting} onClick={() => void handleSubmit()}>
+					<Button variant="primary" disabled={refreshing} loading={submitting} onClick={() => void handleSubmit()}>
 						{editing ? t("providerCfg.form.save") : t("providerCfg.form.add")}
 					</Button>
 				)}

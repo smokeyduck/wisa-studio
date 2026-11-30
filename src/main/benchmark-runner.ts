@@ -119,7 +119,7 @@ export class BenchmarkRunner {
 			return { success: false, error: error instanceof Error ? error.message : String(error) };
 		}
 		this.#terminationReason = null;
-		const child = spawn(binaryPath, args, { cwd, env: agentSpawnEnv(env), stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(binaryPath, args, { cwd, env: agentSpawnEnv(env, cwd), stdio: ["ignore", "pipe", "pipe"] });
 		this.#child = child;
 		let stdout = "";
 		let stderr = "";

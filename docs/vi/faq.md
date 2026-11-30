@@ -12,7 +12,7 @@ Wisa là ứng dụng desktop cho AI coding agent, do AskWisa (WISA) phát tri�
 
 ## Agent có phải upstream omp nguyên trạng không?
 
-Không. Wisa dựa trên oh-my-pi và nguồn GUI MIT, nhưng agent đi kèm được dựng từ fork Wisa [`smokeyduck/oh-my-pi`](https://github.com/smokeyduck/oh-my-pi) có các thay đổi cho ứng dụng. Repo và commit chính xác được ghim trong [`sidecar-source.json`](../../sidecar-source.json). Hồ sơ riêng ở `~/.wisa-studio/agent`, không dùng chung `~/.omp` hay tự di chuyển phiên từ omp CLI.
+Không. Wisa dựa trên oh-my-pi và nguồn GUI MIT, nhưng agent đi kèm được dựng từ fork Wisa [`smokeyduck/oh-my-pi`](https://github.com/smokeyduck/oh-my-pi) có các thay đổi cho ứng dụng. Repo và commit chính xác được ghim trong [`sidecar-source.json`](../../sidecar-source.json). Hồ sơ riêng ở `~/.wisa/studio/agent`, không dùng chung `~/.omp` hay tự di chuyển phiên từ omp CLI.
 
 ## Có cần cài Node, Bun hay omp CLI không?
 
@@ -28,7 +28,7 @@ Không bắt buộc. Cổng WISA được tạo sẵn cho tiện, nhưng bạn c
 
 ## Dữ liệu của tôi có bị gửi lên WISA không?
 
-Prompt, mã nguồn và kết quả công cụ đưa vào request mô hình đi tới provider đã cấu hình. Chọn cổng WISA gửi request đến `api.askwisa.com`; chọn provider khác gửi đến endpoint tương ứng. Phiên và cấu hình agent nằm trong `~/.wisa-studio/agent`; dữ liệu giao diện nằm trong thư mục userData theo hệ điều hành. Công cụ mạng, MCP, browser và relay có luồng dữ liệu riêng theo thao tác và quyền. Lưu cục bộ không đồng nghĩa hoàn toàn offline; xem [vị trí dữ liệu](./cai-dat.md#dữ-liệu-được-lưu-ở-đâu) trước khi xử lý nội dung nhạy cảm.
+Prompt, mã nguồn và kết quả công cụ đưa vào request mô hình đi tới provider đã cấu hình. Chọn cổng WISA gửi request đến `api.askwisa.com`; chọn provider khác gửi đến endpoint tương ứng. Phiên và cấu hình agent nằm trong `~/.wisa/studio/agent`; dữ liệu giao diện nằm trong `~/.wisa/studio/desktop` (trên Windows, `~` là `%USERPROFILE%`). Công cụ mạng, MCP, browser và relay có luồng dữ liệu riêng theo thao tác và quyền. Lưu cục bộ không đồng nghĩa hoàn toàn offline; xem [vị trí dữ liệu](./cai-dat.md#dữ-liệu-được-lưu-ở-đâu) trước khi xử lý nội dung nhạy cảm.
 
 ## Có bản cho Windows và Linux không?
 

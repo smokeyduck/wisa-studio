@@ -112,7 +112,7 @@ interface PoolEntry {
 	/**
 	 * Git-worktree binding (plan/20). Immutable, set at acquire from the spawn
 	 * payload; surfaced via tabStatusPayload so the chip and close flow know
-	 * this tab owns a ~/.omp/wt checkout.
+	 * this tab owns a worktree in the Core profile's worktree directory.
 	 */
 	worktree?: IpcTabWorktree;
 	/** Last status this tab's sidecar reported (TAB_STATUS / GET_TABS). */

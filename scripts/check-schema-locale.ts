@@ -14,6 +14,7 @@ import { RU_SCHEMA_OPTION_TEXT } from "../src/renderer/components/settings/schem
 import { VI_SCHEMA_OPTION_TEXT } from "../src/renderer/components/settings/schema-option-vi";
 import { RU_GROUP_TITLES, RU_SETTINGS } from "../src/renderer/components/settings/schema-ru";
 import { VI_GROUP_TITLES, VI_SETTINGS } from "../src/renderer/components/settings/schema-vi";
+import { appProfilePaths, WISA_PROJECT_CONFIG_DIR } from "../src/shared/profile-paths";
 import type { SettingEntry } from "../src/shared/rpc-types";
 
 const LOCALES = {
@@ -55,9 +56,10 @@ const temporary = await mkdtemp(join(tmpdir(), `omp-${lang}-schema-`));
 // Fully isolated: the sidecar resolves global engine metadata from HOME, XDG,
 // APPDATA and TEMP, so each of those points inside `temporary`. The child gets
 // only the allowlisted process variables below; every inherited OMP_* / PI_*
-// value (profile, session, cache, artifact overrides) is dropped. PI_CONFIG_DIR
-// and PI_PROJECT_CONFIG_DIR are relative names, as the sidecar requires.
+// value (profile, session, cache, artifact overrides) is dropped. The sidecar
+// expects a home-relative PI_CONFIG_DIR and a single-name PI_PROJECT_CONFIG_DIR.
 const home = join(temporary, "home");
+const profile = appProfilePaths(home, true);
 const tmp = join(temporary, "tmp");
 await mkdir(home, { recursive: true });
 await mkdir(tmp, { recursive: true });
@@ -81,9 +83,9 @@ Object.assign(env, {
 	TMPDIR: tmp,
 	TMP: tmp,
 	TEMP: tmp,
-	PI_CODING_AGENT_DIR: join(temporary, ".wisa-studio", "agent"),
-	PI_CONFIG_DIR: ".wisa-studio",
-	PI_PROJECT_CONFIG_DIR: ".wisa-studio",
+	PI_CODING_AGENT_DIR: profile.agentDir,
+	PI_CONFIG_DIR: profile.configDir,
+	PI_PROJECT_CONFIG_DIR: WISA_PROJECT_CONFIG_DIR,
 	PI_CONFIG_SOURCES: "native",
 	PI_NO_PTY: "1",
 	PI_NOTIFICATIONS: "off",

@@ -4,6 +4,7 @@ import {
 	ChevronDown,
 	ClipboardList,
 	History,
+	Languages,
 	Lightbulb,
 	ListEnd,
 	Loader2,
@@ -20,6 +21,7 @@ import {
 import type { ClipboardEvent, KeyboardEvent } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { languageDetails } from "../../../shared/languages";
 import { type AvailableCommand, type ImageContent, isThinkingLevel } from "../../../shared/rpc-types";
 import { useFollowUpModifierHeld } from "../../hooks/use-follow-up-modifier";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
@@ -71,6 +73,7 @@ import { ChatContextBar } from "./ChatContextBar";
 import { CompletionMenuList } from "./CompletionMenuList";
 import { ComposerModes } from "./ComposerModes";
 import { ContextStrategyBar } from "./ContextStrategyBar";
+import { DictationLanguageDialog } from "./DictationLanguageDialog";
 import { DictationStrip } from "./DictationStrip";
 import { HistorySearchOverlay } from "./HistorySearchOverlay";
 import { listMentionFiles, mentionFileCache } from "./input-area-utils";
@@ -194,6 +197,7 @@ export function InputArea() {
 	// drop-in for the old useState pair.
 	const text = useComposerStore(s => s.draft);
 	const setText = useComposerStore(s => s.setDraft);
+	const editText = useComposerStore(s => s.editDraft);
 	const images = useComposerStore(s => s.images);
 	const setImages = useComposerStore(s => s.setImages);
 	const attachedFiles = useComposerStore(s => s.files);
@@ -289,6 +293,21 @@ export function InputArea() {
 	}, [runSettingsOpen]);
 
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const beforeInput = useRef<{ draft: string; start: number; end: number; inputType: string } | null>(null);
+	useEffect(() => {
+		const el = textareaRef.current;
+		if (!el) return;
+		const rememberSelection = (event: InputEvent) => {
+			beforeInput.current = {
+				draft: el.value,
+				start: el.selectionStart,
+				end: el.selectionEnd,
+				inputType: event.inputType,
+			};
+		};
+		el.addEventListener("beforeinput", rememberSelection);
+		return () => el.removeEventListener("beforeinput", rememberSelection);
+	}, []);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
 	// A large-paste choice stays reversible until the user explicitly chooses a
@@ -457,12 +476,12 @@ export function InputArea() {
 			if ((detail?.tabId ?? useTabsStore.getState().activeTabId) !== runtimeTabId) return;
 			const path = detail?.path;
 			if (!path) return;
-			setText(current => `${current}${current && !current.endsWith(" ") ? " " : ""}@${path} `);
+			editText(current => `${current}${current && !current.endsWith(" ") ? " " : ""}@${path} `);
 			requestAnimationFrame(() => textareaRef.current?.focus());
 		};
 		window.addEventListener("omp:insert-mention", onInsertMention);
 		return () => window.removeEventListener("omp:insert-mention", onInsertMention);
-	}, [setText, runtimeTabId]);
+	}, [editText, runtimeTabId]);
 
 	useEffect(() => {
 		const fillComposer = (event: Event) => {
@@ -483,10 +502,11 @@ export function InputArea() {
 			if (detail?.clearPastes) dropReferencedPastes(useComposerStore.getState().draft);
 			// prepend (dequeue restore): queued text goes ahead of any draft, TUI-style;
 			// otherwise replace (starter cards, history recall).
-			setText(current => {
-				if (!next) return current;
-				return detail?.prepend && current.trim() ? `${next}\n\n${current}` : next;
-			});
+			if (next) {
+				if (detail?.prepend) {
+					editText(current => (current.trim() ? `${next}\n\n${current}` : next), { start: 0, end: 0 });
+				} else setText(next);
+			}
 			if (restoredImages.length > 0) {
 				setImages(current => [
 					...current,
@@ -505,13 +525,7 @@ export function InputArea() {
 		};
 		window.addEventListener("omp:fill-composer", fillComposer);
 		return () => window.removeEventListener("omp:fill-composer", fillComposer);
-	}, [
-		// prepend (dequeue restore): queued text goes ahead of any draft, TUI-style;
-		// otherwise replace (starter cards, history recall).
-		setText,
-		setImages,
-		runtimeTabId,
-	]);
+	}, [editText, setText, setImages, runtimeTabId]);
 
 	// A transcript excerpt quoted from the selection action (#54): it goes in at
 	// the caret, so a reply can quote several passages and answer each in turn.
@@ -527,7 +541,7 @@ export function InputArea() {
 			// textarea still holds its caret: that is where the reply was going.
 			const caret = el ? el.selectionStart : draft.length;
 			const next = insertQuote(draft, caret, quote);
-			setText(next.text);
+			editText(next.text, { start: caret, end: caret });
 			requestAnimationFrame(() => {
 				const target = textareaRef.current;
 				if (!target) return;
@@ -537,7 +551,7 @@ export function InputArea() {
 		};
 		window.addEventListener("omp:quote-composer", onQuote);
 		return () => window.removeEventListener("omp:quote-composer", onQuote);
-	}, [setText, runtimeTabId]);
+	}, [editText, runtimeTabId]);
 
 	const insertCompletion = useCallback(
 		(item: CompletionItem) => {
@@ -549,7 +563,7 @@ export function InputArea() {
 				return;
 			}
 			const replaced = `${text.slice(0, menu.rangeStart)}${item.value}${text.slice(pos)}`;
-			setText(replaced);
+			editText(replaced, { start: menu.rangeStart, end: pos });
 			setMenu(null);
 			requestAnimationFrame(() => {
 				el.focus();
@@ -557,7 +571,7 @@ export function InputArea() {
 				el.setSelectionRange(newPos, newPos);
 			});
 		},
-		[text, menu, setText],
+		[text, menu, editText],
 	);
 
 	const insertTextAtCaret = useCallback(
@@ -565,7 +579,7 @@ export function InputArea() {
 			const el = textareaRef.current;
 			const start = el?.selectionStart ?? text.length;
 			const end = el?.selectionEnd ?? start;
-			setText(current => `${current.slice(0, start)}${insertion}${current.slice(end)}`);
+			editText(current => `${current.slice(0, start)}${insertion}${current.slice(end)}`, { start, end });
 			requestAnimationFrame(() => {
 				const target = textareaRef.current;
 				if (!target) return;
@@ -574,7 +588,7 @@ export function InputArea() {
 				target.setSelectionRange(caret, caret);
 			});
 		},
-		[text, setText],
+		[text, editText],
 	);
 
 	// Collapse a large paste into a `[Paste #N]` marker with the blob held in
@@ -616,7 +630,7 @@ export function InputArea() {
 		const pendingPaste = pasteMenu;
 		setPasteMenu(null);
 		// Capture tab AND session at click time: after the RPC resolves,
-		// `setText` may belong to a different tab's draft (tab switch) or a
+		// `editText` may belong to a different tab's draft (tab switch) or a
 		// different session's draft (in-place session replace). Both success
 		// and fallback paths are gated — a cross-session paste corrupts both.
 		const origin = {
@@ -637,7 +651,7 @@ export function InputArea() {
 				const start = el?.selectionStart ?? text.length;
 				const end = el?.selectionEnd ?? start;
 				const insert = `${data.url} `;
-				setText(currentText => `${currentText.slice(0, start)}${insert}${currentText.slice(end)}`);
+				editText(currentText => `${currentText.slice(0, start)}${insert}${currentText.slice(end)}`, { start, end });
 				requestAnimationFrame(() => {
 					const target = textareaRef.current;
 					if (!target) return;
@@ -658,7 +672,7 @@ export function InputArea() {
 				insertPasteBlob(pendingPaste.content);
 			}
 		})();
-	}, [insertPasteBlob, pasteMenu, text, t, setText, runtimeTabId, rpc]);
+	}, [insertPasteBlob, pasteMenu, text, t, editText, runtimeTabId, rpc]);
 
 	const send = useComposerSubmit({
 		text,
@@ -678,7 +692,19 @@ export function InputArea() {
 	// Mic dictation (stt.enabled): words appear while the user speaks and land at the
 	// caret as each phrase ends. Like the TUI composer mic, sending waits until the
 	// capture is over, unless stt.submitTrigger sends a spoken message itself.
-	const dictation = useDictation({ rpc, tabId: runtimeTabId, textareaRef, send: draft => send(draft) });
+	const dictationEnabled = sttEnabled && routeReady && !!sessionId && !collabReadOnly;
+	const dictation = useDictation({
+		rpc,
+		tabId: runtimeTabId,
+		sessionId,
+		enabled: dictationEnabled,
+		textareaRef,
+		send: draft => send(draft),
+	});
+	const dictationLanguage = dictation.language ? languageDetails(dictation.language) : undefined;
+	const dictationLanguageLabel = dictationLanguage
+		? t("voice.dictation.changeLanguage", { language: dictationLanguage.name })
+		: undefined;
 	const dictating = dictation.view !== null;
 	const dictationPhase = dictation.view?.phase;
 
@@ -695,7 +721,7 @@ export function InputArea() {
 	const openCommandMenu = () => {
 		const el = textareaRef.current;
 		const needsSpace = text.length > 0 && !/\s$/.test(text);
-		setText(`${text}${needsSpace ? " " : ""}/`);
+		editText(`${text}${needsSpace ? " " : ""}/`, { start: text.length, end: text.length });
 		requestAnimationFrame(() => {
 			el?.focus();
 			const end = el?.value.length ?? 0;
@@ -872,6 +898,7 @@ export function InputArea() {
 
 	return (
 		<div className="omp-composer-region relative shrink-0 bg-transparent pb-1">
+			<DictationLanguageDialog dictation={dictation} />
 			<div className="omp-composer-shell relative w-full">
 				{pasteMenu && (
 					<div
@@ -1054,13 +1081,25 @@ export function InputArea() {
 								onChange={event => {
 									useInputHistoryStore.getState().resetNav();
 									const value = event.target.value;
+									const selection = beforeInput.current;
+									beforeInput.current = null;
 									// TUI parity (custom-editor.ts:1001-1007): the moment the buffer
 									// becomes exactly the queue prefix, a newline starts the list body.
 									if (value === "->" || value === "=>") {
 										setText(`${value}\n`);
 										return;
 									}
-									setText(value);
+									let replaced: { start: number; end: number } | undefined;
+									if (selection?.draft === text) {
+										let { start, end } = selection;
+										const removed = text.length - value.length;
+										if (start === end && removed > 0) {
+											if (selection.inputType?.endsWith("Backward")) start -= removed;
+											if (selection.inputType?.endsWith("Forward")) end += removed;
+										}
+										replaced = { start, end };
+									}
+									editText(value, replaced);
 									// Emoji inline replace (TUI parity): `:name:` fires on the closing
 									// colon, emoticons fire on a trailing space/tab/newline.
 									if (emojiAutocomplete) {
@@ -1077,7 +1116,7 @@ export function InputArea() {
 												before.slice(0, before.length - hit.replaceLen) +
 												hit.insert +
 												el.value.slice(before.length);
-											setText(nextText);
+											editText(nextText, { start: before.length - hit.replaceLen, end: before.length });
 											requestAnimationFrame(() => {
 												const target = textareaRef.current;
 												if (!target) return;
@@ -1271,10 +1310,24 @@ export function InputArea() {
 														{
 															id: "composer-dictation",
 															label: t("voice.mic.start"),
+															disabled: !dictationEnabled,
 															icon: Mic,
 															onSelect: () => {
 																setAddMenu(null);
 																dictation.toggle();
+															},
+														},
+													]
+												: []),
+											...(compactRunSettings && dictationEnabled && !dictating && dictationLanguageLabel
+												? [
+														{
+															id: "composer-dictation-language",
+															label: dictationLanguageLabel,
+															icon: Languages,
+															onSelect: () => {
+																setAddMenu(null);
+																dictation.changeLanguage();
 															},
 														},
 													]
@@ -1337,10 +1390,9 @@ export function InputArea() {
 									<button
 										type="button"
 										onClick={dictation.toggle}
-										disabled={
-											dictationPhase === "transcribing" || (!dictating && (collabReadOnly || !routeReady))
-										}
+										disabled={dictationPhase === "transcribing" || (!dictating && !dictationEnabled)}
 										aria-pressed={dictating}
+										aria-haspopup={!dictating && !dictationLanguage ? "dialog" : undefined}
 										title={
 											dictationPhase === "recording"
 												? t("voice.mic.stop")
@@ -1367,6 +1419,19 @@ export function InputArea() {
 										) : (
 											<Mic size={16} />
 										)}
+									</button>
+								)}
+								{!compactRunSettings && dictationEnabled && !dictating && dictationLanguage && (
+									<button
+										type="button"
+										onClick={dictation.changeLanguage}
+										aria-label={dictationLanguageLabel}
+										aria-haspopup="dialog"
+										title={dictationLanguageLabel}
+										className="omp-pressable -ml-1 flex h-7 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-omp-xs font-medium text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
+									>
+										{dictationLanguage.short}
+										<ChevronDown aria-hidden size={10} />
 									</button>
 								)}
 							</div>

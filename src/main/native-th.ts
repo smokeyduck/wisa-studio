@@ -5,6 +5,14 @@ export const TH_MAIN_TEXT: Record<MainTextKey, string> = {
 	"appPlugins.importTitle": "นำเข้าปลั๊กอิน Wisa",
 	"appPlugins.confirmTitle": "Wisa — สิทธิ์ปลั๊กอิน",
 	"appPlugins.installMessage": "ติดตั้งและเปิดใช้ {name} หรือไม่?",
+	"appPlugins.installDisabledMessage": "ติดตั้ง {name} โดยยังไม่เปิดใช้หรือไม่?",
+	"appPlugins.installDisabled": "ติดตั้งโดยไม่เปิดใช้",
+	"appPlugins.githubInvalidUrl":
+		"ป้อน URL แบบ HTTPS ของที่เก็บ GitHub หรือลิงก์ไปยังไฟล์ .wisa-app-plugin.json ในที่เก็บหรือในรุ่นที่เผยแพร่",
+	"appPlugins.githubNotFound":
+		"ไม่พบแพ็กเกจปลั๊กอิน Wisa ที่ตำแหน่งนี้บน GitHub โปรดดู README ของโครงการ หากโครงการมี MCP ให้ทำตามคู่มือการตั้งค่า MCP แยกต่างหาก",
+	"appPlugins.githubDownloadFailed": "ดาวน์โหลดแพ็กเกจจาก GitHub ไม่ได้ (จำกัด 8 MiB)",
+	"appPlugins.githubInvalidPackage": "ไฟล์นี้ไม่ใช่แพ็กเกจปลั๊กอิน Wisa ที่ถูกต้อง",
 	"appPlugins.installDetail":
 		"ผู้สร้าง (ระบุเอง): {author}\nรุ่น: {version}\nตำแหน่งในส่วนติดต่อ:\n{surfaces}\n\nต้นทางเครือข่ายที่อนุญาต:\n{origins}\n\nปลั๊กอินทำงานแยกจากส่วนติดต่อ Wisa และเข้าถึงข้อมูลรับรองเอเจนต์ ไฟล์ หรือคำสั่งเชลล์ไม่ได้ แต่ส่งข้อมูลไปยังต้นทางที่ระบุได้ ข้อมูลของปลั๊กอินไม่ได้เข้ารหัส การอัปเดตจะแทนรุ่นที่ติดตั้งและต้องยืนยันอีกครั้ง ติดตั้งเฉพาะซอร์สที่เชื่อถือ",
 	"appPlugins.install": "ติดตั้งและเปิดใช้",

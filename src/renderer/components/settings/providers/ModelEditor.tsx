@@ -6,12 +6,12 @@
 
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { CUSTOM_PROVIDER_APIS, type CustomProviderModelInput } from "../../../../shared/ipc-types";
+import { CUSTOM_MODEL_APIS, type CustomProviderModelInput } from "../../../../shared/ipc-types";
 import { useT } from "../../../lib/i18n";
 import { Button } from "../../common";
 
 /** Protocols accepted by models.yml (re-export from shared types). */
-const PROVIDER_PROTOCOLS = CUSTOM_PROVIDER_APIS;
+const PROVIDER_PROTOCOLS = CUSTOM_MODEL_APIS;
 const COST_FIELDS = ["input", "output", "cacheRead", "cacheWrite"] as const;
 type CostField = (typeof COST_FIELDS)[number];
 
@@ -106,7 +106,11 @@ function ModelEditor({ model, readonly, effectiveApi, disabled, onUpdate, onRemo
 					className={`${INPUT_CLASS} flex-1`}
 					disabled={readonly || disabled}
 				/>
-				{!model.api && effectiveApi && <span className="shrink-0 text-omp-xs text-(--omp-dim)">{t("providerCfg.form.modelApiAuto", { api: effectiveApi })}</span>}
+				{!model.api && effectiveApi && (
+					<span className="shrink-0 text-omp-xs text-(--omp-dim)">
+						{t("providerCfg.form.modelApiAuto", { api: effectiveApi })}
+					</span>
+				)}
 				<Button
 					size="sm"
 					variant="ghost"
@@ -142,7 +146,11 @@ function ModelEditor({ model, readonly, effectiveApi, disabled, onUpdate, onRemo
 								className={INPUT_CLASS}
 								disabled={readonly || disabled}
 							>
-								<option value="">{effectiveApi ? t("providerCfg.form.apiAuto", { api: effectiveApi }) : t("providerCfg.form.modelApiInherit")}</option>
+								<option value="">
+									{effectiveApi
+										? t("providerCfg.form.apiAuto", { api: effectiveApi })
+										: t("providerCfg.form.modelApiInherit")}
+								</option>
 								{PROVIDER_PROTOCOLS.map(protocol => (
 									<option key={protocol} value={protocol}>
 										{protocol}

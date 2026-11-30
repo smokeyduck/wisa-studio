@@ -5,12 +5,13 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { en } from "../src/renderer/locales/en";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 // Real Core, bundled by default; OMP_GUI_OFFICIAL_CORE_CLI explicitly exercises a development source checkout.
 // Only the OS file picker is replaced; no provider or source account is contacted.
 test("official Claude and ChatGPT exports become persisted, openable chats through the import dialog", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-official-import-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await fs.mkdir(userData, { recursive: true });
 	await fs.mkdir(project);

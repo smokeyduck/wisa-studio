@@ -16,7 +16,7 @@ if (process.env.CI !== "true" || process.argv.length !== 3) {
 const executablePath = path.resolve(process.argv[2]);
 const portable = process.platform === "win32" && /-portable\.exe$/i.test(executablePath);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "wisa GUI proof Tiếng Việt-"));
-const userData = path.join(root, "appData", "wisa-studio");
+const userData = path.join(root, ".wisa", "studio", "desktop");
 const project = path.join(root, "project");
 const temporary = path.join(root, "tmp");
 await fs.mkdir(project);
@@ -40,7 +40,6 @@ Object.assign(env, {
 	TMP: temporary,
 	TEMP: temporary,
 	WISA_PROFILE_ROOT: root,
-	WISA_BROWSER_USE_AUTO_UPDATE: "0",
 });
 // CI runners may not allow FUSE mounts. The AppImage itself still starts
 // and extracts the shipped payload, rather than exercising linux-unpacked.
@@ -75,7 +74,7 @@ function stopWrapper() {
 	}
 }
 
-// The portable wrapper extracts Chromium and Python before each Electron launch.
+// The portable wrapper extracts Electron and the browser connector before each launch.
 // Keep the extraction budget separate from the sidecar and settings RPC deadlines.
 const portableLaunchTimeout = 300_000;
 // NSIS removes its extracted files only after Electron exits.

@@ -1,12 +1,14 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { agentDir, configureAgentProfile } from "./agent-paths";
+import { appProfilePaths } from "../shared/profile-paths";
+import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
 import { BenchmarkRunner } from "./benchmark-runner";
-import { agentSpawnEnv, applyAppProfile, appProfilePaths } from "./dev-profile";
+import { agentSpawnEnv, applyAppProfile } from "./dev-profile";
 import { listModelsProviders } from "./models-config";
+import { SchedulerStore } from "./scheduler/store";
 import { SessionIndex } from "./session-index";
 import { SidecarManager } from "./sidecar";
 import { StatsServerManager } from "./stats-server";
@@ -15,6 +17,7 @@ const electron = vi.hoisted(() => ({
 	paths: {} as Record<string, string>,
 	calls: [] as string[],
 	packaged: true,
+	lockAvailable: true,
 }));
 vi.mock("electron", () => {
 	const app = {
@@ -33,6 +36,8 @@ vi.mock("electron", () => {
 			electron.paths.logs = value;
 		},
 		getVersion: () => "0.0.0",
+		requestSingleInstanceLock: () => electron.lockAvailable,
+		releaseSingleInstanceLock: () => {},
 		commandLine: { removeSwitch: vi.fn(), appendSwitch: vi.fn() },
 	};
 	const ipcMain = { on: vi.fn() };
@@ -40,9 +45,11 @@ vi.mock("electron", () => {
 });
 
 const previousAgentDir = agentDir();
+const previousConfigDir = agentConfigDir();
 const temporary: string[] = [];
 afterEach(async () => {
-	configureAgentProfile(previousAgentDir);
+	configureAgentProfile(previousAgentDir, previousConfigDir);
+	electron.lockAvailable = true;
 	vi.unstubAllEnvs();
 	await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true })));
 });
@@ -63,6 +70,7 @@ describe("consumer-visible profile isolation", () => {
 		const home = await mkdtemp(join(tmpdir(), "wisa-profile-"));
 		temporary.push(home);
 		vi.stubEnv("HOME", home);
+		vi.stubEnv("USERPROFILE", home);
 		vi.stubEnv("PI_CODING_AGENT_DIR", join(home, ".omp", "agent"));
 		put(
 			join(home, ".omp", "agent", "models.yml"),
@@ -71,7 +79,7 @@ describe("consumer-visible profile isolation", () => {
 		session(join(home, ".omp", "agent", "sessions", "project", "old.jsonl"), "old-sentinel", home);
 		put(join(home, "appData", "omp", "prefs.json"), '{"sentinel":"old"}');
 		for (const packaged of [true, false]) {
-			const profile = appProfilePaths(join(home, "appData"), home, packaged);
+			const profile = appProfilePaths(home, packaged);
 			const id = packaged ? "wisa-prod" : "wisa-dev";
 			put(join(profile.userData, "prefs.json"), JSON.stringify({ sentinel: id }));
 			put(join(profile.agentDir, "models.yml"), `providers:\n  ${id}:\n    baseUrl: https://wisa.invalid/v1\n`);
@@ -95,6 +103,118 @@ describe("consumer-visible profile isolation", () => {
 		}
 		expect(readFileSync(join(home, "appData", "omp", "prefs.json"), "utf8")).toBe('{"sentinel":"old"}');
 	});
+	it("copies a previous Wisa profile once and keeps transcript, scheduler and pack links local", async () => {
+		const root = await mkdtemp(join(tmpdir(), "wisa-upgrade-"));
+		temporary.push(root);
+		vi.stubEnv("WISA_PROFILE_ROOT", root);
+		electron.packaged = true;
+		const profile = appProfilePaths(root, true);
+		const legacyRoot = join(root, ".wisa-studio");
+		const legacyDesktop = join(root, "appData", "wisa-studio");
+		const file = join("sessions", "project", "saved.jsonl");
+		const oldSession = join(legacyRoot, "agent", file);
+		const newSession = join(profile.agentDir, file);
+		session(oldSession, "saved", root);
+		const prefs = JSON.stringify({
+			sidebar: { pinnedSessions: [oldSession], sessionLastUsed: { [oldSession]: 42 } },
+		});
+		put(join(legacyDesktop, "prefs.json"), prefs);
+		put(join(legacyRoot, "wt", "project", ".git"), "gitdir: external");
+		const dbPath = join(legacyDesktop, "scheduler.db");
+		const scheduler = new SchedulerStore(dbPath);
+		try {
+			scheduler.saveTask({
+				id: "task",
+				revision: 1,
+				state: "paused",
+				title: "Saved task",
+				prompt: "Check the workspace",
+				cwd: root,
+				schedule: { kind: "cron", expr: "0 9 * * *", tz: "UTC" },
+				model: null,
+				tools: "read_only",
+				depth: { kind: "goal" },
+				timeoutMs: 300_000,
+				verify: null,
+				notify: "on_change",
+				origin: { sessionPath: oldSession, createdBy: "agent" },
+				createdAt: 1,
+				updatedAt: 1,
+			});
+			scheduler.saveRun({
+				id: "run",
+				taskId: "task",
+				taskRevision: 1,
+				trigger: "manual",
+				scheduledFor: null,
+				createdAt: 1,
+				state: "succeeded",
+				sessionPath: oldSession,
+				blocked: [],
+				changedFiles: [],
+				verification: { state: "none" },
+				review: { state: "none" },
+			});
+		} finally {
+			scheduler.close();
+		}
+		const catalog = join("plugin-studio", "catalog");
+		const oldSource = join(legacyDesktop, catalog);
+		const oldCatalog = join(oldSource, "marketplace.json");
+		const oldInstall = join(legacyRoot, "plugins", "cache", "brief");
+		const registry = join("plugins", "installed_plugins.json");
+		put(oldCatalog, "{}");
+		put(join(oldInstall, "README.md"), "A local pack");
+		put(join(legacyRoot, registry), JSON.stringify({ plugins: { "brief@studio": [{ installPath: oldInstall }] } }));
+		put(
+			join(legacyRoot, "marketplaces.json"),
+			JSON.stringify({
+				marketplaces: [{ name: "studio", sourceType: "local", sourceUri: oldSource, catalogPath: oldCatalog }],
+			}),
+		);
+		const linked = join(root, "foreign-plugins");
+		const linkedRegistry = JSON.stringify({ plugins: { "brief@studio": [{ installPath: oldInstall }] } });
+		put(join(linked, "installed_plugins.json"), linkedRegistry);
+		const xdg = join(legacyRoot, "xdg", "data", "omp");
+		mkdirSync(xdg, { recursive: true });
+		symlinkSync(linked, join(xdg, "plugins"), "junction");
+
+		electron.lockAvailable = false;
+		expect(() => applyAppProfile()).toThrow("Close the previous Wisa instance");
+		expect(existsSync(profile.root)).toBe(false);
+		electron.lockAvailable = true;
+		applyAppProfile();
+		expect(readFileSync(newSession, "utf8")).toBe(readFileSync(oldSession, "utf8"));
+		expect(JSON.parse(readFileSync(join(profile.userData, "prefs.json"), "utf8"))).toEqual({
+			sidebar: { pinnedSessions: [newSession], sessionLastUsed: { [newSession]: 42 } },
+		});
+		const newSource = join(profile.userData, catalog);
+		expect(JSON.parse(readFileSync(join(profile.root, "marketplaces.json"), "utf8")).marketplaces).toEqual([
+			{
+				name: "studio",
+				sourceType: "local",
+				sourceUri: newSource,
+				catalogPath: join(newSource, "marketplace.json"),
+			},
+		]);
+		expect(JSON.parse(readFileSync(join(profile.root, registry), "utf8")).plugins["brief@studio"]).toEqual([
+			{ installPath: join(profile.root, "plugins", "cache", "brief") },
+		]);
+		const copied = new SchedulerStore(join(profile.userData, "scheduler.db"));
+		try {
+			expect(copied.getTask("task")?.origin.sessionPath).toBe(newSession);
+			expect(copied.runSessionPaths()).toEqual(new Set([newSession]));
+		} finally {
+			copied.close();
+		}
+		expect(readFileSync(join(legacyDesktop, "prefs.json"), "utf8")).toBe(prefs);
+		expect(readFileSync(join(linked, "installed_plugins.json"), "utf8")).toBe(linkedRegistry);
+		expect(existsSync(join(profile.root, "wt"))).toBe(false);
+		expect(existsSync(join(legacyRoot, "wt", "project", ".git"))).toBe(true);
+		put(join(profile.userData, "prefs.json"), '{"language":"vi"}');
+		applyAppProfile();
+		expect(readFileSync(join(profile.userData, "prefs.json"), "utf8")).toBe('{"language":"vi"}');
+	});
 	it.each([true, false])(
 		"anchors explicit automation profiles without borrowing OS appData, packaged=%s",
 		packaged => {
@@ -104,7 +224,7 @@ describe("consumer-visible profile isolation", () => {
 			electron.paths = { appData: "/foreign/appData" };
 			electron.packaged = packaged;
 			const paths = applyAppProfile();
-			const expected = appProfilePaths(join(root, "appData"), root, packaged);
+			const expected = appProfilePaths(root, packaged);
 			expect(paths).toEqual(expected);
 			const env = agentSpawnEnv({
 				HOME: "/foreign/home",
@@ -118,7 +238,7 @@ describe("consumer-visible profile isolation", () => {
 				HOME: root,
 				USERPROFILE: root,
 				PI_CODING_AGENT_DIR: expected.agentDir,
-				PI_NATIVES_DIR: join(root, expected.configDir, "natives"),
+				PI_NATIVES_DIR: join(expected.root, "natives"),
 			});
 		},
 	);
@@ -134,6 +254,7 @@ describe("consumer-visible profile isolation", () => {
 		"uses the same isolated settings across RPC, stats and benchmarks, packaged=%s",
 		async packaged => {
 			const home = await mkdtemp(join(tmpdir(), "wisa-child-profile-"));
+			vi.stubEnv("USERPROFILE", home);
 			temporary.push(home);
 			vi.stubEnv("HOME", home);
 			const report = join(home, "children.jsonl");
@@ -141,7 +262,7 @@ describe("consumer-visible profile isolation", () => {
 			vi.stubEnv("PI_CODING_AGENT_DIR", join(home, ".omp", "agent"));
 			vi.stubEnv("PI_SESSION_FILE", join(home, ".omp", "parent.jsonl"));
 			vi.stubEnv("OMP_PROFILE", "foreign");
-			const profile = appProfilePaths(join(home, "appData"), home, packaged);
+			const profile = appProfilePaths(home, packaged);
 			electron.paths = { appData: join(home, "appData") };
 			electron.packaged = packaged;
 			applyAppProfile();
@@ -186,7 +307,7 @@ watch(process.env.HOME!, () => {});
 							binary,
 							home,
 							{ models: ["local/model"], profile: "chat", runs: 1, parallel: 1 },
-							agentSpawnEnv(),
+							process.env,
 						)
 					).success,
 				).toBe(true);
@@ -199,7 +320,7 @@ watch(process.env.HOME!, () => {});
 					expect(child).toEqual({
 						marker: packaged ? "wisa-prod" : "wisa-dev",
 						config: profile.configDir,
-						project: profile.configDir,
+						project: ".wisa",
 						sources: "native",
 						natives: join(profile.agentDir, "..", "natives"),
 					});

@@ -1,22 +1,26 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { agentDir, configureAgentProfile } from "./agent-paths";
-import { agentSpawnEnv, appProfilePaths } from "./dev-profile";
+import { appProfilePaths } from "../shared/profile-paths";
+import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
+import { agentSpawnEnv } from "./dev-profile";
 
 describe("WISA profile isolation", () => {
 	it.each([true, false])("pins all storage independently, packaged=%s", packaged => {
-		const name = packaged ? "wisa-studio" : "wisa-studio-dev";
-		const paths = appProfilePaths("/home/u/.config", "/home/u", packaged);
+		const mode = packaged ? "studio" : "dev";
+		const fixture = mkdtempSync(join(tmpdir(), "wisa-env-"));
+		const paths = appProfilePaths(fixture, packaged);
+		const root = join(fixture, ".wisa", mode);
 		expect(paths).toEqual({
-			userData: `/home/u/.config/${name}`,
-			configDir: `.${name}`,
-			agentDir: `/home/u/.${name}/agent`,
+			root,
+			userData: join(root, "desktop"),
+			configDir: join(".wisa", mode),
+			agentDir: join(root, "agent"),
 		});
 		const previous = agentDir();
-		const fixture = mkdtempSync(join(tmpdir(), "wisa-env-"));
-		configureAgentProfile(join(fixture, paths.configDir, "agent"));
+		const previousConfig = agentConfigDir();
+		configureAgentProfile(paths.agentDir, paths.configDir);
 		try {
 			const inherited = {
 				HOME: "/home/u",
@@ -47,7 +51,7 @@ describe("WISA profile isolation", () => {
 				SSH_AUTH_SOCK: "/ssh/socket",
 				PI_CODING_AGENT_DIR: join(fixture, paths.configDir, "agent"),
 				PI_CONFIG_DIR: paths.configDir,
-				PI_PROJECT_CONFIG_DIR: paths.configDir,
+				PI_PROJECT_CONFIG_DIR: ".wisa",
 				PI_CONFIG_SOURCES: "native",
 			});
 			for (const key of [
@@ -67,8 +71,35 @@ describe("WISA profile isolation", () => {
 				expect(env[`XDG_${kind}_HOME`]).toBe(join(fixture, paths.configDir, "xdg", kind.toLowerCase()));
 			expect(env.PI_NATIVES_DIR).toBe(join(fixture, paths.configDir, "natives"));
 		} finally {
-			configureAgentProfile(previous);
+			configureAgentProfile(previous, previousConfig);
 			rmSync(fixture, { recursive: true, force: true });
+		}
+	});
+	it.each([true, false])("prefers .wisa in a workspace without importing .omp, packaged=%s", packaged => {
+		const previous = agentDir();
+		const previousConfig = agentConfigDir();
+		const directory = mkdtempSync(join(tmpdir(), "wisa-workspace-"));
+		const { agentDir: agent, configDir } = appProfilePaths(directory, packaged);
+		configureAgentProfile(agent, configDir);
+		try {
+			const cwd = join(directory, "project", "src");
+			const project = join(cwd, "..");
+			mkdirSync(cwd, { recursive: true });
+			mkdirSync(join(project, ".git"));
+			mkdirSync(join(project, ".omp"));
+			const inherited = { PI_PROJECT_CONFIG_DIR: ".omp" };
+			expect(agentSpawnEnv(inherited, cwd).PI_PROJECT_CONFIG_DIR).toBe(".wisa");
+			const legacy = packaged ? ".wisa-studio" : ".wisa-studio-dev";
+			mkdirSync(join(project, legacy));
+			expect(agentSpawnEnv(inherited, cwd).PI_PROJECT_CONFIG_DIR).toBe(legacy);
+			writeFileSync(join(project, ".wisa"), "a regular file is not workspace configuration");
+			expect(agentSpawnEnv(inherited, cwd).PI_PROJECT_CONFIG_DIR).toBe(legacy);
+			rmSync(join(project, ".wisa"));
+			mkdirSync(join(project, ".wisa"));
+			expect(agentSpawnEnv(inherited, cwd).PI_PROJECT_CONFIG_DIR).toBe(".wisa");
+		} finally {
+			configureAgentProfile(previous, previousConfig);
+			rmSync(directory, { recursive: true, force: true });
 		}
 	});
 	it("ignores a parent omp profile in desktop readers", () => {
@@ -84,8 +115,10 @@ describe("WISA profile isolation", () => {
 	});
 	it("strips mixed-case Windows aliases before pinning directories and runtime endpoints", () => {
 		const previous = agentDir();
+		const previousConfig = agentConfigDir();
 		const root = mkdtempSync(join(tmpdir(), "wisa-win-env-"));
-		configureAgentProfile(join(root, ".wisa-studio", "agent"));
+		const profile = appProfilePaths(root, true);
+		configureAgentProfile(profile.agentDir, profile.configDir);
 		try {
 			const env = agentSpawnEnv({
 				Pi_Coding_Agent_Dir: "/old/agent",
@@ -104,11 +137,11 @@ describe("WISA profile isolation", () => {
 			expect(Object.keys(env).filter(key => key !== key.toUpperCase())).toEqual(["Path"]);
 			expect(env.OMP_PROFILE).toBeUndefined();
 			expect(env.CMUX_RELAY_TOKEN).toBeUndefined();
-			expect(env.PI_NATIVES_DIR).toBe(join(root, ".wisa-studio", "natives"));
-			expect(env.XDG_DATA_HOME).toBe(join(root, ".wisa-studio", "xdg", "data"));
+			expect(env.PI_NATIVES_DIR).toBe(join(profile.root, "natives"));
+			expect(env.XDG_DATA_HOME).toBe(join(profile.root, "xdg", "data"));
 			expect(env.Path).toBe("/os/bin");
 		} finally {
-			configureAgentProfile(previous);
+			configureAgentProfile(previous, previousConfig);
 			rmSync(root, { recursive: true, force: true });
 		}
 	});

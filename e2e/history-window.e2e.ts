@@ -3,11 +3,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 for (const detail of ["full", "compact"] as const) {
 	test(`history opens recent, prepends without moving the reader, and finds old text (${detail})`, async () => {
 		const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-history-window-"));
-		const desktop = path.join(profile, "appData", "wisa-studio-dev");
+		const desktop = appProfilePaths(profile, false).userData;
 		const project = path.join(profile, "project");
 		await Promise.all([fs.mkdir(desktop, { recursive: true }), fs.mkdir(project)]);
 		await fs.writeFile(

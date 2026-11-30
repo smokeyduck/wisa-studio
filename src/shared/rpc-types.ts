@@ -20,9 +20,16 @@ export interface RpcChatConfig {
 
 export type RpcCommand =
 	| { id?: string; type: "negotiate_protocol"; protocolVersion: number }
-	| { id?: string; type: "prompt"; message: string; images?: ImageContent[]; streamingBehavior?: "steer" | "followUp" }
-	| { id?: string; type: "steer"; message: string; images?: ImageContent[] }
-	| { id?: string; type: "follow_up"; message: string; images?: ImageContent[] }
+	| {
+			id?: string;
+			type: "prompt";
+			message: string;
+			images?: ImageContent[];
+			streamingBehavior?: "steer" | "followUp";
+			voiceLanguage?: string;
+	  }
+	| { id?: string; type: "steer"; message: string; images?: ImageContent[]; voiceLanguage?: string }
+	| { id?: string; type: "follow_up"; message: string; images?: ImageContent[]; voiceLanguage?: string }
 	| { id?: string; type: "abort" }
 	| { id?: string; type: "abort_compaction" }
 	| { id?: string; type: "abort_and_prompt"; message: string; images?: ImageContent[] }
@@ -47,7 +54,7 @@ export type RpcCommand =
 	| { id?: string; type: "get_subagent_messages"; subagentId?: string; sessionFile?: string; fromByte?: number }
 	| { id?: string; type: "set_model"; provider: string; modelId: string }
 	| { id?: string; type: "cycle_model"; direction?: "forward" | "backward" }
-	| { id?: string; type: "get_available_models"; forceRefresh?: boolean }
+	| { id?: string; type: "get_available_models"; forceRefresh?: boolean; provider?: string }
 	| ({ id?: string; type: "discover_provider_models" } & DiscoverProviderModelsParams)
 	| { id?: string; type: "set_thinking_level"; level: ThinkingLevel | "auto" }
 	| { id?: string; type: "cycle_thinking_level" }
@@ -244,7 +251,7 @@ export type RpcCommand =
 
 	// Voice. Dictation: the GUI's microphone feeds the dictation model; words come back as
 	// `host_dictation_*` frames. `pcm16Base64` is little-endian PCM16 mono at 16 kHz.
-	| { id?: string; type: "host_dictation_start" }
+	| { id?: string; type: "host_dictation_start"; language?: string }
 	| { id?: string; type: "host_dictation_audio"; pcm16Base64: string }
 	| { id?: string; type: "host_dictation_stop" }
 	| { id?: string; type: "host_dictation_cancel" }
@@ -288,7 +295,8 @@ export type RpcCommand =
 	| { id?: string; type: "live_start"; voice?: string; instructions?: string }
 	| { id?: string; type: "live_stop" }
 	| { id?: string; type: "live_mute"; muted?: boolean }
-	| { id?: string; type: "terminal_open"; cols?: number; rows?: number; cwd?: string }
+	| { id?: string; type: "terminal_open"; cols?: number; rows?: number; cwd?: string; shellPath?: string }
+	| { id?: string; type: "terminal_shells" }
 	| { id?: string; type: "terminal_run_cli"; subcommand: RpcTerminalCliSubcommand; args?: string[] }
 	| { id?: string; type: "tui_open"; surface: RpcTuiSurface }
 	| { id?: string; type: "terminal_input"; terminalId: string; data: string }
@@ -313,7 +321,7 @@ export type RpcCommand =
 	| { id?: string; type: "move_session"; path: string }
 	// Git worktrees (tab × worktree binding, plan/20). get_git_status feeds the
 	// footer git segment; worktree_create materializes branch omp/gui/<name> at
-	// ~/.omp/wt/gui-<name>-<hash7>; worktree_remove refuses dirty unless force.
+	// the active Core profile's wt/gui-<name>-<hash7>; worktree_remove refuses dirty unless force.
 	| { id?: string; type: "get_git_status" }
 	| { id?: string; type: "get_git_changes" }
 	| { id?: string; type: "get_git_diff"; path: string }
@@ -758,6 +766,15 @@ export interface RpcResetCreditRedeemResult {
 	ok: boolean;
 	code: string;
 	message: string;
+}
+
+export interface RpcTerminalShell {
+	id: "bash" | "git-bash" | "zsh" | "fish" | "sh" | "powershell" | "pwsh" | "cmd";
+	path: string;
+}
+
+export interface RpcTerminalShellsResult {
+	shells: RpcTerminalShell[];
 }
 
 export interface RpcTerminalInfo {
@@ -1608,6 +1625,7 @@ export interface DiscoverProviderModelsParams {
 export interface DiscoveredModel {
 	id: string;
 	name: string;
+	api?: string;
 	reasoning: boolean;
 	input: string[];
 	contextWindow: number | null;
@@ -2263,6 +2281,8 @@ export interface AgentMessage {
 		| "fileMention";
 	content?: MessageContent[] | string;
 	attribution?: "user" | "agent";
+	/** Recognizer language for a user-authored Voice Mode submission. */
+	voiceLanguage?: string;
 	/** Core-generated user turn, not text entered in the composer. */
 	synthetic?: boolean;
 	steering?: boolean;

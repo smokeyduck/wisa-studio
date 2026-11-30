@@ -4,11 +4,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
 	test(`surface motion survives interruption and respects reduced motion (${reducedMotion})`, async () => {
 		const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-motion-"));
-		const userData = path.join(profile, "appData", "wisa-studio-dev");
+		const userData = appProfilePaths(profile, false).userData;
 		await fs.mkdir(userData, { recursive: true });
 		await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));
 		const env = {

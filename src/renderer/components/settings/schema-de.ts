@@ -825,7 +825,7 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"speech.enabled": {
 		label: "Antworten vorlesen",
-		description: "Neue Antworten direkt auf dem Gerät vorlesen.",
+		description: "Antworten auf gesprochene Nachrichten direkt auf dem Gerät vorlesen.",
 	},
 	"speech.mode": {
 		label: "Vorlesemodus",

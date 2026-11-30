@@ -4,11 +4,12 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { vi } from "../src/renderer/locales/vi";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 for (const theme of ["light", "dark"] as const) {
 	test(`unanswered background tabs stay discoverable until answered (${theme})`, async () => {
 		const profile = await fs.mkdtemp("/tmp/wisa-tab-reply-");
-		const userData = path.join(profile, "appData", "wisa-studio-dev");
+		const userData = appProfilePaths(profile, false).userData;
 		const project = path.join(profile, "project");
 		await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(project)]);
 		await fs.writeFile(

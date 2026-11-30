@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "unix-timestamp",
+  "name": "Timestamp Converter",
+  "version": "1.0.0",
+  "description": "Convert Unix timestamps in seconds or milliseconds to UTC and local time, offline.",
+  "author": "Simon Willison (simonw/tools)",
+  "contributes": [
+    { "id": "converter", "title": "Timestamp Converter", "kind": "view", "entry": "unix-timestamp.html" }
+  ]
+}

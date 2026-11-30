@@ -7,6 +7,15 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+- Store Wisa's desktop and agent data together under `~/.wisa/studio`, with an independent `~/.wisa/dev` profile. On first launch, copy existing Wisa-only data locally if the destination does not exist, leaving the originals and the omp CLI profile untouched. Prefer `.wisa/` in workspaces and continue to read the matching legacy folder without automatically rewriting it.
+- Keep activity details steady while the agent writes between tool calls. A completed call no longer closes and reopens the same group, and manually folded work stays folded during that phase.
+- Simplify the live Thinking indicator by removing the count and estimated token rate. The loading ring now rotates smoothly and stays still when reduced motion is enabled.
+- Refresh a saved provider’s model list in one click without rebuilding it by hand. Use AskWisa’s advertised image, video, and speech routes instead of showing those models in the chat picker.
+- Add an opt-in video generation tool that saves MP4 files and can resume an existing video job without submitting it again.
+- Search every Agent Pack from its catalog, including in Settings. Category counts include uncategorized packs, and both Agent Packs and the three Community Skills boards show 50 results per page and remember the last browsing page.
+- Import a packaged Wisa App Plugin from GitHub or from a local file. GitHub packages are installed disabled; enabling one remains a separate action.
+- Keep the Plugin catalog visible while you read details in a right-hand sidebar. Browse and install ready-to-use offline plugins from Community without looking up a GitHub link.
+
 ## [1.1.12] - 2026-11-30
 
 Core source: `smokeyduck/oh-my-pi@593c443145a740801a16afee414309f559b4ef9f` (stable Core 19.3.0 with WISA patches; synchronized against upstream `v19.3.0`).

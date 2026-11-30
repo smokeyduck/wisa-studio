@@ -1,8 +1,8 @@
 /**
  * TabBar render contract: one chip per session tab (title or cwd basename),
  * status label while a tab runs, done state on unreadDone, close × hidden at
- * the single-tab floor, "+" spawns a new tab in the current cwd. Same
- * linkedom + react-dom harness as the InputArea tests.
+ * the single-tab floor, and a context menu for splitting and closing tabs.
+ * Same linkedom + react-dom harness as the InputArea tests.
  */
 
 import { parseHTML } from "linkedom";
@@ -11,6 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { IpcSpawnTabPayload, IpcTabInfo, IpcTabStatusPayload, SessionInfo } from "../../../shared/ipc-types";
 import type { RpcCommand, RpcResponse } from "../../../shared/rpc-types";
+import { buildCurrentCommandMenu } from "../../lib/command-registry";
 import { I18nProvider } from "../../lib/i18n";
 import { closeActiveTab } from "../../lib/tab-close";
 import { useComposerStore } from "../../stores/composer";
@@ -587,12 +588,15 @@ describe("TabBar", () => {
 			bundles: new Map(),
 		});
 		await mount(<TabBar />);
+		const inspectorToggle = () => container.querySelector('[aria-label="Right sidebar"]');
+		expect(inspectorToggle()).not.toBeNull();
 
 		await rightClick(chips()[2]!);
 		await click(menuItem("Split right")!);
 		const pair = { axis: "columns", firstTabId: "t0", secondTabId: "t2", ratio: 0.5 };
 		expect(useTabsStore.getState()).toMatchObject({ activeTabId: "t2", split: pair, groups: [pair] });
 		expect(omp.tabs.setView).toHaveBeenCalledWith("t2", ["t0", "t2"], [pair]);
+		expect(inspectorToggle()).toBeNull();
 		// One merged chip, its halves in pane order, ahead of the single tab.
 		const merged = container.querySelectorAll("[data-tab-pair]");
 		expect(merged).toHaveLength(1);
@@ -602,12 +606,19 @@ describe("TabBar", () => {
 		]);
 		expect(chips().map(chip => chip.getAttribute("id"))).toEqual(["omp-tab-t0", "omp-tab-t2", "omp-tab-t1"]);
 
+		await click(chips()[2]!);
+		expect(inspectorToggle()).not.toBeNull();
+		expect(container.querySelectorAll("[data-tab-pair]")).toHaveLength(1);
+		await click(chips()[1]!);
+		expect(inspectorToggle()).toBeNull();
+
 		await rightClick(chips()[1]!);
 		await click(menuItem("Separate pair")!);
 		expect(useTabsStore.getState().split).toBeNull();
 		expect(useTabsStore.getState().activeTabId).toBe("t2");
 		expect(omp.tabs.setView).toHaveBeenLastCalledWith("t2", ["t2"], []);
 		expect(container.querySelectorAll("[data-tab-pair]")).toHaveLength(0);
+		expect(inspectorToggle()).not.toBeNull();
 	});
 
 	it("dropping a dragged chip on the near or far half of another moves it there", async () => {
@@ -636,7 +647,7 @@ describe("TabBar", () => {
 		await vi.waitFor(() => expect(omp.tabs.setOrder).toHaveBeenLastCalledWith(["t0", "t2", "t1"]));
 	});
 
-	it("the all-tabs list finds a tab by title and switches to it", async () => {
+	it("right-click Split with finds a partner by title or workspace without offering the anchor", async () => {
 		useTabsStore.setState({
 			tabs: [
 				{ kind: "agent", id: "t0", cwd: "/alpha", status: "ready", unreadDone: false, title: "Fix login" },
@@ -648,18 +659,23 @@ describe("TabBar", () => {
 		});
 		await mount(<TabBar />);
 
-		const rect = { left: 600, bottom: 40 };
-		await fire(container.querySelector('[aria-label="All tabs"]')!, "onClick", {
-			currentTarget: { getBoundingClientRect: () => rect },
-		});
+		await rightClick(chips()[2]!);
+		await click(menuItem("Split with…")!);
 		const body = document.body as unknown as TestElement;
+		expect(body.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Show beside “Ship release”");
+		expect(body.querySelectorAll('[role="option"]')).toHaveLength(2);
 		const input = body.querySelector('[aria-label="Search tabs"]')!;
 		await fire(input, "onChange", { target: { value: "docs" } });
 		const options = body.querySelectorAll('[role="option"]');
 		expect(options.map(option => option.textContent)).toEqual([expect.stringContaining("Write docs")]);
-		await click(options[0]!);
+		await fire(input, "onChange", { target: { value: "alpha" } });
+		const workspaceMatch = body.querySelectorAll('[role="option"]');
+		expect(workspaceMatch.map(option => option.textContent)).toEqual([expect.stringContaining("Fix login")]);
+		await click(workspaceMatch[0]!);
 
-		expect(useTabsStore.getState().activeTabId).toBe("t1");
+		const pair = { axis: "columns", firstTabId: "t2", secondTabId: "t0", ratio: 0.5 };
+		expect(useTabsStore.getState()).toMatchObject({ activeTabId: "t0", split: pair });
+		expect(omp.tabs.setView).toHaveBeenCalledWith("t0", ["t2", "t0"], [pair]);
 		expect(body.querySelector('[aria-label="Search tabs"]')).toBeNull();
 	});
 
@@ -727,7 +743,7 @@ describe("TabBar", () => {
 		expect(action().getAttribute("disabled")).not.toBeNull();
 	});
 
-	it("clicking a chip switches tabs; the + button spawns a new tab in the current cwd", async () => {
+	it("clicking a chip switches tabs; the New Tab command spawns an agent in the current cwd", async () => {
 		useTabsStore.setState({
 			tabs: [
 				{ kind: "agent", id: "t0", cwd: "/alpha", status: "ready", unreadDone: false },
@@ -736,8 +752,7 @@ describe("TabBar", () => {
 			activeTabId: "t0",
 			bundles: new Map(),
 		});
-		// Hydrate on the switch pulls the target sidecar's state — its cwd is
-		// what the + button reuses for the fresh tab.
+		// Hydrate on the switch pulls the target sidecar's state.
 		omp.rpc.getState.mockResolvedValue(
 			ok({
 				sessionId: "srv",
@@ -759,14 +774,15 @@ describe("TabBar", () => {
 		expect(omp.tabs.setActive).toHaveBeenCalledWith("t1");
 		expect(useTabsStore.getState().activeTabId).toBe("t1");
 
-		const plus = container.querySelector('[aria-label="New Agent Tab"]');
-		expect(plus).not.toBeNull();
-		await click(plus!);
-		// One click = agent tab directly (the dominant path).
+		const command = buildCurrentCommandMenu([]).find(item => item.name === "new-tab")?.affordance;
+		if (command?.kind !== "action") throw new Error("New Tab command not found");
+		await act(async () => {
+			await command.run();
+		});
 		expect(omp.tabs.spawn).toHaveBeenCalledWith({ cwd: "/beta", sessionPath: undefined, kind: "agent" });
 	});
 
-	it("the chat button spawns a chat tab in one click", async () => {
+	it("the New Chat Tab command spawns a chat in the current cwd", async () => {
 		useTabsStore.setState({
 			tabs: [{ kind: "agent", id: "t0", cwd: "/beta", status: "ready", unreadDone: false }],
 			activeTabId: "t0",
@@ -775,24 +791,28 @@ describe("TabBar", () => {
 		useSessionStore.setState({ cwd: "/beta" });
 		await mount(<TabBar />);
 
-		const chatButton = container.querySelector('[aria-label="New Chat Tab"]');
-		expect(chatButton).not.toBeNull();
-		await click(chatButton!);
+		const command = buildCurrentCommandMenu([]).find(item => item.name === "new-chat-tab")?.affordance;
+		if (command?.kind !== "action") throw new Error("New Chat Tab command not found");
+		await act(async () => {
+			await command.run();
+		});
 		expect(omp.tabs.spawn).toHaveBeenCalledWith({ cwd: "/beta", sessionPath: undefined, kind: "chat" });
 	});
 
-	it("agent and chat creation buttons are visible with labeled affordances", async () => {
+	it("keeps tab actions and creation shortcuts off the strip", async () => {
 		useTabsStore.setState({
-			tabs: [{ kind: "agent", id: "t0", cwd: "/beta", status: "ready", unreadDone: false }],
+			tabs: [
+				{ kind: "agent", id: "t0", cwd: "/beta", status: "ready", unreadDone: false },
+				{ kind: "agent", id: "t1", cwd: "/alpha", status: "ready", unreadDone: false },
+			],
 			activeTabId: "t0",
 			bundles: new Map(),
 		});
 		await mount(<TabBar />);
 
-		// Discoverability contract: both session types are one visible click away —
-		// nothing behind right-click or a collapsed menu.
-		expect(container.querySelector('[aria-label="New Agent Tab"]')).not.toBeNull();
-		expect(container.querySelector('[aria-label="New Chat Tab"]')).not.toBeNull();
+		for (const label of ["New Agent Tab", "New Chat Tab", "New Worktree Tab", "All tabs", "Tab actions"]) {
+			expect(container.querySelector(`[aria-label="${label}"]`)).toBeNull();
+		}
 		expect(container.querySelector('[role="menu"]')).toBeNull();
 	});
 
@@ -1080,16 +1100,5 @@ describe("TabBar chip labels (F-HYDRATE)", () => {
 		await mount(<TabBar />);
 
 		expect(tabWorkspaces()).toEqual(["Production API"]);
-	});
-
-	it("shows tab actions without requiring a context click", async () => {
-		useTabsStore.setState({
-			tabs: [{ kind: "agent", id: "t0", cwd: "/work/gui", status: "ready", unreadDone: false }],
-			activeTabId: "t0",
-			bundles: new Map(),
-		});
-		await mount(<TabBar />);
-
-		expect(container.querySelector('[aria-label="Tab actions"]')).not.toBeNull();
 	});
 });

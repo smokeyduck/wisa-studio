@@ -6,6 +6,7 @@ import { WISA_CONNECT_PAGE_URL } from "../../../shared/wisa";
 import anthropicMark from "../../assets/provider-anthropic.svg";
 import geminiMark from "../../assets/provider-gemini.svg";
 import openaiMark from "../../assets/provider-openai.svg";
+import { useBrowserStatus } from "../../hooks/use-browser-status";
 import { describeError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { useTabRpc } from "../../lib/tab-rpc";
@@ -14,7 +15,10 @@ import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { useUiStore } from "../../stores/ui";
 import { Button, Modal, WisaLogo } from "../common";
+import { BrowserSetupDialog } from "./BrowserSetupDialog";
 import { FirstUseTutorial, TUTORIAL_COMPLETION_KEY } from "./FirstUseTutorial";
+
+const BROWSER_SETUP_KEY = "onboarding.browserSetupHandled.v1";
 
 function isProviderInfo(value: unknown): value is ProviderInfo {
 	if (!value || typeof value !== "object") return false;
@@ -57,6 +61,10 @@ export function FirstRunOnboardingDialog() {
 	const tutorialOpen = useUiStore(state => state.tutorialOpen);
 	const closeTutorial = useUiStore(state => state.closeTutorial);
 	const [tourStarted, setTourStarted] = useState(false);
+	const [sawModelSetup, setSawModelSetup] = useState(false);
+	const [browserHandled, setBrowserHandled] = useState<boolean | null>(null);
+	const [browserOfferStarted, setBrowserOfferStarted] = useState(false);
+	const browser = useBrowserStatus(sawModelSetup && browserHandled !== true && !tourStarted);
 	const [tourDismissed, setTourDismissed] = useState(false);
 	const openProviders = useUiStore(state => state.openProviders);
 	const setupVisible = useUiStore(state => state.providersOpen || state.providerConfigOpen || state.settingsOpen);
@@ -77,6 +85,14 @@ export function FirstRunOnboardingDialog() {
 				if (active) setCompleted(value === true);
 			})
 			.catch(() => {});
+		void window.omp.prefs
+			.get(BROWSER_SETUP_KEY)
+			.then(value => {
+				if (active) setBrowserHandled(value === true);
+			})
+			.catch(() => {
+				if (active) setBrowserHandled(true);
+			});
 		return () => {
 			active = false;
 		};
@@ -147,6 +163,7 @@ export function FirstRunOnboardingDialog() {
 				}
 				if (!manual && (dismissed || setupVisible || document.querySelector('[role="dialog"]'))) return;
 				setOpen(true);
+				if (!completed) setSawModelSetup(true);
 				setError(manual ? t("onboarding.stillMissing") : null);
 			} catch (cause) {
 				if (version !== requestVersion.current) return;
@@ -158,7 +175,7 @@ export function FirstRunOnboardingDialog() {
 				if (version === requestVersion.current) setChecking(false);
 			}
 		},
-		[sidecarStatus, t, tabRpc.getProviders, dismissed, setupVisible],
+		[sidecarStatus, t, tabRpc.getProviders, completed, dismissed, setupVisible],
 	);
 
 	useEffect(() => {
@@ -188,30 +205,31 @@ export function FirstRunOnboardingDialog() {
 		};
 	}, [sidecarStatus, completed, checkReadiness]);
 
+	const nextStepReady =
+		completed === false &&
+		usable &&
+		sidecarStatus === "ready" &&
+		!setupVisible &&
+		!dialogBlocked &&
+		!open &&
+		!isStreaming &&
+		!requests.length &&
+		!tutorialOpen;
+	const browserOfferPending =
+		sawModelSetup &&
+		(browserHandled === null ||
+			(browserHandled === false &&
+				browser.available &&
+				(browser.state ? !browser.state.installed : !browser.error)));
 	useEffect(() => {
-		if (
-			completed === false &&
-			usable &&
-			sidecarStatus === "ready" &&
-			!setupVisible &&
-			!dialogBlocked &&
-			!open &&
-			!isStreaming &&
-			!requests.length &&
-			!tourDismissed
-		)
-			setTourStarted(true);
-	}, [
-		completed,
-		usable,
-		sidecarStatus,
-		setupVisible,
-		dialogBlocked,
-		open,
-		isStreaming,
-		requests.length,
-		tourDismissed,
-	]);
+		if (nextStepReady && browserOfferPending && browser.state?.installed === false && !tourStarted && !tourDismissed)
+			setBrowserOfferStarted(true);
+	}, [nextStepReady, browserOfferPending, browser.state, tourStarted, tourDismissed]);
+	const browserOfferOpen = browserOfferStarted && browserHandled !== true;
+
+	useEffect(() => {
+		if (nextStepReady && !browserOfferPending && !browserOfferOpen && !tourDismissed) setTourStarted(true);
+	}, [nextStepReady, browserOfferPending, browserOfferOpen, tourDismissed]);
 
 	const closeSetup = () => {
 		setOpen(false);
@@ -333,6 +351,14 @@ export function FirstRunOnboardingDialog() {
 					</footer>
 				</div>
 			</Modal>
+			<BrowserSetupDialog
+				browser={browser}
+				open={browserOfferOpen && !setupVisible && !dialogBlocked && !tutorialOpen && !requests.length}
+				onDismiss={async () => {
+					await window.omp.prefs.set(BROWSER_SETUP_KEY, true);
+					setBrowserHandled(true);
+				}}
+			/>
 			<FirstUseTutorial
 				open={
 					(tourStarted || tutorialOpen) &&

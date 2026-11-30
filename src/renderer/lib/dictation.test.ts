@@ -86,6 +86,7 @@ function harness(
 	const warnings: string[] = [];
 	const onNothingHeard = vi.fn();
 	const session = new DictationSession({
+		language: "vi",
 		rpc,
 		subscribe: next => {
 			listener = next;
@@ -107,6 +108,13 @@ function harness(
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe("DictationSession", () => {
+	it("starts the host with the confirmed language", () => {
+		const h = harness();
+		h.session.start();
+		expect(h.rpc.dictationStart).toHaveBeenCalledExactlyOnceWith("vi");
+		h.session.cancel();
+	});
+
 	it("carries the selected cloud provider through recording and transcription", async () => {
 		const h = harness();
 		h.session.start();

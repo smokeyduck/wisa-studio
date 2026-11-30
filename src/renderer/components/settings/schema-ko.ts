@@ -792,7 +792,7 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"speech.enabled": {
 		label: "응답 읽어주기",
-		description: "새 응답을 기기에서 바로 소리 내어 읽기",
+		description: "음성으로 보낸 메시지의 응답을 이 기기에서 소리 내어 읽습니다.",
 	},
 	"speech.mode": {
 		label: "읽어주기 모드",

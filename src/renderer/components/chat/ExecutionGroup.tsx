@@ -1,5 +1,5 @@
 import { Ban, Check, ChevronRight, CircleAlert, Radio } from "lucide-react";
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactNode, useId, useMemo, useRef } from "react";
 import { cx, sanitizeToolText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useToolsStore } from "../../stores/tools";
@@ -63,8 +63,7 @@ function ActivityStep({ toolCallId, onOpen }: { toolCallId: string; onOpen: () =
 	);
 }
 
-/** Execution activity opens details until the phase ends; users can toggle within a phase.
- * ChatStream owns disclosure state across live/final handovers and tab switches. */
+/** ChatStream owns disclosure across live/final handovers; tool status only describes the steps. */
 export function ExecutionGroup({
 	children,
 	className,
@@ -89,13 +88,6 @@ export function ExecutionGroup({
 	const snapshot = useToolsStore(s => JSON.stringify(executionActivity(toolCallIds, s.activeTools, live)));
 	const activity = useMemo(() => JSON.parse(snapshot) as ReturnType<typeof executionActivity>, [snapshot]);
 	const { running, interrupted, active, previewIds, toolSummary } = activity;
-	const wasActive = useRef(false);
-	useLayoutEffect(() => {
-		if (wasActive.current === active) return;
-		wasActive.current = active;
-		// Synchronize before paint, but leave manual disclosure alone within this phase.
-		onExpandedChange(active);
-	}, [active, onExpandedChange]);
 	const failed = activity.failed + failureCount;
 	const state = active ? "running" : failed > 0 ? "failed" : interrupted > 0 ? "interrupted" : "complete";
 	const counts = { running, failed, total: stepCount, plural: stepCount === 1 ? "" : "s" };

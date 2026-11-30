@@ -815,7 +815,7 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"speech.enabled": {
 		label: "Озвучивание речи",
-		description: "Озвучивать новые ответы на этом устройстве",
+		description: "Озвучивать ответы на голосовые сообщения на этом устройстве.",
 	},
 	"speech.mode": {
 		label: "Режим озвучивания речи",

@@ -5,6 +5,14 @@ export const RU_MAIN_TEXT: Record<MainTextKey, string> = {
 	"appPlugins.importTitle": "Импорт плагина Wisa",
 	"appPlugins.confirmTitle": "Wisa — Разрешения плагина",
 	"appPlugins.installMessage": "Установить и включить {name}?",
+	"appPlugins.installDisabledMessage": "Установить {name} без включения?",
+	"appPlugins.installDisabled": "Установить без включения",
+	"appPlugins.githubInvalidUrl":
+		"Введите HTTPS-адрес репозитория GitHub или ссылку на файл .wisa-app-plugin.json либо на такой файл в релизе.",
+	"appPlugins.githubNotFound":
+		"По этому адресу на GitHub не найден пакет плагина Wisa. Проверьте README проекта. Если проект предоставляет MCP, следуйте его отдельным инструкциям по настройке MCP.",
+	"appPlugins.githubDownloadFailed": "Не удалось скачать пакет с GitHub (ограничение 8 МиБ).",
+	"appPlugins.githubInvalidPackage": "Этот файл не является допустимым пакетом плагина Wisa.",
 	"appPlugins.installDetail":
 		"Автор (по заявлению): {author}\nВерсия: {version}\nЭлементы интерфейса:\n{surfaces}\n\nРазрешённые сетевые источники:\n{origins}\n\nПлагин изолирован от интерфейса Wisa и не имеет доступа к учётным данным агента, файлам или командам оболочки. Он может отправлять данные указанным источникам. Его данные не зашифрованы. Обновление заменяет установленную версию и требует повторного подтверждения. Устанавливайте только доверенные исходники.",
 	"appPlugins.install": "Установить и включить",

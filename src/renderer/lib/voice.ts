@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from "react";
+import { isLanguage, type Language } from "../../shared/languages";
 import type { AgentSessionEvent, SynthesizeSpeechResult } from "../../shared/rpc-types";
 import {
 	detectSpeechLanguage,
+	VIETNAMESE_VOICE_PREF,
 	type VietnameseVoice,
 	vietnameseVoicePreference,
-	VIETNAMESE_VOICE_PREF,
 } from "../../shared/speech-language";
 import { useSessionStore } from "../stores/session";
 import { type SettingsStore, useSettingsStore } from "../stores/settings";
@@ -19,6 +20,7 @@ interface Utterance {
 	rpc?: Pick<TabRpc, "synthesizeSpeech">;
 	voice?: VietnameseVoice;
 	speed?: number;
+	dictationLanguage?: Language;
 }
 
 interface Playback {
@@ -72,7 +74,12 @@ async function drain(active: Playback): Promise<void> {
 		const next = active.queue.shift();
 		if (!next) break;
 		const { text, rpc } = next;
-		const language = next.voice !== undefined ? "vi" : detectSpeechLanguage(text);
+		const language =
+			next.voice !== undefined
+				? "vi"
+				: next.dictationLanguage && next.dictationLanguage !== "en" && next.dictationLanguage !== "vi"
+					? next.dictationLanguage
+					: detectSpeechLanguage(text);
 		try {
 			if (language === "en" && rpc && (await speakLocally(rpc, text, next.speed ?? 1, signal))) continue;
 			if (signal.aborted) break;
@@ -87,11 +94,14 @@ async function drain(active: Playback): Promise<void> {
 				toast({
 					variant: "error",
 					title: translate("voice.speak.failed"),
-					message: result.missingVoice ? translate("voice.speak.missingVoice", { language }) : result.error ?? "",
+					message: result.missingVoice
+						? translate("voice.speak.missingVoice", { language })
+						: (result.error ?? ""),
 				});
 			}
 		} catch (cause) {
-			if (!signal.aborted) toast({ variant: "error", title: translate("voice.speak.failed"), message: String(cause) });
+			if (!signal.aborted)
+				toast({ variant: "error", title: translate("voice.speak.failed"), message: String(cause) });
 		} finally {
 			active.osPlaying = false;
 		}
@@ -135,6 +145,7 @@ async function speakLocally(
 interface SpeechRun {
 	tabId: string;
 	mode: SettingsStore["speechMode"];
+	language: Language;
 	last: string;
 	muted: boolean;
 }
@@ -159,8 +170,17 @@ export function stopVoicePreview(): void {
 export function handleVoiceEvent(tabId: string, event: AgentSessionEvent): void {
 	if (tabId !== (useTabsStore.getState().activeTabId ?? "")) return;
 	const { speechEnabled, speechMode, speechSpeed } = useSettingsStore.getState();
-	if (event.type === "agent_start") {
-		if (speechEnabled) run ??= { tabId, mode: speechMode, last: "", muted: false };
+	// A running agent may accept queued input without another agent_start. Arm or
+	// disarm on the delivered user message, never on a queued draft or old history.
+	if (event.type === "message_end" && event.message.role === "user" && !event.message.synthetic) {
+		const { voiceLanguage, attribution } = event.message;
+		if (attribution === "agent") return;
+		if (speechEnabled && isLanguage(voiceLanguage)) {
+			run = { tabId, mode: speechMode, language: voiceLanguage, last: "", muted: false };
+		} else {
+			run = null;
+			stopPlayback(tabId);
+		}
 		return;
 	}
 	if (run?.tabId !== tabId) return;
@@ -175,7 +195,7 @@ export function handleVoiceEvent(tabId: string, event: AgentSessionEvent): void 
 		if (!text) return;
 		if (run.mode === "yield" && message.role === "assistant") run.last = text;
 		if (run.mode === "all" || (run.mode === "assistant" && message.role === "assistant")) {
-			enqueue(tabId, { text, rpc: focusedTabRpc(), speed: speechSpeed });
+			enqueue(tabId, { text, rpc: focusedTabRpc(), speed: speechSpeed, dictationLanguage: run.language });
 		}
 	} else if (event.type === "agent_end" && event.isTerminal !== false) {
 		const finished = run;
@@ -183,7 +203,12 @@ export function handleVoiceEvent(tabId: string, event: AgentSessionEvent): void 
 		const aborted = event.messages?.findLast(message => message.role === "assistant")?.stopReason === "aborted";
 		if (aborted) stopPlayback(tabId);
 		else if (speechEnabled && finished.mode === "yield" && !finished.muted && finished.last) {
-			enqueue(tabId, { text: finished.last, rpc: focusedTabRpc(), speed: speechSpeed });
+			enqueue(tabId, {
+				text: finished.last,
+				rpc: focusedTabRpc(),
+				speed: speechSpeed,
+				dictationLanguage: finished.language,
+			});
 		}
 	}
 }

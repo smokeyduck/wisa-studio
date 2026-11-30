@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Locator, type Page } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 async function expectRestingGlass(surface: Locator, theme: "dark" | "light") {
 	await expect(surface).toBeVisible();
@@ -38,12 +39,13 @@ async function expectRestingGlass(surface: Locator, theme: "dark" | "light") {
 async function withGlassWorkspace(
 	theme: "dark" | "light",
 	run: (page: Page, app: ElectronApplication) => Promise<void>,
+	{ openProject = false } = {},
 ) {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-liquid-glass-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const { agentDir, userData } = appProfilePaths(profile, false);
 	const project = path.join(profile, "glass-project");
 	const alternateProject = path.join(profile, "client-workspace");
-	const sessions = path.join(profile, ".wisa-studio-dev", "agent", "sessions", "glass-project");
+	const sessions = path.join(agentDir, "sessions", "glass-project");
 	await Promise.all([fs.mkdir(project), fs.mkdir(sessions, { recursive: true })]);
 	await fs.writeFile(
 		path.join(sessions, "glass-session.jsonl"),
@@ -57,13 +59,22 @@ async function withGlassWorkspace(
 	for (const [id, title, cwd] of [
 		["review", "Review workspace changes", project],
 		["runs", "Inspect recent runs", project],
+		["fork", "Follow up on sidebar review", project],
 		["client", "Prepare release notes", alternateProject],
 	] as const) {
 		await fs.writeFile(
 			path.join(sessions, `${id}.jsonl`),
 			`${[
 				{ type: "title", v: 1, title },
-				{ type: "session", version: 3, id, cwd, timestamp: new Date().toISOString() },
+				{
+					type: "session",
+					version: 3,
+					id,
+					cwd,
+					timestamp: new Date().toISOString(),
+					...(id === "fork" ? { parentSession: "glass-session" } : {}),
+				},
+				...(id === "runs" ? [{ type: "tool_execution_start" }] : []),
 			]
 				.map(entry => JSON.stringify(entry))
 				.join("\n")}\n`,
@@ -78,7 +89,12 @@ async function withGlassWorkspace(
 			firstRunComplete: true,
 			themeName: theme,
 			theme,
-			sidebar: { lane: "code", pinnedNav: ["memory"], registeredWorkspaces: [project, alternateProject] },
+			sidebar: {
+				lane: "code",
+				pinnedNav: ["memory"],
+				pinnedSessions: [path.join(sessions, "review.jsonl")],
+				registeredWorkspaces: [project, alternateProject],
+			},
 		}),
 	);
 	const env = {
@@ -89,7 +105,7 @@ async function withGlassWorkspace(
 		OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-	const app = await electron.launch({ args: [path.resolve(".")], env });
+	const app = await electron.launch({ args: openProject ? [path.resolve("."), project] : [path.resolve(".")], env });
 	try {
 		let mainPage: Page | undefined;
 		await expect
@@ -136,13 +152,12 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 		.locator(".omp-sidebar-tool-group:not([data-sidebar-index-item])")
 		.filter({ has: page.getByRole("button", { name: /^Memory(?:\s|$)/ }) });
 	const sidebarSurfaces = [sidebar, workspaceRow, sessionRow, projectsHeader, addProject, wallpaper, memoryGroup];
-	for (const surface of [wallpaper, memoryGroup]) await expectRestingGlass(surface, theme);
+	for (const surface of [workspaceRow, wallpaper, memoryGroup]) await expectRestingGlass(surface, theme);
 	await expect(sidebar).toBeVisible();
 	await expect(sidebar).not.toHaveCSS("background-image", "none");
-	for (const row of [workspaceRow, sessionRow]) {
-		await expect(row).toHaveCSS("background-image", "none");
-		await expect(row).toHaveCSS("backdrop-filter", "none");
-	}
+	await expect(workspaceRow).toHaveCSS("border-radius", "12px");
+	await expect(sessionRow).toHaveCSS("background-image", "none");
+	for (const row of [workspaceRow, sessionRow]) await expect(row).toHaveCSS("backdrop-filter", "none");
 	const geometry = await sidebar.evaluate(node => {
 		const rows = [...node.querySelectorAll(".omp-sidebar-workspace-row, .omp-sidebar-session-row")];
 		return rows.every(row => {
@@ -155,9 +170,16 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 	const workspaceBounds = await workspaceRow.boundingBox();
 	const sessionBounds = await sessionRow.boundingBox();
 	if (!workspaceBounds || !sessionBounds) throw new Error("Missing sidebar hierarchy bounds");
-	expect(sessionBounds.x - workspaceBounds.x).toBeGreaterThanOrEqual(24);
-	expect(sessionBounds.width).toBeLessThan(workspaceBounds.width - 24);
-	expect(sessionBounds.x + sessionBounds.width).toBeLessThan(workspaceBounds.x + workspaceBounds.width);
+	expect(sessionBounds.x).toBeGreaterThan(workspaceBounds.x);
+	expect(sessionBounds.x + sessionBounds.width).toBe(workspaceBounds.x + workspaceBounds.width);
+	const workspaceTitle = await workspaceRow.locator(".omp-sidebar-title").boundingBox();
+	const sessionTitle = await sessionRow.locator(".omp-sidebar-title").boundingBox();
+	const pinnedRow = sidebar.locator(".omp-sidebar-session-row").filter({ hasText: "Review workspace changes" });
+	await expect(pinnedRow.locator('[aria-label="Pinned"]')).toBeVisible();
+	const pinnedTitle = await pinnedRow.locator(".omp-sidebar-title").boundingBox();
+	if (!workspaceTitle || !sessionTitle || !pinnedTitle) throw new Error("Missing sidebar titles");
+	expect(sessionTitle.x).toBe(workspaceTitle.x);
+	expect(pinnedTitle.x).toBe(workspaceTitle.x);
 	await expect(memoryGroup.locator(":scope > button")).toHaveCount(2);
 	await expect(memoryGroup.locator("button button")).toHaveCount(0);
 	for (const button of await memoryGroup.locator(":scope > button").all()) {
@@ -170,6 +192,19 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 		scale: "css",
 		animations: "disabled",
 	});
+	const runningRow = sidebar.locator(".omp-sidebar-session-row").filter({ hasText: "Inspect recent runs" });
+	const loading = runningRow.getByRole("img", { name: "Running", exact: true });
+	const time = sessionRow.locator("time");
+	await expect(loading).toBeVisible();
+	await expect(time).toBeVisible();
+	const loadingBounds = await loading.boundingBox();
+	const timeBounds = await time.boundingBox();
+	if (!loadingBounds || !timeBounds) throw new Error("Missing sidebar status geometry");
+	expect(loadingBounds.x + loadingBounds.width).toBeCloseTo(timeBounds.x + timeBounds.width, 0);
+	expect(sessionBounds.x + sessionBounds.width - loadingBounds.x - loadingBounds.width).toBeLessThanOrEqual(8);
+	await expect(runningRow.locator("time")).toHaveCount(0);
+	await runningRow.hover();
+	await expect(loading).toBeVisible();
 	const restingRow = await sessionRow.evaluate(node => getComputedStyle(node).backgroundColor);
 	await sessionRow.hover();
 	await expect.poll(() => sessionRow.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(restingRow);
@@ -458,9 +493,10 @@ for (const theme of ["dark", "light"] as const) {
 		});
 	});
 
-	test(`Sidebar hierarchy and shared glass preserve keyboard actions in ${theme} mode`, async () => {
+	test(`Compact project tree and shared glass preserve keyboard actions in ${theme} mode`, async () => {
 		await withGlassWorkspace(theme, async page => {
-			await page.setViewportSize({ width: 1682, height: 1192 });
+			await page.setViewportSize({ width: 1402, height: 993 });
+			await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1402, 993]);
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
 			const composer = page.locator(".omp-composer-box");
@@ -478,7 +514,7 @@ for (const theme of ["dark", "light"] as const) {
 			if (!indexBounds) throw new Error("Tool index is missing");
 			expect(indexBounds.width).toBe(360);
 			expect(indexBounds.x).toBeGreaterThanOrEqual(8);
-			expect(indexBounds.x + indexBounds.width).toBeLessThanOrEqual(1674);
+			expect(indexBounds.x + indexBounds.width).toBeLessThanOrEqual(1394);
 			expect(await toolIndex.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
 			expect(await toolIndex.evaluate(panel => panel.scrollTop)).toBe(0);
 			expect(await projectsHeader.boundingBox()).toEqual(projectPosition);
@@ -516,14 +552,38 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(session).not.toBeVisible();
 			await disclosure.click();
 			await expect(session).toBeVisible();
+			const childSession = page.getByText("Follow up on sidebar review", { exact: true });
+			await expect(session).toHaveAttribute("aria-expanded", "false");
+			await expect(childSession).not.toBeVisible();
+			await session.focus();
+			await page.keyboard.press("ArrowRight");
+			await expect(session).toHaveAttribute("aria-expanded", "true");
+			await expect(childSession).toBeVisible();
+			const childBounds = await childSession.boundingBox();
+			const parentBounds = await session.locator(".omp-sidebar-title").boundingBox();
+			if (!childBounds || !parentBounds) throw new Error("Missing session family titles");
+			expect(childBounds.x).toBeGreaterThan(parentBounds.x);
+			await page.keyboard.press("ArrowLeft");
+			await expect(childSession).not.toBeVisible();
 			await workspace.getByRole("button", { name: "Workspace actions", exact: true }).focus();
 			await page.keyboard.press("Enter");
 			await expect(page.getByRole("menu")).toBeVisible();
 			await page.keyboard.press("Escape");
+			const sessionTitle = session.locator(".omp-sidebar-title");
+			const titleBeforeMenu = await sessionTitle.boundingBox();
+			const sessionActions = session.getByRole("button", { name: "Session actions", exact: true });
+			await sessionActions.focus();
+			await expect(sessionActions).toHaveCSS("opacity", "1");
+			expect(await sessionTitle.boundingBox()).toEqual(titleBeforeMenu);
+			await page.keyboard.press("Enter");
+			await expect(page.getByRole("menuitem", { name: "Rename session", exact: true })).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(sessionActions).toBeFocused();
 			const select = page.locator("[data-sidebar-select]");
 			await select.click();
 			await session.click();
 			await expect(session).toHaveAttribute("aria-pressed", "true");
+			expect((await sessionTitle.boundingBox())?.x).toBe(titleBeforeMenu?.x);
 			await select.click();
 			await expect(session).not.toHaveAttribute("aria-pressed");
 			const cdp = await page.context().newCDPSession(page);
@@ -555,5 +615,70 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(draft).toHaveValue("Sidebar glass keyboard draft");
 			expect(errors).toEqual([]);
 		});
+	});
+
+	test(`Tab close stays easy to hit on single tabs and split pairs in ${theme} mode`, async () => {
+		const verifyClose = async (page: Page) => {
+			await page.setViewportSize({ width: 1280, height: 907 });
+			const strip = page.locator(".omp-tab-scroller");
+			for (const label of ["Tab actions", "All tabs", "New Agent Tab", "New Chat Tab"]) {
+				await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+			}
+			const titlebar = page.locator(".omp-titlebar");
+			const worktree = titlebar.getByRole("button", { name: "New Worktree Tab", exact: true });
+			await expect(titlebar.locator('button[aria-label="New Worktree Tab"] + button')).toHaveAccessibleName(
+				/BrowserOS neo/,
+			);
+			await worktree.click();
+			const worktreeDialog = page.getByRole("dialog", { name: "New worktree tab", exact: true });
+			await expect(worktreeDialog).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(worktreeDialog).toHaveCount(0);
+			await page.keyboard.press("ControlOrMeta+t");
+			await expect(strip.getByRole("tab")).toHaveCount(2);
+			const closeOf = (tab: Locator) => tab.getByRole("button", { name: "Close tab", exact: true });
+			const tabBounds = () =>
+				strip.getByRole("tab").evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().toJSON()));
+			const expectSteadyClose = async (tab: Locator) => {
+				await worktree.focus();
+				await page.mouse.move(5, 150);
+				const close = closeOf(tab);
+				await expect(close).toBeHidden();
+				const atRest = await tabBounds();
+				await tab.hover({ position: { x: 24, y: 12 } });
+				await expect(close).toBeVisible();
+				expect(await tabBounds()).toEqual(atRest);
+				const bounds = await close.boundingBox();
+				expect(bounds?.width).toBeGreaterThanOrEqual(24);
+				expect(bounds?.height).toBeGreaterThanOrEqual(24);
+				return close;
+			};
+			const inactive = strip.locator('[role="tab"][aria-selected="false"]');
+			await expect(closeOf(strip.locator('[role="tab"][aria-selected="true"]'))).toBeVisible();
+			await expectSteadyClose(inactive);
+			await inactive.click({ button: "right" });
+			await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+			const pair = strip.locator("[data-tab-pair]");
+			await expect(pair.getByRole("tab")).toHaveCount(2);
+			await expect(page.locator(".omp-review-toggle")).toHaveCount(0);
+			const partnerId = await pair.locator('[role="tab"][aria-selected="true"]').getAttribute("id");
+			const backgroundHalf = pair.locator('[role="tab"][aria-selected="false"]');
+			const close = await expectSteadyClose(backgroundHalf);
+			await page.screenshot({ path: `test-results/tab-close-${theme}-1280x907.png`, scale: "css" });
+			await page.mouse.move(5, 150);
+			await backgroundHalf.focus();
+			await expect(close).toBeVisible();
+			await page.keyboard.press("Tab");
+			await expect(close).toBeFocused();
+			// Click inside the enlarged target, outside the X glyph itself.
+			await close.click({ position: { x: 3, y: 4 } });
+			await expect(pair).toHaveCount(0);
+			await expect(page.locator(".omp-review-toggle")).toBeVisible();
+			const remaining = strip.getByRole("tab");
+			await expect(remaining).toHaveCount(1);
+			await expect(remaining).toHaveAttribute("id", partnerId ?? "");
+			await expect(closeOf(remaining)).toHaveCount(0);
+		};
+		await withGlassWorkspace(theme, verifyClose, { openProject: true });
 	});
 }

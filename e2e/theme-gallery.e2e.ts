@@ -4,10 +4,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 test("theme gallery separates schemes, keeps global search and persists keyboard choices", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-theme-gallery-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	await fs.mkdir(userData, { recursive: true });
 	await fs.writeFile(
 		path.join(userData, "prefs.json"),
@@ -138,7 +139,7 @@ test("theme gallery separates schemes, keeps global search and persists keyboard
 
 test("reset restores system appearance instead of the previous light theme", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-theme-reset-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await fs.mkdir(project);
 	await fs.mkdir(userData, { recursive: true });

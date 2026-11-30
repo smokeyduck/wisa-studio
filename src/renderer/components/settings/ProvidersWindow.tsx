@@ -641,9 +641,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 						</div>
 						<div className="text-omp-xs leading-[1.5] text-[var(--omp-muted)]">
 							{t("providers.customHelp", {
-								file: import.meta.env.DEV
-									? "~/.wisa-studio-dev/agent/models.yml"
-									: "~/.wisa-studio/agent/models.yml",
+								file: "~/.wisa/{studio,dev}/agent/models.yml",
 								baseUrl: "baseUrl",
 								apiKey: "apiKey",
 								models: "models",

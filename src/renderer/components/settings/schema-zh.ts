@@ -1107,7 +1107,7 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		label: "本地 TTS 语速",
 		description: "本地 TTS 后端（tts 工具、omp say）的语速。1 = 正常；限制在 0.5–2.5",
 	},
-	"speech.enabled": { label: "语音朗读", description: "在此设备上朗读新回复" },
+	"speech.enabled": { label: "语音朗读", description: "在此设备上朗读对语音输入消息的回复" },
 	"speech.mode": {
 		label: "语音朗读模式",
 		description: "全部：助手消息和工具结果。助手：仅助手消息。最终：回合结束时的最后一条助手消息。",

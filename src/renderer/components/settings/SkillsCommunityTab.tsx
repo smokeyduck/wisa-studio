@@ -13,9 +13,8 @@
  * deserves to know where the bytes land and what did not happen to them.
  */
 
-import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { BookOpen, Download, RefreshCw, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	COMMUNITY_BOARDS,
 	type CommunityBoard,
@@ -30,15 +29,10 @@ import { MarkdownRenderer } from "../../lib/markdown";
 import { toast } from "../../stores/toast";
 import { Button, Input, Modal, Spinner, Tabs } from "../common";
 import { CatalogCard } from "../common/CatalogCard";
+import { CatalogPagination, useCatalogPagination } from "../common/CatalogPagination";
 
 /** Rank shown as a "Top" chip: the index's first ten rows on every board. */
 const TOP_RANK = 10;
-const CARD_MIN_WIDTH = 280;
-const CARD_GAP = 12;
-const CARD_INSET = CARD_GAP / 2;
-const ESTIMATED_ROW_HEIGHT = 140;
-/** Limit the initial render when there is no measurable viewport yet. */
-const UNMEASURED_CARDS = 40;
 
 type CatalogState =
 	| { status: "loading" }
@@ -64,7 +58,6 @@ export function SkillsCommunityTab({ onInstalled }: { onInstalled?: () => void }
 	const [installing, setInstalling] = useState<string | null>(null);
 	const [refreshing, setRefreshing] = useState(false);
 	const [preview, setPreview] = useState<{ skill: CommunitySkill; state: PreviewState } | null>(null);
-	const [columns, setColumns] = useState(1);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const bridge = typeof window === "undefined" ? undefined : window.omp?.skillsCommunity;
 
@@ -116,42 +109,24 @@ export function SkillsCommunityTab({ onInstalled }: { onInstalled?: () => void }
 	};
 	const previewInstalled = preview !== null && isInstalled(preview.skill);
 
-	// The catalogue is local, so filtering is a substring test over what is
-	// loaded - no request, no debounce, and it narrows as more rows arrive.
+	// Filter the whole loaded board before slicing it for display.
+	const needle = query.trim().toLowerCase();
 	const matches = useMemo(() => {
-		const needle = query.trim().toLowerCase();
 		if (!needle) return current.skills;
 		return current.skills.filter(skill => skill.id.toLowerCase().includes(needle));
-	}, [current.skills, query]);
+	}, [current.skills, needle]);
+	const pagination = useCatalogPagination(`skills:${board}`, matches.length, Boolean(needle));
+	const { page, start, end, resetFilterPage } = pagination;
 
 	// Rank is the board's own position, so filtering never renumbers a row: a
 	// skill filtered to the top of the list keeps the rank it has on skills.sh.
 	const ranks = useMemo(() => new Map(current.skills.map((skill, index) => [skill.id, index + 1])), [current.skills]);
 
-	// Virtualize whole grid rows so every card in a row aligns, even when one
-	// locale or text size makes its metadata wrap.
-	const rowCount = Math.ceil(matches.length / columns);
-	const rowKey = useCallback((index: number) => matches[index * columns]?.id ?? index, [matches, columns]);
-	const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
-		count: rowCount,
-		getScrollElement: () => scrollRef.current,
-		getItemKey: rowKey,
-		observeElementRect: (instance, onRect) =>
-			observeElementRect(instance, rect => {
-				setColumns(Math.max(1, Math.floor((rect.width || 0) / (CARD_MIN_WIDTH + CARD_GAP))));
-				onRect(rect);
-			}),
-		estimateSize: () => ESTIMATED_ROW_HEIGHT,
-		gap: CARD_GAP,
-		paddingStart: CARD_INSET,
-		paddingEnd: CARD_INSET,
-		overscan: 4,
-		useFlushSync: false,
-	});
-
-	// Switching board or filter changes what row N is, so the list starts over.
-	// linkedom has no scrollTo; the guard keeps the list working without it.
-	const resetScroll = () => scrollRef.current?.scrollTo?.({ top: 0 });
+	// A page can also change when the background loader reaches a saved page.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: restart the list when the displayed board, page or search changes.
+	useLayoutEffect(() => {
+		if (scrollRef.current) scrollRef.current.scrollTop = 0;
+	}, [board, needle, page]);
 
 	const refresh = async () => {
 		if (!bridge || refreshing) return;
@@ -244,94 +219,70 @@ export function SkillsCommunityTab({ onInstalled }: { onInstalled?: () => void }
 		if (matches.length === 0) {
 			return (
 				<div className="flex items-center justify-center px-5 py-12 text-center text-omp-sm text-(--omp-dim)">
-					{query.trim() ? t("skills.community.empty") : t("skills.community.loading")}
+					{needle ? t("skills.community.empty") : t("skills.community.loading")}
 				</div>
 			);
 		}
-		// Before layout there is no viewport range, so render a bounded first batch.
-		const placed = virtualizer.getVirtualItems();
-		const visible = placed.length
-			? placed
-			: Array.from({ length: Math.min(Math.ceil(UNMEASURED_CARDS / columns), rowCount) }, (_, index) => ({
-					index,
-					key: rowKey(index),
-					start: CARD_INSET + index * (ESTIMATED_ROW_HEIGHT + CARD_GAP),
-				}));
 		return (
-			<div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-				{visible.map(row => (
-					<div
-						className="absolute top-0 grid"
-						data-index={row.index}
-						key={row.key}
-						ref={placed.length ? virtualizer.measureElement : undefined}
-						style={{
-							columnGap: CARD_GAP,
-							gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-							insetInline: CARD_INSET,
-							transform: `translateY(${row.start}px)`,
-						}}
-					>
-						{matches.slice(row.index * columns, (row.index + 1) * columns).map((skill, index) => {
-							const busy = installing === skill.id;
-							const rank = ranks.get(skill.id) ?? row.index * columns + index + 1;
-							const previewLabel = t("skills.community.preview");
-							return (
-								<CatalogCard
-									byline={skill.source}
-									description={
-										<span title={t("skills.community.installsHint")}>{installsLabel(t, skill.installs)}</span>
-									}
-									install={
-										isInstalled(skill)
-											? { installed: true, label: t("skills.community.installed") }
-											: {
-													installed: false,
-													label: t(busy ? "skills.community.installing" : "skills.community.install"),
-													disabled: installing !== null,
-													loading: busy,
-													onClick: () => void install(skill),
-												}
-									}
-									key={skill.id}
-									logo={
-										<span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-(--omp-accent-soft) text-(--omp-accent)">
-											<BookOpen aria-hidden="true" size={18} />
+			<div className="grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-3 p-1.5">
+				{matches.slice(start, end).map((skill, index) => {
+					const busy = installing === skill.id;
+					const rank = ranks.get(skill.id) ?? start + index + 1;
+					const previewLabel = t("skills.community.preview");
+					return (
+						<CatalogCard
+							byline={skill.source}
+							description={
+								<span title={t("skills.community.installsHint")}>{installsLabel(t, skill.installs)}</span>
+							}
+							install={
+								isInstalled(skill)
+									? { installed: true, label: t("skills.community.installed") }
+									: {
+											installed: false,
+											label: t(busy ? "skills.community.installing" : "skills.community.install"),
+											disabled: installing !== null,
+											loading: busy,
+											onClick: () => void install(skill),
+										}
+							}
+							key={skill.id}
+							logo={
+								<span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-(--omp-accent-soft) text-(--omp-accent)">
+									<BookOpen aria-hidden="true" size={18} />
+								</span>
+							}
+							metadata={
+								<>
+									<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+										<span className="font-mono tabular-nums" title={t("skills.community.rankHint")}>
+											#{rank}
 										</span>
-									}
-									metadata={
-										<>
-											<div className="flex min-w-0 flex-wrap items-center gap-1.5">
-												<span className="font-mono tabular-nums" title={t("skills.community.rankHint")}>
-													#{rank}
-												</span>
-												{rank <= TOP_RANK && (
-													<span
-														className="rounded-md bg-(--omp-accent-soft) px-1.5 py-0.5 text-omp-xxs font-medium text-(--omp-accent)"
-														title={t("skills.community.topHint")}
-													>
-														{t("skills.community.top")}
-													</span>
-												)}
-												{skill.official && (
-													<span className="rounded-md border border-(--omp-border-muted) px-1.5 py-0.5 text-omp-xxs text-(--omp-muted)">
-														{t("skills.community.official")}
-													</span>
-												)}
-											</div>
-											<span aria-hidden="true" className="ml-auto shrink-0 text-(--omp-accent)">
-												{previewLabel}
+										{rank <= TOP_RANK && (
+											<span
+												className="rounded-md bg-(--omp-accent-soft) px-1.5 py-0.5 text-omp-xxs font-medium text-(--omp-accent)"
+												title={t("skills.community.topHint")}
+											>
+												{t("skills.community.top")}
 											</span>
-										</>
-									}
-									onOpen={() => openPreview(skill)}
-									openLabel={`${previewLabel}: ${skill.name}`}
-									title={skill.name}
-								/>
-							);
-						})}
-					</div>
-				))}
+										)}
+										{skill.official && (
+											<span className="rounded-md border border-(--omp-border-muted) px-1.5 py-0.5 text-omp-xxs text-(--omp-muted)">
+												{t("skills.community.official")}
+											</span>
+										)}
+									</div>
+									<span aria-hidden="true" className="ml-auto shrink-0 text-(--omp-accent)">
+										{previewLabel}
+									</span>
+								</>
+							}
+							onOpen={() => openPreview(skill)}
+							openLabel={`${previewLabel}: ${skill.name}`}
+							title={skill.name}
+						/>
+					);
+				})}
 			</div>
 		);
 	})();
@@ -341,10 +292,7 @@ export function SkillsCommunityTab({ onInstalled }: { onInstalled?: () => void }
 			<Tabs
 				activeId={board}
 				ariaLabel={t("skills.community.boards")}
-				onChange={id => {
-					resetScroll();
-					setBoard(id as CommunityBoard);
-				}}
+				onChange={id => setBoard(id as CommunityBoard)}
 				tabs={COMMUNITY_BOARDS.map(id => ({ id, label: t(`skills.community.board.${id}`) }))}
 			/>
 
@@ -354,7 +302,7 @@ export function SkillsCommunityTab({ onInstalled }: { onInstalled?: () => void }
 					className="max-w-md"
 					compact
 					onChange={event => {
-						resetScroll();
+						if (event.target.value.trim().toLowerCase() !== needle) resetFilterPage();
 						setQuery(event.target.value);
 					}}
 					placeholder={t("skills.community.filterPlaceholder")}
@@ -362,10 +310,10 @@ export function SkillsCommunityTab({ onInstalled }: { onInstalled?: () => void }
 					value={query}
 				/>
 				<span className="text-omp-xxs text-(--omp-dim) tabular-nums">
-					{query.trim()
+					{needle
 						? t("skills.community.filtered", {
 								shown: matches.length.toLocaleString(getFormattingLocale()),
-								total: current.total.toLocaleString(getFormattingLocale()),
+								total: current.skills.length.toLocaleString(getFormattingLocale()),
 							})
 						: t("skills.community.count", {
 								shown: current.skills.length.toLocaleString(getFormattingLocale()),
@@ -394,6 +342,8 @@ export function SkillsCommunityTab({ onInstalled }: { onInstalled?: () => void }
 			>
 				{body}
 			</div>
+
+			<CatalogPagination {...pagination} count={matches.length} />
 
 			{/* Where the files go, and what the installer did not do with them. */}
 			<div className="flex flex-col gap-1.5 rounded-lg border border-(--omp-border-muted) px-3 py-2.5">

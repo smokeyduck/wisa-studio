@@ -1,0 +1,167 @@
+import { once } from "node:events";
+import * as fs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import * as path from "node:path";
+import { expect, test } from "@playwright/test";
+import { type ElectronApplication, _electron as electron, type Page } from "playwright";
+import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
+import { vi } from "../src/renderer/locales/vi";
+import { IPC_COMMANDS } from "../src/shared/ipc-types";
+import { appProfilePaths } from "../src/shared/profile-paths";
+import type { RpcCommand } from "../src/shared/rpc-types";
+
+const viewport = { width: 1536, height: 1088 };
+type ReadAloudCall = { text: string; language: string };
+
+function screenshot(page: Page, name: string) {
+	return page.screenshot({ path: `test-results/voice-${name}-1536x1088.png`, animations: "disabled", scale: "css" });
+}
+
+test("Voice Mode confirms the session language, sends dictated input, and keeps typed chat silent", async () => {
+	const profile = await fs.mkdtemp(path.join(tmpdir(), "wisa-voice-mode-"));
+	let app: ElectronApplication | undefined;
+	try {
+		const { userData } = appProfilePaths(profile, false);
+		const project = path.join(profile, "project");
+		const record = path.join(profile, "commands.jsonl");
+		await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(project), fs.writeFile(record, "")]);
+		await fs.writeFile(
+			path.join(userData, "prefs.json"),
+			JSON.stringify({
+				firstRunComplete: true,
+				language: "vi",
+				networkLookupEnabled: false,
+				pluginCatalogsOffered: DEFAULT_CATALOGS.map(catalog => catalog.source),
+				sttHostPrewarm: { done: true },
+			}),
+		);
+		const env = {
+			...process.env,
+			WISA_PROFILE_ROOT: profile,
+			WISA_BROWSER_USE_AUTO_UPDATE: "0",
+			OMP_SIDECAR: "source",
+			OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
+			OMP_GUI_TEST_RECORD: record,
+			OMP_GUI_TEST_VOICE: "1",
+		};
+		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
+		const host = await electron.launch({ args: [".", project], env });
+		app = host;
+		const isMain = (page: Page) => new URL(page.url()).pathname.endsWith("/renderer/index.html");
+		await expect.poll(() => host.windows().some(isMain)).toBe(true);
+		const page = host.windows().find(isMain)!;
+		await (await host.browserWindow(page)).evaluate(
+			(window, size) => window.setContentSize(size.width, size.height),
+			viewport,
+		);
+		await page.setViewportSize(viewport);
+		await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
+		expect(await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual(viewport);
+
+		// Exercise the real preloaded speech IPC without using speakers or native voice downloads.
+		await host.evaluate(({ ipcMain }, channel) => {
+			const calls: ReadAloudCall[] = [];
+			Object.assign(globalThis, { voiceFixtureCalls: calls });
+			ipcMain.removeHandler(channel);
+			ipcMain.handle(channel, (_event, { text, language }: ReadAloudCall) => {
+				calls.push({ text, language });
+				return { ok: true };
+			});
+		}, IPC_COMMANDS.SYSTEM_SPEAK);
+		// Keep the actual Web Audio worklet/bridge; replace only the physical microphone with silence.
+		await page.evaluate(() => {
+			const root = document.documentElement;
+			root.dataset.fixtureMicRequests = "0";
+			navigator.mediaDevices.getUserMedia = async () => {
+				root.dataset.fixtureMicRequests = String(Number(root.dataset.fixtureMicRequests) + 1);
+				return new AudioContext().createMediaStreamDestination().stream;
+			};
+		});
+		const readAloud = () => host.evaluate(() => Reflect.get(globalThis, "voiceFixtureCalls") as ReadAloudCall[]);
+		const recorded = async () =>
+			(await fs.readFile(record, "utf8"))
+				.trim()
+				.split("\n")
+				.filter(Boolean)
+				.map(line => JSON.parse(line) as RpcCommand);
+		const captures = async () => (await recorded()).filter(command => command.type === "host_dictation_start");
+		const mic = page.getByRole("button", { name: vi["voice.mic.start"], exact: true });
+		const dialog = page.getByRole("dialog", { name: vi["voice.dictation.confirmTitle"], exact: true });
+		const language = dialog.getByRole("combobox", { name: vi["voice.dictation.language"] });
+		const recording = page.locator('.omp-dictation[data-phase="recording"]');
+		const composer = page.locator(".omp-composer-box textarea");
+		const dictated = "Vérifie le résultat";
+		const reply = page.getByText("Local fixture reply", { exact: true });
+
+		await mic.click();
+		await expect(language).toHaveValue("vi");
+		await expect(language).toBeInViewport();
+		await screenshot(page, "confirm");
+		await dialog.getByRole("button", { name: vi["voice.dictation.cancel"], exact: true }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page.locator("html")).toHaveAttribute("data-fixture-mic-requests", "0");
+		expect(await captures()).toEqual([]);
+
+		await mic.click();
+		await language.selectOption("fr");
+		await dialog.getByRole("button", { name: vi["voice.dictation.startRecording"], exact: true }).click();
+		await expect(recording).toBeVisible();
+		await expect.poll(async () => (await captures()).map(command => command.language)).toEqual(["fr"]);
+		await screenshot(page, "recording");
+		await composer.press("Enter");
+		await expect(composer).toHaveValue(dictated);
+		expect(await readAloud()).toEqual([]);
+		await composer.press("Enter");
+		await expect(reply).toHaveCount(1);
+		await expect.poll(readAloud).toEqual([{ text: "Local fixture reply", language: "fr" }]);
+		const sent = async (message: string) =>
+			(await recorded()).find(command => command.type === "prompt" && command.message === message);
+		expect(await sent(dictated)).toMatchObject({ voiceLanguage: "fr" });
+
+		// The same session reuses the choice. Replacing the transcript with typed text removes its provenance.
+		await mic.click();
+		await expect(recording).toBeVisible();
+		await expect(dialog).toBeHidden();
+		await expect.poll(async () => (await captures()).map(command => command.language)).toEqual(["fr", "fr"]);
+		await composer.press("Enter");
+		await expect(composer).toHaveValue(dictated);
+		await composer.fill("A regular typed prompt");
+		await composer.press("Enter");
+		await expect(reply).toHaveCount(2);
+		expect(await sent("A regular typed prompt")).toBeDefined();
+		expect(await sent("A regular typed prompt")).not.toHaveProperty("voiceLanguage");
+		expect(await readAloud()).toHaveLength(1);
+
+		const tabs = page.locator('.omp-tab-scroller [role="tab"]');
+		const second = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
+		if (!second?.tabId) throw new Error("Could not create the second test session");
+		await expect(tabs).toHaveCount(2);
+		await expect
+			.poll(
+				async () =>
+					(await page.evaluate(() => window.omp.tabs.list())).find(tab => tab.tabId === second.tabId)?.status,
+			)
+			.toBe("ready");
+		await tabs.last().click();
+		await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+		await mic.click();
+		await expect(language).toHaveValue("vi");
+		await dialog.getByRole("button", { name: vi["voice.dictation.cancel"], exact: true }).click();
+		await tabs.first().click();
+		await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+		await mic.click();
+		await expect(recording).toBeVisible();
+		await expect.poll(async () => (await captures()).map(command => command.language)).toEqual(["fr", "fr", "fr"]);
+		await composer.press("Escape");
+		await expect(recording).toBeHidden();
+		await screenshot(page, "conversation");
+	} finally {
+		if (app && app.process().exitCode === null) {
+			const exited = once(app.process(), "exit");
+			await app.evaluate(({ app }) => app.exit(0));
+			await exited;
+		}
+		await fs.rm(profile, { recursive: true, force: true });
+	}
+});

@@ -372,7 +372,7 @@ export class PluginStudio {
 		this.#load();
 		const draft = this.#draft(id);
 		const selected = this.#revision(draft, revision);
-		const marketplace = `wisa-studio-local-${createHash("sha256").update(this.#directory).digest("hex").slice(0, 12)}`;
+		let marketplace = `wisa-studio-local-${createHash("sha256").update(this.#directory).digest("hex").slice(0, 12)}`;
 		const source = join(this.#directory, "catalog");
 		const root = join(source, "revisions");
 		assertNoSymlinks(root);
@@ -392,8 +392,15 @@ export class PluginStudio {
 		if (existsSync(catalogPath)) {
 			if (lstatSync(catalogPath).size > 1024 * 1024) throw new Error("Invalid local marketplace catalog");
 			const catalog = object(JSON.parse(readFileSync(catalogPath, "utf8")));
-			if (catalog.name !== marketplace || !Array.isArray(catalog.plugins) || catalog.plugins.length > 128)
+			if (
+				typeof catalog.name !== "string" ||
+				!/^wisa-studio-local-[a-f0-9]{12}$/.test(catalog.name) ||
+				!Array.isArray(catalog.plugins) ||
+				catalog.plugins.length > 128
+			)
 				throw new Error("Invalid local marketplace catalog");
+			// The saved identifier owns installed packs even if the Wisa profile moved.
+			marketplace = catalog.name;
 			const names = new Set<string>();
 			published = catalog.plugins.map(value => {
 				const entry = object(value);

@@ -4,6 +4,7 @@
  */
 
 import { useMemo, useState } from "react";
+import { isMediaModelApi } from "../../../../shared/custom-provider";
 import type { DiscoveredModel } from "../../../../shared/rpc-types";
 import { formatTokens } from "../../../lib/format";
 import { useT } from "../../../lib/i18n";
@@ -17,6 +18,7 @@ function modelRowFrom(model: DiscoveredModel, key: number): ModelRow {
 	return {
 		key,
 		id: model.id,
+		...(isMediaModelApi(model.api) ? { api: model.api } : {}),
 		...(model.name && model.name !== model.id ? { name: model.name } : {}),
 		...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
 		...(model.maxTokens ? { maxTokens: model.maxTokens } : {}),
@@ -33,7 +35,12 @@ export function mergeFetchedModels(
 	nextKey: () => number,
 ): ModelRow[] {
 	const have = new Set(rows.map(row => row.id.trim()));
-	const added = picked.filter(model => !have.has(model.id)).map(model => modelRowFrom(model, nextKey()));
+	const added: ModelRow[] = [];
+	for (const model of picked) {
+		if (have.has(model.id)) continue;
+		have.add(model.id);
+		added.push(modelRowFrom(model, nextKey()));
+	}
 	if (added.length === 0) return [...rows];
 	return [...rows.filter(row => row.id.trim() || row.name?.trim()), ...added];
 }

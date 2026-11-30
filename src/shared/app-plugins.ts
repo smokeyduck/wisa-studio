@@ -1,9 +1,14 @@
 import type { AppPluginAuthoringResult, AppPluginDraftSnapshot } from "./app-plugin-authoring";
 
+export const APP_PLUGIN_PACKAGE_SUFFIX = ".wisa-app-plugin.json";
+
 /** Public application-Plugin contract. Agent Packs use the separate plugin-studio contract. */
 export const APP_PLUGINS_CHANNELS = {
 	list: "app-plugins:list",
 	import: "app-plugins:import",
+	importGitHub: "app-plugins:import-github",
+	listCommunity: "app-plugins:list-community",
+	installCommunity: "app-plugins:install-community",
 	enabled: "app-plugins:enabled",
 	remove: "app-plugins:remove",
 	request: "app-plugins:request",
@@ -44,6 +49,11 @@ export interface InstalledAppPlugin {
 	enabled: boolean;
 }
 
+export interface AppPluginCommunityEntry {
+	manifest: AppPluginManifest;
+	githubUrl: string;
+}
+
 export interface AppPluginsSnapshot {
 	plugins: InstalledAppPlugin[];
 }
@@ -62,6 +72,9 @@ export interface AppPluginsApi {
 	onDraftsChanged(callback: (snapshot: AppPluginDraftSnapshot) => void): () => void;
 	list(): Promise<AppPluginsSnapshot>;
 	importPlugin(): Promise<AppPluginsSnapshot>;
+	importGitHub(url: string): Promise<AppPluginsSnapshot>;
+	listCommunity(): Promise<AppPluginCommunityEntry[]>;
+	installCommunity(id: string): Promise<AppPluginsSnapshot>;
 	setEnabled(id: string, enabled: boolean): Promise<AppPluginsSnapshot>;
 	remove(id: string): Promise<AppPluginsSnapshot>;
 	request(id: string, revision: string, method: string, args: unknown): Promise<unknown>;

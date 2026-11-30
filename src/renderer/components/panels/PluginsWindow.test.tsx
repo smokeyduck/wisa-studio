@@ -213,6 +213,11 @@ function installs(fake: Fake): unknown[] {
 
 beforeEach(() => {
 	useUiStore.setState({ pluginsOpen: false });
+	const pages = new Map<string, string>();
+	vi.stubGlobal("localStorage", {
+		getItem: (key: string) => pages.get(key) ?? null,
+		setItem: (key: string, value: string) => pages.set(key, value),
+	});
 });
 
 afterEach(async () => {
@@ -228,6 +233,7 @@ afterEach(async () => {
 	useSessionStore.getState().reset();
 	useTabsStore.getState().reset();
 	resetTabRoute();
+	vi.unstubAllGlobals();
 });
 
 function addedSources(fake: Fake): string[] {
@@ -452,10 +458,10 @@ describe("browsing", () => {
 		name: `plugin-${String(index).padStart(3, "0")}`,
 	}));
 
-	it("bounds the unmeasured first paint but searches the whole catalog", async () => {
+	it("shows a local search in Settings and finds a match beyond the first page", async () => {
 		installAgent({ plugins: largeCatalog });
-		await openPage();
-		expect(document.body.querySelectorAll("article")).toHaveLength(40);
+		await openPage(true);
+		expect(document.body.querySelectorAll("article")).toHaveLength(50);
 		expect(pageText()).not.toContain("Plugin 119");
 
 		await search("plugin-119");
@@ -463,49 +469,32 @@ describe("browsing", () => {
 		expect(pageText()).toContain("Plugin 119");
 	});
 
-	it("mounts only nearby responsive rows and preserves scroll when returning from detail", async () => {
-		const geometry = {
-			clientWidth: 900,
-			clientHeight: 450,
-			offsetHeight: 140,
-			offsetTop: 12,
-			scrollHeight: 6080,
-			scrollTop: 0,
-		};
-		const prototype = HTMLElement.prototype;
-		const previousDescriptors = Object.getOwnPropertyDescriptors(prototype);
-		for (const [key, value] of Object.entries(geometry)) {
-			Object.defineProperty(prototype, key, { configurable: true, writable: true, value });
-		}
-		try {
-			installAgent({ plugins: largeCatalog });
-			await openPage();
-			const firstRow = document.body.querySelector('[data-index="0"]');
-			const scroll = firstRow?.closest(".overflow-y-auto");
-			if (!scroll) throw new Error("no virtual catalog scroller");
-			expect(firstRow?.querySelectorAll("article")).toHaveLength(3);
-			expect(document.body.querySelectorAll("article").length).toBeLessThan(40);
+	it("remembers the page across Settings and the standalone catalog, and keeps it when opening details or searching", async () => {
+		installAgent({ plugins: largeCatalog });
+		await openPage();
+		await clickButton("Next page");
+		expect(document.body.querySelectorAll("article")).toHaveLength(50);
+		expect(pageText()).toContain("51–100 of 120");
+		expect(pageText()).not.toContain("Plugin 000");
+		const scroll = document.body.querySelector("article")?.closest(".overflow-y-auto");
+		if (!scroll) throw new Error("no catalog scroller");
+		scroll.scrollTop = 200;
+		await clickButton("Open Plugin 060");
+		await clickButton("All Agent Packs");
+		expect(scroll.scrollTop).toBe(200);
+		expect(pageText()).toContain("Plugin 060");
 
-			await act(async () => {
-				scroll.scrollTop = 3052;
-				scroll.dispatchEvent(new Event("scroll"));
-			});
-			expect(pageText()).not.toContain("Plugin 000");
-			await clickButton("Open Plugin 060");
-			await clickButton("All Agent Packs");
-			expect(scroll.scrollTop).toBe(3052);
-			expect(pageText()).toContain("Plugin 060");
+		await search("plugin-119");
+		expect(scroll.scrollTop).toBe(0);
+		expect(pageText()).toContain("Plugin 119");
+		await clickButton("Clear search");
+		expect(pageText()).toContain("51–100 of 120");
 
-			await search("plugin-119");
-			expect(scroll.scrollTop).toBe(0);
-			expect(pageText()).toContain("Plugin 119");
-		} finally {
-			for (const key of Object.keys(geometry)) {
-				const descriptor = previousDescriptors[key];
-				if (descriptor) Object.defineProperty(prototype, key, descriptor);
-				else Reflect.deleteProperty(prototype, key);
-			}
-		}
+		await act(async () => root?.unmount());
+		container.remove();
+		await openPage(true);
+		expect(pageText()).toContain("51–100 of 120");
+		expect(pageText()).toContain("Plugin 060");
 	});
 
 	it("narrows to one catalog, and the categories and counts follow it", async () => {
@@ -531,19 +520,28 @@ describe("browsing", () => {
 		expect(pageText()).not.toContain("Monitoring");
 	});
 
-	it("keeps rarely used categories behind More until asked", async () => {
+	it("accounts for the entire result set and filters both rare and uncategorized items", async () => {
 		const plugins = Array.from({ length: 14 }, (_, index) => ({
 			...SENTRY,
 			name: `plugin-${index}`,
 			description: `Plugin number ${index}`,
 			category: `cat${index}`,
 		}));
-		installAgent({ plugins });
+		installAgent({ plugins: [...plugins, { ...SENTRY, name: "bare-plugin", category: undefined }] });
 		await openPage();
-		const chips = () => buttons().filter(button => /^Cat\d+/.test(button.textContent ?? "")).length;
-		expect(chips()).toBe(12);
-		await clickButton("2 more");
-		expect(chips()).toBe(14);
+		await clickButton("3 more");
+		const chips = buttons().filter(button => button.hasAttribute("aria-pressed"));
+		const all = chips.find(button => button.textContent === "All15");
+		expect(all).toBeDefined();
+		expect(
+			chips.filter(button => button !== all).reduce((sum, button) => sum + Number(button.lastChild?.textContent), 0),
+		).toBe(15);
+		await clickButton("Cat91");
+		expect(document.body.querySelectorAll("article")).toHaveLength(1);
+		expect(pageText()).toContain("Plugin number 9");
+		await clickButton("Uncategorized1");
+		expect(document.body.querySelectorAll("article")).toHaveLength(1);
+		expect(pageText()).toContain("Bare Plugin");
 	});
 
 	it("filters by search and category, and clears back to everything", async () => {

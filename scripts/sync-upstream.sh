@@ -21,8 +21,8 @@ if [ ! -f packages/coding-agent/scripts/compile-binary.ts ]; then
 	exit 1
 fi
 export WISA_CORE_ROOT="$(node -p 'process.cwd()')"
-# WISA natives cache root. Exported so every child step (bun install, build:omp) sees one value.
-export PI_NATIVES_DIR="${PI_NATIVES_DIR:-$HOME/.wisa-studio/natives}"
+# Keep the build cache outside the runtime profile roots so a build cannot preempt their migration.
+export PI_NATIVES_DIR="${PI_NATIVES_DIR:-${WISA_PROFILE_ROOT:-$HOME}/.wisa/build/natives}"
 say() { printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
 
 if [ "${SKIP_MERGE:-0}" = "1" ]; then

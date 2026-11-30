@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "../../lib/i18n";
 import { useMessagesStore } from "../../stores/messages";
+import { useModelStore } from "../../stores/model";
 import { useSettingsStore } from "../../stores/settings";
 import { useUiStore } from "../../stores/ui";
 import { ThinkingBlock } from "./ThinkingBlock";
@@ -55,6 +56,7 @@ afterEach(async () => {
 	container?.remove();
 	useSettingsStore.getState().reset();
 	useMessagesStore.getState().reset();
+	useModelStore.getState().reset();
 	useUiStore.getState().setThinkingExpanded(false);
 });
 
@@ -86,10 +88,12 @@ describe("ThinkingBlock", () => {
 
 	it("does not mount markdown while the live block is collapsed", async () => {
 		useUiStore.getState().setThinkingExpanded(false);
+		useModelStore.setState({ tokensPerSecond: 39.3 });
 		useMessagesStore.setState({ streamingThinking: HEADLINED_THINKING });
 		await mount(<ThinkingBlock live />);
 		expect(container.querySelector(".markdown-body")).toBeNull();
 		expect(container.querySelector(".omp-thinking-body")).toBeNull();
+		expect(container.querySelector(".omp-thinking-header")?.textContent).not.toMatch(/\d/);
 	});
 
 	it("formats live reasoning markdown and keeps the caret on the unfinished text", async () => {
@@ -105,12 +109,13 @@ describe("ThinkingBlock", () => {
 
 	it("uses a decorative library icon for hidden live reasoning and stops when output starts", async () => {
 		useSettingsStore.setState({ hideThinkingBlock: true });
+		useModelStore.setState({ tokensPerSecond: 39.3 });
 		useMessagesStore.setState({ streamingThinking: "Planning", streamingText: "" });
 		await mount(<ThinkingBlock live />);
 		const pulse = container.querySelector(".omp-thinking-block--pulse");
 		expect(pulse).not.toBeNull();
 		expect(pulse?.querySelector('svg.lucide[aria-hidden="true"]')).not.toBeNull();
-		expect(pulse?.textContent).toContain("Thinking");
+		expect(pulse?.textContent).toBe("Thinking…");
 		await act(async () => useMessagesStore.setState({ streamingText: "Answer" }));
 		expect(container.querySelector(".omp-thinking-block--pulse")).toBeNull();
 	});

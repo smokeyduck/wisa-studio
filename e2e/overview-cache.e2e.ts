@@ -4,11 +4,12 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { vi } from "../src/renderer/locales/vi";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 for (const theme of ["light", "dark"] as const) {
 	test(`overview exposes cache and live work without covering chat (${theme})`, async () => {
 		const profile = await fs.mkdtemp("/tmp/wisa-overview-cache-");
-		const userData = path.join(profile, "appData", "wisa-studio-dev");
+		const userData = appProfilePaths(profile, false).userData;
 		await fs.mkdir(userData, { recursive: true });
 		await fs.writeFile(
 			path.join(userData, "prefs.json"),

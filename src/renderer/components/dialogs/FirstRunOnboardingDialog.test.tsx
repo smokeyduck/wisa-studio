@@ -2,6 +2,7 @@ import { parseHTML } from "linkedom";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BrowserApi, BrowserState } from "../../../shared/browser";
 import type { CustomProviderView } from "../../../shared/ipc-types";
 import type { ModelInfo, ProviderInfo, RpcResponse } from "../../../shared/rpc-types";
 import { WISA_CONNECT_PAGE_URL } from "../../../shared/wisa";
@@ -37,12 +38,13 @@ const model = { id: "model-id", provider: "gateway" } as ModelInfo;
 function success(providers: ProviderInfo[], models: ModelInfo[] = []): RpcResponse {
 	return { type: "response", command: "test", success: true, data: { providers, models } };
 }
-function install(providers: ProviderInfo[] = [], models: ModelInfo[] = [], completed = false) {
+function install(providers: ProviderInfo[] = [], models: ModelInfo[] = [], completed = false, browser?: BrowserApi) {
 	const omp = {
 		rpc: { getProviders: vi.fn(async () => success(providers, models)) },
 		models: { listProviders: vi.fn(async (): Promise<CustomProviderView[]> => []) },
-		prefs: { get: vi.fn(async () => completed), set: vi.fn(async () => undefined) },
+		prefs: { get: vi.fn(async (_key: string) => completed), set: vi.fn(async () => undefined) },
 		system: { openExternal: vi.fn(async () => undefined) },
+		browser,
 	};
 	const testWindow = window as unknown as { omp: typeof omp };
 	testWindow.omp = omp;
@@ -155,6 +157,35 @@ describe("FirstRunOnboardingDialog tutorial", () => {
 		await flush();
 		expect(document.querySelector("[data-tour-card]")).not.toBeNull();
 	});
+	it.each(["installed", "skipped"] as const)(
+		"does not offer setup after model linking when BrowserOS is %s",
+		async previous => {
+			const state: BrowserState = {
+				status: previous === "installed" ? "ready" : "missing",
+				installed: previous === "installed",
+				engine: null,
+				version: null,
+				error: null,
+				endpoint: "",
+			};
+			const browser = {
+				getState: vi.fn(async () => state),
+				command: vi.fn<BrowserApi["command"]>(),
+				onChanged: vi.fn<BrowserApi["onChanged"]>(() => () => {}),
+			};
+			const omp = install([], [], false, browser);
+			omp.prefs.get.mockImplementation(async key => previous === "skipped" && key !== TUTORIAL_COMPLETION_KEY);
+			useSessionStore.getState().setStatus("ready", "/tmp/project");
+			await mount();
+			await click("Other providers");
+			omp.rpc.getProviders.mockResolvedValue(success([readyProvider], [model]));
+			await act(async () => useUiStore.getState().closeProviders());
+			await flush();
+			expect(document.querySelector("[data-tour-card]")).not.toBeNull();
+			expect(document.querySelector(".omp-browser-setup")).toBeNull();
+			expect(browser.command).not.toHaveBeenCalled();
+		},
+	);
 	it.each([
 		success([readyProvider]),
 		success([{ ...readyProvider, authenticated: false }], [model]),

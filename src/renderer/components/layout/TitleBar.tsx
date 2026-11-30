@@ -4,6 +4,7 @@ import {
 	FolderOpen,
 	Gauge,
 	GitBranch,
+	GitBranchPlus,
 	Info,
 	Menu,
 	MoreHorizontal,
@@ -27,6 +28,7 @@ import { useToolsStore } from "../../stores/tools";
 import { useUiStore } from "../../stores/ui";
 import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
 import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
+import { BrowserStatusButton } from "./BrowserStatusButton";
 import { NotificationBell } from "./NotificationBell";
 import { createToolTimingSelector, prepareSessionExecutionDuration, sessionCacheUsage } from "./session-metrics";
 
@@ -47,6 +49,7 @@ export function TitleBar() {
 	const openUsage = useUiStore(s => s.openUsage);
 	const openStatsDashboard = useUiStore(s => s.openStatsDashboard);
 	const openImportDialog = useUiStore(s => s.openImportDialog);
+	const openWorktreeDialog = useUiStore(s => s.openWorktreeDialog);
 	const openContextReport = useUiStore(s => s.openContextReport);
 	const openActiveTools = useUiStore(s => s.openActiveTools);
 	const openShareSession = useUiStore(s => s.openShareSession);
@@ -248,6 +251,16 @@ export function TitleBar() {
 			<div className="flex-1" />
 
 			<SessionMetrics stats={visibleStats} />
+			<button
+				type="button"
+				aria-label={t("tabs.new.worktree")}
+				title={t("tabs.new.worktreeHint")}
+				onClick={() => openWorktreeDialog()}
+				className={iconButton}
+			>
+				<GitBranchPlus aria-hidden="true" size={17} />
+			</button>
+			<BrowserStatusButton />
 			<NotificationBell className={iconButton} />
 			<button
 				type="button"
@@ -304,11 +317,16 @@ const SessionMetrics = memo(function SessionMetrics({ stats }: { stats: SessionS
 	);
 	const executionDuration = executionDurationAt(now);
 	const cache = sessionCacheUsage(stats);
+	const cacheWriteDetail =
+		cache?.write != null
+			? `${formatPercent(cache.writePercent, 1)} · ${formatTokens(cache.write)}`
+			: cache?.readPercent != null
+				? t("metrics.cacheWriteUnconfirmed")
+				: "-";
 	const usedTokens = stats ? (stats.history?.totalTokens ?? stats.tokens.total) : 0;
 	const usedCost = stats ? (stats.history?.cost ?? stats.cost) : 0;
 	const metricParts = [
 		usedTokens > 0 ? t("titlebar.metric.tokensShort", { count: formatTokens(usedTokens) }) : null,
-		usedCost > 0 ? formatCost(usedCost, usedCost < 1 ? 3 : 2) : null,
 		executionDuration > 0 ? formatDuration(executionDuration) : null,
 		cache && (cache.readPercent !== null || cache.writePercent !== null)
 			? t("titlebar.metric.cacheShort", {
@@ -322,7 +340,7 @@ const SessionMetrics = memo(function SessionMetrics({ stats }: { stats: SessionS
 		`${t(stats?.history ? "titlebar.metric.historyCost" : "titlebar.metric.cost")}: ${stats ? formatCost(usedCost, 4) : "-"}`,
 		advisorCost > 0 ? `${t("advisor.badge.cost")}: ${formatCost(advisorCost, 4)}` : null,
 		`${t("metrics.cacheRead")}: ${formatPercent(cache?.readPercent, 1)} · ${cache ? formatTokens(cache.read) : "-"}`,
-		`${t("metrics.cacheWrite")}: ${formatPercent(cache?.writePercent, 1)} · ${cache ? formatTokens(cache.write) : "-"}`,
+		`${t("metrics.cacheWrite")}: ${cacheWriteDetail}`,
 		t("metrics.cacheBasis"),
 		`${t("titlebar.metric.duration")}: ${formatDuration(executionDuration)}`,
 	]

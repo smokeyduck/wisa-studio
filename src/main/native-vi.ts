@@ -5,6 +5,14 @@ export const VI_MAIN_TEXT: Record<MainTextKey, string> = {
 	"appPlugins.importTitle": "Nhập Plugin cho Wisa",
 	"appPlugins.confirmTitle": "Wisa — Quyền của Plugin",
 	"appPlugins.installMessage": "Cài và bật {name}?",
+	"appPlugins.installDisabledMessage": "Cài {name} nhưng chưa bật?",
+	"appPlugins.installDisabled": "Cài, chưa bật",
+	"appPlugins.githubInvalidUrl":
+		"Nhập URL HTTPS của repo GitHub hoặc liên kết tới tệp gói .wisa-app-plugin.json trong repo hay bản phát hành.",
+	"appPlugins.githubNotFound":
+		"Không tìm thấy gói Plugin Wisa tại địa chỉ GitHub này. Hãy xem README của dự án. Nếu dự án cung cấp MCP, hãy làm theo hướng dẫn cấu hình MCP riêng.",
+	"appPlugins.githubDownloadFailed": "Không tải được gói từ GitHub (giới hạn 8 MiB).",
+	"appPlugins.githubInvalidPackage": "Tệp này không phải là gói Plugin Wisa hợp lệ.",
 	"appPlugins.installDetail":
 		"Tác giả (tự khai báo): {author}\nPhiên bản: {version}\nVị trí giao diện:\n{surfaces}\n\nCác địa chỉ mạng được phép:\n{origins}\n\nPlugin chạy cách ly với giao diện Wisa, không truy cập thông tin đăng nhập Agent, tệp hay lệnh shell. Plugin có thể gửi dữ liệu tới các địa chỉ trên. Dữ liệu riêng của Plugin không được mã hóa. Bản cập nhật thay thế bản đã cài và cần xác nhận lại. Chỉ cài mã nguồn bạn tin cậy.",
 	"appPlugins.install": "Cài và bật",

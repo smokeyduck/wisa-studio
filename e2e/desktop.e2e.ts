@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
+import { appProfilePaths } from "../src/shared/profile-paths";
 
 let app: ElectronApplication;
 let page: Page;
@@ -29,7 +30,7 @@ async function recorded(type: string) {
 test.beforeAll(async () => {
 	profile = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-audit-"));
 	const project = path.join(profile, "project");
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	await Promise.all([fs.mkdir(project), fs.mkdir(userData, { recursive: true })]);
 	record = path.join(profile, "rpc.jsonl");
 	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));
@@ -92,9 +93,8 @@ test("the desktop does not start or expose an embedded agent browser", async () 
 	expect(await page.evaluate(() => "browser" in window.omp)).toBe(false);
 	expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
 	expect(await recorded("browser_host_start")).toHaveLength(0);
-	expect(await fs.readFile(path.join(profile, "appData", "wisa-studio-dev", "browser-workspace.json"), "utf8")).toBe(
-		legacyBrowserData,
-	);
+	const { userData } = appProfilePaths(profile, false);
+	expect(await fs.readFile(path.join(userData, "browser-workspace.json"), "utf8")).toBe(legacyBrowserData);
 });
 
 test("delegation opens a read-only chat and later reuse keeps the original row", async () => {

@@ -5,12 +5,13 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
+import { appProfilePaths } from "../src/shared/profile-paths";
 import type { AvailableCommand, RpcActiveToolsResult, RpcPluginsResult } from "../src/shared/rpc-types";
 
 // Real bundled Core; all source, installations and dialog destinations stay in a disposable profile.
 test("Plugin Studio opts in, reviews and reloads a prompt plugin, shares source and activates a native extension", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-plugin-e2e-"));
-	const userData = path.join(profile, "appData", "wisa-studio-dev");
+	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	const bundlePath = path.join(profile, "shared.wisa-plugin.json");
 	await fs.mkdir(userData, { recursive: true });

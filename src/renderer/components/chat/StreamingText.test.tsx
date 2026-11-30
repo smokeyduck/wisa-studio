@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "../../lib/i18n";
 import { useMessagesStore } from "../../stores/messages";
 import { useToolsStore } from "../../stores/tools";
-import { StreamingRows } from "./ChatStream";
+import { ProcessTurn } from "./ChatStream";
 import { StreamingMarkdown, StreamingText } from "./StreamingText";
 
 const { document, window, Event, HTMLElement, Element, Node } = parseHTML("<html><body></body></html>");
@@ -66,10 +66,14 @@ afterEach(async () => {
 
 describe("StreamingText presentation", () => {
 	it("keeps the live reply on the same assistant surface as restored output", async () => {
-		useMessagesStore.setState({
-			streamingMessage: { role: "assistant", content: [], timestamp: "2026-08-22T00:00:00Z" },
-		});
-		await mount("Live answer", <StreamingRows expanded={false} onExpandedChange={() => {}} />);
+		await mount(
+			"Live answer",
+			<ProcessTurn
+				expanded={false}
+				onExpandedChange={() => {}}
+				streamingMessage={{ role: "assistant", content: [] }}
+			/>,
+		);
 
 		const turn = container.querySelector(".omp-streaming-turn");
 		expect(turn?.getAttribute("class")).toContain("omp-assistant-turn");
@@ -78,10 +82,10 @@ describe("StreamingText presentation", () => {
 	});
 
 	it("keeps an opened reasoning trace current without replacing the live answer", async () => {
-		useMessagesStore.setState({
-			streamingMessage: { role: "assistant", content: [], timestamp: "2026-08-22T00:00:00Z" },
-		});
-		await mount("Answer stays selected", <StreamingRows expanded onExpandedChange={() => {}} />);
+		await mount(
+			"Answer stays selected",
+			<ProcessTurn expanded onExpandedChange={() => {}} streamingMessage={{ role: "assistant", content: [] }} />,
+		);
 		const answer = container.querySelector(".omp-streaming-tail");
 		expect(container.querySelector(".omp-thinking-header")).toBeNull();
 
@@ -107,14 +111,14 @@ describe("StreamingText presentation", () => {
 
 	it("shows one disclosure for earlier work and live thinking, without hiding the answer", async () => {
 		useMessagesStore.setState({
-			streamingMessage: { role: "assistant", content: [], timestamp: 2 },
 			streamingThinking: "Current reasoning",
 		});
 		await mount(
 			"Live answer",
-			<StreamingRows
+			<ProcessTurn
 				expanded={false}
 				onExpandedChange={() => {}}
+				streamingMessage={{ role: "assistant", content: [], timestamp: 2 }}
 				process={{
 					kind: "process",
 					messages: [{ role: "assistant", content: "Earlier work", timestamp: 1 }],
@@ -136,10 +140,16 @@ describe("StreamingText presentation", () => {
 
 	it("names live reasoning without claiming a nonexistent tool is running", async () => {
 		useMessagesStore.setState({
-			streamingMessage: { role: "assistant", content: [], timestamp: 1 },
 			streamingThinking: "Reasoning stays behind the disclosure",
 		});
-		await mount("", <StreamingRows expanded={false} onExpandedChange={() => {}} />);
+		await mount(
+			"",
+			<ProcessTurn
+				expanded={false}
+				onExpandedChange={() => {}}
+				streamingMessage={{ role: "assistant", content: [] }}
+			/>,
+		);
 		expect(container.querySelector('[role="status"]')?.textContent).toContain("Thinking");
 		expect(container.textContent).not.toContain("1 running");
 		expect(container.textContent).not.toContain("Reasoning stays behind");

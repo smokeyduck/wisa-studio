@@ -1,20 +1,25 @@
 /** WISA storage identity, selected before Electron's instance lock. */
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { app } from "electron";
-import { agentDir, configureAgentProfile } from "./agent-paths";
+import { appProfilePaths, WISA_PROJECT_CONFIG_DIR } from "../shared/profile-paths";
+import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
+import { legacyWisaProfile, migrateLegacyProfile } from "./profile-migration";
 
-export interface AppProfilePaths {
-	userData: string;
-	configDir: string;
-	agentDir: string;
+function legacyConfigName(packaged: boolean): string {
+	return packaged ? ".wisa-studio" : ".wisa-studio-dev";
 }
 
-export function appProfilePaths(appData: string, home: string, packaged: boolean): AppProfilePaths {
-	const name = packaged ? "wisa-studio" : "wisa-studio-dev";
-	const configDir = `.${name}`;
-	return { userData: join(appData, name), configDir, agentDir: join(home, configDir, "agent") };
+function projectConfigName(cwd: string | undefined, home: string, legacy: string): string {
+	// Do not rewrite tracked files or mix two configs. Keep the nearest workspace namespace.
+	for (let directory = cwd ? resolve(cwd) : home; relative(home, directory); directory = dirname(directory)) {
+		if (statSync(join(directory, WISA_PROJECT_CONFIG_DIR), { throwIfNoEntry: false })?.isDirectory())
+			return WISA_PROJECT_CONFIG_DIR;
+		if (statSync(join(directory, legacy), { throwIfNoEntry: false })?.isDirectory()) return legacy;
+		if (existsSync(join(directory, ".git")) || directory === dirname(directory)) break;
+	}
+	return WISA_PROJECT_CONFIG_DIR;
 }
 
 /** Explicit automation anchor; never accepts another application's userData directory directly. */
@@ -24,16 +29,25 @@ function profileRoot(): string | undefined {
 	return root;
 }
 
-export function applyAppProfile(): AppProfilePaths {
+export function applyAppProfile(): ReturnType<typeof appProfilePaths> {
 	app.setName("Wisa");
 	app.commandLine.removeSwitch("user-data-dir");
 	app.commandLine.removeSwitch("disk-cache-dir");
 	const root = profileRoot();
-	const paths = appProfilePaths(
+	const home = root ?? homedir();
+	const paths = appProfilePaths(home, app.isPackaged);
+	const legacy = legacyWisaProfile(
 		root ? join(root, "appData") : app.getPath("appData"),
-		root ?? homedir(),
-		app.isPackaged,
+		home,
+		legacyConfigName(app.isPackaged),
 	);
+	migrateLegacyProfile(paths, legacy, desktop => {
+		app.setPath("userData", desktop);
+		if (!app.requestSingleInstanceLock())
+			throw new Error(`Close the previous Wisa instance before upgrading ${desktop}.`);
+		return () => app.releaseSingleInstanceLock();
+	});
+	mkdirSync(paths.root, { recursive: true, mode: 0o700 });
 	app.setAppUserModelId(app.isPackaged ? "org.wisa.studio" : "org.wisa.studio.dev");
 	for (const directory of [
 		paths.userData,
@@ -43,7 +57,7 @@ export function applyAppProfile(): AppProfilePaths {
 	]) {
 		mkdirSync(directory, { recursive: true });
 	}
-	mkdirSync(join(paths.agentDir, "..", "tmp", "runtime"), { recursive: true, mode: 0o700 });
+	mkdirSync(join(paths.root, "tmp", "runtime"), { recursive: true, mode: 0o700 });
 	// Ignore foreign --user-data-dir overrides; never import another application's profile.
 	app.setPath("userData", paths.userData);
 	app.commandLine.appendSwitch("disk-cache-dir", join(paths.userData, "Cache"));
@@ -51,7 +65,7 @@ export function applyAppProfile(): AppProfilePaths {
 	app.setAppLogsPath(join(paths.userData, "logs"));
 	app.setPath("crashDumps", join(paths.userData, "Crashpad"));
 	app.setPath("temp", join(paths.userData, "temp"));
-	configureAgentProfile(paths.agentDir);
+	configureAgentProfile(paths.agentDir, paths.configDir);
 	return paths;
 }
 
@@ -76,7 +90,7 @@ function enableGitLongPaths(env: NodeJS.ProcessEnv): void {
 /** Applied after inherited/shell/proxy overlays; never mutates the parent environment.
  * HOME, Git/SSH credentials and explicit provider API keys remain OS-owned inputs.
  */
-export function agentSpawnEnv(inherited: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function agentSpawnEnv(inherited: NodeJS.ProcessEnv = process.env, cwd?: string): NodeJS.ProcessEnv {
 	const env = { ...inherited };
 	for (const key of Object.keys(env)) {
 		const name = key.toUpperCase();
@@ -111,8 +125,14 @@ export function agentSpawnEnv(inherited: NodeJS.ProcessEnv = process.env): NodeJ
 		env.HOME = automationRoot;
 		env.USERPROFILE = automationRoot;
 	}
-	const root = dirname(agentDir());
-	const configDir = basename(root);
+	const directory = agentDir();
+	const root = dirname(directory);
+	const configDir = agentConfigDir();
+	const projectConfigDir = projectConfigName(
+		cwd,
+		resolve(automationRoot ?? homedir()),
+		legacyConfigName(basename(configDir) !== "dev"),
+	);
 	const temp = join(root, "tmp");
 	env.TMPDIR = temp;
 	env.TMP = temp;
@@ -125,8 +145,8 @@ export function agentSpawnEnv(inherited: NodeJS.ProcessEnv = process.env): NodeJ
 	if (process.platform === "win32") enableGitLongPaths(env);
 	return Object.assign(env, {
 		PI_CONFIG_DIR: configDir,
-		PI_CODING_AGENT_DIR: agentDir(),
-		PI_PROJECT_CONFIG_DIR: configDir,
+		PI_CODING_AGENT_DIR: directory,
+		PI_PROJECT_CONFIG_DIR: projectConfigDir,
 		PI_CONFIG_SOURCES: "native",
 	});
 }
