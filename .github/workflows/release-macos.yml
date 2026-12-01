@@ -332,7 +332,10 @@ jobs:
             echo 'probing packaged sidecar RPC and persistence'
             bun release-proof/smoke-sidecar.mjs "$app/Contents/Resources/omp"
             echo 'probing packaged GUI READY, settings IPC, persistence, and live renderer'
-            node release-proof/smoke-packaged-gui.mjs "$executable"
+            case "$package" in
+              *.dmg) node release-proof/smoke-packaged-gui.mjs "$executable" --upgrade-profile ;;
+              *.zip) node release-proof/smoke-packaged-gui.mjs "$executable" ;;
+            esac
             executables+=("$executable")
           done
           bun scripts/smoke-browseros.ts "${executables[@]}"

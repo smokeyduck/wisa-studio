@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -11,8 +11,13 @@ test("a legacy Wisa tab resumes its copied transcript from the canonical dev pro
 	const legacyUserData = join(profile, "appData", "wisa-studio-dev");
 	const legacyPrefs = join(legacyUserData, "prefs.json");
 	const sessionSuffix = join("sessions", "project", "upgrade-session.jsonl");
-	const legacySession = join(profile, ".wisa-studio-dev", "agent", sessionSuffix);
-	const { agentDir, userData } = appProfilePaths(profile, false);
+	const legacyRoot = join(profile, ".wisa-studio-dev");
+	const legacySession = join(legacyRoot, "agent", sessionSuffix);
+	const { root, agentDir, userData } = appProfilePaths(profile, false);
+	const cacheSuffix = join("plugins", "cache", "local-pack");
+	const linkSuffix = join("plugins", "node_modules", "local-pack");
+	const legacyCache = join(legacyRoot, cacheSuffix);
+	const legacyLink = join(legacyRoot, linkSuffix);
 	const canonicalSession = join(agentDir, sessionSuffix);
 	const transcript = `${JSON.stringify({
 		type: "session",
@@ -38,8 +43,12 @@ test("a legacy Wisa tab resumes its copied transcript from the canonical dev pro
 			mkdir(project),
 			mkdir(legacyUserData, { recursive: true }),
 			mkdir(dirname(legacySession), { recursive: true }),
+			mkdir(legacyCache, { recursive: true }),
+			mkdir(dirname(legacyLink), { recursive: true }),
 		]);
 		await Promise.all([writeFile(legacyPrefs, prefs), writeFile(legacySession, transcript)]);
+		await writeFile(join(legacyCache, "README.md"), "local pack");
+		await symlink(legacyCache, legacyLink, process.platform === "win32" ? "junction" : "dir");
 		const env = {
 			...process.env,
 			WISA_PROFILE_ROOT: profile,
@@ -65,6 +74,8 @@ test("a legacy Wisa tab resumes its copied transcript from the canonical dev pro
 		expect(await readFile(canonicalSession, "utf8")).toBe(transcript);
 		expect(await readFile(legacySession, "utf8")).toBe(transcript);
 		expect(await readFile(legacyPrefs, "utf8")).toBe(prefs);
+		expect(await realpath(join(root, linkSuffix))).toBe(await realpath(join(root, cacheSuffix)));
+		expect(await realpath(legacyLink)).toBe(await realpath(legacyCache));
 	} finally {
 		if (app) await app.evaluate(({ app }) => app.exit(0));
 		await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

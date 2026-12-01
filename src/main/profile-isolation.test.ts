@@ -1,8 +1,21 @@
 import type * as Fs from "node:fs";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	readlinkSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appProfilePaths } from "../shared/profile-paths";
 import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
@@ -22,7 +35,7 @@ const electron = vi.hoisted(() => ({
 }));
 vi.mock("node:fs", async importOriginal => {
 	const fs = await importOriginal<typeof Fs>();
-	return { ...fs, renameSync: vi.fn(fs.renameSync), rmSync: vi.fn(fs.rmSync) };
+	return { ...fs, renameSync: vi.fn(fs.renameSync), rmSync: vi.fn(fs.rmSync), symlinkSync: vi.fn(fs.symlinkSync) };
 });
 vi.mock("electron", () => {
 	const app = {
@@ -57,6 +70,7 @@ afterEach(async () => {
 	electron.lockAvailable = true;
 	vi.mocked(renameSync).mockReset();
 	vi.mocked(rmSync).mockReset();
+	vi.mocked(symlinkSync).mockReset();
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 	await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true })));
@@ -222,6 +236,110 @@ describe("consumer-visible profile isolation", () => {
 		put(join(profile.userData, "prefs.json"), '{"language":"vi"}');
 		applyAppProfile();
 		expect(readFileSync(join(profile.userData, "prefs.json"), "utf8")).toBe('{"language":"vi"}');
+	});
+
+	const migrationPlatforms = process.platform === "win32" ? ["win32"] : [process.platform, "win32"];
+	it.each(migrationPlatforms)("keeps plugin links usable on %s", async platform => {
+		const root = await mkdtemp(join(tmpdir(), "wisa-upgrade-junction-"));
+		temporary.push(root);
+		vi.stubEnv("WISA_PROFILE_ROOT", root);
+		electron.packaged = true;
+		const legacy = join(root, ".wisa-studio");
+		const external = join(root, "external-plugin");
+		const desktop = join(root, "appData", "wisa-studio");
+		const plugins = join("plugins", "node_modules");
+		const cache = join("plugins", "cache", "plugins", "cloudflare__cloudflare__1.0.4");
+		const plugin = join(plugins, "cloudflare");
+		const alias = join(plugins, "alias");
+		const stale = join("xdg", "data", "omp", plugins, "@local", "missing");
+		const missingCache = join(legacy, "plugins", "cache", "missing");
+		const manifest = '{"name":"cloudflare","version":"1.0.4"}';
+		put(join(legacy, cache, "package.json"), manifest);
+		put(join(external, "README.md"), "external");
+		mkdirSync(join(legacy, plugins), { recursive: true });
+		mkdirSync(dirname(join(legacy, stale)), { recursive: true });
+		mkdirSync(desktop, { recursive: true });
+		const type = process.platform === "win32" ? "junction" : "dir";
+		symlinkSync(join(legacy, cache), join(legacy, plugin), type);
+		symlinkSync(join(legacy, plugin), join(legacy, alias), type);
+		symlinkSync(missingCache, join(legacy, stale), type);
+		symlinkSync(
+			platform === "win32" ? external : relative(desktop, external),
+			join(desktop, "external-plugin"),
+			type,
+		);
+
+		const originalPlatform = process.platform;
+		Object.defineProperty(process, "platform", { value: platform });
+		try {
+			applyAppProfile();
+		} finally {
+			Object.defineProperty(process, "platform", { value: originalPlatform });
+		}
+
+		const profile = appProfilePaths(root, true);
+		const migrated = join(profile.root, plugin);
+		expect(lstatSync(migrated).isSymbolicLink()).toBe(true);
+		expect(realpathSync(migrated)).toBe(realpathSync(join(profile.root, cache)));
+		expect(readFileSync(join(migrated, "package.json"), "utf8")).toBe(manifest);
+		expect(realpathSync(join(profile.root, alias))).toBe(realpathSync(migrated));
+		expect(lstatSync(join(profile.root, stale)).isSymbolicLink()).toBe(true);
+		expect(readlinkSync(join(profile.root, stale))).toBe(readlinkSync(join(legacy, stale)));
+		expect(realpathSync(join(legacy, plugin))).toBe(realpathSync(join(legacy, cache)));
+		expect(realpathSync(join(profile.userData, "external-plugin"))).toBe(realpathSync(external));
+	});
+	it("leaves the original profile usable and retries when copying a link fails", async () => {
+		const root = await mkdtemp(join(tmpdir(), "wisa-upgrade-link-failure-"));
+		temporary.push(root);
+		vi.stubEnv("WISA_PROFILE_ROOT", root);
+		electron.packaged = true;
+		const legacy = join(root, ".wisa-studio");
+		const cache = join(legacy, "plugins", "cache", "pack");
+		const plugin = join("plugins", "node_modules", "pack");
+		const profile = appProfilePaths(root, true);
+		put(join(cache, "README.md"), "pack");
+		mkdirSync(dirname(join(legacy, plugin)), { recursive: true });
+		symlinkSync(cache, join(legacy, plugin), process.platform === "win32" ? "junction" : "dir");
+		const denied = Object.assign(new Error("Could not create link"), { code: "EACCES" });
+		vi.mocked(symlinkSync).mockImplementationOnce(() => {
+			throw denied;
+		});
+		expect(() => applyAppProfile()).toThrow(denied);
+		expect(readdirSync(dirname(profile.root))).toEqual([]);
+		expect(readFileSync(join(legacy, plugin, "README.md"), "utf8")).toBe("pack");
+		applyAppProfile();
+		expect(readFileSync(join(profile.root, plugin, "README.md"), "utf8")).toBe("pack");
+	});
+	it.skipIf(process.platform === "win32")("leaves linked rollback journals alone", async () => {
+		const root = await mkdtemp(join(tmpdir(), "wisa-upgrade-journal-"));
+		temporary.push(root);
+		vi.stubEnv("WISA_PROFILE_ROOT", root);
+		electron.packaged = true;
+		const oldSession = join(root, ".wisa-studio", "agent", "sessions", "project", "saved.jsonl");
+		session(oldSession, "saved", root);
+		const desktop = join(root, "appData", "wisa-studio");
+		mkdirSync(desktop, { recursive: true });
+		const dbPath = join(desktop, "scheduler.db");
+		const db = new DatabaseSync(dbPath);
+		try {
+			db.exec(`
+				CREATE TABLE meta (key, value);
+				INSERT INTO meta VALUES ('schema', '1');
+				CREATE TABLE tasks (id, data);
+				CREATE TABLE runs (id, data);
+			`);
+			db.prepare("INSERT INTO tasks VALUES (1, ?)").run(JSON.stringify({ origin: { sessionPath: oldSession } }));
+		} finally {
+			db.close();
+		}
+		const journal = join(root, "external-journal");
+		put(journal, "untouched");
+		symlinkSync(journal, `${dbPath}-journal`, "file");
+		const profile = applyAppProfile();
+		const migrated = join(profile.userData, "scheduler.db");
+		expect(readFileSync(migrated)).toEqual(readFileSync(dbPath));
+		expect(realpathSync(`${migrated}-journal`)).toBe(realpathSync(journal));
+		expect(readFileSync(journal, "utf8")).toBe("untouched");
 	});
 	it("publishes an old profile after a transient Windows rename denial without cleaning the moved profile", async () => {
 		const root = await mkdtemp(join(tmpdir(), "wisa-upgrade-sharing-"));

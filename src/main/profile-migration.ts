@@ -5,11 +5,14 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readlinkSync,
 	renameSync,
 	rmSync,
+	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { appProfilePaths } from "../shared/profile-paths";
 
@@ -26,6 +29,27 @@ const ELECTRON_TRANSIENT: Record<string, true> = {
 // Git's administrative entries and workspace paths must keep pointing at the original directories.
 const AGENT_EXCLUDED: Record<string, true> = { tmp: true, run: true, wt: true, work: true, desktop: true };
 const XDG_EXCLUDED = new Set([join("xdg", "data", "omp", "wt"), join("xdg", "state", "omp", "run")]);
+const PLUGIN_MODULE_ROOTS = [
+	join("plugins", "node_modules") + sep,
+	join("xdg", "data", "omp", "plugins", "node_modules") + sep,
+];
+
+interface ProfileLink {
+	destination: string;
+	raw: string;
+	target: string;
+	type?: "junction" | "dir" | "file";
+}
+
+function isPluginDirectoryLink(path: string): boolean {
+	for (const root of PLUGIN_MODULE_ROOTS) {
+		if (!path.startsWith(root)) continue;
+		const [first, second, nested] = path.slice(root.length).split(sep, 3);
+		// Top-level and scoped packages are directory links, even when their cache is missing.
+		return !first.startsWith(".") && (first.startsWith("@") ? Boolean(second) && !nested : !second);
+	}
+	return false;
+}
 
 /** Only old Wisa namespaces qualify; the Core CLI profile is never a migration source. */
 export function legacyWisaProfile(appData: string, home: string, name: string) {
@@ -71,11 +95,17 @@ function readRecord(staging: string, file: string): Record<string, unknown> | un
 	}
 }
 
-function relocatedPath(oldRoot: string, newRoot: string, staging: string, value: unknown): unknown {
+function relocatedPath<T>(
+	oldRoot: string,
+	newRoot: string,
+	staging: string,
+	value: T,
+	copied: (path: string) => boolean,
+): T | string {
 	if (typeof value !== "string" || !isAbsolute(value)) return value;
 	const suffix = relative(oldRoot, value);
 	if (suffix === ".." || suffix.startsWith(`..${sep}`) || isAbsolute(suffix)) return value;
-	return existsSync(join(staging, suffix)) ? join(newRoot, suffix) : value;
+	return copied(join(staging, suffix)) ? join(newRoot, suffix) : value;
 }
 
 function relocateSessionPreferences(staging: string, file: string, relocatePath: (value: unknown) => unknown): void {
@@ -115,7 +145,7 @@ function relocateSessionPreferences(staging: string, file: string, relocatePath:
 
 function relocateSchedulerSessions(staging: string, file: string, relocate: (value: unknown) => unknown): void {
 	if (!stagedFile(staging, file)) return;
-	for (const suffix of ["-wal", "-shm"]) {
+	for (const suffix of ["-wal", "-shm", "-journal"]) {
 		const sibling = lstatSync(`${file}${suffix}`, { throwIfNoEntry: false });
 		if (sibling && !sibling.isFile()) return;
 	}
@@ -148,11 +178,7 @@ function relocateSchedulerSessions(staging: string, file: string, relocate: (val
 }
 
 /** Only the absolute path fields in the pinned Core's registries; preserve identifiers and external sources. */
-function relocatePluginRegistries(staging: string, legacy: LegacyProfile, paths: ReturnType<typeof appProfilePaths>) {
-	const relocate = (value: unknown) => {
-		const desktop = relocatedPath(legacy.userData, paths.userData, join(staging, "desktop"), value);
-		return desktop !== value ? desktop : relocatedPath(legacy.root, paths.root, staging, value);
-	};
+function relocatePluginRegistries(staging: string, relocate: (value: unknown) => unknown) {
 	const update = (row: Record<string, unknown> | undefined, keys: string[]): boolean => {
 		if (!row) return false;
 		let changed = false;
@@ -243,33 +269,79 @@ export function migrateLegacyProfile(
 		const staging = mkdtempSync(join(parent, ".upgrade-"));
 		try {
 			const desktop = join(staging, "desktop");
+			const windows = process.platform === "win32";
+			const links: ProfileLink[] = [];
+			const destinations = new Set<string>();
+			const copied = (path: string) => destinations.has(windows ? path.toLowerCase() : path) || existsSync(path);
+			const relocateProfilePath = <T>(value: T): T | string => {
+				const moved = relocatedPath(legacy.userData, paths.userData, desktop, value, copied);
+				return moved !== value ? moved : relocatedPath(legacy.root, paths.root, staging, value, copied);
+			};
+			const deferLink = (source: string, destination: string, agentPath?: string): boolean => {
+				if (!lstatSync(source).isSymbolicLink()) return false;
+				const raw = readlinkSync(source);
+				const target = resolve(dirname(source), raw);
+				let type: ProfileLink["type"];
+				if (windows) {
+					const directory =
+						(agentPath !== undefined && isPluginDirectoryLink(agentPath.toLowerCase())) ||
+						statSync(source, { throwIfNoEntry: false })?.isDirectory();
+					// cpSync loses junctions. Recreate local directory links without requiring symlink privileges.
+					type = directory ? (target.startsWith("\\\\") ? "dir" : "junction") : "file";
+				}
+				links.push({ destination, raw, target, type });
+				destinations.add(windows ? destination.toLowerCase() : destination);
+				return true;
+			};
 			if (hasAgentRoot) {
 				cpSync(legacy.root, staging, {
 					recursive: true,
-					verbatimSymlinks: true,
-					filter: source => {
+					filter: (source, destination) => {
 						const path = relative(legacy.root, source);
-						return !Object.hasOwn(AGENT_EXCLUDED, path.split(sep, 1)[0]) && !XDG_EXCLUDED.has(path);
+						return (
+							!Object.hasOwn(AGENT_EXCLUDED, path.split(sep, 1)[0]) &&
+							!XDG_EXCLUDED.has(path) &&
+							!deferLink(source, destination, path)
+						);
 					},
 				});
 			}
 			if (hasDesktop) {
 				cpSync(legacy.userData, desktop, {
 					recursive: true,
-					verbatimSymlinks: true,
-					filter: source => {
+					filter: (source, destination) => {
 						const entry = relative(legacy.userData, source).split(sep, 1)[0];
-						return !entry.startsWith("Singleton") && !Object.hasOwn(ELECTRON_TRANSIENT, entry);
+						return (
+							!entry.startsWith("Singleton") &&
+							!Object.hasOwn(ELECTRON_TRANSIENT, entry) &&
+							!deferLink(source, destination)
+						);
 					},
 				});
+			}
+			// Resolve all targets before creating any links. Absolute targets use the final profile, not staging.
+			for (const link of links) {
+				const target = relocateProfilePath(link.target);
+				if (!windows && !isAbsolute(link.raw)) {
+					const finalParent = join(paths.root, relative(staging, dirname(link.destination)));
+					link.target =
+						resolve(finalParent, link.raw) === target ? link.raw : relative(finalParent, target) || ".";
+				} else if (target === link.target && isAbsolute(link.raw)) {
+					link.target = link.raw;
+				} else {
+					link.target = target;
+				}
+			}
+			for (const { target, destination, type } of links) symlinkSync(target, destination, type);
+			if (hasDesktop) {
 				const oldSessions = join(legacy.agentDir, "sessions");
 				const newSessions = join(paths.agentDir, "sessions");
 				const stagedSessions = join(staging, "agent", "sessions");
-				const relocate = (value: unknown) => relocatedPath(oldSessions, newSessions, stagedSessions, value);
+				const relocate = (value: unknown) => relocatedPath(oldSessions, newSessions, stagedSessions, value, copied);
 				relocateSessionPreferences(staging, join(desktop, "prefs.json"), relocate);
 				relocateSchedulerSessions(staging, join(desktop, "scheduler.db"), relocate);
 			}
-			relocatePluginRegistries(staging, legacy, paths);
+			relocatePluginRegistries(staging, relocateProfilePath);
 			// A successful rename transfers ownership; never delete its old pathname afterward.
 			if (publishProfile(staging, paths.root)) return;
 		} catch (error) {

@@ -355,7 +355,7 @@ jobs:
           package=$(dpkg-deb -f "${debs[0]}" Package)
           executable=$(dpkg-query -L "$package" | grep -E '^/opt/.+/wisa-studio$')
           test -x "$executable"
-          xvfb-run -a node scripts/smoke-packaged-gui.mjs "$executable"
+          xvfb-run -a node scripts/smoke-packaged-gui.mjs "$executable" --upgrade-profile
           xvfb-run -a bun scripts/smoke-browseros.ts "$executable"
 
       - name: Seal the release candidate after all native and runtime gates

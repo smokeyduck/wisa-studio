@@ -26,6 +26,14 @@ await fs.mkdir(temporary);
 const legacyPrefs = path.join(root, "appData", "wisa-studio", "prefs.json");
 const agentFile = path.join("sessions", "upgrade", "saved.jsonl");
 const legacySession = path.join(root, ".wisa-studio", "agent", agentFile);
+const pluginCache = path.join("plugins", "cache", "plugins", "cloudflare__cloudflare__1.0.4");
+const pluginLink = path.join("plugins", "node_modules", "cloudflare");
+const legacyPluginCache = path.join(root, ".wisa-studio", pluginCache);
+const legacyPluginLink = path.join(root, ".wisa-studio", pluginLink);
+const stalePluginLink = path.join("plugins", "node_modules", "@local", "missing");
+const legacyStalePluginLink = path.join(root, ".wisa-studio", stalePluginLink);
+const missingPluginCache = path.join(root, ".wisa-studio", "plugins", "cache", "missing");
+const pluginManifest = JSON.stringify({ name: "cloudflare", version: "1.0.4" });
 const prefs = JSON.stringify({ language: "en", firstRunComplete: true });
 const transcript = `${JSON.stringify({
 	type: "session",
@@ -301,6 +309,12 @@ try {
 		await fs.writeFile(legacyPrefs, prefs);
 		await fs.writeFile(legacySession, transcript);
 		await fs.chmod(legacySession, 0o444);
+		const type = process.platform === "win32" ? "junction" : "dir";
+		await fs.mkdir(legacyPluginCache, { recursive: true });
+		await fs.writeFile(path.join(legacyPluginCache, "package.json"), pluginManifest);
+		await fs.mkdir(path.dirname(legacyStalePluginLink), { recursive: true });
+		await fs.symlink(legacyPluginCache, legacyPluginLink, type);
+		await fs.symlink(missingPluginCache, legacyStalePluginLink, type);
 	}
 	let page = await launchGui();
 	if (upgrade) {
@@ -309,6 +323,14 @@ try {
 		assert.equal(await fs.readFile(legacySession, "utf8"), transcript);
 		assert.equal(await fs.readFile(legacyPrefs, "utf8"), prefs);
 		assert.equal(JSON.parse(await fs.readFile(path.join(userData, "prefs.json"), "utf8")).language, "en");
+		stage = "legacy plugin links kept without changing originals";
+		const migrated = path.join(userData, "..", pluginLink);
+		assert((await fs.lstat(migrated)).isSymbolicLink());
+		assert.equal(await fs.realpath(migrated), await fs.realpath(path.join(userData, "..", pluginCache)));
+		assert.equal(await fs.readFile(path.join(migrated, "package.json"), "utf8"), pluginManifest);
+		assert.equal(await fs.realpath(legacyPluginLink), await fs.realpath(legacyPluginCache));
+		const staleLink = path.join(userData, "..", stalePluginLink);
+		assert.equal(await fs.readlink(staleLink), await fs.readlink(legacyStalePluginLink));
 		console.log("PASS packaged GUI: upgraded legacy Wisa desktop and agent data without changing the originals");
 	}
 	stage = "getSettings through preload IPC";

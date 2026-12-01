@@ -5,6 +5,10 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
+## [Unreleased]
+
+- Fix a Windows startup crash when an older Wisa profile contains linked Agent Packs, including stale pack links. Keep linked packs pointing to their copied cache after an upgrade on Windows, macOS, and Linux, without changing the original profile.
+
 ## [1.1.14] - 2026-12-01
 
 Core source: `smokeyduck/oh-my-pi@b90223595be9ecafaf9b1d6410fa7a2c762772d7` (unchanged from v1.1.13).
