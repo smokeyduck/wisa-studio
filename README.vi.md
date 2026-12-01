@@ -10,12 +10,12 @@ GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một
 
 | Nền tảng | Gói |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.14-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.14) |
-| macOS Intel | `wisa-studio-1.1.14-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.14) |
-| Windows x64 — bộ cài | [`wisa-studio-1.1.14-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio-1.1.14-setup.exe) |
-| Windows x64 — portable | [`wisa-studio-1.1.14-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio-1.1.14-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.14.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio-1.1.14.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.14_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio_1.1.14_amd64.deb) |
+| macOS Apple Silicon | `wisa-studio-1.1.15-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.15) |
+| macOS Intel | `wisa-studio-1.1.15-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.15) |
+| Windows x64 — bộ cài | [`wisa-studio-1.1.15-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15-setup.exe) |
+| Windows x64 — portable | [`wisa-studio-1.1.15-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.15.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.15_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio_1.1.15_amd64.deb) |
 
 [Tất cả bản phát hành](https://github.com/smokeyduck/wisa-studio/releases) · [Hướng dẫn cài đặt](docs/vi/cai-dat.md)
 
@@ -23,9 +23,9 @@ Bản macOS được ký ad-hoc (chưa notarize) và bản Windows chưa ký, n�
 
 **Yêu cầu Windows:** Windows 10 x64 phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
 
-### Bản sửa 1.1.14
+### Bản sửa 1.1.15
 
-Sửa lỗi Wisa không mở được trên Windows khi chuyển hồ sơ từ bản cũ. Nếu v1.1.13 không khởi động, hãy chạy bộ cài mới để cài đè và giữ nguyên các thư mục hồ sơ. Xem [changelog](CHANGELOG.md#1114---2026-12-01).
+Sửa lỗi Wisa không mở được trên Windows khi nâng cấp hồ sơ cũ có Agent Pack liên kết như Cloudflare. Nếu v1.1.13 hoặc v1.1.14 không mở được, hãy chạy bộ cài mới để cài đè và không xóa các thư mục hồ sơ. Xem [changelog](CHANGELOG.md#1115---2026-12-01).
 
 ## Lấy API key
 

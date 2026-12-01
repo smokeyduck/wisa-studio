@@ -5,9 +5,12 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
-## [Unreleased]
+## [1.1.15] - 2026-12-01
 
-- Fix a Windows startup crash when an older Wisa profile contains linked Agent Packs, including stale pack links. Keep linked packs pointing to their copied cache after an upgrade on Windows, macOS, and Linux, without changing the original profile.
+Core source: `smokeyduck/oh-my-pi@b90223595be9ecafaf9b1d6410fa7a2c762772d7` (stable Core 19.4.0, unchanged from v1.1.14).
+
+- Fix a Windows startup crash (`EPERM` while upgrading an older Wisa profile with linked Agent Packs such as Cloudflare). If v1.1.13 or v1.1.14 cannot open, close Wisa and run the v1.1.15 installer over the existing installation. Do not delete your profile folders.
+- Keep linked Agent Packs pointing to their copied cache on Windows, macOS, and Linux without changing the original profile. A missing pack cache no longer blocks the Windows upgrade.
 
 ## [1.1.14] - 2026-12-01
 
