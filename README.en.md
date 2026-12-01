@@ -10,12 +10,12 @@ Detailed setup, feature and development reference for Wisa, the desktop AI agent
 
 | Platform | Package |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.13-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.13) |
-| macOS Intel | `wisa-studio-1.1.13-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.13) |
-| Windows x64 installer | [`wisa-studio-1.1.13-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13-setup.exe) |
-| Windows x64 portable | [`wisa-studio-1.1.13-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.13.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio-1.1.13.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.13_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.13/wisa-studio_1.1.13_amd64.deb) |
+| macOS Apple Silicon | `wisa-studio-1.1.14-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.14) |
+| macOS Intel | `wisa-studio-1.1.14-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.14) |
+| Windows x64 installer | [`wisa-studio-1.1.14-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio-1.1.14-setup.exe) |
+| Windows x64 portable | [`wisa-studio-1.1.14-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio-1.1.14-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.14.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio-1.1.14.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.14_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.14/wisa-studio_1.1.14_amd64.deb) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
@@ -23,9 +23,9 @@ macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, 
 
 **Windows requirements:** Windows 10 x64 version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
-### What's new in 1.1.13
+### What's fixed in 1.1.14
 
-Update to stable Core 19.4.0 with Wisa patches. Install BrowserOS neo by choice and connect through its native MCP server. Choose dictation language per session and a shell from the empty Terminal panel. Import Plugins disabled from GitHub and browse offline Community Plugins without leaving the catalog. Released profiles move under `~/.wisa/studio`, preserving the originals. See the [changelog](CHANGELOG.md#1113---2026-12-01).
+Fix a Windows startup crash when migrating an older Wisa profile. If v1.1.13 cannot open, run the new installer over the existing installation without deleting profile folders. See the [changelog](CHANGELOG.md#1114---2026-12-01).
 
 ## Get an API key
 

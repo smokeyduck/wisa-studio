@@ -5,6 +5,12 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
+## [1.1.14] - 2026-12-01
+
+Core source: `smokeyduck/oh-my-pi@b90223595be9ecafaf9b1d6410fa7a2c762772d7` (unchanged from v1.1.13).
+
+- Fix a Windows startup crash during migration from an older Wisa profile. Keep existing settings and sessions, and leave the original profile untouched. If v1.1.13 cannot open, run the v1.1.14 installer over the existing installation without deleting profile folders.
+
 ## [1.1.13] - 2026-12-01
 
 Core source: `smokeyduck/oh-my-pi@b90223595be9ecafaf9b1d6410fa7a2c762772d7` (stable Core 19.4.0 with Wisa patches; synchronized against upstream `v19.4.0`).

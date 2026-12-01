@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import type * as Fs from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -19,6 +20,10 @@ const electron = vi.hoisted(() => ({
 	packaged: true,
 	lockAvailable: true,
 }));
+vi.mock("node:fs", async importOriginal => {
+	const fs = await importOriginal<typeof Fs>();
+	return { ...fs, renameSync: vi.fn(fs.renameSync), rmSync: vi.fn(fs.rmSync) };
+});
 vi.mock("electron", () => {
 	const app = {
 		get isPackaged() {
@@ -50,6 +55,9 @@ const temporary: string[] = [];
 afterEach(async () => {
 	configureAgentProfile(previousAgentDir, previousConfigDir);
 	electron.lockAvailable = true;
+	vi.mocked(renameSync).mockReset();
+	vi.mocked(rmSync).mockReset();
+	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 	await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true })));
 });
@@ -214,6 +222,53 @@ describe("consumer-visible profile isolation", () => {
 		put(join(profile.userData, "prefs.json"), '{"language":"vi"}');
 		applyAppProfile();
 		expect(readFileSync(join(profile.userData, "prefs.json"), "utf8")).toBe('{"language":"vi"}');
+	});
+	it("publishes an old profile after a transient Windows rename denial without cleaning the moved profile", async () => {
+		const root = await mkdtemp(join(tmpdir(), "wisa-upgrade-sharing-"));
+		temporary.push(root);
+		vi.stubEnv("WISA_PROFILE_ROOT", root);
+		electron.packaged = true;
+		const legacy = join(root, ".wisa-studio", "agent", "models.yml");
+		put(legacy, "providers: {}\n");
+		const denied = Object.assign(new Error("Directory is temporarily locked"), { code: "EPERM" });
+		vi.mocked(renameSync).mockImplementationOnce(() => {
+			throw denied;
+		});
+		vi.mocked(rmSync).mockImplementationOnce(() => {
+			throw denied;
+		});
+		const originalPlatform = process.platform;
+		Object.defineProperty(process, "platform", { value: "win32" });
+		try {
+			const profile = applyAppProfile();
+			expect(electron.paths.userData).toBe(profile.userData);
+			expect(readFileSync(join(profile.agentDir, "models.yml"), "utf8")).toBe("providers: {}\n");
+			expect(readFileSync(legacy, "utf8")).toBe("providers: {}\n");
+			expect(rmSync).not.toHaveBeenCalled();
+		} finally {
+			Object.defineProperty(process, "platform", { value: originalPlatform });
+		}
+	});
+	it("reports a failed upgrade even if the uncommitted staging directory cannot be removed", async () => {
+		const root = await mkdtemp(join(tmpdir(), "wisa-upgrade-denied-"));
+		temporary.push(root);
+		vi.stubEnv("WISA_PROFILE_ROOT", root);
+		electron.packaged = true;
+		const legacy = join(root, ".wisa-studio", "agent", "models.yml");
+		put(legacy, "providers: {}\n");
+		const migrationError = Object.assign(new Error("The destination drive is full"), { code: "ENOSPC" });
+		vi.mocked(renameSync).mockImplementationOnce(() => {
+			throw migrationError;
+		});
+		vi.mocked(rmSync).mockImplementationOnce(() => {
+			throw Object.assign(new Error("Temporary profile is locked"), { code: "EPERM" });
+		});
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		expect(() => applyAppProfile()).toThrow(migrationError);
+		expect(existsSync(appProfilePaths(root, true).root)).toBe(false);
+		expect(readFileSync(legacy, "utf8")).toBe("providers: {}\n");
+		const profile = applyAppProfile();
+		expect(readFileSync(join(profile.agentDir, "models.yml"), "utf8")).toBe("providers: {}\n");
 	});
 	it.each([true, false])(
 		"anchors explicit automation profiles without borrowing OS appData, packaged=%s",

@@ -190,6 +190,39 @@ function relocatePluginRegistries(staging: string, legacy: LegacyProfile, paths:
 	}
 }
 
+function publishProfile(staging: string, destination: string): boolean {
+	let timer: Int32Array | undefined;
+	for (let retry = 0; ; retry++) {
+		if (directoryExists(destination)) return false;
+		try {
+			renameSync(staging, destination);
+			return true;
+		} catch (error) {
+			if (directoryExists(destination)) return false;
+			const code = (error as NodeJS.ErrnoException).code;
+			if (
+				process.platform !== "win32" ||
+				retry === 4 ||
+				(code !== "EACCES" && code !== "EPERM" && code !== "EBUSY")
+			) {
+				throw error;
+			}
+			// Windows can briefly deny a directory rename while another process holds a copied file.
+			timer ??= new Int32Array(new SharedArrayBuffer(4));
+			Atomics.wait(timer, 0, 0, 100 * (retry + 1));
+		}
+	}
+}
+
+function discardStaging(staging: string): void {
+	try {
+		rmSync(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+	} catch (error) {
+		// Staging is never the active profile. A cleanup failure must not hide the migration error.
+		console.warn("Could not remove the temporary Wisa profile", staging, error);
+	}
+}
+
 /** Publish the upgraded profile as one directory. The old copy stays available for rollback and absolute external links. */
 export function migrateLegacyProfile(
 	paths: ReturnType<typeof appProfilePaths>,
@@ -237,10 +270,13 @@ export function migrateLegacyProfile(
 				relocateSchedulerSessions(staging, join(desktop, "scheduler.db"), relocate);
 			}
 			relocatePluginRegistries(staging, legacy, paths);
-			if (!directoryExists(paths.root)) renameSync(staging, paths.root);
-		} finally {
-			rmSync(staging, { recursive: true, force: true });
+			// A successful rename transfers ownership; never delete its old pathname afterward.
+			if (publishProfile(staging, paths.root)) return;
+		} catch (error) {
+			discardStaging(staging);
+			throw error;
 		}
+		discardStaging(staging);
 	} finally {
 		unlock?.();
 	}

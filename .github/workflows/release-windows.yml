@@ -429,8 +429,8 @@ jobs:
             $target = $shell.NameSpace($directory).ParseName('Wisa.lnk').GetLink.Path
             if ($target -ne $installedExe) { throw "NSIS shortcut targets the wrong executable: shortcut=[$target] expected=[$installedExe]" }
           }
-          node scripts/smoke-packaged-gui.mjs $installedExe
-          if ($LASTEXITCODE -ne 0) { throw 'Installed NSIS GUI settings proof failed' }
+          node scripts/smoke-packaged-gui.mjs $installedExe --upgrade-profile
+          if ($LASTEXITCODE -ne 0) { throw 'Installed NSIS GUI profile upgrade and settings proof failed' }
           bun scripts/smoke-browseros.ts $installedExe
           if ($LASTEXITCODE -ne 0) { throw 'Installed BrowserOS neo MCP proof through OMP Core failed' }
           # Execute the shipped wrapper: NSIS forwards Playwright's launch flags to its extracted GUI.

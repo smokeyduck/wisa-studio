@@ -1,5 +1,5 @@
 // CI-only proof of the packaged GUI's own sidecar, preload IPC, and settings persistence.
-// Usage: node scripts/smoke-packaged-gui.mjs <packaged executable or Windows portable wrapper>
+// Usage: node scripts/smoke-packaged-gui.mjs <packaged executable> [--upgrade-profile]
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs/promises";
@@ -8,8 +8,9 @@ import * as path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, _electron as electron } from "playwright";
 
-if (process.env.CI !== "true" || process.argv.length !== 3) {
-	console.error("FAIL packaged GUI proof requires CI and one packaged executable");
+const upgrade = process.argv[3] === "--upgrade-profile";
+if (process.env.CI !== "true" || process.argv.length !== (upgrade ? 4 : 3)) {
+	console.error("FAIL packaged GUI proof requires CI, one packaged executable and optionally --upgrade-profile");
 	process.exit(1);
 }
 
@@ -21,6 +22,18 @@ const project = path.join(root, "project");
 const temporary = path.join(root, "tmp");
 await fs.mkdir(project);
 await fs.mkdir(temporary);
+
+const legacyPrefs = path.join(root, "appData", "wisa-studio", "prefs.json");
+const agentFile = path.join("sessions", "upgrade", "saved.jsonl");
+const legacySession = path.join(root, ".wisa-studio", "agent", agentFile);
+const prefs = JSON.stringify({ language: "en", firstRunComplete: true });
+const transcript = `${JSON.stringify({
+	type: "session",
+	version: 3,
+	id: "upgrade",
+	timestamp: "2026-12-01T00:00:00.000Z",
+	cwd: project,
+})}\n`;
 
 // Never inherit credentials, profile overrides, Node injection flags, or ELECTRON_RUN_AS_NODE.
 const env = {};
@@ -281,7 +294,23 @@ async function verifyRenderer(page) {
 }
 
 try {
+	if (upgrade) {
+		stage = "seed legacy profile";
+		await fs.mkdir(path.dirname(legacyPrefs), { recursive: true });
+		await fs.mkdir(path.dirname(legacySession), { recursive: true });
+		await fs.writeFile(legacyPrefs, prefs);
+		await fs.writeFile(legacySession, transcript);
+		await fs.chmod(legacySession, 0o444);
+	}
 	let page = await launchGui();
+	if (upgrade) {
+		stage = "legacy profile copied without changing originals";
+		assert.equal(await fs.readFile(path.join(userData, "..", "agent", agentFile), "utf8"), transcript);
+		assert.equal(await fs.readFile(legacySession, "utf8"), transcript);
+		assert.equal(await fs.readFile(legacyPrefs, "utf8"), prefs);
+		assert.equal(JSON.parse(await fs.readFile(path.join(userData, "prefs.json"), "utf8")).language, "en");
+		console.log("PASS packaged GUI: upgraded legacy Wisa desktop and agent data without changing the originals");
+	}
 	stage = "getSettings through preload IPC";
 	const toggled = !(await readSetting(page));
 	stage = "setSetting and readback through preload IPC";
