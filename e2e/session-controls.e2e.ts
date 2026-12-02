@@ -17,6 +17,7 @@ for (const language of ["vi", "en"] as const) {
 		const record = path.join(profile, "commands.jsonl");
 		await fs.mkdir(userData, { recursive: true });
 		await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language, firstRunComplete: true }));
+		const smallWindow = language === "vi";
 		const env = {
 			...process.env,
 			WISA_PROFILE_ROOT: profile,
@@ -24,6 +25,7 @@ for (const language of ["vi", "en"] as const) {
 			OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
 			OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 			OMP_GUI_TEST_RECORD: record,
+			OMP_GUI_TEST_CONTEXT_WINDOW: smallWindow ? "128000" : "2000000",
 		};
 		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 		const app = await electron.launch({ args: [path.resolve(".")], env });
@@ -47,6 +49,22 @@ for (const language of ["vi", "en"] as const) {
 				.toBe("ready");
 			const mainWindow = await app.browserWindow(page);
 			await mainWindow.evaluate(window => window.setContentSize(1536, 1088));
+			const context = page.getByRole("button", { name: t["contextStrategy.title"], exact: true });
+			const autoThreshold = t["contextStrategy.at"].replace("{tokens}", smallWindow ? "108.8k" : "400.0k");
+			await expect(context).toContainText(autoThreshold);
+			await context.click();
+			const at = page.getByRole("radiogroup", { name: t["contextStrategy.compactAt"], exact: true });
+			const automatic = at.getByRole("radio", { name: t["contextStrategy.auto"], exact: true });
+			await expect(automatic).toBeChecked();
+			await expect(at.getByRole("radio", { name: "10%", exact: true })).toHaveCount(0);
+			await at.getByRole("radio", { name: "40%", exact: true }).click();
+			const explicitThreshold = t["contextStrategy.at"].replace("{tokens}", smallWindow ? "51.2k" : "800.0k");
+			await expect(context).toContainText(explicitThreshold);
+			await automatic.click();
+			await expect(context).toContainText(autoThreshold);
+			await expect(automatic).toBeChecked();
+			await context.click();
+			await expect(at).toHaveCount(0);
 			const trigger = page.locator("[data-session-controls-trigger]");
 			const controls = page.getByRole("complementary", { name: t["modesPanel.title"], exact: true });
 			const composer = page.locator(".omp-composer-box textarea");

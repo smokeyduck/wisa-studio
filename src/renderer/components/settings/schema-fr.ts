@@ -1017,7 +1017,7 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 	"compaction.thresholdPercent": {
 		label: "Seuil de compactage du contexte",
 		description:
-			"Seuil de maintenance du contexte en pourcentage ; choisissez Par défaut pour utiliser le comportement antérieur avec solution de repli.",
+			"Seuil de compactage en pourcentage. Utilisez -2 pour l’adapter à la fenêtre du modèle ou -1 pour utiliser la réserve.",
 	},
 	"compaction.thresholdTokens": {
 		label: "Limite de tokens pour le compactage du contexte",

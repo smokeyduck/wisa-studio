@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { useCompactionConfig } from "../../hooks/use-compaction-config";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import {
+	ADAPTIVE_THRESHOLD_PERCENT,
 	CONTEXT_SETTING_PATHS,
 	compactionThreshold,
 	detectStrategy,
@@ -39,7 +40,7 @@ import { ContextUsagePopover } from "./ContextUsagePopover";
 
 const POPOVER_WIDTH = 400;
 const EDGE = 12;
-const THRESHOLD_CHOICES = [80, 60, 40, 20];
+const THRESHOLD_CHOICES = [ADAPTIVE_THRESHOLD_PERCENT, 80, 60, 40, 20];
 const KEEP_RECENT_CHOICES = [20_000, 40_000, 80_000];
 
 export function Segmented<T extends number>({
@@ -47,25 +48,18 @@ export function Segmented<T extends number>({
 	value,
 	options,
 	format,
-	autoLabel,
-	showCustomValue = true,
 	onChange,
 	disabled,
 }: {
 	label: string;
-	value: T | -1;
+	value: T | undefined;
 	options: readonly T[];
 	format: (value: T) => string;
-	/** When set, a leading choice for the agent's default (`-1`). */
-	autoLabel?: string;
-	/** Keep legacy settings readable without offering a retired preset. */
-	showCustomValue?: boolean;
-	onChange: (value: T | -1) => void;
+	onChange: (value: T) => void;
 	disabled: boolean;
 }) {
 	// A value set outside the offered choices (edited in Settings) still shows, selected.
-	const shown: Array<T | -1> = [...(autoLabel ? [-1 as const] : []), ...options];
-	if (showCustomValue && !shown.includes(value)) shown.push(value);
+	const shown = value === undefined || options.includes(value) ? options : [...options, value];
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-2">
 			<span className="text-omp-sm text-(--omp-muted)">{label}</span>
@@ -89,7 +83,7 @@ export function Segmented<T extends number>({
 								: "text-(--omp-muted) hover:bg-(--omp-bg-tertiary)",
 						)}
 					>
-						{option === -1 ? autoLabel : format(option as T)}
+						{format(option)}
 					</button>
 				))}
 			</div>
@@ -302,11 +296,15 @@ export function ContextStrategyBar() {
 						<div className="mt-3 space-y-2 border-t border-(--omp-border-muted) pt-3">
 							<Segmented
 								label={t("contextStrategy.compactAt")}
-								value={config.thresholdPercent}
+								value={config.thresholdPercent === 10 ? undefined : config.thresholdPercent}
 								options={THRESHOLD_CHOICES}
-								format={value => `${value}%`}
-								autoLabel={t("contextStrategy.auto")}
-								showCustomValue={config.thresholdPercent !== 10}
+								format={value =>
+									value === ADAPTIVE_THRESHOLD_PERCENT
+										? t("contextStrategy.auto")
+										: value <= 0
+											? t("contextStrategy.reserve")
+											: `${value}%`
+								}
 								disabled={saving || thresholdOverridden}
 								onChange={value => void write([{ path: CONTEXT_SETTING_PATHS.thresholdPercent, value }])}
 							/>

@@ -697,8 +697,9 @@ export const ko: Record<string, string> = {
 	"contextStrategy.off": "자동 컨텍스트 압축 꺼짐",
 	"contextStrategy.compactAt": "압축 시점",
 	"contextStrategy.auto": "자동",
+	"contextStrategy.reserve": "예약 용량 기준",
 	"contextStrategy.autoHint":
-		"기본 임계값은 20%입니다. 자동 설정은 현재 모델에 대한 Core의 예약 용량 기반 임계값을 사용합니다.",
+		"자동 설정은 100만 토큰 이상인 모델 창의 20%를 사용합니다. 더 작은 모델에는 Core의 예약 용량 기반 임계값을 적용합니다.",
 	"contextStrategy.thresholdOverride":
 		"고정 토큰 한도 또는 모델별 규칙이 이 임계값을 제어합니다. 백분율 사전 설정을 사용하려면 먼저 전체 컨텍스트 압축 설정에서 변경하세요.",
 	"contextStrategy.keepRecent": "최근 기록 유지",

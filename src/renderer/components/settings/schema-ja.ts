@@ -987,7 +987,7 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 	"compaction.thresholdPercent": {
 		label: "コンテキスト圧縮のしきい値",
 		description:
-			"コンテキスト保守のしきい値（パーセント）。「デフォルト」を選択すると、予備領域を確保する従来の動作を使用します",
+			"コンテキスト圧縮のしきい値をパーセントで指定します。-2 はモデルのウィンドウに合わせ、-1 は予約容量に基づいて計算します。",
 	},
 	"compaction.thresholdTokens": {
 		label: "コンテキスト圧縮のトークン上限",

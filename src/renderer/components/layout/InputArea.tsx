@@ -26,6 +26,7 @@ import { type AvailableCommand, type ImageContent, isThinkingLevel } from "../..
 import { useFollowUpModifierHeld } from "../../hooks/use-follow-up-modifier";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import { splitAttachmentMentions } from "../../lib/attachment-mentions";
+import { isCommandAvailable } from "../../lib/command-availability";
 import { runSessionCommand, withGuiNativeCommands } from "../../lib/command-registry";
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { useDisplayPreference } from "../../lib/display-preferences";
@@ -381,7 +382,7 @@ export function InputArea() {
 			candidate =>
 				candidate.name.toLowerCase() === name || candidate.aliases?.some(alias => alias.toLowerCase() === name),
 		);
-		if (!command) return "";
+		if (!command || command.allowArgs === false || !isCommandAvailable(tabKind, command.name)) return "";
 		const argPrefix = match[2] ?? "";
 		if (argPrefix === "") return command.input?.hint ?? "";
 		if (command.subcommands?.length) {
@@ -390,7 +391,7 @@ export function InputArea() {
 			if (sub) return [sub.name.slice(lower.length), sub.usage].filter(Boolean).join(" ");
 		}
 		return "";
-	}, [text, menu, commands]);
+	}, [text, menu, commands, tabKind]);
 
 	// Keep slash commands current across sidecar startup and extension reloads.
 	useEffect(() => {

@@ -700,8 +700,9 @@ export const ru: Record<string, string> = {
 	"contextStrategy.off": "Автоматическое сжатие выключено",
 	"contextStrategy.compactAt": "Сжимать при",
 	"contextStrategy.auto": "Авто",
+	"contextStrategy.reserve": "С учётом резерва",
 	"contextStrategy.autoHint":
-		"Порог по умолчанию — 20%. Авто использует порог Core на основе резерва для текущей модели.",
+		"Авто использует 20% окна модели от 1 млн токенов. При меньшем окне применяется порог Core с учётом резерва.",
 	"contextStrategy.thresholdOverride":
 		"Порог задаётся фиксированным числом токенов или правилом модели. Измените его во всех параметрах сжатия, прежде чем выбирать процент.",
 	"contextStrategy.keepRecent": "Сохранить недавнее",

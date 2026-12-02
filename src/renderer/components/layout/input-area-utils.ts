@@ -23,8 +23,8 @@ export const MENTION_SCHEMES = ["skill://", "memory://", "artifact://", "issue:/
  * included. Anything narrower silently disables the menu.
  */
 export const SLASH_NAME_RE = /(^|\s)\/([^\s/]*)$/;
-/** `/cmd <args>` with the slash at buffer start; same token charset. */
-export const SLASH_ARG_RE = /^\/([^\s/]+)\s(.+)$/;
+/** `/cmd` or `/cmd <args>` at buffer start; capture even an empty argument after a separator. */
+export const SLASH_ARG_RE = /^\/([^\s/]+)(?:[^\S\r\n]+(.*))?$/;
 
 /** Subsequence fuzzy score; null = no match. Earlier + denser wins. */
 export function fuzzyScore(query: string, target: string): number | null {

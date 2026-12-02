@@ -979,7 +979,7 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 	"compaction.thresholdPercent": {
 		label: "컨텍스트 압축 임계값",
 		description:
-			"백분율로 지정하는 컨텍스트 관리 임계값입니다. 기본값을 선택하면 대체 처리가 포함된 기존 동작을 사용합니다.",
+			"컨텍스트 압축 임계값을 백분율로 설정합니다. -2는 모델 창에 맞추고, -1은 예약 용량을 기준으로 계산합니다.",
 	},
 	"compaction.thresholdTokens": {
 		label: "컨텍스트 압축 토큰 한도",

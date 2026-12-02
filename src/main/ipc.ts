@@ -38,6 +38,8 @@ import type {
 	IpcHostToolUpdatePayload,
 	IpcHostUriResultPayload,
 	IpcNotifyPayload,
+	IpcOfficePrefsSnapshot,
+	IpcOfficePrefsWriteResult,
 	IpcOpenPathResult,
 	IpcPhoneHubState,
 	IpcPluginInspectPayload,
@@ -232,6 +234,8 @@ async function previewPathFor(
 interface PrefsSchema {
 	[key: string]: unknown;
 }
+
+const OFFICE_PREFS_KEY = "mascots";
 
 /** Display and runtime preferences only: preserve projects, session layouts, and catalog trust records. */
 const RESETTABLE_GUI_PREFS: ReadonlySet<string> = new Set([
@@ -1505,6 +1509,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			)
 				throw new Error("Invalid network lookup preference");
 		}
+		if (payload.key === OFFICE_PREFS_KEY || payload.key.startsWith(`${OFFICE_PREFS_KEY}.`)) {
+			throw new Error("Use the Office preferences channel");
+		}
 		prefsStore.set(payload.key, payload.value);
 		if (payload.key === NETWORK_LOOKUP_PREF) invalidateNetworkStatus();
 		// Spawn-time preferences must also replace a spare booted under the old values.
@@ -1530,6 +1537,30 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			}
 		}
 	});
+
+	let officeRevision = 0;
+	const readOfficePrefs = (): IpcOfficePrefsSnapshot => ({
+		revision: officeRevision,
+		value: prefsStore.get(OFFICE_PREFS_KEY),
+	});
+	ipcMain.handle(IPC_COMMANDS.OFFICE_PREFS_GET, readOfficePrefs);
+	ipcMain.handle(
+		IPC_COMMANDS.OFFICE_PREFS_SAVE,
+		(event, revision: number, value: unknown): IpcOfficePrefsWriteResult => {
+			const owner = BrowserWindow.fromWebContents(event.sender);
+			if (!owner || !windowManager.recordFor(owner) || event.senderFrame !== event.sender.mainFrame)
+				throw new Error("Untrusted Office preferences sender");
+			if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid Office preferences");
+			// A renderer with an older snapshot must apply its edit to the newest saved data.
+			if (revision !== officeRevision) return { current: readOfficePrefs() };
+			prefsStore.set(OFFICE_PREFS_KEY, value);
+			const snapshot = { revision: ++officeRevision, value };
+			for (const window of windowManager.getAllWindows()) {
+				if (window !== owner) window.webContents.send(IPC_EVENTS.OFFICE_PREFS_CHANGED, snapshot);
+			}
+			return { revision: snapshot.revision };
+		},
+	);
 
 	let resettingSettings = false;
 	const resetBlocked = () => quitNeedsConfirmation(quitRisk()) || hasUnsavedFileDrafts();

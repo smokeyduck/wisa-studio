@@ -688,7 +688,9 @@ export const th: Record<string, string> = {
 	"contextStrategy.off": "ปิดการย่อบริบทอัตโนมัติ",
 	"contextStrategy.compactAt": "ย่อบริบทที่",
 	"contextStrategy.auto": "อัตโนมัติ",
-	"contextStrategy.autoHint": "เกณฑ์เริ่มต้นคือ 20% โหมดอัตโนมัติใช้เกณฑ์ของ Core ตามพื้นที่สำรองสำหรับโมเดลปัจจุบัน",
+	"contextStrategy.reserve": "ตามพื้นที่สำรอง",
+	"contextStrategy.autoHint":
+		"โหมดอัตโนมัติใช้ 20% ของหน้าต่างโมเดลขนาด 1 ล้านโทเคนขึ้นไป หน้าต่างที่เล็กกว่าจะใช้เกณฑ์พื้นที่สำรองของ Core",
 	"contextStrategy.thresholdOverride":
 		"ขีดจำกัดโทเคนคงที่หรือกฎเฉพาะโมเดลกำหนดจุดนี้อยู่ แก้ไขในการตั้งค่าการย่อบริบททั้งหมดก่อนเลือกเปอร์เซ็นต์",
 	"contextStrategy.keepRecent": "เก็บช่วงล่าสุด",

@@ -712,8 +712,9 @@ export const fr: Record<string, string> = {
 	"contextStrategy.off": "Compactage automatique désactivé",
 	"contextStrategy.compactAt": "Compacter à",
 	"contextStrategy.auto": "Automatique",
+	"contextStrategy.reserve": "Selon la réserve",
 	"contextStrategy.autoHint":
-		"Le seuil par défaut est de 20 %. Le mode automatique utilise le seuil de Core fondé sur la réserve pour le modèle actuel.",
+		"Le mode automatique utilise 20 % de la fenêtre du modèle à partir d’un million de jetons. En dessous, il utilise le seuil de réserve de Core.",
 	"contextStrategy.thresholdOverride":
 		"Une limite fixe de jetons ou une règle par modèle détermine ce seuil. Modifiez-la dans Tous les paramètres de compactage avant d’utiliser un pourcentage prédéfini.",
 	"contextStrategy.keepRecent": "Conserver l’historique récent",

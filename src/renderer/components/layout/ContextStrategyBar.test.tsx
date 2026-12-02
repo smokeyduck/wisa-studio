@@ -105,11 +105,10 @@ describe("ContextStrategyBar", () => {
 		expect(row).toContain("Balanced");
 		// Core's default order chooses Snapcompact on a vision route without server compaction.
 		expect(row).toContain("Image archive");
-		expect(row).toContain("at 52.4k");
+		expect(row).toContain("at 222.8k");
 		expect(command).not.toHaveBeenCalled();
 		await openPopover();
-		expect(radio("20%")?.getAttribute("aria-checked")).toBe("true");
-		expect(radio("10%")).toBeUndefined();
+		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("true");
 	});
 
 	it("shows a text handoff when a Chat Completions route strips declared images", async () => {
@@ -247,16 +246,17 @@ describe("ContextStrategyBar", () => {
 		expect(command).not.toHaveBeenCalled();
 	});
 
-	it("honors an explicitly selected Auto threshold without writing a default", async () => {
+	it("keeps an existing reserve-only threshold without treating it as the new Auto policy", async () => {
 		values = { "compaction.thresholdPercent": -1 };
 		await mount(kimi);
 		await openPopover();
-		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("true");
+		expect(radio("Reserve-based")?.getAttribute("aria-checked")).toBe("true");
+		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("false");
 		expect(container.textContent).toContain("at 222.8k");
 		expect(command).not.toHaveBeenCalled();
 	});
 
-	it("returns an explicit threshold to Core Auto without changing retention or method order", async () => {
+	it("hides the retired 10% preset without rewriting it and can switch the session to Auto", async () => {
 		values = { "compaction.thresholdPercent": 10, "compaction.keepRecentTokens": 40_000 };
 		await mount({ ...gpt, contextWindow: 1_000_000 });
 		await openPopover();
@@ -265,9 +265,9 @@ describe("ContextStrategyBar", () => {
 		expect(command).not.toHaveBeenCalled();
 		await act(async () => radio("Auto")?.click());
 		expect(command.mock.calls).toEqual([
-			[{ type: "set_session_compaction", sessionId: "s1", values: { "compaction.thresholdPercent": -1 } }],
+			[{ type: "set_session_compaction", sessionId: "s1", values: { "compaction.thresholdPercent": -2 } }],
 		]);
-		expect(container.textContent).toContain("at 850.0k");
+		expect(container.textContent).toContain("at 200.0k");
 		expect(values["compaction.keepRecentTokens"]).toBe(40_000);
 		expect(values["compaction.methodOrder"]).toBeUndefined();
 	});

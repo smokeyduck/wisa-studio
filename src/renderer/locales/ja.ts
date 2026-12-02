@@ -704,8 +704,9 @@ export const ja: Record<string, string> = {
 	"contextStrategy.off": "自動コンテキスト圧縮はオフ",
 	"contextStrategy.compactAt": "コンテキスト圧縮のしきい値",
 	"contextStrategy.auto": "自動",
+	"contextStrategy.reserve": "予約容量に基づく",
 	"contextStrategy.autoHint":
-		"デフォルトのしきい値は20%です。「自動」では、現在のモデルに対してCoreの予約容量に基づくしきい値を使用します。",
+		"「自動」では、100万トークン以上のモデルでウィンドウの20%をしきい値にします。それ未満ではCoreの予約容量に基づくしきい値を使います。",
 	"contextStrategy.thresholdOverride":
 		"このしきい値は、固定トークン上限またはモデル別ルールで制御されています。割合のプリセットを使う前に、「コンテキスト圧縮の全設定」で変更してください。",
 	"contextStrategy.keepRecent": "直近の履歴を保持",

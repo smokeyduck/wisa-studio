@@ -173,7 +173,7 @@ export function useCompletionMenu({
 			return;
 		}
 
-		// 1. Slash-command ARGUMENTS: "/cmd <args>" with the slash at buffer start.
+		// 1. Exact slash commands with static subcommands can complete before a space.
 		const argMatch = SLASH_ARG_RE.exec(before);
 		if (argMatch) {
 			const name = (argMatch[1] ?? "").toLowerCase();
@@ -181,38 +181,41 @@ export function useCompletionMenu({
 				candidate =>
 					candidate.name.toLowerCase() === name || candidate.aliases?.some(alias => alias.toLowerCase() === name),
 			);
-			if (command && command.allowArgs === false) {
-				apply(null); // args not accepted — hard close (TUI parity)
-				return () => {
-					cancelled = true;
-				};
-			}
-			if (command) {
-				const argPrefix = argMatch[2] ?? "";
-				const rangeStart = cursor - argPrefix.length;
-				if (!argPrefix.includes(" ")) {
-					// Still typing the subcommand (or a one-word arg): static list first.
-					if (command.subcommands?.length) {
-						const lower = argPrefix.toLowerCase();
-						const items = command.subcommands
-							.filter(sub => sub.name.startsWith(lower))
-							.map(sub => ({
-								value: `${sub.name} `,
-								label: sub.name,
-								description: commandDescription(command, t, sub),
-								hint: sub.usage,
-							}));
-						if (items.length > 0) {
-							apply({ source: "slash-arg", rangeStart, items });
-							return () => {
-								cancelled = true;
-							};
-						}
+			const prefix = argMatch[2] ?? "";
+			if (
+				command &&
+				(prefix || (cursor === text.length && command.subcommands?.length && command.allowArgs !== false))
+			) {
+				if (command.allowArgs === false || !isCommandAvailable(tabKind, command.name)) {
+					apply(null);
+					return;
+				}
+				const rangeStart = cursor - prefix.length;
+				const subcommands = command.subcommands;
+				if (subcommands?.length && !prefix.includes(" ")) {
+					const lower = prefix.toLowerCase();
+					// A fully typed subcommand is ready to submit, not to re-complete.
+					if (subcommands.some(sub => sub.name === lower)) {
+						apply(null);
+						return;
+					}
+					const separator = argMatch[2] === undefined ? " " : "";
+					const items = subcommands
+						.filter(sub => sub.name.startsWith(lower))
+						.map(sub => ({
+							value: `${separator}${sub.name} `,
+							label: sub.name,
+							description: commandDescription(command, t, sub),
+							hint: sub.usage,
+						}));
+					if (items.length > 0) {
+						apply({ source: "slash-arg", rangeStart, items });
+						return;
 					}
 				}
-				if (command.hasDynamicArgCompletion) {
+				if (prefix && command.hasDynamicArgCompletion) {
 					timer = window.setTimeout(() => {
-						void rpc.getCommandArgCompletions(command.name, argPrefix).then(response => {
+						void rpc.getCommandArgCompletions(command.name, prefix).then(response => {
 							if (!response.success) {
 								apply(null);
 								return;
@@ -227,9 +230,7 @@ export function useCompletionMenu({
 					};
 				}
 				apply(null);
-				return () => {
-					cancelled = true;
-				};
+				return;
 			}
 		}
 

@@ -1006,7 +1006,7 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 	"compaction.thresholdPercent": {
 		label: "Порог сжатия",
 		description:
-			"Порог обслуживания контекста в процентах; выберите Default, чтобы использовать прежнее поведение с резервом",
+			"Порог сжатия контекста в процентах. Используйте -2 для подстройки под окно модели или -1 для расчёта по резерву.",
 	},
 	"compaction.thresholdTokens": {
 		label: "Лимит токенов для сжатия",

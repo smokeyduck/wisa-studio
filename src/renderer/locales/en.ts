@@ -712,8 +712,9 @@ export const en: Record<string, string> = {
 	"contextStrategy.off": "Auto-compact off",
 	"contextStrategy.compactAt": "Compact at",
 	"contextStrategy.auto": "Auto",
+	"contextStrategy.reserve": "Reserve-based",
 	"contextStrategy.autoHint":
-		"The default threshold is 20%. Auto uses Core's reserve-based threshold for the current model.",
+		"Auto uses 20% of the model's window from 1M tokens onward. Smaller models use Core's reserve-based threshold.",
 	"contextStrategy.thresholdOverride":
 		"A fixed token limit or per-model rule controls this threshold. Change it in All compaction settings before using a percentage preset.",
 	"contextStrategy.keepRecent": "Keep recent",

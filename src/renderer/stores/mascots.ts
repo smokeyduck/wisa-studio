@@ -1,9 +1,9 @@
 import { create } from "zustand";
+import type { IpcOfficePrefsSnapshot } from "../../shared/ipc-types";
 import { BUILTIN_MASCOTS } from "../components/mascots/catalog";
 import { type MascotAnimation, readMascotAnimation } from "../components/mascots/mascot-animation";
 import { DEFAULT_OFFICE_THEME, type OfficeTheme, readOfficeTheme } from "../components/mascots/office-theme";
 
-const PREFS_KEY = "mascots";
 const MAX_CUSTOM = 12;
 export const MAX_MASCOT_NAME = 60;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -41,6 +41,8 @@ export interface MascotPrefs extends Appearance {
 interface MascotStore {
 	prefs: MascotPrefs;
 	loadState: "pending" | "ready" | "failed";
+	revision: number;
+	connect: () => (() => void) | undefined;
 	hydrate: () => Promise<void>;
 	setAppearance: (patch: Partial<Appearance>) => Promise<MutationError | undefined>;
 	setTheme: (theme: OfficeTheme) => Promise<MutationError | undefined>;
@@ -230,22 +232,32 @@ export const useMascotStore = create<MascotStore>()((set, get) => {
 	let loading: Promise<void> | undefined;
 	let writes = Promise.resolve();
 
-	// Mutations use the hydrated snapshot and run in order. A failed write never changes
-	// what the tab or gallery sees, nor can it roll back a later successful edit.
+	function receive({ revision, value }: IpcOfficePrefsSnapshot) {
+		if (revision > get().revision) set({ revision, prefs: readPrefs(value), loadState: "ready" });
+	}
+
+	// Serialize this window's edits and reapply each edit if another window saved first.
 	function update(change: (prefs: MascotPrefs) => MascotPrefs | MutationError): Promise<MutationError | undefined> {
 		const write = writes.then(async () => {
 			await get().hydrate();
-			const { loadState, prefs } = get();
-			if (loadState !== "ready") return "mascot.loadError" as const;
-			const next = change(prefs);
-			if (typeof next === "string") return next;
-			if (next === prefs) return;
-			try {
-				await window.omp.prefs.set(PREFS_KEY, next);
-			} catch {
-				return "mascot.saveError" as const;
+			if (get().loadState !== "ready") return "mascot.loadError" as const;
+			for (;;) {
+				const { prefs, revision } = get();
+				const next = change(prefs);
+				if (typeof next === "string") return next;
+				if (next === prefs) return;
+				try {
+					const result = await window.omp.prefs.saveOffice(revision, next);
+					if ("current" in result) {
+						receive(result.current);
+						continue;
+					}
+					if (result.revision > get().revision) set({ revision: result.revision, prefs: next });
+					return;
+				} catch {
+					return "mascot.saveError" as const;
+				}
 			}
-			set({ prefs: next });
 		});
 		writes = write.then(() => undefined);
 		return write;
@@ -254,15 +266,21 @@ export const useMascotStore = create<MascotStore>()((set, get) => {
 	return {
 		prefs: DEFAULT_PREFS,
 		loadState: "pending",
+		revision: -1,
+		connect: () => {
+			const unsubscribe = window.omp?.prefs?.onOfficeChanged?.(receive);
+			void get().hydrate();
+			return unsubscribe;
+		},
 		hydrate: () => {
 			if (get().loadState === "ready") return Promise.resolve();
 			if (loading) return loading;
+			set({ loadState: "pending" });
 			loading = Promise.resolve().then(async () => {
-				set({ loadState: "pending" });
 				try {
-					set({ prefs: readPrefs(await window.omp.prefs.get(PREFS_KEY)), loadState: "ready" });
+					receive(await window.omp.prefs.getOffice());
 				} catch {
-					set({ loadState: "failed" });
+					if (get().loadState !== "ready") set({ loadState: "failed" });
 				} finally {
 					loading = undefined;
 				}

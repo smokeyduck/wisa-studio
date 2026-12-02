@@ -2092,13 +2092,33 @@ function isLegacyBrowserCommand(command: AvailableCommand): boolean {
 	return command.source === "builtin" && command.name === "browser";
 }
 
+// Core runs on/off per session but does not advertise the grammar. The GUI
+// also supports the read-only status action from the command palette.
+const computerSubcommands = ["on", "off", "status"].map(name => ({ name }));
+
 /**
- * Slash commands the GUI runs itself. Keep native entry points discoverable
- * even before the sidecar's command list arrives, without replacing extensions.
+ * Keep native entry points and composer grammar discoverable even before
+ * the sidecar's command list arrives, without replacing extensions.
  */
 export function withGuiNativeCommands(commands: AvailableCommand[]): AvailableCommand[] {
-	const supported = commands.filter(command => !isLegacyBrowserCommand(command));
-	for (const name of ["goal", "phone", "tutorial", "customize-notch", "customize-plugin", "customize-agent-pack"]) {
+	const supported: AvailableCommand[] = [];
+	for (const command of commands) {
+		if (isLegacyBrowserCommand(command)) continue;
+		supported.push(
+			command.name === "computer" && command.source === "builtin" && !command.subcommands?.length
+				? { ...command, subcommands: computerSubcommands }
+				: command,
+		);
+	}
+	for (const name of [
+		"computer",
+		"goal",
+		"phone",
+		"tutorial",
+		"customize-notch",
+		"customize-plugin",
+		"customize-agent-pack",
+	]) {
 		if (
 			supported.some(
 				command => command.name === name || command.aliases?.some(alias => alias.toLowerCase() === name),
@@ -2109,7 +2129,8 @@ export function withGuiNativeCommands(commands: AvailableCommand[]): AvailableCo
 			name,
 			description: name === "tutorial" ? translate("tutorial.title") : translate(`cmd.${keyOf(name)}.desc`),
 			source: "builtin",
-			textModeExecutable: false,
+			textModeExecutable: name === "computer",
+			...(name === "computer" ? { allowArgs: true, subcommands: computerSubcommands } : {}),
 		});
 	}
 	return supported;

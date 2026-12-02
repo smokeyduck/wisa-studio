@@ -1021,7 +1021,7 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 	"compaction.thresholdPercent": {
 		label: "Umbral de compactación del contexto",
 		description:
-			"Umbral porcentual de mantenimiento del contexto; selecciona Predeterminado para usar el comportamiento anterior con alternativas de respaldo.",
+			"Umbral porcentual de compactación. Usa -2 para adaptarlo a la ventana del modelo o -1 para basarlo en la reserva.",
 	},
 	"compaction.thresholdTokens": {
 		label: "Límite de tokens para compactar el contexto",

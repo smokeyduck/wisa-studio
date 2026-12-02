@@ -683,7 +683,9 @@ export const zh: Record<string, string> = {
 	"contextStrategy.off": "已关闭自动压缩",
 	"contextStrategy.compactAt": "压缩阈值",
 	"contextStrategy.auto": "自动",
-	"contextStrategy.autoHint": "默认阈值为 20%。自动模式使用 Core 根据当前模型预留空间计算的阈值。",
+	"contextStrategy.reserve": "按预留空间",
+	"contextStrategy.autoHint":
+		"自动模式在模型窗口达到 100 万 token 时使用其 20% 作为阈值。更小的窗口使用 Core 的预留空间阈值。",
 	"contextStrategy.thresholdOverride":
 		"固定 token 上限或模型专用规则决定了此阈值。使用百分比预设前，请在「全部压缩设置」中修改。",
 	"contextStrategy.keepRecent": "保留最近",

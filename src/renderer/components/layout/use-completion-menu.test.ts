@@ -52,6 +52,12 @@ describe("slash regexes", () => {
 		const m = SLASH_ARG_RE.exec("/p4-case-rename foo");
 		expect([m?.[1], m?.[2]]).toEqual(["p4-case-rename", "foo"]);
 	});
+	it("distinguishes an exact command from an empty argument after a separator", () => {
+		expect(SLASH_ARG_RE.exec("/computer")?.slice(1)).toEqual(["computer", undefined]);
+		expect(SLASH_ARG_RE.exec("/computer ")?.slice(1)).toEqual(["computer", ""]);
+		expect(SLASH_ARG_RE.exec("/computer  of")?.slice(1)).toEqual(["computer", "of"]);
+		expect(SLASH_ARG_RE.exec("/computer\nstatus")).toBeNull();
+	});
 });
 
 describe("slashCommandItems", () => {

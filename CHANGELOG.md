@@ -25,6 +25,10 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Show readable keyboard shortcuts for macOS, Windows, and Linux in menus, tooltips, and shortcut settings.
 - Show when automatic model routing is choosing a model for a subtask and which model it selected. Credit Jev when it made the choice.
 - Turn on Office in Settings to show session mascots on tabs and open the live agent floor plan. Rearrange rooms, change colors or use your own floor plan image, and import, export or restore the default Office theme. Assign mascots to sessions and customize how each mascot moves.
+- Auto compaction defaults to 20% of the active model's context window from 1M tokens onward, without a fixed token limit. Smaller windows use the reserve-based threshold. Explicit thresholds still win.
+- Remove the 10% compaction preset from the quick menu without changing existing settings.
+- Keep Office visibility in sync across open windows so turning it off hides every tab mascot.
+- Show slash command options as soon as the full name is typed, including `/computer` before the first space.
 
 ## [1.1.15] - 2026-12-01
 

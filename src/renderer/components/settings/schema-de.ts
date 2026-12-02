@@ -1018,7 +1018,7 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 	"compaction.thresholdPercent": {
 		label: "Schwellenwert für die Kontextkomprimierung",
 		description:
-			"Schwellenwert für die Kontextpflege in Prozent. Wählen Sie „Standard“, um das bisherige Verhalten mit Ausweichmechanismus zu verwenden.",
+			"Prozentualer Schwellenwert für die Kontextkomprimierung. -2 passt ihn an das Modellfenster an, -1 nutzt die Reserve.",
 	},
 	"compaction.thresholdTokens": {
 		label: "Tokenlimit für die Kontextkomprimierung",

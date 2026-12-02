@@ -29,13 +29,16 @@ export const CONTEXT_SETTING_PATHS = {
 
 export const CONTEXT_SETTING_PATH_LIST: string[] = Object.values(CONTEXT_SETTING_PATHS);
 
+/** Core's adaptive threshold value; -1 still means the reserve-only policy. */
+export const ADAPTIVE_THRESHOLD_PERCENT = -2;
+
 export interface CompactionConfig {
 	enabled: boolean;
 	methodOrder: CompactionMethod[];
 	keepRecentTokens: number;
 	/** Experimental notes-backed context windows replace summary compression. */
 	notesBacked: boolean;
-	/** `-1` selects the reserve-based threshold, not a spending budget. */
+	/** A positive override, Auto (-2), or the reserve-only policy (-1). */
 	thresholdPercent: number;
 	thresholdTokens: number;
 	reserveTokens: number | undefined;
@@ -51,7 +54,7 @@ export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
 	methodOrder: ["remote", "snapcompact", "handoff", "shake", "soft"],
 	keepRecentTokens: 20_000,
 	notesBacked: false,
-	thresholdPercent: 20,
+	thresholdPercent: ADAPTIVE_THRESHOLD_PERCENT,
 	thresholdTokens: -1,
 	reserveTokens: undefined,
 	modelThresholds: {},
@@ -291,14 +294,18 @@ export function windowCompactionThreshold(
 			percent = Number.parseFloat(modelEntry);
 		}
 	}
-	if (fixed > 0 && fixed < window) return Math.min(window - 1, Math.max(1, fixed));
-	if (fixed > 0) base = window;
-	else if (percent > 0) return Math.floor(base * (Math.min(99, Math.max(1, percent)) / 100));
+	if (fixed > 0) {
+		if (fixed < window) return Math.min(window - 1, Math.max(1, fixed));
+		base = window;
+	} else if (percent > 0) return Math.floor(base * (Math.min(99, Math.max(1, percent)) / 100));
 	const proportional = Math.max(1, Math.floor(base * 0.15));
 	let reserve = Math.max(Math.floor(base * 0.15), config.reserveTokens ?? 16_384);
 	if ((config.reserveTokens === undefined && reserve >= base - proportional) || reserve >= base)
 		reserve = proportional;
-	return Math.max(0, Math.min(base - 1, base - reserve));
+	const budget = Math.max(0, Math.min(base - 1, base - reserve));
+	if (fixed > 0) return budget;
+	if (percent === ADAPTIVE_THRESHOLD_PERCENT && base >= 1_000_000) return Math.min(Math.floor(base / 5), budget);
+	return typeof modelEntry === "number" ? budget : Math.min(budget, 690_000);
 }
 
 // ── Reading settings ────────────────────────────────────────────────────────

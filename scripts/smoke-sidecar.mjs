@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 
 // `URL.pathname` keeps a leading slash on Windows (`/E:/…`), which `spawn`
 // rejects as a missing cwd — the probe would ENOENT on a healthy binary.
-const CLI = fileURLToPath(new URL("../../coding-agent/src/cli.ts", import.meta.url));
+const CLI = process.env.WISA_CORE_ROOT
+	? resolve(process.env.WISA_CORE_ROOT, "packages/coding-agent/src/cli.ts")
+	: fileURLToPath(new URL("../../coding-agent/src/cli.ts", import.meta.url));
 const WEDGE_MS = 6000;
 const HARD_TIMEOUT_MS = Number(process.env.OMP_SIDECAR_SMOKE_TIMEOUT_MS ?? 40_000);
 
@@ -35,7 +37,7 @@ await mkdir(childTmp);
 // Fixture project. Never run in the repo: an old binary would read its .omp/.claude.
 // Sentinels: legacy .omp compaction.enabled=true and thresholdPercent=75; ambient .claude showTokenUsage=true.
 // WISA project compaction.enabled=false, no threshold or display key. Expected: enabled=false
-// (WISA project loaded), thresholdPercent=20 and showTokenUsage=false (legacy sentinels ignored).
+// (WISA project loaded), thresholdPercent=-2 (Auto) and showTokenUsage=false (legacy sentinels ignored).
 const project = join(home, "project");
 await mkdir(join(project, ".omp"), { recursive: true });
 await mkdir(join(project, projectConfigDir), { recursive: true });
@@ -195,7 +197,7 @@ const initialReady = startChild();
 	const wisaProjectLoaded =
 		profile.success &&
 		profileValues["compaction.enabled"] === false &&
-		profileValues["compaction.thresholdPercent"] === 20 &&
+		profileValues["compaction.thresholdPercent"] === -2 &&
 		profileValues["display.showTokenUsage"] === false;
 	console.log(`project config loaded  ${wisaProjectLoaded ? "ok " : "ERR"}  values=${JSON.stringify(profileValues)}`);
 	const thresholdPath = "compaction.thresholdPercent";

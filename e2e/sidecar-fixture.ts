@@ -161,7 +161,7 @@ if (process.argv.includes("stats")) {
 		name: process.env.OMP_GUI_TEST_MODEL_NAME ?? "Local fixture",
 		provider: "fixture",
 		reasoning: true,
-		contextWindow: 128000,
+		contextWindow: Number(process.env.OMP_GUI_TEST_CONTEXT_WINDOW ?? 128_000),
 		maxTokens: 4096,
 		input: process.env.OMP_GUI_TEST_VISION === "1" ? ["text", "image"] : ["text"],
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -201,7 +201,11 @@ if (process.argv.includes("stats")) {
 			: [],
 		systemPrompt: [],
 		dumpTools: [],
-		contextUsage: { tokens: 74_800, contextWindow: 128_000, percent: 58 },
+		contextUsage: {
+			tokens: 74_800,
+			contextWindow: model.contextWindow,
+			percent: Math.floor((74_800 / model.contextWindow) * 100),
+		},
 		planModeEnabled: false,
 		agentsPaused: false,
 	};

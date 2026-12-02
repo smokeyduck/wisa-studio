@@ -3,10 +3,40 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { type ElectronApplication, _electron as electron } from "playwright";
+import { type ElectronApplication, _electron as electron, type Page } from "playwright";
 import { en } from "../src/renderer/locales/en";
 import { OFFICE_THEME_FILE_LIMIT } from "../src/shared/office-theme-file";
 import { appProfilePaths } from "../src/shared/profile-paths";
+
+function launchOfficeApp(profile: string, project: string) {
+	const env = {
+		...process.env,
+		WISA_PROFILE_ROOT: profile,
+		OMP_SIDECAR: "source",
+		OMP_SIDECAR_CLI: resolve("e2e/sidecar-fixture.ts"),
+		OMP_GUI_TEST_MODEL_ID: "claude-sonnet-4",
+		OMP_GUI_TEST_MODEL_NAME: "Fixture Sonnet",
+	};
+	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
+	return electron.launch({ args: [resolve("out/main/index.js"), "--disable-gpu", "--disable-webgl", project], env });
+}
+
+async function openOfficeSettings(page: Page) {
+	await page.locator("[data-sidebar-settings]").click();
+	await page
+		.locator('[data-tour="settings"]')
+		.getByRole("button", { name: en["settings.tabs.office"], exact: true })
+		.click();
+}
+
+async function disposeOfficeApp(profile: string, app?: ElectronApplication) {
+	if (app) {
+		const exited = once(app.process(), "exit");
+		await app.evaluate(({ app }) => app.exit(0));
+		await exited;
+	}
+	await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
 
 test("the offline agent company shares chat, activity and per-session mascots without WebGL", async () => {
 	const info = test.info();
@@ -21,19 +51,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 			prefsFile,
 			JSON.stringify({ language: "en", firstRunComplete: true, theme: "light", themeName: "light" }),
 		);
-		const env = {
-			...process.env,
-			WISA_PROFILE_ROOT: profile,
-			OMP_SIDECAR: "source",
-			OMP_SIDECAR_CLI: resolve("e2e/sidecar-fixture.ts"),
-			OMP_GUI_TEST_MODEL_ID: "claude-sonnet-4",
-			OMP_GUI_TEST_MODEL_NAME: "Fixture Sonnet",
-		};
-		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-		app = await electron.launch({
-			args: [resolve("out/main/index.js"), "--disable-gpu", "--disable-webgl", project],
-			env,
-		});
+		app = await launchOfficeApp(profile, project);
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on("pageerror", error => errors.push(error.message));
@@ -55,10 +73,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		const lighting = officeSettings.getByTestId("office-theme-lighting");
 		const apply = officeSettings.getByTestId("office-theme-save");
 		const reset = officeSettings.getByTestId("office-theme-reset");
-		const openSettings = async () => {
-			await page.locator("[data-sidebar-settings]").click();
-			await settings.getByRole("button", { name: en["settings.tabs.office"], exact: true }).click();
-		};
+		const openSettings = () => openOfficeSettings(page);
 		const closeSettings = async () => {
 			await page.keyboard.press("Escape");
 			await expect(settings).toHaveCount(0);
@@ -471,11 +486,67 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(office).toHaveCount(0);
 		expect(errors).toEqual([]);
 	} finally {
-		if (app) {
-			const exited = once(app.process(), "exit");
-			await app.evaluate(({ app }) => app.exit(0));
-			await exited;
-		}
-		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+		await disposeOfficeApp(profile, app);
+	}
+});
+
+test("turning off the Office hides mascots in both windows and survives later edits and reload", async () => {
+	const profile = await fs.mkdtemp(join(tmpdir(), "wisa-office-windows-"));
+	const project = join(profile, "project");
+	const { userData } = appProfilePaths(profile, false);
+	let running: ElectronApplication | undefined;
+	try {
+		await Promise.all([fs.mkdir(project), fs.mkdir(userData, { recursive: true })]);
+		await fs.writeFile(
+			join(userData, "prefs.json"),
+			JSON.stringify({ language: "en", firstRunComplete: true, mascots: { visible: true, motion: true } }),
+		);
+		const app = await launchOfficeApp(profile, project);
+		running = app;
+		const page = await app.firstWindow();
+		const isMain = (candidate: Page) => new URL(candidate.url()).pathname.endsWith("/renderer/index.html");
+		const perches = (window: Page) => window.locator(".omp-tab-mascot-perch");
+		const officeSwitch = (window: Page, name: string) =>
+			window.locator("[data-office-settings]").getByRole("switch", { name, exact: true });
+		await expect(perches(page).first()).toBeVisible();
+		await app.evaluate(({ Menu }) => {
+			const item = Menu.getApplicationMenu()
+				?.items.flatMap(menu => menu.submenu?.items ?? [])
+				.find(item => item.label === "New Window");
+			if (!item) throw new Error("New window menu item missing");
+			Reflect.apply(item.click, item, []);
+		});
+		await expect.poll(() => app.windows().filter(isMain).length).toBe(2);
+		const peer = app.windows().find(candidate => candidate !== page && isMain(candidate))!;
+		await expect(perches(peer).first()).toBeVisible();
+		await perches(peer).first().locator(".omp-tab-mascot").click();
+		const peerOffice = peer.getByRole("complementary", { name: en["mascot.office"] });
+		await expect(peerOffice).toBeVisible();
+
+		await openOfficeSettings(page);
+		const visibility = officeSwitch(page, en["mascot.visible"]);
+		await visibility.click();
+		await expect(visibility).toHaveAttribute("aria-checked", "false");
+		await expect(perches(page)).toHaveCount(0);
+		await expect(perches(peer)).toHaveCount(0);
+		await expect(peerOffice).toHaveCount(0);
+
+		await openOfficeSettings(peer);
+		const peerVisibility = officeSwitch(peer, en["mascot.visible"]);
+		const peerMotion = officeSwitch(peer, en["mascot.motion"]);
+		await expect(peerVisibility).toHaveAttribute("aria-checked", "false");
+		await peerMotion.click();
+		await expect(officeSwitch(page, en["mascot.motion"])).toHaveAttribute("aria-checked", "false");
+		await expect(perches(page)).toHaveCount(0);
+		await expect(perches(peer)).toHaveCount(0);
+
+		await peer.reload();
+		await openOfficeSettings(peer);
+		await expect(peerVisibility).toBeEnabled();
+		await expect(peerVisibility).toHaveAttribute("aria-checked", "false");
+		await expect(peerMotion).toHaveAttribute("aria-checked", "false");
+		await expect(perches(peer)).toHaveCount(0);
+	} finally {
+		await disposeOfficeApp(profile, running);
 	}
 });

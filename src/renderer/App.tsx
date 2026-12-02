@@ -264,7 +264,7 @@ function FocusedSessionEffects() {
 export function App() {
 	useEffect(connectFileDraftGuard, []);
 	useEffect(startWallpaperSync, []);
-	useEffect(() => void useMascotStore.getState().hydrate(), []);
+	useEffect(() => useMascotStore.getState().connect(), []);
 	useRpcEvents();
 	useExtensionUi();
 	// Session tabs: GET_TABS boot reconciliation + TAB_STATUS subscription.

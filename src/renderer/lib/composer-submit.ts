@@ -85,6 +85,14 @@ function findGuiOnlyBuiltin(message: string, commands: AvailableCommand[]): Avai
 		(name === "goal"
 			? matchingCommands.find(command => command.source && command.source !== "builtin")
 			: undefined) ?? matchingCommands[0];
+	if (
+		command?.name === "computer" &&
+		command.source === "builtin" &&
+		/^\/[a-z0-9-]+[ \t]+status$/i.test(message.trim())
+	) {
+		// Core handles session-scoped on/off, but status is a read-only GUI action.
+		return command;
+	}
 	if (name === "goal" && (!command?.source || command.source === "builtin")) {
 		const subcommand = /^\/goal\s+(\S+)/i.exec(message)?.[1];
 		// Preserve Core's explicitly executable management grammar. Prefer its
@@ -123,6 +131,10 @@ function runGuiOnlyBuiltin(message: string, commands: AvailableCommand[]): boole
 	if (!item) {
 		toast({ variant: "warning", message: translate("unavailable.tuiOnly") });
 		return false;
+	}
+	if (item.name === "computer" && item.affordance.kind === "submenu" && args?.toLowerCase() === "status") {
+		const status = item.affordance.items.find(candidate => candidate.name === "computer status");
+		if (status) return runGuiAffordance(status.affordance);
 	}
 	return runGuiAffordance(item.affordance, args);
 }

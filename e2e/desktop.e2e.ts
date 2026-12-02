@@ -266,6 +266,50 @@ test("long approval remains complete and Enter is neutral", async () => {
 	expect(errors).toEqual([]);
 });
 
+test("computer subcommand completion edits the draft without changing settings", async () => {
+	const composer = page.locator(".omp-composer-box textarea");
+	const choices = page.locator("button[data-menu-active]");
+	const option = (name: string) => choices.filter({ has: page.getByText(name, { exact: true }) });
+	const promptsBefore = (await recorded("prompt")).length;
+	const writesBefore = (await recorded("set_setting")).length;
+	const statusReads = async () =>
+		(await recorded("get_settings")).filter(entry => entry.paths?.includes("computer.enabled")).length;
+	const readsBefore = await statusReads();
+	try {
+		await composer.fill("");
+		await composer.pressSequentially("/computer");
+		for (const name of ["on", "off", "status"]) await expect(option(name)).toBeVisible();
+		await composer.press("ArrowDown");
+		await composer.press("Enter");
+		await expect(composer).toHaveValue("/computer off ");
+
+		await composer.fill("/computer ");
+		for (const name of ["on", "off", "status"]) await expect(option(name)).toBeVisible();
+		await composer.fill("/computer of");
+		await expect(choices).toHaveCount(1);
+		await option("off").click();
+		await expect(composer).toHaveValue("/computer off ");
+		expect(await statusReads()).toBe(readsBefore);
+
+		await composer.fill("/computer sta");
+		await expect(option("status")).toBeVisible();
+		await composer.fill("/computer status");
+		await expect(choices).toHaveCount(0);
+		await composer.press("Enter");
+		await expect.poll(statusReads).toBe(readsBefore + 1);
+		await expect(composer).toHaveValue("");
+		expect(await recorded("prompt")).toHaveLength(promptsBefore);
+		expect(await recorded("set_setting")).toHaveLength(writesBefore);
+
+		await composer.fill("/settings");
+		await expect(option("/settings")).toBeVisible();
+		await composer.fill("/settings ");
+		await expect(choices).toHaveCount(0);
+	} finally {
+		await composer.fill("");
+	}
+});
+
 test("Computer approval names the target and action and offers only a one-time decision", async () => {
 	await command("fixture computer approval");
 	const modal = page.getByRole("dialog");

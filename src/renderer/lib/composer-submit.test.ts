@@ -553,6 +553,36 @@ describe("planComposerSubmit GUI-only routing", () => {
 		expect(omp.rpc.guidedGoal).not.toHaveBeenCalled();
 	});
 
+	it.each(["on", "off"])("preserves session-scoped /computer %s in Core", async args => {
+		const omp = installMockOmp();
+		const message = `/computer ${args}`;
+		const submit = planComposerSubmit({
+			message,
+			images: [],
+			isStreaming: false,
+			mode: "prompt",
+			commands: [{ ...guiOnly("computer"), allowArgs: true, textModeExecutable: true }],
+		});
+		if (submit.kind !== "send") throw new Error("Core computer command was intercepted");
+		await submit.request();
+		expect(omp.rpc.prompt).toHaveBeenCalledWith(message, []);
+	});
+
+	it("does not intercept status for an extension alias named computer", async () => {
+		const omp = installMockOmp();
+		const message = "/computer status";
+		const submit = planComposerSubmit({
+			message,
+			images: [],
+			isStreaming: false,
+			mode: "prompt",
+			commands: [{ name: "custom", aliases: ["computer"], source: "extension", description: "Custom" }],
+		});
+		if (submit.kind !== "send") throw new Error("extension alias was intercepted");
+		await submit.request();
+		expect(omp.rpc.prompt).toHaveBeenCalledWith(message, []);
+	});
+
 	it("surfaces guided goal RPC refusals instead of sending raw goal text", async () => {
 		const omp = installMockOmp();
 		omp.rpc.guidedGoal.mockResolvedValueOnce({

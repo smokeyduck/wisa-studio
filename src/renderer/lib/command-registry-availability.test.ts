@@ -60,7 +60,7 @@ describe("chat-tab availability", () => {
 		expect(menuItem("security").affordance.kind).toBe("submenu");
 
 		seedTab("chat");
-		for (const name of ["plan", "security", "goal", "vibe", "tree"]) {
+		for (const name of ["plan", "security", "computer", "goal", "vibe", "tree"]) {
 			const affordance = menuItem(name).affordance;
 			if (affordance.kind !== "unavailable") throw new Error(`${name} is still executable in a chat tab`);
 			expect(affordance.reason, name).toBe(CHAT_REASON);
@@ -111,6 +111,26 @@ describe("native rows vs sidecar-advertised duplicates", () => {
 		const commands = withGuiNativeCommands([extension]);
 		expect(commands).toContain(extension);
 		expect(commands.some(command => command.name === "goal")).toBe(false);
+	});
+
+	it("completes Core's computer grammar without replacing its executable command or claiming an extension alias", () => {
+		const core: AvailableCommand = {
+			name: "computer",
+			source: "builtin",
+			description: "Toggle computer use for this session",
+			allowArgs: true,
+			textModeExecutable: true,
+		};
+		const commands = withGuiNativeCommands([core]).filter(command => command.name === "computer");
+		expect(commands).toEqual([{ ...core, subcommands: [{ name: "on" }, { name: "off" }, { name: "status" }] }]);
+
+		const extension: AvailableCommand = {
+			name: "custom",
+			source: "extension",
+			aliases: ["computer"],
+			description: "Custom",
+		};
+		expect(withGuiNativeCommands([extension]).some(command => command.name === "computer")).toBe(false);
 	});
 
 	it("keeps a terminal-only sidecar command visible but disabled", () => {

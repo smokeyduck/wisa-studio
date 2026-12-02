@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import type { IpcOfficePrefsSnapshot, IpcOfficePrefsWriteResult } from "../../shared/ipc-types";
 import type { MascotAnimation } from "../components/mascots/mascot-animation";
 import { DEFAULT_OFFICE_THEME } from "../components/mascots/office-theme";
 import { resolveMascot, useMascotStore } from "./mascots";
@@ -8,13 +9,15 @@ const MASCOT = { id: "custom:lynx", name: "Lynx", image: IMAGE };
 const ANIMATION: MascotAnimation = { idle: "sway", working: "bounce", waiting: "still", done: "pulse", speed: 1.5 };
 
 function installPrefs(initial?: unknown) {
-	let stored = initial;
-	const get = vi.fn(async (_key: string) => stored);
-	const set = vi.fn(async (_key: string, value: unknown) => {
-		stored = structuredClone(value);
+	let stored: IpcOfficePrefsSnapshot = { revision: 0, value: initial };
+	const commit = (value: unknown) => (stored = { revision: stored.revision + 1, value: structuredClone(value) });
+	const get = vi.fn(async () => stored);
+	const set = vi.fn(async (revision: number, value: unknown): Promise<IpcOfficePrefsWriteResult> => {
+		if (revision !== stored.revision) return { current: stored };
+		return { revision: commit(value).revision };
 	});
-	vi.stubGlobal("window", { omp: { prefs: { get, set } } });
-	return { get, set };
+	vi.stubGlobal("window", { omp: { prefs: { getOffice: get, saveOffice: set } } });
+	return { get, set, commit };
 }
 
 function freshRenderer() {
@@ -92,7 +95,7 @@ it("strips legacy rooms on read and write without losing mascot images, assignme
 	expect(resolveMascot(prefs, "roomOnly")).toEqual({ mascotId: "google", image: undefined });
 
 	await gallery.setAppearance({ motion: true });
-	expect(bridge.set).toHaveBeenLastCalledWith("mascots", { ...expected, motion: true });
+	expect((await bridge.get()).value).toEqual({ ...expected, motion: true });
 });
 
 it("drops invalid saved images and orphaned references without losing valid assignments", async () => {
@@ -161,13 +164,13 @@ it("deletes a mascot used by defaults and sessions without changing other assign
 
 it("applies edits queued during hydration to the saved library, not the startup defaults", async () => {
 	const bridge = installPrefs();
-	const disk = Promise.withResolvers<unknown>();
+	const disk = Promise.withResolvers<IpcOfficePrefsSnapshot>();
 	bridge.get.mockReturnValueOnce(disk.promise);
 	const gallery = useMascotStore.getState();
 	const hydration = gallery.hydrate();
 	const rename = gallery.renameMascot(MASCOT.id, "Bobcat");
 	const assign = gallery.setMascot(MASCOT.id, "session");
-	disk.resolve({ custom: [MASCOT], assignments: { session: { mascotId: "google" } } });
+	disk.resolve({ revision: 0, value: { custom: [MASCOT], assignments: { session: { mascotId: "google" } } } });
 	await Promise.all([hydration, rename, assign]);
 
 	const { prefs } = useMascotStore.getState();
@@ -188,6 +191,21 @@ it("keeps a mascot visible after a failed deletion and still saves the next edit
 	const { prefs } = useMascotStore.getState();
 	expect(prefs.visible).toBe(false);
 	expect(resolveMascot(prefs)).toEqual({ mascotId: MASCOT.id, image: IMAGE });
+});
+
+it("reapplies a mascot edit without undoing a newer Office change from another window", async () => {
+	const bridge = installPrefs({ visible: true, custom: [MASCOT] });
+	const gallery = useMascotStore.getState();
+	await gallery.hydrate();
+	bridge.commit({ visible: false, custom: [MASCOT], defaultMascotId: "google" });
+
+	expect(await gallery.renameMascot(MASCOT.id, "Bobcat")).toBeUndefined();
+	await freshRenderer().hydrate();
+	expect(useMascotStore.getState().prefs).toMatchObject({
+		visible: false,
+		defaultMascotId: "google",
+		custom: [{ ...MASCOT, name: "Bobcat" }],
+	});
 });
 
 it("rejects mislabeled SVG and oversized raster dimensions before handing the file to the decoder", async () => {

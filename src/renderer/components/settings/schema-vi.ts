@@ -994,7 +994,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"compaction.thresholdPercent": {
 		label: "Ngưỡng nén ngữ cảnh",
-		description: "Ngưỡng bảo trì ngữ cảnh theo phần trăm; chọn Default để dùng hành vi trước đây có dự phòng",
+		description: "Ngưỡng nén theo phần trăm. Dùng -2 để tự động theo cửa sổ mô hình, hoặc -1 để chừa phần dự phòng.",
 	},
 	"compaction.thresholdTokens": {
 		label: "Giới hạn token để nén ngữ cảnh",

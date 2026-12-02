@@ -20,6 +20,7 @@ export const CHAT_DEAD_COMMANDS: ReadonlySet<string> = new Set([
 	"modes",
 	"task",
 	"tan",
+	"computer",
 	"security",
 	"tree",
 	"git",
