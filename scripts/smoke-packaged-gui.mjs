@@ -2,6 +2,7 @@
 // Usage: node scripts/smoke-packaged-gui.mjs <packaged executable> [--upgrade-profile]
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -81,7 +82,6 @@ async function bounded(operation, milliseconds) {
 }
 
 let gui;
-let guiPage;
 let wrapper;
 let wrapperExit;
 let portableBrowser;
@@ -143,12 +143,11 @@ async function closeGui() {
 		return;
 	}
 	const owned = gui;
-	const ownedPage = guiPage;
-	guiPage = undefined;
 	gui = undefined;
 	if (!owned) return;
 	const quitEvents = [];
-	const output = readline(owned.process().stderr);
+	const child = owned.process();
+	const output = readline(child.stderr);
 	output.on("line", line => {
 		const event = /^WISA_QUIT_PROOF (before-quit|before-quit-prevented|window-close|window-closed|window-all-closed|will-quit|will-quit-prevented|quit|process-exit|uncaught)$/.exec(line)?.[1];
 		if (event) quitEvents.push(event);
@@ -170,17 +169,12 @@ async function closeGui() {
 			}),
 			5_000,
 		);
-		// Use the application's quit IPC so its quit latch runs normal sidecar teardown.
-		await bounded(
-			Promise.all([
-				owned.waitForEvent("close", { timeout: 15_000 }),
-				// The context can disappear before evaluate resolves; actual process exit is still required.
-				ownedPage
-					? ownedPage.evaluate(() => window.omp.app.quit()).catch(() => {})
-					: owned.evaluate(({ app }) => app.quit()).catch(() => {}),
-			]),
-			15_000,
-		);
+		// Playwright invokes Electron's normal quit guard and detaches its main-process inspector.
+		// The exit code also proves that the Windows launcher released the app process.
+		const exited = once(child, "exit");
+		const [[code, signal]] = await bounded(Promise.all([exited, owned.close()]), 15_000);
+		assert.equal(code, 0);
+		assert.equal(signal, null);
 	} catch {
 		cleanupFailed = true;
 		console.error(`Packaged GUI quit events: ${quitEvents.join(", ") || "none"}`);
@@ -248,8 +242,7 @@ async function launchGui() {
 			await gui.evaluate(({ app }, expected) => app.isPackaged && app.getPath("userData") === expected, userData),
 			true,
 		);
-		guiPage = await waitForMainPage(() => gui.windows());
-		page = guiPage;
+		page = await waitForMainPage(() => gui.windows());
 	}
 	stage = "own sidecar READY";
 	const readyDeadline = Date.now() + 90_000;
