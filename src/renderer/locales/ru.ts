@@ -3308,6 +3308,7 @@ export const ru: Record<string, string> = {
 	"chat.renderingDiagram": "Создание диаграммы…",
 	"chat.diagram": "Диаграмма",
 	"markdown.imageFailed": "Не удалось загрузить изображение",
+	"markdown.videoUnavailable": "Видео недоступно",
 	"markdown.remoteImage": "Удалённое изображение не загружено",
 	"markdown.remoteImageOpen": "Загрузить изображение",
 	"chat.quoteSelection": "Цитировать",

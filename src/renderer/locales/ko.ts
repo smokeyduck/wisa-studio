@@ -3277,6 +3277,7 @@ export const ko: Record<string, string> = {
 	"markdown.imageFailed": "이미지를 불러오지 못했습니다",
 	"markdown.remoteImage": "원격 이미지를 불러오지 않았습니다",
 	"markdown.remoteImageOpen": "이미지 불러오기",
+	"markdown.videoUnavailable": "동영상을 재생할 수 없습니다",
 	"chat.quoteSelection": "인용",
 	"chat.copyMessage": "메시지 텍스트 복사",
 	"chat.userMessage.expand": "펼치기",

@@ -3280,6 +3280,7 @@ export const vi: Record<string, string> = {
 	"chat.renderingDiagram": "Đang hiển thị sơ đồ…",
 	"chat.diagram": "Sơ đồ",
 	"markdown.imageFailed": "Không tải được ảnh",
+	"markdown.videoUnavailable": "Không phát được video",
 	"markdown.remoteImage": "Ảnh từ xa chưa được tải",
 	"markdown.remoteImageOpen": "Tải ảnh",
 	"chat.quoteSelection": "Trích dẫn",

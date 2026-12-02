@@ -583,6 +583,9 @@ const api: OmpApi = {
 			ipcRenderer.invoke(IPC_COMMANDS.FS_READ_PLAN, payload) as Promise<IpcFsReadPlanResult>,
 		readImage: (path: string, tabId?: string) =>
 			ipcRenderer.invoke(IPC_COMMANDS.FS_READ_IMAGE, { path, tabId }) as Promise<IpcFsReadImageResult>,
+		openVideo: (path: string, tabId?: string) =>
+			ipcRenderer.invoke(IPC_COMMANDS.FS_OPEN_VIDEO, { path, tabId }) as Promise<string | null>,
+		releaseVideo: (url: string) => ipcRenderer.invoke(IPC_COMMANDS.FS_RELEASE_VIDEO, url) as Promise<void>,
 		documentPreview: (path: string, thumbnail: boolean, tabId?: string) =>
 			ipcRenderer.invoke(IPC_COMMANDS.FS_DOCUMENT_PREVIEW, {
 				path,

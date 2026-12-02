@@ -342,6 +342,8 @@ export const IPC_COMMANDS = {
 	FS_READ_PLAN: "fs:read-plan",
 	/** Read an image file as a data URL for markdown <img> rendering (sniffed mime, size cap) */
 	FS_READ_IMAGE: "fs:read-image",
+	FS_OPEN_VIDEO: "fs:open-video",
+	FS_RELEASE_VIDEO: "fs:release-video",
 	FS_DOCUMENT_PREVIEW: "fs:document-preview",
 	/** A plugin's logo (its GitHub owner's avatar) as a data URL */
 	PLUGIN_LOGO: "plugin-catalog:logo",
@@ -1864,6 +1866,8 @@ export interface OmpApi {
 		read(path: string, maxBytes?: number, tabId?: string): Promise<IpcFsReadResult>;
 		readPlan(payload: IpcFsReadPlanPayload): Promise<IpcFsReadPlanResult>;
 		readImage(path: string, tabId?: string): Promise<IpcFsReadImageResult>;
+		openVideo(path: string, tabId?: string): Promise<string | null>;
+		releaseVideo(url: string): Promise<void>;
 		documentPreview(path: string, thumbnail: boolean, tabId?: string): Promise<DocumentPreviewResult>;
 	};
 	pluginCatalog: {

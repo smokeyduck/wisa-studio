@@ -38,7 +38,7 @@ import { remarkLatexMath } from "./remark-latex-math";
 
 interface MarkdownRendererProps {
 	content: string;
-	/** Local markdown files resolve relative image and link targets beside the file. */
+	/** Local markdown files resolve relative media and link targets beside the file. */
 	sourcePath?: string;
 	/**
 	 * Parse single-dollar inline math. User-authored prompts disable this so SQL
@@ -58,7 +58,7 @@ interface MarkdownRendererProps {
 	 * re-tokenize the whole fence on every frame.
 	 */
 	streaming?: boolean;
-	/** Do not load images embedded in an untrusted standalone report. */
+	/** Do not load media embedded in an untrusted standalone report. */
 	omitImages?: boolean;
 }
 
@@ -128,6 +128,7 @@ const SANITIZE_SCHEMA: SanitizeSchema = {
 		"sup",
 		"u",
 		"ul",
+		"video",
 		// Markdown/GFM block structure that must survive sanitation.
 		"h1",
 		"h2",
@@ -164,12 +165,13 @@ const SANITIZE_SCHEMA: SanitizeSchema = {
 		ol: ["start"],
 		td: ["align"],
 		th: ["align"],
+		video: ["src", "title"],
 	},
 	protocols: {
 		href: ["http", "https", "mailto", "file", "local", "artifact"],
 		// data: keeps inline base64 images; file: is resolved to a workspace /
 		// absolute read by the MarkdownImage component (protocol stripped).
-		src: ["http", "https", "data", "file"],
+		src: ["http", "https", "data", "file", "local", "artifact"],
 	},
 	// Unknown tags are replaced by their children; these hold code/resources,
 	// not prose, so drop their contents too.
@@ -191,12 +193,16 @@ const REHYPE_PLUGINS: Options["rehypePlugins"] = [
 	rehypeKatex,
 ];
 
-// react-markdown's defaultUrlTransform blanks data:/file: URLs even when the
-// sanitize schema allows them. Images need both (inline base64, local files
-// resolved via IPC), so let image-bearing protocols through for <img src> and
-// defer to the default everywhere else.
+const VIDEO_EXTENSION = /\.(?:mp4|webm)$/i;
+
+// Keep local addresses for the components that resolve them via IPC, never
+// the media scheme itself (markdown may not name an existing capability).
 const URL_TRANSFORM: NonNullable<Options["urlTransform"]> = (url, key, node) => {
 	if (key === "src" && node?.tagName === "img" && /^(data|blob|file):/i.test(url)) return url;
+	if (key === "src" && node?.tagName === "video" && /^file:\/\//i.test(url)) return url;
+	if (key === "src" && /^(?:local|artifact):\/\//i.test(url)) {
+		if (node?.tagName === "video" || (node?.tagName === "img" && VIDEO_EXTENSION.test(url))) return url;
+	}
 	if (key === "href" && node?.tagName === "a" && /^(?:file:|(?:local|artifact):\/\/)/i.test(url)) return url;
 	return defaultUrlTransform(url);
 };
@@ -652,12 +658,73 @@ function LocalMarkdownImage({ path: imagePath, alt, title }: { path: string; alt
 	);
 }
 
+function MarkdownVideoPlayer({ path, label, tabId }: { path: string; label: string; tabId: string | null }) {
+	const t = useT();
+	const [url, setUrl] = useState<string | null | undefined>(undefined);
+	useEffect(() => {
+		let cancelled = false;
+		let opened: string | null = null;
+		const { openVideo, releaseVideo } = window.omp.fs;
+		const release = (url: string) => void releaseVideo(url).catch(() => {});
+		openVideo(path, tabId ?? undefined).then(
+			result => {
+				if (cancelled) {
+					if (result) release(result);
+					return;
+				}
+				opened = result;
+				setUrl(result);
+			},
+			() => {
+				if (!cancelled) setUrl(null);
+			},
+		);
+		return () => {
+			cancelled = true;
+			if (opened) release(opened);
+		};
+	}, [path, tabId]);
+	if (!url) {
+		return (
+			<span title={url === null ? t("markdown.videoUnavailable") : undefined}>
+				<MarkdownImageFallback alt={label} path={path} />
+			</span>
+		);
+	}
+	return (
+		<video
+			src={url}
+			aria-label={label || path}
+			controls
+			playsInline
+			preload="metadata"
+			className={MARKDOWN_IMAGE_CLASS}
+			onError={() => setUrl(null)}
+		/>
+	);
+}
+
+function LocalMarkdownVideo({ path: source, label }: { path: string; label: string }) {
+	const path = useMarkdownFilePath(source);
+	const tabId = useRuntimeTabId();
+	return <MarkdownVideoPlayer key={`${tabId ?? ""}:${path}`} path={path} label={label} tabId={tabId} />;
+}
+
+function MarkdownVideo({ src, title }: ComponentPropsWithoutRef<"video">) {
+	const t = useT();
+	const path = src && filePathFromHref(src);
+	if (!path) return <MarkdownImageFallback alt={title || t("markdown.videoUnavailable")} />;
+	return <LocalMarkdownVideo path={path} label={title ?? ""} />;
+}
+
 function MarkdownImage({ src, alt, title, ...props }: ComponentPropsWithoutRef<"img">) {
 	const t = useT();
 	const classified = classifyImageSrc(typeof src === "string" ? src : undefined);
 	const altText = typeof alt === "string" ? alt : "";
 	if (classified.kind === "none") return <MarkdownImageFallback alt={altText} />;
 	if (classified.kind === "local") {
+		const videoPath = src && VIDEO_EXTENSION.test(classified.path) && filePathFromHref(src);
+		if (videoPath) return <LocalMarkdownVideo path={videoPath} label={altText} />;
 		return (
 			<LocalMarkdownImage
 				path={classified.path}
@@ -693,9 +760,10 @@ const COMPONENTS: Components = {
 	pre: Pre,
 	input: TaskCheckbox,
 	img: MarkdownImage,
+	video: MarkdownVideo,
 };
 
-const IMAGE_ELEMENTS = ["img"];
+const MEDIA_ELEMENTS = ["img", "video"];
 
 /**
  * Renders markdown content with GFM, a sanitized raw-HTML subset, KaTeX math,
@@ -718,7 +786,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 							remarkPlugins={singleDollarTextMath ? REMARK_PLUGINS : REMARK_PLUGINS_LITERAL_SINGLE_DOLLAR}
 							rehypePlugins={REHYPE_PLUGINS}
 							components={COMPONENTS}
-							disallowedElements={omitImages ? IMAGE_ELEMENTS : undefined}
+							disallowedElements={omitImages ? MEDIA_ELEMENTS : undefined}
 							urlTransform={URL_TRANSFORM}
 						>
 							{content}

@@ -3437,6 +3437,7 @@ export const en: Record<string, string> = {
 	"chat.renderingDiagram": "Rendering diagram…",
 	"chat.diagram": "Diagram",
 	"markdown.imageFailed": "Image failed to load",
+	"markdown.videoUnavailable": "Video is unavailable",
 	"markdown.remoteImage": "Remote image not loaded",
 	"markdown.remoteImageOpen": "Load image",
 	"chat.quoteSelection": "Quote",

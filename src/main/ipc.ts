@@ -93,6 +93,7 @@ import { readDocumentPreview } from "./document-preview";
 import { openInExternalEditor, openMacConfigEditor } from "./editor";
 import { hasUnsavedFileDrafts, setWindowFileDrafts } from "./file-draft-guard";
 import { readImageFile } from "./fs-image";
+import { VIDEO_SCHEME, VideoFiles } from "./fs-video";
 import { getMainLanguage, mainT } from "./i18n";
 import type { LogWatcher } from "./log-watcher";
 import type { MemoryWatcher } from "./memory-watcher";
@@ -139,6 +140,7 @@ import { resolveExistingPath, resolveWithin, toAbsolutePath } from "./workspace-
 protocol.registerSchemesAsPrivileged([
 	{ scheme: "wisa-wallpaper", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
 	{ scheme: "wisa-plugin", privileges: { standard: true, secure: true } },
+	{ scheme: VIDEO_SCHEME, privileges: { standard: true, secure: true, stream: true } },
 ]);
 
 export interface IpcDeps {
@@ -1790,6 +1792,51 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		} catch (err) {
 			return fail(err instanceof Error ? err.message : String(err));
 		}
+	});
+
+	const videos = new VideoFiles();
+	const videoOwners = new WeakMap<Electron.WebContents, AbortSignal>();
+	protocol.handle(VIDEO_SCHEME, request => videos.respond(request));
+	ipcMain.handle(IPC_COMMANDS.FS_OPEN_VIDEO, async (event, payload: { path: string; tabId?: string }) => {
+		const sender = event.sender;
+		const win = BrowserWindow.fromWebContents(sender);
+		if (!win || !windowManager.recordFor(win) || event.senderFrame !== sender.mainFrame) return null;
+		if (typeof payload?.path !== "string" || !payload.path) return null;
+		const { path: target, tabId } = payload;
+		if (tabId !== undefined && (typeof tabId !== "string" || !sidecarPool.sidecarForTab(win, tabId))) return null;
+
+		let owner = videoOwners.get(sender);
+		if (!owner) {
+			let controller = new AbortController();
+			owner = controller.signal;
+			videoOwners.set(sender, owner);
+			const revoke = () => {
+				controller.abort();
+				videos.releaseOwner(controller.signal);
+			};
+			const reset = () => {
+				revoke();
+				controller = new AbortController();
+				videoOwners.set(sender, controller.signal);
+			};
+			sender.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+				if (isMainFrame && !isSameDocument) reset();
+			});
+			sender.on("render-process-gone", reset);
+			sender.once("destroyed", revoke);
+		}
+
+		// Resolve against the same tab workspace and session outputs as fs:read-image.
+		try {
+			const absolute = await previewPathFor(deps, event, target, tabId);
+			return "path" in absolute ? await videos.open(absolute.path, owner) : null;
+		} catch {
+			return null;
+		}
+	});
+	ipcMain.handle(IPC_COMMANDS.FS_RELEASE_VIDEO, (event, url: unknown) => {
+		const owner = videoOwners.get(event.sender);
+		if (owner && event.senderFrame === event.sender.mainFrame && typeof url === "string") videos.release(url, owner);
 	});
 
 	ipcMain.handle(

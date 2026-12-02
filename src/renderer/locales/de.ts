@@ -3394,6 +3394,7 @@ export const de: Record<string, string> = {
 	"markdown.imageFailed": "Bild konnte nicht geladen werden",
 	"markdown.remoteImage": "Externes Bild nicht geladen",
 	"markdown.remoteImageOpen": "Bild laden",
+	"markdown.videoUnavailable": "Video ist nicht verfügbar",
 	"chat.quoteSelection": "Zitieren",
 	"chat.copyMessage": "Nachrichtentext kopieren",
 	"chat.userMessage.expand": "Aufklappen",

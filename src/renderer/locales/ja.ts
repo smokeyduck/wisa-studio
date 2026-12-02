@@ -3316,6 +3316,7 @@ export const ja: Record<string, string> = {
 	"markdown.imageFailed": "画像を読み込めませんでした",
 	"markdown.remoteImage": "リモート画像は未読み込みです",
 	"markdown.remoteImageOpen": "画像を読み込む",
+	"markdown.videoUnavailable": "動画を再生できません",
 	"chat.quoteSelection": "引用",
 	"chat.copyMessage": "メッセージのテキストをコピー",
 	"chat.userMessage.expand": "展開",

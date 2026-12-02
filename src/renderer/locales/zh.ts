@@ -3324,6 +3324,7 @@ export const zh: Record<string, string> = {
 	"chat.renderingDiagram": "正在渲染图表…",
 	"chat.diagram": "图表",
 	"markdown.imageFailed": "图片加载失败",
+	"markdown.videoUnavailable": "无法播放视频",
 	"markdown.remoteImage": "远程图片未加载",
 	"markdown.remoteImageOpen": "加载图片",
 	"chat.quoteSelection": "引用",

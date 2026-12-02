@@ -3329,6 +3329,7 @@ export const th: Record<string, string> = {
 	"chat.renderingDiagram": "กำลังเรนเดอร์ไดอะแกรม…",
 	"chat.diagram": "ไดอะแกรม",
 	"markdown.imageFailed": "โหลดรูปภาพไม่สำเร็จ",
+	"markdown.videoUnavailable": "ไม่สามารถเล่นวิดีโอได้",
 	"markdown.remoteImage": "ยังไม่ได้โหลดรูปภาพระยะไกล",
 	"markdown.remoteImageOpen": "โหลดรูปภาพ",
 	"chat.quoteSelection": "อ้างอิง",
