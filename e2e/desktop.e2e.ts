@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
+import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
 
 let app: ElectronApplication;
@@ -137,6 +138,37 @@ test("delegation opens a read-only chat and later reuse keeps the original row",
 	await dialog.screenshot({ path: "test-results/subagent-conversation.png", animations: "disabled" });
 	await dialog.getByRole("button", { name: "Close" }).click();
 	await expect(dialog).toHaveCount(0);
+});
+
+test("Jev model routing belongs to the delegated transcript card, not the composer", async () => {
+	const scroll = page.locator(".omp-transcript-scroll");
+	const cards = scroll.locator('[data-transcript-kind="subagent"] button[aria-haspopup="dialog"]');
+	const routed = cards.filter({ hasText: "Fixture routed review" });
+	const pinned = cards.filter({ hasText: "Fixture pinned review" });
+	const kept = cards.filter({ hasText: "Fixture default review" });
+	const composer = page.locator(".omp-composer-box");
+	const choosing = "Choosing a model…";
+	const selected = "Jev selected: Fixture review model";
+	const routingNotice = /Choosing a model…|Jev selected:|Automatic routing selected:|Kept the default model route/;
+	await command("fixture delegate with routing");
+	try {
+		await expect(routed.getByText(choosing, { exact: true })).toBeVisible();
+		await expect(kept.getByText(choosing, { exact: true })).toBeVisible();
+		await expect(pinned.getByText("- fixture/pinned-model", { exact: true })).toBeVisible();
+		await expect(pinned.getByText(routingNotice)).toHaveCount(0);
+		await expect(composer).toBeVisible();
+		await expect(composer.getByText(routingNotice)).toHaveCount(0);
+	} finally {
+		await page.evaluate(() => window.omp.rpc.setSetting("fixture.settleRouting", true));
+	}
+	await expect(scroll.getByText("Routing reviews complete.", { exact: true })).toBeVisible();
+	await expect(routed.getByText(selected, { exact: true })).toBeVisible();
+	await expect(routed.getByText("- fixture/retry-model", { exact: true })).toBeVisible();
+	await expect(kept.getByText("Kept the default model route", { exact: true })).toBeVisible();
+	await expect(scroll.getByText(choosing, { exact: true })).toHaveCount(0);
+	await expect(pinned).toBeVisible();
+	await expect(pinned.getByText(routingNotice)).toHaveCount(0);
+	await expect(composer.getByText(routingNotice)).toHaveCount(0);
 });
 
 test("shows the Handoff summary once without replaying the legacy command row", async () => {
@@ -277,6 +309,85 @@ test("voice and side question require an explicit start", async () => {
 	await expect(modal).toBeVisible();
 	expect(await recorded("btw")).toHaveLength(before);
 	await page.keyboard.press("Escape");
+});
+
+test("clicking outside Terminal closes it without stealing focus or reopening on the toggle", async () => {
+	const toggle = page.getByRole("button", { name: en["titlebar.togglePanel"], exact: true });
+	const inspector = page.locator(".omp-inspector");
+	const tab = (key: "terminal" | "diff") =>
+		inspector.getByRole("button", { name: en[`panel.tabs.${key}`], exact: true });
+	const composer = page.locator(".omp-composer-box textarea");
+	await toggle.click();
+	try {
+		await tab("terminal").click();
+		await expect(inspector.getByText(en["terminal.emptyTitle"], { exact: true })).toBeVisible();
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
+		await composer.click();
+		await expect(inspector).toHaveCount(0);
+		await expect(composer).toBeFocused();
+
+		await toggle.click();
+		await expect(tab("terminal")).toHaveAttribute("aria-pressed", "true");
+		await toggle.click();
+		await expect(inspector).toHaveCount(0);
+
+		await toggle.click();
+		await tab("diff").click();
+		await composer.click();
+		await expect(tab("diff")).toHaveAttribute("aria-pressed", "true");
+	} finally {
+		if ((await toggle.getAttribute("aria-pressed")) === "true") await toggle.click();
+	}
+});
+
+test("side questions show read-only tool progress and keep actions with the answer", async () => {
+	const title = (key: keyof typeof en) => ({ name: en[key], exact: true });
+	await page.getByRole("button", title("titlebar.togglePanel")).click();
+	const inspector = page.locator(".omp-inspector");
+	try {
+		await inspector.getByRole("button", title("panel.tabs.btw")).click();
+		const input = inspector.getByRole("textbox", title("btw.title"));
+		const history = inspector.getByRole("button", title("btw.history"));
+		await expect(history).toBeVisible();
+		const [outer, button] = await Promise.all([inspector.boundingBox(), history.boundingBox()]);
+		if (!outer || !button) throw new Error("The side question panel and History must be in view");
+		const rightInset = outer.x + outer.width - button.x - button.width;
+		expect(rightInset).toBeGreaterThanOrEqual(0);
+		expect(rightInset).toBeLessThan(16);
+
+		await input.fill("Find the workspace reference");
+		await input.press("Enter");
+		const search = inspector.locator('[data-btw-tool="web_search"]');
+		const read = inspector.locator('[data-btw-tool="read_workspace_file"]');
+		await expect(search).toBeVisible();
+		await expect(search).toHaveAttribute("data-btw-status", "running");
+		await expect(search).toContainText(en["btw.activityWebSearch"]);
+		await expect(inspector.getByText(en["btw.thinking"], { exact: true })).toHaveCount(0);
+		await expect(inspector.getByRole("button", title("btw.cancel"))).toBeVisible();
+		await page.evaluate(() => window.omp.rpc.setSetting("fixture.btwStep", "read"));
+		await expect(search).toHaveAttribute("data-btw-status", "complete");
+		await expect(read).toHaveAttribute("data-btw-status", "running");
+		await expect(read).toContainText(en["btw.activityReadFile"]);
+		await page.screenshot({ path: "test-results/btw-tools.png", scale: "css", animations: "disabled" });
+
+		const sentBefore = (await recorded("btw_inject")).length;
+		await page.evaluate(() => window.omp.rpc.setSetting("fixture.btwStep", "complete"));
+		const answer = inspector.locator("[data-btw-answer]");
+		await expect(answer.getByText("The project reference is fig-827.", { exact: true })).toBeVisible();
+		await expect(inspector.locator("[data-btw-activity]")).toHaveCount(0);
+		await expect(answer.getByRole("button", title("btw.copy"))).toBeVisible();
+		await expect(answer.getByRole("button", title("btw.branch"))).toBeEnabled();
+		const send = answer.getByRole("button", title("btw.injectSendQuestion"));
+		await expect(send).toBeVisible();
+		await page.screenshot({ path: "test-results/btw-answer.png", scale: "css", animations: "disabled" });
+		expect(await recorded("btw_inject")).toHaveLength(sentBefore);
+		await send.click();
+		await expect(answer.getByText(en["btw.injectSent"], { exact: true })).toBeVisible();
+		await expect(send).toHaveCount(0);
+		expect((await recorded("btw_inject")).slice(sentBefore)).toMatchObject([{ recordId: "btw-1" }]);
+	} finally {
+		await page.getByRole("button", title("titlebar.togglePanel")).click();
+	}
 });
 
 test("Escape cancels a settings edit without saving its abandoned value", async () => {

@@ -54,6 +54,7 @@ export type RpcHookInfo = Accepts<Gui.RpcHookInfo, Wire<Core.RpcHookInfo>>;
 export type RpcHooksResult = Accepts<Gui.RpcHooksResult, Wire<Core.RpcHooksResult>>;
 export type RpcLiveFrame = Accepts<Gui.RpcLiveFrame, Wire<Core.RpcLiveFrame>>;
 export type RpcDictationFrame = Accepts<Gui.RpcDictationFrame, Wire<Core.RpcHostDictationFrame>>;
+export type RpcBtwFrames = Accepts<Gui.RpcBtwFrame, Wire<Core.RpcBtwDeltaFrame | Core.RpcBtwRecordFrame>>;
 type VoiceSubmissionKind = "prompt" | "steer" | "follow_up";
 export type VoiceSubmission = Accepts<
 	Wire<Pick<Extract<Core.RpcCommand, { type: VoiceSubmissionKind }>, "voiceLanguage">>,

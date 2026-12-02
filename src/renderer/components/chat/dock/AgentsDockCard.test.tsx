@@ -173,6 +173,44 @@ describe("subagent history card", () => {
 		expect(card?.textContent).toContain("completed");
 	});
 
+	it("credits only the route that made the initial choice, even after a model fallback", async () => {
+		const previousCore = snap({
+			progress: progress({
+				resolvedModel: "fixture/original",
+				resolvedModelRoute: "Initial route selected by native Judge",
+			}),
+		});
+		useSubagentsStore.getState().setSnapshots([previousCore]);
+		await mount(<SubagentHistoryCard agentId="a1" full={false} onOpen={vi.fn()} />);
+		expect(containerText()).toContain("Automatic routing selected: fixture/original");
+		expect(containerText()).not.toContain("Jev selected:");
+
+		await act(async () => {
+			useSubagentsStore.getState().setSnapshots([
+				snap({
+					progress: progress({
+						resolvedModel: "fixture/fallback",
+						resolvedModelIsFallback: true,
+						modelRouting: { status: "selected", source: "jev", model: "fixture/original" },
+					}),
+				}),
+			]);
+		});
+		expect(containerText()).toContain("Jev selected: fixture/original");
+		expect(containerText()).toContain("fixture/fallback");
+	});
+
+	it("does not leave a model selection running on a cancelled card", async () => {
+		useSubagentsStore
+			.getState()
+			.setSnapshots([
+				snap({ status: "aborted", live: false, progress: progress({ modelRouting: { status: "selecting" } }) }),
+			]);
+		await mount(<SubagentHistoryCard agentId="a1" full={false} onOpen={vi.fn()} />);
+		expect(containerText()).toContain("cancelled");
+		expect(containerText()).not.toContain("Choosing a model…");
+	});
+
 	it("shows the reply acknowledgement once inside the task's existing facts card", async () => {
 		const agent = snap({
 			id: "CommunityPalettes",

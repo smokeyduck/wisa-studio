@@ -107,11 +107,22 @@ describe("BtwDialog", () => {
 		await frame({ type: "btw_delta", recordId: "topic-1", delta: "Because " });
 		await frame({ type: "btw_delta", recordId: "topic-1", delta: "reasons." });
 		expect(document.body.textContent).toContain("Because reasons.");
+		await frame({
+			type: "btw_record",
+			record: record({ activity: [{ tool: "web_search", status: "running" }], updatedAt: 2 }),
+		});
+		expect(document.querySelector("[data-btw-activity]")?.textContent).toContain(translate("btw.activityWebSearch"));
+		expect(document.body.textContent).toContain("Because reasons.");
 		// One question at a time: the ask button is replaced by stop while streaming.
 		expect(button(translate("btw.ask"))).toBeUndefined();
-		expect(button(translate("btw.branch"))?.disabled).toBe(true);
+		expect(button(translate("btw.branch"))).toBeUndefined();
+		expect(button(translate("btw.cancel"))).toBeDefined();
 
-		await frame({ type: "btw_record", record: record({ status: "complete", answer: "Because reasons." }) });
+		await frame({
+			type: "btw_record",
+			record: record({ status: "complete", answer: "Because reasons.", updatedAt: 3 }),
+		});
+		expect(document.querySelector("[data-btw-activity]")).toBeNull();
 		expect(button(translate("btw.cancel"))).toBeUndefined();
 		expect(button(translate("btw.branch"))?.disabled).toBe(false);
 	});
@@ -161,6 +172,10 @@ describe("BtwDialog", () => {
 			button(translate("btw.ask"))?.click();
 		});
 
+		await frame({
+			type: "btw_record",
+			record: record({ activity: [{ tool: "read_workspace_file", status: "running" }], updatedAt: 2 }),
+		});
 		const closeButton = [...document.querySelectorAll("button")].find(
 			node => node.getAttribute("aria-label") === translate("common.close"),
 		);
@@ -171,6 +186,9 @@ describe("BtwDialog", () => {
 		expect(useUiStore.getState().btwRequest).toBeNull();
 		expect(useUiStore.getState().panelTab).toBe("btw");
 		expect(useUiStore.getState().panelVisible).toBe(true);
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
+		await act(async () => useUiStore.getState().openBtw("another question"));
+		expect(document.querySelector('[role="dialog"] [data-btw-activity]')).toBeNull();
 		expect(command.mock.calls.map(([cmd]) => cmd)).not.toContainEqual({
 			type: "btw_cancel",
 			recordId: "topic-1",

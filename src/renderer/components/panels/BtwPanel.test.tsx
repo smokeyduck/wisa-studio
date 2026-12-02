@@ -303,15 +303,70 @@ describe("BtwPanel", () => {
 		expect(command.mock.calls.map(([cmd]) => cmd)).toContainEqual({ type: "btw_branch" });
 	});
 
-	it("appends streamed deltas to the selected running answer", async () => {
+	it("shows ordered tool progress instead of thinking, and clears it when the turn settles", async () => {
 		command.mockImplementationOnce(async () => ok("get_btw_history", { records: [record()] }));
-
 		await mount();
+		expect(document.body.textContent).toContain(translate("btw.thinking"));
+
+		const web = { tool: "web_search", status: "running", query: "private query" } as const;
 		await act(async () => {
+			useBtwStore.getState().applyFrame({ type: "btw_record", record: record({ activity: [web], updatedAt: 2 }) });
+		});
+		const activity = () => document.querySelector("[data-btw-activity]");
+		expect(activity()?.textContent).toContain(translate("btw.activityWebSearch"));
+		expect(activity()?.textContent).toContain(translate("btw.activityRunning"));
+		expect(document.body.textContent).not.toContain(translate("btw.thinking"));
+		expect(document.body.textContent).not.toContain("private query");
+
+		await act(async () => {
+			useBtwStore.getState().applyFrame({
+				type: "btw_record",
+				record: record({
+					activity: [
+						{ tool: "web_search", status: "complete" },
+						{ tool: "read_workspace_file", status: "error" },
+					],
+					updatedAt: 4,
+				}),
+			});
 			useBtwStore.getState().applyFrame({ type: "btw_delta", recordId: "topic-1", delta: "streaming text" });
 		});
-
+		const rows = Array.from(activity()?.querySelectorAll("li") ?? []);
+		expect(rows[0]?.textContent).toContain(translate("btw.activityWebSearch"));
+		expect(rows[0]?.textContent).toContain(translate("btw.activityComplete"));
+		expect(rows[1]?.textContent).toContain(translate("btw.activityReadFile"));
+		expect(rows[1]?.textContent).toContain(translate("btw.activityError"));
 		expect(document.body.textContent).toContain("streaming text");
+
+		await act(async () => {
+			useBtwStore.getState().applyFrame({
+				type: "btw_record",
+				record: record({ status: "complete", answer: "streaming text", updatedAt: 5 }),
+			});
+		});
+		expect(activity()).toBeNull();
+	});
+
+	it("copies the answer belonging to each turn and offers Branch only on the latest branchable turn", async () => {
+		const topic = record({
+			answer: "First answer",
+			status: "complete",
+			followUps: [{ question: "more?", answer: "Second answer", status: "complete", createdAt: 2, updatedAt: 3 }],
+		});
+		command.mockImplementationOnce(async () => ok("get_btw_history", { records: [topic] }));
+		const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+		vi.stubGlobal("navigator", { platform: "MacIntel", clipboard: { writeText } });
+		await mount();
+		await act(async () => useBtwStore.getState().applyFrame({ type: "btw_record", record: { ...topic } }));
+		const [first, second] = Array.from(
+			document.querySelectorAll("[data-btw-answer]"),
+			answer => Array.from(answer.querySelectorAll("button")) as unknown as TestElement[],
+		);
+		expect(first?.some(button => button.textContent === translate("btw.branch"))).toBe(false);
+		expect(second?.some(button => button.textContent === translate("btw.branch"))).toBe(true);
+		await click(first?.find(button => button.textContent === translate("btw.copy")));
+		await click(second?.find(button => button.textContent === translate("btw.copy")));
+		expect(writeText.mock.calls).toEqual([["First answer"], ["Second answer"]]);
 	});
 
 	it("sets a drafted steering prompt apart and sends it to the main session", async () => {
@@ -324,6 +379,7 @@ describe("BtwPanel", () => {
 		const block = document.querySelector("[data-btw-inject]") as unknown as TestElement | null;
 		expect(block?.textContent).toContain("Fix the failing build first.");
 		expect(document.body.textContent).not.toContain("<inject>");
+		expect(buttonWithText(translate("btw.injectSendQuestion"))).toBeUndefined();
 
 		await click(buttonWithText(translate("btw.injectSend")));
 		expect(command.mock.calls.map(([cmd]) => cmd)).toContainEqual({ type: "btw_inject", recordId: "topic-1" });
@@ -338,6 +394,26 @@ describe("BtwPanel", () => {
 		expect(buttonWithText(translate("btw.injectSend"))).toBeUndefined();
 	});
 
+	it("sends a completed turn's question only after pressing Send when there is no draft", async () => {
+		const completed = record({ answer: "A regular answer", status: "complete", inject: "ready" });
+		command.mockImplementationOnce(async () => ok("get_btw_history", { records: [completed] }));
+		await mount();
+		expect(document.body.textContent).not.toContain(translate("btw.injectLabel"));
+		expect(command.mock.calls.some(([cmd]) => cmd.type === "btw_inject")).toBe(false);
+		await click(buttonWithText(translate("btw.injectSendQuestion")));
+		expect(command.mock.calls.map(([cmd]) => cmd)).toContainEqual({ type: "btw_inject", recordId: "topic-1" });
+
+		await act(async () => {
+			useBtwStore.getState().applyFrame({ type: "btw_record", record: { ...completed, inject: "sending" } });
+		});
+		expect(buttonWithText(translate("btw.injectSending"))?.disabled).toBe(true);
+		await act(async () => {
+			useBtwStore.getState().applyFrame({ type: "btw_record", record: { ...completed, inject: "sent" } });
+		});
+		expect(document.body.textContent).toContain(translate("btw.injectSent"));
+		expect(buttonWithText(translate("btw.injectSendQuestion"))).toBeUndefined();
+	});
+
 	it("leaves an answer asked without the setting as plain text", async () => {
 		const answer = "Mentioning <inject>this</inject> in prose.";
 		command.mockImplementationOnce(async () =>
@@ -347,6 +423,7 @@ describe("BtwPanel", () => {
 		await mount();
 		expect(document.querySelector("[data-btw-inject]")).toBeNull();
 		expect(buttonWithText(translate("btw.injectSend"))).toBeUndefined();
+		expect(buttonWithText(translate("btw.injectSendQuestion"))).toBeUndefined();
 	});
 
 	it("stages clipboard images locally, removes individual previews, then sends text and remaining images", async () => {

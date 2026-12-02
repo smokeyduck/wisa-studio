@@ -7,7 +7,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	type BtwHistoryRecord,
-	getBtwCopyText,
 	getBtwLatestTurn,
 	getBtwTurns,
 	type RpcCommand,
@@ -108,6 +107,15 @@ describe("createBtwStore", () => {
 		expect(store.getState().records[0]?.answer).toBe("done");
 	});
 
+	it("does not offer branching for a completed answer without a main-session leaf", () => {
+		const store = createBtwStore();
+		store.getState().applyFrame({
+			type: "btw_record",
+			record: record({ status: "complete", answer: "done", leafId: null }),
+		});
+		expect(store.getState().branchableId).toBeNull();
+	});
+
 	it("makes a completed turn branchable and clears it on cancellation", async () => {
 		const command = transport(cmd => (cmd.type === "btw" ? ok("btw", { record: record() }) : ok(cmd.type)));
 		const store = createBtwStore(command);
@@ -121,6 +129,21 @@ describe("createBtwStore", () => {
 
 		store.getState().applyFrame({ type: "btw_record", record: record({ status: "cancelled" }) });
 		expect(store.getState().branchableId).toBeNull();
+	});
+
+	it("does not restore Branch when an older topic sends to the main session", () => {
+		const store = createBtwStore();
+		const first = record({ status: "complete", answer: "first", inject: "ready" });
+		const second = record({ id: "second-topic", createdAt: 2, updatedAt: 2 });
+		store.getState().applyFrame({ type: "btw_record", record: first });
+		store.getState().applyFrame({ type: "btw_record", record: second });
+		expect(store.getState().branchableId).toBeNull();
+		store.getState().applyFrame({
+			type: "btw_record",
+			record: { ...second, answer: "second", status: "complete", updatedAt: 3 },
+		});
+		store.getState().applyFrame({ type: "btw_record", record: { ...first, inject: "sent" } });
+		expect(store.getState().branchableId).toBe(second.id);
 	});
 
 	it("loads history newest-first and keeps a selection that still exists", async () => {
@@ -152,6 +175,47 @@ describe("createBtwStore", () => {
 		await store.getState().refresh();
 
 		expect(store.getState().records[0]?.answer).toBe("live");
+	});
+
+	it("keeps live tool progress and the streamed answer over slower ask and history snapshots", async () => {
+		const admission = Promise.withResolvers<RpcResponse>();
+		const history = Promise.withResolvers<RpcResponse>();
+		const store = createBtwStore(cmd => (cmd.type === "btw" ? admission.promise : history.promise));
+		const asked = store.getState().ask("why?");
+		const refreshed = store.getState().refresh();
+		const started = record({ activity: [{ tool: "web_search", status: "running" }], updatedAt: 2 });
+		const progressed = record({ activity: [{ tool: "web_search", status: "complete" }], updatedAt: 3 });
+
+		store.getState().applyFrame({ type: "btw_record", record: started });
+		store.getState().applyFrame({ type: "btw_delta", recordId: "topic-1", delta: "One result" });
+		store.getState().applyFrame({ type: "btw_record", record: progressed });
+		admission.resolve(ok("btw", { record: record() }));
+		history.resolve(ok("get_btw_history", { records: [started] }));
+		await Promise.all([asked, refreshed]);
+
+		expect(store.getState().records[0]).toEqual({ ...progressed, answer: "One result" });
+		const settled = record({ answer: "One result.", status: "complete", updatedAt: 4 });
+		store.getState().applyFrame({ type: "btw_record", record: settled });
+		store.getState().applyFrame({ type: "btw_record", record: progressed });
+		expect(store.getState().records[0]).toEqual(settled);
+
+		const followUp = { question: "more?", answer: "", status: "running", createdAt: 5, updatedAt: 5 } as const;
+		store.getState().applyFrame({ type: "btw_record", record: { ...settled, followUps: [followUp] } });
+		store.getState().applyFrame({ type: "btw_record", record: progressed });
+		expect(store.getState().records[0]?.activity).toBeUndefined();
+		expect(getBtwLatestTurn(store.getState().records[0]!)).toEqual(followUp);
+	});
+
+	it("keeps the sent state when a history response still shows the question as ready", async () => {
+		const ready = record({ status: "complete", answer: "done", inject: "ready" });
+		const history = Promise.withResolvers<RpcResponse>();
+		const store = createBtwStore(() => history.promise);
+		store.getState().applyFrame({ type: "btw_record", record: ready });
+		const refreshed = store.getState().refresh();
+		store.getState().applyFrame({ type: "btw_record", record: { ...ready, inject: "sent" } });
+		history.resolve(ok("get_btw_history", { records: [ready] }));
+		await refreshed;
+		expect(store.getState().records[0]?.inject).toBe("sent");
 	});
 
 	it("keeps a locally running topic that an older snapshot omits", async () => {
@@ -271,12 +335,15 @@ describe("createBtwStore", () => {
 	});
 
 	it("does not reselect a topic after starting a new question", async () => {
-		const command = transport(cmd => (cmd.type === "btw" ? ok("btw", { record: record() }) : ok(cmd.type)));
+		const command = transport(cmd =>
+			cmd.type === "btw" ? ok(cmd.type, { record: record() }) : ok(cmd.type, { records: [record()] }),
+		);
 		const store = createBtwStore(command);
 		await store.getState().ask("why?");
 		store.getState().select(null);
 
 		store.getState().applyFrame({ type: "btw_record", record: record({ answer: "more", updatedAt: 2 }) });
+		await store.getState().refresh();
 
 		expect(store.getState().selectedId).toBeNull();
 	});
@@ -317,7 +384,7 @@ describe("createBtwStore", () => {
 });
 
 describe("btw record helpers", () => {
-	it("lists the root turn before follow-ups and copies the latest nonblank answer", () => {
+	it("lists the root turn before follow-ups", () => {
 		const root = record({ answer: "first" });
 		const withFollowUps = record({
 			answer: "first",
@@ -329,7 +396,5 @@ describe("btw record helpers", () => {
 
 		expect(getBtwTurns(root).map(turn => turn.question)).toEqual(["why?"]);
 		expect(getBtwTurns(withFollowUps).map(turn => turn.question)).toEqual(["why?", "more", "even more"]);
-		expect(getBtwCopyText(withFollowUps)).toBe("second");
-		expect(getBtwCopyText(record({ answer: "   " }))).toBeUndefined();
 	});
 });

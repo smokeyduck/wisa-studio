@@ -6,6 +6,7 @@ import { cx } from "../../../lib/format";
 import { useT } from "../../../lib/i18n";
 import { useNowTick } from "../../../lib/now-tick";
 import { useSubagentsStore } from "../../../stores/subagents";
+import { ModelRoutingNote, modelRoutingForDisplay } from "../../agents/ModelRoutingNote";
 import { Badge, Modal } from "../../common";
 import { SubagentTranscript } from "../../panels/SubagentTranscript";
 import {
@@ -42,6 +43,14 @@ export const SubagentHistoryCard = memo(function SubagentHistoryCard({
 	const description = agent.description?.trim();
 	const detail = progressLine && progressLine !== title ? progressLine : description;
 	const facts = subagentFacts(agent, t("sessionInfo.tokens"));
+	const routing = modelRoutingForDisplay(
+		agent.progress?.modelRouting,
+		agent.progress?.resolvedModelRoute,
+		facts.model,
+		agent.progress?.resolvedModelIsFallback,
+	);
+	const showRouting = routing && (routing.status !== "selecting" || (meta.live && agent.live !== false));
+	const actualModel = routing?.status === "selected" && routing.model === facts.model ? undefined : facts.model;
 
 	return (
 		<div
@@ -70,11 +79,16 @@ export const SubagentHistoryCard = memo(function SubagentHistoryCard({
 					<span className="mt-1 flex min-w-0 items-center gap-1 text-omp-xxs text-(--omp-dim)">
 						<Bot className="shrink-0 text-(--omp-status-subagents)" size={10} />
 						<span className="shrink-0 tabular-nums">{facts.kind}</span>
-						{facts.model && <span className="min-w-0 truncate">- {facts.model}</span>}
+						{actualModel && <span className="min-w-0 truncate">- {actualModel}</span>}
 						{facts.usage && <span className="shrink-0 tabular-nums">- {facts.usage}</span>}
 						{elapsed !== null && <span className="ml-auto shrink-0 tabular-nums">{formatElapsed(elapsed)}</span>}
 						{reused && <span className="shrink-0">· {t("agents.dock.reused")}</span>}
 					</span>
+					{showRouting && (
+						<span className="mt-1 block">
+							<ModelRoutingNote routing={routing} />
+						</span>
+					)}
 					{replied && (
 						<span className="mt-1 block text-omp-xxs text-(--omp-muted)">{t("agents.dock.replied")}</span>
 					)}

@@ -33,7 +33,7 @@ export interface BtwStore {
 	ask: (question: string, recordId?: string, images?: ImageContent[]) => Promise<BtwHistoryRecord>;
 	cancel: (recordId: string) => Promise<void>;
 	branch: () => Promise<{ cancelled?: boolean }>;
-	/** Send topic `recordId`'s steering prompt to the main session; false when the session refused it. */
+	/** Send the topic's latest draft or question to the main session. */
 	inject: (recordId: string) => Promise<{ sent: boolean; reason?: string }>;
 	applyFrame: (frame: RpcBtwFrame) => void;
 	reset: () => void;
@@ -58,24 +58,28 @@ function upsertRecord(records: readonly BtwHistoryRecord[], record: BtwHistoryRe
 	return next;
 }
 
-/**
- * Reconcile a snapshot or a late `btw` response with the live record.
- * - A newer turn (follow-up) is authoritative even when the local turn is done.
- * - For the same turn, a terminal state beats a stale `running` snapshot, and
- *   while both are running the fresher answer keeps the tokens already streamed.
- */
-function mergeRecord(local: BtwHistoryRecord | undefined, incoming: BtwHistoryRecord): BtwHistoryRecord {
+/** Reconcile tool snapshots and command responses without dropping streamed text or tool progress. */
+function mergeRecord(local: BtwHistoryRecord | undefined, incoming: BtwHistoryRecord, live = false): BtwHistoryRecord {
 	if (!local) return incoming;
+	const turnDifference = (incoming.followUps?.length ?? 0) - (local.followUps?.length ?? 0);
+	if (turnDifference !== 0) return turnDifference > 0 ? incoming : local;
 	const localLatest = getBtwLatestTurn(local);
 	const incomingLatest = getBtwLatestTurn(incoming);
-	if (incomingLatest.createdAt !== localLatest.createdAt) {
-		return incomingLatest.createdAt > localLatest.createdAt ? incoming : local;
-	}
 	const localRunning = localLatest.status === "running";
 	const incomingRunning = incomingLatest.status === "running";
-	if (!localRunning && incomingRunning) return local;
-	if (localRunning && !incomingRunning) return incoming;
-	return localLatest.updatedAt > incomingLatest.updatedAt ? local : incoming;
+	if (localRunning !== incomingRunning) return incomingRunning ? local : incoming;
+	const newest = localLatest.updatedAt > incomingLatest.updatedAt ? local : incoming;
+	if (!localRunning) {
+		// The command snapshot can predate a live send-state update for this answer.
+		const inject = live ? newest.inject : (local.inject ?? newest.inject);
+		return newest.inject === inject ? newest : { ...newest, inject };
+	}
+	// Deltas do not carry timestamps. Keep the text we already streamed unless
+	// the snapshot extends it, leaving updatedAt for comparison of Core snapshots.
+	const answer = incomingLatest.answer.startsWith(localLatest.answer) ? incomingLatest.answer : localLatest.answer;
+	const activity = (newest.activity?.length ?? 0) < (local.activity?.length ?? 0) ? local.activity : newest.activity;
+	const merged = getBtwLatestTurn(newest).answer === answer ? newest : patchLatestTurn(newest, { answer });
+	return merged.activity === activity ? merged : { ...merged, activity };
 }
 
 const INITIAL = {
@@ -91,6 +95,7 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 	/** Invalidates stale `get_btw_history` responses inside this tab runtime. */
 	let refreshVersion = 0;
 	let sessionGeneration = 0;
+	let selectionCleared = false;
 	return createStore<BtwStore>()((set, get) => ({
 		...INITIAL,
 		refresh: async () => {
@@ -117,9 +122,11 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 						records: merged,
 						loading: false,
 						error: null,
-						selectedId: merged.some(record => record.id === state.selectedId)
-							? state.selectedId
-							: (merged[0]?.id ?? null),
+						selectedId: selectionCleared
+							? null
+							: merged.some(record => record.id === state.selectedId)
+								? state.selectedId
+								: (merged[0]?.id ?? null),
 						branchableId:
 							state.branchableId && merged.some(record => record.id === state.branchableId)
 								? state.branchableId
@@ -130,7 +137,10 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 				if (version === refreshVersion) set({ loading: false, error: describeError(cause) });
 			}
 		},
-		select: id => set({ selectedId: id }),
+		select: id => {
+			selectionCleared = id === null;
+			set({ selectedId: id });
+		},
 		ask: async (question, recordId, images) => {
 			if (get().pending) throw new Error("A side question is already starting");
 			const generation = sessionGeneration;
@@ -146,7 +156,8 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 				const record = (response.data as { record?: BtwHistoryRecord } | undefined)?.record;
 				if (!record) throw new Error("Malformed /btw response");
 				const existing = get().records.find(candidate => candidate.id === record.id);
-				const next = existing ? mergeRecord(existing, record) : record;
+				const next = mergeRecord(existing, record);
+				selectionCleared = false;
 				set(state => ({
 					records: upsertRecord(state.records, next),
 					selectedId: next.id,
@@ -190,10 +201,7 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 					const record = state.records[index]!;
 					const latest = getBtwLatestTurn(record);
 					if (latest.status !== "running") return state;
-					const patched = patchLatestTurn(record, {
-						answer: latest.answer + frame.delta,
-						updatedAt: Date.now(),
-					});
+					const patched = patchLatestTurn(record, { answer: latest.answer + frame.delta });
 					const records = state.records.slice();
 					records[index] = patched;
 					return { records };
@@ -201,16 +209,31 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 				return;
 			}
 			const record = frame.record;
-			const latest = getBtwLatestTurn(record);
-			set(state => ({
-				records: upsertRecord(state.records, record),
-				branchableId:
-					latest.status === "complete" ? record.id : state.branchableId === record.id ? null : state.branchableId,
-			}));
+			set(state => {
+				const existing = state.records.find(candidate => candidate.id === record.id);
+				const next = mergeRecord(existing, record, true);
+				if (next === existing) return state;
+				const latest = getBtwLatestTurn(next);
+				const sendUpdate =
+					existing &&
+					getBtwLatestTurn(existing).status === "complete" &&
+					latest.status === "complete" &&
+					(existing.followUps?.length ?? 0) === (next.followUps?.length ?? 0) &&
+					existing.inject !== next.inject;
+				return {
+					records: upsertRecord(state.records, next),
+					branchableId: sendUpdate
+						? state.branchableId
+						: latest.status === "complete" && next.leafId !== null
+							? next.id
+							: null,
+				};
+			});
 		},
 		reset: () => {
 			sessionGeneration += 1;
 			refreshVersion += 1;
+			selectionCleared = false;
 			set({ ...INITIAL });
 		},
 	}));

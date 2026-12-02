@@ -10,6 +10,7 @@ import type {
 	RpcLoopModeState,
 	RpcSecurityDashboardResult,
 	RpcSessionState,
+	SubagentProgressFrame,
 	SubagentSnapshot,
 	ToolCallContent,
 } from "../src/shared/rpc-types";
@@ -286,6 +287,7 @@ if (process.argv.includes("stats")) {
 	};
 	let holdSettings = false;
 	let releaseSettings: (() => void) | undefined;
+	let settleFixtureRouting: (() => void) | undefined;
 	let configWarnings: string[] = [];
 	const jevFixture = process.env.OMP_GUI_TEST_JEV === "1";
 	const browserOnboardingMarker = process.env.OMP_GUI_TEST_BROWSER_MODEL_MARKER;
@@ -540,6 +542,80 @@ if (process.argv.includes("stats")) {
 					write({ type: "model_changed" });
 					write({ type: "config_warnings_changed" });
 				}
+				if (command.path === "fixture.btwStep") {
+					const current = btwRecords[0];
+					if (current?.status === "running") {
+						const { activity: _activity, ...base } = current;
+						const updatedAt = Math.max(Date.now(), current.updatedAt + 1);
+						const next: BtwHistoryRecord =
+							command.value === "read"
+								? {
+										...base,
+										updatedAt,
+										activity: [
+											{ tool: "web_search", status: "complete" },
+											{ tool: "read_workspace_file", status: "running" },
+										],
+									}
+								: {
+										...base,
+										updatedAt,
+										answer: "The project reference is fig-827.",
+										status: "complete",
+										inject: "ready",
+									};
+						btwRecords[0] = next;
+						write({ type: "btw_record", record: next });
+					}
+				}
+				if (command.path === "fixture.settleRouting" && command.value === true) {
+					const settle = settleFixtureRouting;
+					settleFixtureRouting = undefined;
+					settle?.();
+				}
+				if (command.path === "fixture.officeTeam") {
+					const reused = command.value === "reuse";
+					for (let index = 0; index < (reused ? 1 : 8); index++) {
+						const id = `office-worker-${index}`;
+						const agent = index < 7 ? "builder" : "auditor";
+						const task = reused ? "Recheck the build" : `Team assignment ${index + 1}`;
+						const now = Date.now();
+						const slot = subagents.findIndex(worker => worker.id === id);
+						const progress = {
+							id,
+							index,
+							agent,
+							agentSource: "bundled",
+							task,
+							status: reused ? "running" : "completed",
+							resolvedModel: "fixture/gpt-5.1-codex",
+							recentTools: [],
+							recentOutput: [],
+							toolCount: 0,
+							requests: 1,
+							tokens: 0,
+							cost: 0,
+							durationMs: 0,
+						} satisfies SubagentProgressFrame["payload"]["progress"];
+						const payload = { index, agent, agentSource: progress.agentSource, task, progress };
+						subagents[slot === -1 ? subagents.length : slot] = {
+							...payload,
+							id,
+							status: progress.status,
+							spawnedAt: subagents[slot]?.spawnedAt ?? now,
+							lastUpdate: now,
+						};
+						write({ type: "subagent_progress", payload } satisfies SubagentProgressFrame);
+					}
+					state.todoPhases = [{ name: "Build", tasks: [{ content: "Review the build", status: "in_progress" }] }];
+					write({
+						type: "tool_execution_end",
+						toolCallId: "office-todo",
+						toolName: "todo",
+						isError: false,
+						result: { details: { phases: state.todoPhases } },
+					});
+				}
 				ok({ path: command.path, value: command.value });
 				break;
 			case "get_settings_schema":
@@ -714,21 +790,39 @@ if (process.argv.includes("stats")) {
 				break;
 			case "btw": {
 				const now = Date.now();
+				const withActivity = command.question === "Find the workspace reference" && !command.recordId;
 				const turn = {
 					question: command.question,
 					...(command.images?.length ? { images: command.images } : {}),
-					answer: "Local side answer",
-					status: "complete" as const,
+					answer: withActivity ? "" : "Local side answer",
+					status: withActivity ? ("running" as const) : ("complete" as const),
 					createdAt: now,
 					updatedAt: now,
 				};
 				const previous = btwRecords.find(record => record.id === command.recordId);
 				const record: BtwHistoryRecord = previous
 					? { ...previous, followUps: [...(previous.followUps ?? []), turn] }
-					: { ...turn, id: `btw-${btwRecords.length + 1}`, leafId: null };
+					: {
+							...turn,
+							id: `btw-${btwRecords.length + 1}`,
+							leafId: withActivity ? "parent-message" : null,
+							...(withActivity ? { activity: [{ tool: "web_search", status: "running" }] } : {}),
+						};
 				if (previous) btwRecords.splice(btwRecords.indexOf(previous), 1);
 				btwRecords.unshift(record);
 				ok({ record });
+				if (withActivity) write({ type: "btw_record", record });
+				break;
+			}
+			case "btw_inject": {
+				const index = btwRecords.findIndex(record => record.id === command.recordId);
+				const record = btwRecords[index];
+				if (record?.inject === "ready") {
+					const sent: BtwHistoryRecord = { ...record, inject: "sent" };
+					btwRecords[index] = sent;
+					write({ type: "btw_record", record: sent });
+				}
+				ok({ sent: record?.inject === "ready" || record?.inject === "sent" });
 				break;
 			}
 			case "get_btw_history":
@@ -1006,6 +1100,7 @@ if (process.argv.includes("stats")) {
 			case "abort":
 				if (streamTimer) clearInterval(streamTimer);
 				streamTimer = null;
+				settleFixtureRouting = undefined;
 				state.isStreaming = false;
 				ok();
 				write({ type: "agent_end", messages: [], isTerminal: true });
@@ -1287,6 +1382,103 @@ if (process.argv.includes("stats")) {
 					}
 					state.isStreaming = false;
 					write({ type: "agent_end", messages: [user, ...turn], isTerminal: true });
+				} else if (command.message === "fixture delegate with routing") {
+					const toolCallId = "fixture-routing-task";
+					const jobs: {
+						description: string;
+						model: string;
+						routing?: SubagentProgressFrame["payload"]["progress"]["modelRouting"];
+					}[] = [
+						{
+							description: "Fixture routed review",
+							model: "fixture/retry-model",
+							routing: { status: "selected", source: "jev", model: "Fixture review model" },
+						},
+						{ description: "Fixture pinned review", model: "fixture/pinned-model" },
+						{
+							description: "Fixture default review",
+							model: "fixture/default-model",
+							routing: { status: "kept" },
+						},
+					];
+					const spawnedAt = Date.now();
+					const taskCall: AgentMessage = {
+						role: "assistant",
+						stopReason: "toolUse",
+						timestamp: spawnedAt,
+						entryId: crypto.randomUUID(),
+						content: [{ type: "toolCall", id: toolCallId, name: "task", arguments: { agent: "scout" } }],
+					};
+					const firstSnapshot = subagents.length;
+					const publishProgress = (completed: boolean) => {
+						for (const [index, { description, model, routing }] of jobs.entries()) {
+							const modelRouting = routing && (completed ? routing : ({ status: "selecting" } as const));
+							const progress = {
+								id: `${toolCallId}-${index}`,
+								index,
+								agent: "scout",
+								agentSource: "bundled",
+								description,
+								task: description,
+								status: completed ? "completed" : routing ? "pending" : "running",
+								recentTools: [],
+								recentOutput: [],
+								toolCount: 0,
+								requests: completed ? 1 : 0,
+								tokens: 0,
+								cost: 0,
+								durationMs: 0,
+								...(modelRouting && { modelRouting }),
+								...((completed || !routing) && { resolvedModel: model }),
+							} satisfies SubagentProgressFrame["payload"]["progress"];
+							const payload = {
+								index,
+								agent: progress.agent,
+								agentSource: progress.agentSource,
+								task: progress.task,
+								parentToolCallId: toolCallId,
+								progress,
+							};
+							subagents[firstSnapshot + index] = {
+								...payload,
+								id: progress.id,
+								description,
+								status: progress.status,
+								spawnedAt,
+								lastUpdate: Date.now(),
+							};
+							write({
+								type: "subagent_progress",
+								payload,
+							} satisfies SubagentProgressFrame);
+						}
+					};
+					messages.push(taskCall);
+					write({ type: "message_end", message: taskCall });
+					publishProgress(false);
+					settleFixtureRouting = () => {
+						publishProgress(true);
+						const toolResult: AgentMessage = {
+							role: "toolResult",
+							toolCallId,
+							toolName: "task",
+							isError: false,
+							timestamp: Date.now(),
+							entryId: crypto.randomUUID(),
+						};
+						const answer: AgentMessage = {
+							role: "assistant",
+							stopReason: "stop",
+							timestamp: Date.now(),
+							entryId: crypto.randomUUID(),
+							content: [{ type: "text", text: "Routing reviews complete." }],
+						};
+						messages.push(toolResult, answer);
+						write({ type: "message_end", message: toolResult });
+						write({ type: "message_end", message: answer });
+						state.isStreaming = false;
+						write({ type: "agent_end", messages: [user, taskCall, toolResult, answer], isTerminal: true });
+					};
 				} else if (command.message === "fixture background cards") {
 					const deliveries: AgentMessage[] = [
 						{

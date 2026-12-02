@@ -859,7 +859,7 @@ export interface RpcTerminalSnapshot {
 /** One /btw turn (upstream wire shape: `session/btw-history`). */
 export interface BtwHistoryTurn {
 	question: string;
-	images?: ImageContent[];
+	images?: readonly ImageContent[];
 	answer: string;
 	status: "running" | "complete" | "cancelled" | "error" | "interrupted";
 	createdAt: number;
@@ -867,16 +867,23 @@ export interface BtwHistoryTurn {
 	error?: string;
 }
 
-/** Where a side answer's steering prompt stands (`btw.inject`); only this sidecar's answers can be sent. */
+/** Where sending a completed side turn to the main session stands (`btw.inject`). */
 export type BtwInjectState = "ready" | "sending" | "sent";
+
+export interface BtwActivity {
+	tool: "read_workspace_file" | "web_search";
+	status: "running" | "complete" | "error";
+}
 
 /** A side-question conversation: the root turn plus follow-up turns. */
 export interface BtwHistoryRecord extends BtwHistoryTurn {
 	id: string;
 	leafId: string | null;
 	followUps?: readonly BtwHistoryTurn[];
-	/** The latest turn's `<inject>` block: `ready` to send with `btw_inject`, `sending` or `sent`. */
+	/** Send the latest turn's `<inject>` draft, or its question, with `btw_inject`. */
 	inject?: BtwInjectState;
+	/** Tools used by the latest running turn, in execution order. */
+	activity?: readonly BtwActivity[];
 }
 
 /** An answer around its closed `<inject>` block (the agent's `splitBtwInject`). */
@@ -910,16 +917,6 @@ export function getBtwTurns(record: BtwHistoryRecord): readonly BtwHistoryTurn[]
 	return [record, ...(record.followUps ?? [])];
 }
 
-/** Copy the most recent nonblank answer, preserving its original whitespace. */
-export function getBtwCopyText(record: BtwHistoryRecord): string | undefined {
-	const followUps = record.followUps ?? [];
-	for (let index = followUps.length - 1; index >= 0; index--) {
-		const answer = followUps[index]!.answer;
-		if (answer.trim()) return answer;
-	}
-	return record.answer.trim() ? record.answer : undefined;
-}
-
 /** One stored credential selectable for /logout (upstream `logout-account-selector`). */
 export interface LogoutAccount {
 	credentialId: number;
@@ -937,7 +934,7 @@ export interface RpcBtwDeltaFrame {
 	delta: string;
 }
 
-/** Full record snapshot on every lifecycle change: started, complete, cancelled, error. */
+/** Full record snapshot on turn lifecycle and tool activity changes. */
 export interface RpcBtwRecordFrame {
 	type: "btw_record";
 	record: BtwHistoryRecord;
@@ -2093,6 +2090,11 @@ export interface RpcAgentDefinitionsResult {
 	agents: RpcAgentDefinitionInfo[];
 }
 
+export type SubagentModelRouting =
+	| { status: "selecting" }
+	| { status: "selected"; source: "jev" | "judge"; model: string }
+	| { status: "kept" };
+
 export interface AgentProgress {
 	index: number;
 	id: string;
@@ -2119,6 +2121,7 @@ export interface AgentProgress {
 	modelRole?: string;
 	resolvedModel?: string;
 	resolvedModelRoute?: string;
+	modelRouting?: SubagentModelRouting;
 	resolvedModelIsFallback?: boolean;
 	extractedToolData?: Record<string, unknown[]>;
 	retryState?: {

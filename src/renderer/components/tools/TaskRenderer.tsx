@@ -4,6 +4,7 @@ import { describeProviderError } from "../../lib/errors";
 import { basename, cx, formatDuration, formatTokens, headLines, resultText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useNowTick } from "../../lib/now-tick";
+import { ModelRoutingNote, modelRoutingForDisplay, NATIVE_JUDGE_ROUTE_NOTE } from "../agents/ModelRoutingNote";
 import { resultDetails } from "./result";
 import type { ToolRendererProps } from "./ToolCard";
 import {
@@ -105,12 +106,21 @@ function AgentStats({ stats }: { stats: StatOpts }) {
 					{model}
 				</span>
 			)}
-			{stats.resolvedModelRoute && (
+			{stats.resolvedModelRoute && stats.resolvedModelRoute !== NATIVE_JUDGE_ROUTE_NOTE && (
 				<span className="truncate" title={stats.resolvedModelRoute}>
 					{stats.resolvedModelRoute}
 				</span>
 			)}
 		</span>
+	);
+}
+
+function rowRouting(row: Record<string, unknown>) {
+	return modelRoutingForDisplay(
+		row.modelRouting,
+		asString(row.resolvedModelRoute),
+		asString(row.resolvedModel),
+		row.resolvedModelIsFallback === true,
 	);
 }
 
@@ -247,6 +257,7 @@ function ReviewBlock({ review }: { review: ReviewResult }) {
 interface TreeCtx {
 	seen: Set<object>;
 	now: number;
+	interrupted?: boolean;
 }
 
 /** A TaskToolDetails-shaped record carries a results and/or progress array. */
@@ -358,6 +369,7 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 	const yieldValue = asRecord(row.extractedToolData)?.yield;
 	const review = status === "completed" ? extractReviewResult(normalizeYieldData(yieldValue)) : undefined;
 	const nested = nestedSnapshots(row);
+	const routing = rowRouting(row);
 
 	const dotColor = running ? "var(--omp-accent)" : status === "completed" ? "var(--omp-success)" : "var(--omp-error)";
 	const nameColor = status === "completed" ? "text-[var(--omp-text)]" : "text-[var(--omp-accent)]";
@@ -400,7 +412,10 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 							contextTokens: asNumber(row.contextTokens),
 							contextWindow: asNumber(row.contextWindow),
 							cost: asNumber(row.cost),
-							resolvedModel: asString(row.resolvedModel),
+							resolvedModel:
+								routing?.status === "selected" && routing.model === row.resolvedModel
+									? undefined
+									: asString(row.resolvedModel),
 							resolvedModelRoute: asString(row.resolvedModelRoute),
 						}}
 					/>
@@ -414,6 +429,11 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 					</span>
 				)}
 			</div>
+			{routing && (routing.status !== "selecting" || (running && !ctx.interrupted)) && (
+				<div className="ps-3">
+					<ModelRoutingNote routing={routing} />
+				</div>
+			)}
 
 			{assignment && !(status === "running" && !description) && (
 				<div className="truncate pl-3 text-omp-xs text-[var(--omp-dim)]" title={assignment}>
@@ -510,6 +530,7 @@ function ResultAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; dep
 	const review = extractReviewResult(yieldItems);
 	const nested = nestedSnapshots(row);
 	const retryFailure = asRecord(row.retryFailure);
+	const routing = rowRouting(row);
 
 	const statusKey = aborted
 		? "cancelled"
@@ -569,7 +590,10 @@ function ResultAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; dep
 						contextTokens: asNumber(row.contextTokens),
 						contextWindow: asNumber(row.contextWindow),
 						cost: resultCost(row),
-						resolvedModel: asString(row.resolvedModel),
+						resolvedModel:
+							routing?.status === "selected" && routing.model === row.resolvedModel
+								? undefined
+								: asString(row.resolvedModel),
 						resolvedModelRoute: asString(row.resolvedModelRoute),
 					}}
 				/>
@@ -582,6 +606,11 @@ function ResultAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; dep
 					</span>
 				)}
 			</div>
+			{routing && routing.status !== "selecting" && (
+				<div className="ps-3">
+					<ModelRoutingNote routing={routing} />
+				</div>
+			)}
 
 			{assignment && (
 				<div className="truncate pl-3 text-omp-xs text-[var(--omp-dim)]" title={assignment}>
@@ -666,7 +695,7 @@ function ResultOutputPreview({ text }: { text: string }) {
 // ---------------------------------------------------------------------------
 
 /** Task (subagent spawn): agent badge, name, status, live agent tree. */
-export function TaskRenderer({ args, result, isError, isPartial, partialResult }: ToolRendererProps) {
+export function TaskRenderer({ args, result, isError, isPartial, partialResult, interrupted }: ToolRendererProps) {
 	const t = useT();
 	const agent = typeof args.agent === "string" ? args.agent : "task";
 	const name = typeof args.name === "string" ? args.name : null;
@@ -750,7 +779,7 @@ export function TaskRenderer({ args, result, isError, isPartial, partialResult }
 	summaryParts.push(<span key="duration">{formatDuration(totalDurationMs)}</span>);
 
 	// Cycle guard for nested task trees: one set per render pass, threaded down.
-	const ctx: TreeCtx = { seen: new Set<object>(), now };
+	const ctx: TreeCtx = { seen: new Set<object>(), now, interrupted };
 
 	const markerIndex = (() => {
 		const lines = text.split("\n");

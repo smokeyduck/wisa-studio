@@ -63,6 +63,7 @@ const EXPLICIT_TOOL_FLAGS: FlagDenylist = {
 	names: { "--tools": true, "--no-tools": true },
 	withValue: { "--tools": true },
 };
+const NO_TOOLS_FLAG: FlagDenylist = { names: { "--no-tools": true }, withValue: {} };
 
 /**
  * Budget for a warm spare's `switch_session` (gui#29). Loading a large
@@ -414,6 +415,8 @@ export class SidecarManager extends EventEmitter {
 		this.#allowsInteractiveHostTools = !!studioConfig && !runPolicy && !chat && !hasExplicitToolFlags;
 		// Work strips --tools, so the only explicit tool flag here can be --no-tools.
 		this.#terminalAgentTools = !work || !hasExplicitToolFlags;
+		const noTools =
+			hasExplicitToolFlags && (work || stripDenylistedFlags(userFlags, NO_TOOLS_FLAG).length !== userFlags.length);
 
 		// Source sidecar (monorepo dev): run the workspace coding-agent from
 		// source via bun so in-repo RPC fixes are live in the running GUI.
@@ -441,7 +444,7 @@ export class SidecarManager extends EventEmitter {
 					WISA_STUDIO_DEFAULTS: runPolicy ? "0" : "1",
 					WISA_RPC_HOST_MODE: runPolicy?.hostToolsOnly ? "host-tools-only" : work ? "work" : "",
 					WISA_RPC_INTERACTIVE_COMPUTER: this.#allowsInteractiveHostTools ? "1" : "0",
-					WISA_BTW_WORKSPACE_READ: !chat && !runPolicy?.hostToolsOnly ? "1" : "0",
+					WISA_BTW_WORKSPACE_READ: !chat && !runPolicy && !noTools ? "1" : "0",
 				},
 				cwd,
 			);

@@ -101,12 +101,18 @@ it("selects the Work host policy without changing Coding, Chat, or scheduled lau
 	expect(coding.allowsInteractiveHostTools).toBe(true);
 	fixture.prefs.set("launchProfiles", { [coding.cwd]: { tools: ["read"] }, [work.cwd]: { tools: ["bash", "write"] } });
 	coding.restart();
-	expect(launch()).toMatchObject({ args: [...baseArgs, "--tools", "read", ...overlay], computer: "0" });
+	expect(launch()).toMatchObject({ args: [...baseArgs, "--tools", "read", ...overlay], btw: "1", computer: "0" });
 	expect(coding.allowsInteractiveHostTools).toBe(false);
 
 	fixture.prefs.delete("launchProfiles");
 	chat.start();
-	expect(launch()).toEqual({ args: [...baseArgs, "--chat", ...overlay], mode: "", defaults: "1", btw: "0", computer: "0" });
+	expect(launch()).toEqual({
+		args: [...baseArgs, "--chat", ...overlay],
+		mode: "",
+		defaults: "1",
+		btw: "0",
+		computer: "0",
+	});
 	expect(chat.allowsInteractiveHostTools).toBe(false);
 
 	fixture.prefs.set("launchProfiles", { [work.cwd]: { tools: ["read"] } });
@@ -115,7 +121,7 @@ it("selects the Work host policy without changing Coding, Chat, or scheduled lau
 		args: [...baseArgs, "--no-tools", "--tools", "read", ...overlay],
 		mode: "",
 		defaults: "0",
-		btw: "1",
+		btw: "0",
 		computer: "0",
 	});
 	expect(scheduled.allowsInteractiveHostTools).toBe(false);
@@ -151,6 +157,7 @@ it("lets Work disable built-ins, the agent terminal tool, and interactive host t
 	sidecars.push(sidecar);
 	sidecar.start();
 	expect(fixture.spawn.mock.lastCall?.[1]).toEqual(["--mode", "rpc-ui", "--no-tools", "--config", "studio.yml"]);
+	expect(fixture.spawn.mock.lastCall?.[2].env.WISA_BTW_WORKSPACE_READ).toBe("0");
 	expect(sidecar.allowsInteractiveHostTools).toBe(false);
 	const ready = once(sidecar, "status");
 	stdout.write(`${JSON.stringify({

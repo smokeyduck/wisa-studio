@@ -22,6 +22,8 @@ for (const language of ["en", "vi"] as const) {
 						on: "Đang bật",
 						off: "Đang tắt",
 						details: "Kết nối và chi tiết",
+						auto: "Tự động",
+						manual: "Thủ công",
 						defaultRole: "Mô hình cho Mặc định",
 					}
 				: {
@@ -35,6 +37,8 @@ for (const language of ["en", "vi"] as const) {
 						on: "Jev routing enabled",
 						off: "Routing off",
 						details: "Connection & details",
+						auto: "Automatic",
+						manual: "Manual",
 						defaultRole: "Model for Default",
 					};
 		const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-jev-ui-"));
@@ -42,7 +46,10 @@ for (const language of ["en", "vi"] as const) {
 		const project = path.join(profile, "project");
 		await fs.mkdir(userData, { recursive: true });
 		await fs.mkdir(project);
-		await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language, firstRunComplete: true }));
+		await fs.writeFile(
+			path.join(userData, "prefs.json"),
+			JSON.stringify({ language, firstRunComplete: true, onboarding: { tutorialCompleted: { v1: true } } }),
+		);
 		const env = {
 			...process.env,
 			WISA_PROFILE_ROOT: profile,
@@ -62,7 +69,7 @@ for (const language of ["en", "vi"] as const) {
 			await expect
 				.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status)
 				.toBe("ready");
-			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 900));
+			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1536, 1088));
 			const initial = await page.evaluate(() => window.omp.rpc.getState());
 			const openRoles = async () => {
 				await page.locator("[data-command-center-entry]").click();
@@ -72,6 +79,22 @@ for (const language of ["en", "vi"] as const) {
 				await palette.locator('button[data-command-name="model-roles"]').click();
 			};
 			await openRoles();
+			const expectModeLabelsOnOneLine = async () => {
+				for (const label of [labels.auto, labels.manual]) {
+					await expect
+						.poll(() =>
+							page.getByRole("button", { name: label, exact: true }).evaluate(button => {
+								const range = document.createRange();
+								range.selectNodeContents(button);
+								const [text, extra] = range.getClientRects();
+								const bounds = button.getBoundingClientRect();
+								return !!text && !extra && text.left >= bounds.left && text.right <= bounds.right;
+							}),
+						)
+						.toBe(true);
+				}
+			};
+			await expectModeLabelsOnOneLine();
 			const section = page.getByRole("region", { name: "Jev · TypeSafe", exact: true });
 			await expect(section).toBeVisible();
 			await expect(section.getByRole("button", { name: labels.enable, exact: true })).toBeDisabled();
@@ -94,6 +117,7 @@ for (const language of ["en", "vi"] as const) {
 			);
 			await expect(section.getByText(labels.off, { exact: true })).toBeVisible();
 			await expect(details).not.toHaveAttribute("open");
+			await page.getByRole("button", { name: labels.manual, exact: true }).click();
 			if (language === "vi") {
 				for (const name of [
 					"Mặc định",
@@ -148,6 +172,7 @@ for (const language of ["en", "vi"] as const) {
 			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(760, 900));
 			const content = page.locator(".omp-docked-page-content");
 			await expect.poll(() => content.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+			await expectModeLabelsOnOneLine();
 			await page.screenshot({
 				path: `test-results/jev-${language}-narrow.png`,
 				scale: "css",

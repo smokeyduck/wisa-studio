@@ -1,11 +1,11 @@
 /** Session-scoped side questions, with a separate history picker and local image drafts. */
-import { GitBranch, History, Plus, X } from "lucide-react";
+import { History, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type BtwHistoryTurn, getBtwCopyText, getBtwLatestTurn, getBtwTurns } from "../../../shared/rpc-types";
+import { type BtwHistoryTurn, getBtwLatestTurn, getBtwTurns } from "../../../shared/rpc-types";
 import { hydrateSession, hydrateTabSession } from "../../hooks/use-rpc-events";
 import { modelProfile } from "../../lib/context-strategy";
 import { describeError } from "../../lib/errors";
-import { copyText, cx, formatClock } from "../../lib/format";
+import { cx, formatClock } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { MarkdownRenderer } from "../../lib/markdown";
 import { useBtwStore } from "../../stores/btw";
@@ -82,15 +82,14 @@ export function BtwPanel() {
 	const running = latest?.status === "running";
 	const runningRecord = records.find(candidate => getBtwLatestTurn(candidate).status === "running");
 	const busy = pending || runningRecord !== undefined;
-	const copyTextValue = record ? getBtwCopyText(record) : undefined;
-	const branchable = selectedId !== null && branchableId === selectedId && latest?.status === "complete";
+	const branchable = !busy && selectedId !== null && branchableId === selectedId && latest?.status === "complete";
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: re-pin the reader as the streaming answer grows while following.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-pin after changes to the selected thread's visible content.
 	useEffect(() => {
 		const element = threadRef.current;
-		if (!element || !running || !followRef.current) return;
+		if (!element || !followRef.current) return;
 		element.scrollTop = element.scrollHeight;
-	}, [running, latest?.answer]);
+	}, [record?.id, record?.activity, record?.inject, latest?.answer, latest?.status, latest?.createdAt, branchable]);
 
 	const newQuestion = (): void => {
 		followRef.current = true;
@@ -107,6 +106,7 @@ export function BtwPanel() {
 		}
 		const question = draft.trim() || t("btw.imageQuestion");
 		updateDraft(current => ({ ...current, error: null }));
+		followRef.current = true;
 		try {
 			await ask(question, selectedId ?? undefined, images.length ? images.map(image => image.content) : undefined);
 			updateDraft(current =>
@@ -114,7 +114,6 @@ export function BtwPanel() {
 					? { ...EMPTY_DRAFT, generation: current.generation + 1 }
 					: current,
 			);
-			followRef.current = true;
 		} catch (cause) {
 			updateDraft(current => ({ ...current, error: describeError(cause) }));
 		}
@@ -143,20 +142,6 @@ export function BtwPanel() {
 							: current.error,
 					},
 		);
-	};
-
-	const stop = (): void => {
-		if (!record) return;
-		void cancel(record.id).catch(() => {});
-	};
-
-	const copy = async (): Promise<void> => {
-		if (!copyTextValue) return;
-		if (!(await copyText(copyTextValue))) {
-			toast({ variant: "error", message: t("btw.copyFailed") });
-			return;
-		}
-		toast({ variant: "success", message: t("btw.copied") });
 	};
 
 	const branchIntoChat = async (): Promise<void> => {
@@ -190,7 +175,7 @@ export function BtwPanel() {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<div className="flex h-9 shrink-0 items-center gap-2 border-b border-(--omp-border-muted) px-2">
+			<div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-(--omp-border-muted) px-2">
 				<Button icon={<Plus size={14} />} onClick={newQuestion} size="sm" variant="ghost">
 					{t("btw.newQuestion")}
 				</Button>
@@ -274,6 +259,7 @@ export function BtwPanel() {
 				) : record ? (
 					<div className="space-y-5">
 						{getBtwTurns(record).map((turn, index, turns) => {
+							const isLatest = index === turns.length - 1;
 							const statusNote =
 								turn.status === "cancelled"
 									? t("btw.statusCancelled")
@@ -303,17 +289,14 @@ export function BtwPanel() {
 										</div>
 									</div>
 									<div className="flex flex-col items-start gap-1.5">
-										{turn.answer.trim() ? (
-											<BtwAnswer
-												answer={turn.answer}
-												inject={index === turns.length - 1 ? record.inject : undefined}
-												recordId={record.id}
-											/>
-										) : turn.status === "running" ? (
-											<div className="flex items-center gap-2 py-2 text-omp-sm text-(--omp-dim)">
-												<Spinner size="sm" /> {t("btw.thinking")}
-											</div>
-										) : null}
+										<BtwAnswer
+											turn={turn}
+											activity={isLatest ? record.activity : undefined}
+											inject={isLatest ? record.inject : undefined}
+											onBranch={isLatest && branchable ? () => void branchIntoChat() : undefined}
+											branching={branching}
+											recordId={record.id}
+										/>
 										{statusNote ? <div className="text-omp-xs text-(--omp-dim)">{statusNote}</div> : null}
 									</div>
 								</div>
@@ -323,41 +306,19 @@ export function BtwPanel() {
 				) : null}
 			</div>
 
-			{record ? (
-				<div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-(--omp-border-muted) px-3 py-2">
-					{running ? (
-						<Button onClick={stop} size="sm" variant="secondary">
-							{t("btw.cancel")}
-						</Button>
-					) : null}
-					<Button disabled={!copyTextValue} onClick={() => void copy()} size="sm" variant="secondary">
-						{t("btw.copy")}
-					</Button>
-					<Button
-						disabled={!branchable || branching}
-						onClick={() => void branchIntoChat()}
-						size="sm"
-						variant="secondary"
-					>
-						{branching ? <Spinner size="sm" /> : <GitBranch size={13} />}
-						{t("btw.branch")}
-					</Button>
-				</div>
-			) : null}
-
 			<div className="shrink-0 border-t border-(--omp-border-muted) p-2">
-				{busy && !running ? (
-					<div className="mb-1.5 flex items-center gap-2 text-omp-xs text-(--omp-dim)">
-						<span className="min-w-0 flex-1">{t("btw.busyHint")}</span>
-						<Button
-							onClick={() => {
-								if (runningRecord) void cancel(runningRecord.id).catch(() => {});
-							}}
-							size="sm"
-							variant="secondary"
-						>
-							{t("btw.cancel")}
-						</Button>
+				{runningRecord || (busy && !running) ? (
+					<div className="mb-1.5 flex items-center justify-end gap-2 text-omp-xs text-(--omp-dim)">
+						{!running ? <span className="min-w-0 flex-1">{t("btw.busyHint")}</span> : null}
+						{runningRecord ? (
+							<Button
+								onClick={() => void cancel(runningRecord.id).catch(() => {})}
+								size="sm"
+								variant="secondary"
+							>
+								{t("btw.cancel")}
+							</Button>
+						) : null}
 					</div>
 				) : null}
 				{askError ? (

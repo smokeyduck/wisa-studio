@@ -1,9 +1,8 @@
-import { GitBranch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getBtwLatestTurn } from "../../../shared/rpc-types";
 import { hydrateSession, hydrateTabSession } from "../../hooks/use-rpc-events";
 import { describeError } from "../../lib/errors";
-import { copyText, formatClock } from "../../lib/format";
+import { formatClock } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { MarkdownRenderer } from "../../lib/markdown";
 import { useBtwStore } from "../../stores/btw";
@@ -17,11 +16,14 @@ export function BtwDialog() {
 	const t = useT();
 	const tabId = useRuntimeTabId();
 	const generation = useRef(0);
+	const threadRef = useRef<HTMLDivElement>(null);
+	const followRef = useRef(true);
 	const [draft, setDraft] = useState("");
 	const question = useUiStore(state => state.btwRequest);
 	const close = useUiStore(state => state.closeBtw);
 	const records = useBtwStore(state => state.records);
 	const branchableId = useBtwStore(state => state.branchableId);
+	const refresh = useBtwStore(state => state.refresh);
 	const pending = useBtwStore(state => state.pending);
 	const ask = useBtwStore(state => state.ask);
 	const cancel = useBtwStore(state => state.cancel);
@@ -35,20 +37,27 @@ export function BtwDialog() {
 	const running = latest?.status === "running";
 	const runningRecord = records.find(candidate => getBtwLatestTurn(candidate).status === "running");
 	const busy = pending || runningRecord !== undefined;
+	const canBranch = !busy && recordId !== null && branchableId === recordId && latest?.status === "complete";
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a tab switch invalidates the local topic id even when the question string is unchanged.
 	useEffect(() => {
 		generation.current++;
+		followRef.current = true;
 		setRecordId(null);
 		setError(null);
 		setBranching(false);
 		setDraft(question ?? "");
 	}, [question, tabId]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: refresh the newly focused tab's store; the tab id is the trigger.
 	useEffect(() => {
-		void useBtwStore.getState().refresh();
-	}, [tabId]);
+		void refresh();
+	}, [refresh]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-pin after changes to the displayed turn.
+	useEffect(() => {
+		const element = threadRef.current;
+		if (element && followRef.current) element.scrollTop = element.scrollHeight;
+	}, [record?.id, record?.activity, record?.inject, latest?.answer, latest?.status, latest?.createdAt, canBranch]);
 
 	const closeDialog = (): void => {
 		// Closing is not a cancel: the answer keeps streaming into the sidebar's
@@ -61,6 +70,7 @@ export function BtwDialog() {
 	const askNow = async (): Promise<void> => {
 		if (!draft.trim() || busy) return;
 		const version = generation.current;
+		followRef.current = true;
 		setError(null);
 		try {
 			const started = await ask(draft.trim(), recordId ?? undefined);
@@ -72,21 +82,9 @@ export function BtwDialog() {
 		}
 	};
 
-	const answerText = latest?.answer ?? "";
-	const canBranch = recordId !== null && branchableId === recordId && latest?.status === "complete";
-
 	const stop = (): void => {
 		if (!recordId) return;
 		void cancel(recordId).catch(() => {});
-	};
-
-	const copyAnswer = async (): Promise<void> => {
-		if (!answerText.trim()) return;
-		if (!(await copyText(answerText))) {
-			toast({ variant: "error", message: t("btw.copyFailed") });
-			return;
-		}
-		toast({ variant: "success", message: t("btw.copied") });
 	};
 
 	const branchNow = async (): Promise<void> => {
@@ -122,7 +120,14 @@ export function BtwDialog() {
 	return (
 		<Modal onClose={closeDialog} open={question !== null} size="lg" title={t("btw.title")}>
 			<div className="flex max-h-[70vh] flex-col">
-				<div className="min-h-0 flex-1 overflow-y-auto pr-1">
+				<div
+					className="min-h-0 flex-1 overflow-y-auto pr-1"
+					onScroll={event => {
+						const element = event.currentTarget;
+						followRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
+					}}
+					ref={threadRef}
+				>
 					{pending && !record ? (
 						<div className="flex items-center justify-center gap-2 py-16 text-omp-md text-(--omp-dim)">
 							<Spinner size="sm" /> {t("btw.thinking")}
@@ -140,13 +145,14 @@ export function BtwDialog() {
 								<div className="text-omp-xs tabular-nums text-(--omp-dim)">{formatClock(latest.createdAt)}</div>
 							</div>
 							<div className="flex flex-col items-start gap-1.5">
-								{answerText ? (
-									<BtwAnswer answer={answerText} inject={record.inject} recordId={record.id} />
-								) : running ? (
-									<div className="flex items-center gap-2 py-3 text-omp-md text-(--omp-dim)">
-										<Spinner size="sm" /> {t("btw.thinking")}
-									</div>
-								) : null}
+								<BtwAnswer
+									turn={latest}
+									activity={record.activity}
+									inject={record.inject}
+									onBranch={canBranch ? () => void branchNow() : undefined}
+									branching={branching}
+									recordId={record.id}
+								/>
 								{statusNote ? <div className="text-omp-xs text-(--omp-dim)">{statusNote}</div> : null}
 							</div>
 						</div>
@@ -156,15 +162,15 @@ export function BtwDialog() {
 					{busy && !running ? (
 						<div className="mb-1.5 flex items-center gap-2 text-omp-xs text-(--omp-dim)">
 							<span className="min-w-0 flex-1">{t("btw.busyHint")}</span>
-							<Button
-								onClick={() => {
-									if (runningRecord) void cancel(runningRecord.id).catch(() => {});
-								}}
-								size="sm"
-								variant="secondary"
-							>
-								{t("btw.cancel")}
-							</Button>
+							{runningRecord ? (
+								<Button
+									onClick={() => void cancel(runningRecord.id).catch(() => {})}
+									size="sm"
+									variant="secondary"
+								>
+									{t("btw.cancel")}
+								</Button>
+							) : null}
 						</div>
 					) : null}
 					<TextArea
@@ -201,13 +207,6 @@ export function BtwDialog() {
 								{recordId ? t("btw.followUp") : t("btw.ask")}
 							</Button>
 						)}
-						<Button disabled={!answerText.trim()} onClick={() => void copyAnswer()} size="sm" variant="secondary">
-							{t("btw.copy")}
-						</Button>
-						<Button disabled={!canBranch || branching} onClick={() => void branchNow()} size="sm">
-							{branching ? <Spinner size="sm" /> : <GitBranch size={13} />}
-							{t("btw.branch")}
-						</Button>
 					</div>
 				</div>
 			</div>
