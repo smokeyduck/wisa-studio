@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { IpcTabWorktree, SessionKind } from "../shared/ipc-types";
 
 export const TAB_LAYOUT_VERSION = 1;
@@ -37,10 +38,53 @@ export interface PersistedTabLayout {
 	split?: PersistedTabGroup;
 }
 
+/** One durable checkpoint for all windows, independent of preference writes and quit hooks. */
+export class TabLayoutStore {
+	readonly #db: DatabaseSync;
+	readonly #load: StatementSync;
+	readonly #save: StatementSync;
+
+	constructor(path: string) {
+		const db = new DatabaseSync(path);
+		try {
+			// EXTRA syncs the rollback journal's directory at commit. fullfsync also
+			// flushes drive caches on macOS where SQLite's VFS supports it.
+			db.exec(`
+				PRAGMA journal_mode = DELETE;
+				PRAGMA synchronous = EXTRA;
+				PRAGMA fullfsync = ON;
+				CREATE TABLE IF NOT EXISTS checkpoint (id INTEGER PRIMARY KEY CHECK (id = 1), layout TEXT NOT NULL);
+			`);
+			this.#load = db.prepare("SELECT layout FROM checkpoint WHERE id = 1");
+			this.#save = db.prepare(`
+				INSERT INTO checkpoint (id, layout) VALUES (1, ?)
+				ON CONFLICT (id) DO UPDATE SET layout = excluded.layout WHERE checkpoint.layout <> excluded.layout
+			`);
+		} catch (error) {
+			db.close();
+			throw error;
+		}
+		this.#db = db;
+	}
+
+	read(): unknown {
+		const row = this.#load.get();
+		return row ? JSON.parse(row.layout as string) : undefined;
+	}
+
+	write(layouts: PersistedTabLayout[]): void {
+		this.#save.run(JSON.stringify(layouts));
+	}
+
+	close(): void {
+		this.#db.close();
+	}
+}
+
 export interface TabLayoutPathChecks {
 	directoryExists(path: string): boolean;
 	fileExists(path: string): boolean;
-	/** Conservative content probe used only to migrate pre-placeholder layouts. */
+	/** Distinguish disposable startup tabs from sessions whose transcript is already saved. */
 	sessionHasContent?(path: string): boolean;
 }
 
@@ -102,7 +146,7 @@ function parseWorktree(value: unknown): IpcTabWorktree | undefined {
 }
 
 /**
- * Validate the tab snapshot loaded from electron-store before it reaches a
+ * Validate the saved tab snapshot before it reaches a
  * sidecar. Missing workspaces are dropped; a deleted transcript becomes a
  * fresh tab at the same cwd instead of making the whole startup fail.
  */
@@ -138,7 +182,10 @@ export function sanitizePersistedTabLayout(
 			sourceIndex === 0 &&
 			kind === "chat" &&
 			(!sessionPath || paths.sessionHasContent?.(sessionPath) === false);
-		if (candidate.placeholder === true || legacyEmptyStartupChat) descriptor.placeholder = true;
+		const emptyPlaceholder =
+			candidate.placeholder === true && (!sessionPath || paths.sessionHasContent?.(sessionPath) === false);
+		if (emptyPlaceholder || legacyEmptyStartupChat) descriptor.placeholder = true;
+		else if (kind === "chat" && candidate.placeholder === false) descriptor.placeholder = false;
 		const title = nonEmptyString(candidate.title);
 		if (title) descriptor.title = title.slice(0, MAX_PERSISTED_TITLE);
 		retained.push({ descriptor, sourceIndex });

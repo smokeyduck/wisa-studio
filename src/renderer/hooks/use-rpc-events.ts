@@ -36,7 +36,7 @@ import {
 	type SessionInfoUpdateFrame,
 	type SubagentFrame,
 } from "../../shared/rpc-types";
-import { describeError, describeProviderError } from "../lib/errors";
+import { describeProviderError } from "../lib/errors";
 import { isLegacyCompactionSuccess } from "../lib/event-parser";
 import { formatClock } from "../lib/format";
 import { translate } from "../lib/i18n";
@@ -821,18 +821,6 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 					try {
 						const runtime = sessionRuntime(statusTabId);
 						const command = runtime?.command ?? activeTabCommand;
-						// Open an explicitly requested session before reading its first snapshot.
-						const pending = isFocused() ? await window.omp.sessions.consumePendingOpen() : null;
-						if (disposed || booting.get(statusTabId) !== boot) return;
-						if (pending) {
-							const sw = await command({ type: "switch_session", sessionPath: pending });
-							if (!sw.success) {
-								useToastStore.getState().push({
-									variant: "error",
-									message: translate("events.sessionOpenFailed", { error: describeError(sw.error) }),
-								});
-							}
-						}
 						const eventVersion = sessionRuntimeStore<SessionStore>(statusTabId, "session")?.getState()
 							.eventVersion;
 						const generation = runtime?.sessionGeneration;

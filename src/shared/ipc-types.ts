@@ -363,8 +363,6 @@ export const IPC_COMMANDS = {
 	SKILLS_COMMUNITY_INSTALL: "skills-community:install",
 	/** Open a session (or a fresh window) in a new parallel window with its own sidecar */
 	SESSION_OPEN_NEW_WINDOW: "session:open-new-window",
-	/** Fresh window pulls the session it was opened for (one-shot) */
-	SESSION_CONSUME_PENDING: "session:consume-pending",
 	/** Spawn a tab (own sidecar) bound to the calling window */
 	SPAWN_TAB: "tab:spawn",
 	/** Close a tab: release its sidecar; last tab leaves the window tab-less */
@@ -1724,8 +1722,6 @@ export interface OmpApi {
 		 * call resolves true — the session is foregrounded either way.
 		 */
 		openInNewWindow(payload: IpcSessionOpenNewWindowPayload): Promise<boolean>;
-		/** One-shot: the session this window was opened to display, if any. */
-		consumePendingOpen(): Promise<string | null>;
 	};
 	tabs: {
 		/** The calling window's tabs in acquisition order (boot reconciliation). */

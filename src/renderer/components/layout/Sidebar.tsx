@@ -380,8 +380,7 @@ export function Sidebar() {
 	}, [toolIndexOpen, closeToolIndex]);
 	const draggedWorkspace = useRef<string | null>(null);
 	const [dropTarget, setDropTarget] = useState<{ cwd: string; side: DropSide } | null>(null);
-	const sessionLastUsed = useSidebarPrefs(s => s.sessionLastUsed);
-	const touchSession = useSidebarPrefs(s => s.touchSession);
+	const touchWorkspace = useSidebarPrefs(s => s.touchWorkspace);
 	const renameRef = useRef<HTMLInputElement>(null);
 	const {
 		sessions: sessionFiles,
@@ -415,10 +414,6 @@ export function Sidebar() {
 	const pendingTaskReviews = useSchedulerStore(state => state.snapshot?.reviewCount ?? 0);
 	const unreadNotices = useUnreadNoticeCount();
 
-	const recencyForSession = useCallback(
-		(session: SessionInfo) => sessionLastUsed[session.path] ?? modifiedAt(session),
-		[sessionLastUsed],
-	);
 	// A child session follows its root's project or projectless group and
 	// goes into Archived with an archived ancestor. Archiving a session takes its
 	// family along instead of leaving the children behind as top-level rows.
@@ -513,9 +508,9 @@ export function Sidebar() {
 			projectSessions,
 			workSessions,
 			projectlessSessions,
-			archivedSessions: archivedSessions.sort((a, b) => recencyForSession(b) - recencyForSession(a)),
+			archivedSessions: archivedSessions.sort((a, b) => modifiedAt(b) - modifiedAt(a)),
 		};
-	}, [sessions, defaultWorkspace, familyRoot, isArchived, recencyForSession]);
+	}, [sessions, defaultWorkspace, familyRoot, isArchived]);
 
 	/** An archived session belongs to the lane that would have listed it. */
 	const inLane = useMemo(
@@ -548,7 +543,7 @@ export function Sidebar() {
 				const aPinned = pinnedSessions.includes(a.path) ? 0 : 1;
 				const bPinned = pinnedSessions.includes(b.path) ? 0 : 1;
 				if (aPinned !== bPinned) return aPinned - bPinned;
-				return recencyForSession(b) - recencyForSession(a);
+				return modifiedAt(b) - modifiedAt(a);
 			}),
 		}));
 		const positions = new Map(workspaceOrder.map((path, index) => [path, index]));
@@ -569,7 +564,6 @@ export function Sidebar() {
 		projectSessions,
 		pinnedSessions,
 		registeredWorkspaces,
-		recencyForSession,
 		workspaceOrder,
 	]);
 	function isCollapsedGroup(groupCwd: string): boolean {
@@ -600,7 +594,7 @@ export function Sidebar() {
 		const expanded = expandedLists.includes(listId);
 		const { roots, byPath, hidden } = previewSessionForest(buildSessionTree(list), {
 			pinned: session => pinnedSessions.includes(session.path),
-			recency: recencyForSession,
+			recency: modifiedAt,
 			essential: session => isOnScreen(session) || session.id === switchPendingTo,
 			partnerPath: path => {
 				const pair = sessionPairs.get(path);
@@ -784,7 +778,7 @@ export function Sidebar() {
 			toast({ variant: "error", message: t("sidebar.newWindowFailed") });
 			return;
 		}
-		touchSession(session.path, session.kind === "chat" ? undefined : session.cwd);
+		if (session.kind !== "chat") touchWorkspace(session.cwd);
 	};
 
 	const startRename = (session: SessionInfo) => {
@@ -1055,8 +1049,8 @@ export function Sidebar() {
 			!showTime || (signalColor !== "var(--omp-dim)" && (tabSignal !== null || session.status !== "complete"));
 		const renaming = renamingSessionPath === session.path;
 		const pinned = pinnedSessions.includes(session.path);
-		const recency = showTime ? recencyForSession(session) : 0;
-		const modified = recency > 0 ? new Date(recency).toISOString() : null;
+		const timestamp = showTime ? modifiedAt(session) : 0;
+		const modified = timestamp > 0 ? new Date(timestamp).toISOString() : null;
 		const selected = selection?.has(session.path) === true;
 		const menuOpen = sessionMenu?.session.path === session.path;
 		const SelectIcon = selected ? SquareCheck : Square;
@@ -1389,7 +1383,7 @@ export function Sidebar() {
 					<Pin size={12} strokeWidth={1.5} className="shrink-0 text-(--omp-muted)" aria-label={t("sidebar.pinned")} />
 				)}
 			</button>
-			{actions && <span className="omp-sidebar-row-end ms-1">{actions}</span>}
+			{actions}
 		</div>
 	);
 
@@ -1845,22 +1839,33 @@ export function Sidebar() {
 										reorderable: groups.length > 1 && !selecting,
 										onContextMenu: event => setGroupMenu({ anchor: anchorFromEvent(event), group }),
 										actions: (
-											<button
-												type="button"
-												title={t("sidebar.groupMenu")}
-												aria-label={t("sidebar.groupMenu")}
-												aria-haspopup="menu"
-												aria-expanded={menuOpen}
-												className={cx(rowActionButton, "omp-sidebar-row-menu")}
-												onClick={event => {
-													const rect = event.currentTarget.getBoundingClientRect();
-													setGroupMenu(
-														menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group },
-													);
-												}}
-											>
-												<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
-											</button>
+											<span className="ms-1 flex shrink-0 items-center gap-0.5">
+												<button
+													type="button"
+													title={t("sidebar.menu.newAgentHere")}
+													aria-label={t("sidebar.menu.newAgentHere")}
+													className={rowActionButton}
+													onClick={() => startProjectSession(group.cwd)}
+												>
+													<Plus aria-hidden="true" size={15} strokeWidth={1.75} />
+												</button>
+												<button
+													type="button"
+													title={t("sidebar.groupMenu")}
+													aria-label={t("sidebar.groupMenu")}
+													aria-haspopup="menu"
+													aria-expanded={menuOpen}
+													className={cx(rowActionButton, "omp-sidebar-row-menu")}
+													onClick={event => {
+														const rect = event.currentTarget.getBoundingClientRect();
+														setGroupMenu(
+															menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group },
+														);
+													}}
+												>
+													<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
+												</button>
+											</span>
 										),
 									})}
 									{preview && (

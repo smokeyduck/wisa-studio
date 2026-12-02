@@ -371,28 +371,39 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(useUiStore.getState().settingsOpen).toBe(true);
 	});
 
-	it("keeps workspace positions fixed while moving the active session to the front within its workspace", async () => {
+	it("keeps session order and timestamps when viewing an older session while recording workspace recency", async () => {
 		const omp = installMockOmp(LIST);
+		await omp.prefs.set("sidebar", {
+			sessionLastUsed: { "/work/alpha/two.jsonl": Date.parse("2099-01-01T00:00:00Z") },
+		});
 		useSessionStore.setState({ sessionId: "", cwd: "/neutral", isStreaming: false });
 		useTabsStore.setState({
 			tabs: [{ id: "chat", cwd: "/neutral", status: "ready", kind: "chat", unreadDone: false }],
 			activeTabId: "chat",
 			bundles: new Map(),
 		});
-		useSidebarPrefs.setState({ hydrated: true });
+		await useSidebarPrefs.getState().hydrate();
 		await mount(<SidebarWithRecency />);
 
 		const workspaceOrder = () =>
 			[...container.querySelectorAll("[data-workspace-group]")].map(element =>
 				(element as unknown as Element).getAttribute("data-workspace-group"),
 			);
-		const alphaSessionOrder = () =>
-			[...container.querySelectorAll('[data-session-group="/work/alpha"] .omp-sidebar-session-row')].map(
-				element => element.textContent ?? "",
-			);
+		const alphaSessionRows = () =>
+			[...container.querySelectorAll('[data-session-group="/work/alpha"] .omp-sidebar-session-row')].map(row => {
+				const element = row as unknown as Element;
+				return [
+					element.querySelector(".omp-sidebar-title")?.textContent,
+					element.querySelector("time")?.getAttribute("dateTime"),
+				];
+			});
+		const contentOrder = [
+			["Session /work/alpha/one.jsonl", "2026-01-02T00:00:00.000Z"],
+			["Session /work/alpha/two.jsonl", "2026-01-01T00:00:00.000Z"],
+		];
 
 		expect(workspaceOrder()).toEqual(["/work/alpha", "/work/beta"]);
-		expect(alphaSessionOrder()[0]).toContain("Session /work/alpha/one");
+		expect(alphaSessionRows()).toEqual(contentOrder);
 
 		await act(async () => {
 			useTabsStore.setState({
@@ -406,6 +417,7 @@ describe("Sidebar menus and pinned ordering", () => {
 			});
 		});
 		await flush();
+		expect(alphaSessionRows()).toEqual(contentOrder);
 
 		await act(async () => {
 			useTabsStore.setState({
@@ -421,15 +433,15 @@ describe("Sidebar menus and pinned ordering", () => {
 		await flush();
 
 		expect(workspaceOrder()).toEqual(["/work/alpha", "/work/beta"]);
-		expect(alphaSessionOrder()[0]).toContain("Session /work/alpha/two");
-		expect(useSidebarPrefs.getState().sessionLastUsed["/work/alpha/two.jsonl"]).toBeGreaterThan(0);
+		expect(alphaSessionRows()).toEqual(contentOrder);
 		expect(useSidebarPrefs.getState().workspaceLastUsed["/work/alpha"]).toBeGreaterThan(0);
 		expect(omp.prefs.set).toHaveBeenCalledWith(
 			"sidebar",
 			expect.objectContaining({
-				sessionLastUsed: expect.objectContaining({ "/work/alpha/two.jsonl": expect.any(Number) }),
+				workspaceLastUsed: expect.objectContaining({ "/work/alpha": expect.any(Number) }),
 			}),
 		);
+		expect(await omp.prefs.get("sidebar")).not.toHaveProperty("sessionLastUsed");
 	});
 
 	it("drags workspaces to a stable order that survives a reload and later activity", async () => {
@@ -658,7 +670,8 @@ describe("Sidebar menus and pinned ordering", () => {
 		});
 		await mount(<Sidebar />);
 
-		await chooseRowAction(container.querySelector('[data-workspace-group="/work/alpha"]'), "New agent session here");
+		const workspace = container.querySelector('[data-workspace-group="/work/alpha"]');
+		await fire(workspace?.querySelector('button[aria-label="New agent session here"]') ?? null, "onClick");
 
 		expect(omp.tabs.spawn).toHaveBeenCalledWith({
 			cwd: "/work/alpha",
@@ -993,7 +1006,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		await mount(<Sidebar />);
 
 		const header = container.querySelector(`[data-workspace-group="${cwd}"]`);
-		await chooseRowAction(header ?? null, "New agent session here");
+		await fire(header?.querySelector('button[aria-label="New agent session here"]') ?? null, "onClick");
 
 		expect(omp.tabs.spawn).toHaveBeenCalledExactlyOnceWith({
 			cwd,

@@ -970,33 +970,15 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			const response = await client.command({ ...cmd, id: _id } as RpcCommand, payload.timeoutMs);
 			const cancelled = (response.data as { cancelled?: boolean } | undefined)?.cancelled === true;
 			peerChanged = response.success && !cancelled;
-			// F-OWN registration points carried by this passthrough: a successful
-			// switch_session attaches the issuer to that file; get_state is how
-			// the renderer's attach/hydrate reports the file (session_info_update
-			// itself carries only the session id, never the path).
+			// Explicit switches already know the destination. Other transitions and
+			// the switch's actual cwd are captured by the state refresh in finally.
 			if (issuerTabId && response.success) {
 				if (cmd.type === "switch_session") {
 					if (!cancelled) sidecarPool.noteSessionFile(issuerTabId, cmd.sessionPath);
 				} else if (cmd.type === "get_state") {
 					const state = response.data as RpcSessionState | undefined;
-					sidecarPool.noteNotchState(issuerTabId, state, notchEpoch);
-					sidecarPool.noteSessionFile(issuerTabId, state?.sessionFile ?? null);
-					// switch_session re-roots the agent with no main-observable
-					// event; get_state (run by every hydrate) carries the live
-					// cwd. Adopt it so the tab chip tracks the session, and sync
-					// the window record (menu "New Window" reads cwd from it) —
-					// the same tail as a project switch, minus the respawn.
-					if (
-						state?.cwd &&
-						sidecarPool.adoptSessionCwd(
-							issuerTabId,
-							state.cwd,
-							peerEpoch !== undefined && state.sessionId
-								? { sessionId: state.sessionId, epoch: peerEpoch }
-								: undefined,
-						) &&
-						issuerTabId === sidecarPool.activeTabForWindow(win)
-					) {
+					sidecarPool.noteSessionState(issuerTabId, state, notchEpoch, peerEpoch);
+					if (state?.cwd && state.cwd === sidecar.cwd && issuerTabId === sidecarPool.activeTabForWindow(win)) {
 						windowManager.setRecordCwd(win, state.cwd);
 					}
 				}
@@ -1011,7 +993,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 				error: err instanceof Error ? err.message : String(err),
 			};
 		} finally {
-			finishPeerChange?.(peerChanged);
+			await finishPeerChange?.(peerChanged);
 		}
 	};
 
@@ -1124,9 +1106,8 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	// window (win.show()+win.focus() — the codebase's focus pattern, see
 	// deep-link.ts/tray.ts) instead of spawning a second sidecar for the same
 	// file; resolves true because the session ends up foregrounded either way.
-	// The session switch is done by the NEW window's renderer on boot (it pulls
-	// pendingSessionPath and runs switch_session + hydrate itself), which avoids
-	// racing the renderer's boot hydration and surfaces failures in that window.
+	// Main binds and checkpoints the transcript before acknowledging the window,
+	// without waiting for the renderer to load.
 	ipcMain.handle(IPC_COMMANDS.SESSION_OPEN_NEW_WINDOW, async (event, payload: IpcSessionOpenNewWindowPayload) => {
 		const sessionPath = typeof payload?.sessionPath === "string" ? payload.sessionPath : undefined;
 		if (sessionPath) {
@@ -1135,19 +1116,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		}
 		const callerCwd = cwdFor(deps, event) ?? deps.initialCwd();
 		const cwd = typeof payload?.cwd === "string" && payload.cwd.length > 0 ? payload.cwd : callerCwd;
-		// The new window's sidecar must spawn with the target file's kind, or the
-		// boot-time switch_session hits the agent-side kind guard and the pool
-		// entry would lie about its kind (I1).
+		// The sidecar must start with the target file's stamped kind.
 		const kind = sessionPath ? await sessionIndex.kindFor(sessionPath) : undefined;
 		return deps.spawnWindow(cwd, sessionPath, kind) !== null;
-	});
-
-	// Fresh window pulls the session it was opened to display (one-shot). The
-	// renderer performs the actual switch_session + hydrate on boot, which
-	// avoids racing the boot hydration and surfaces failures in that window.
-	ipcMain.handle(IPC_COMMANDS.SESSION_CONSUME_PENDING, event => {
-		const win = BrowserWindow.fromWebContents(event.sender);
-		return win ? (deps.windowManager.consumePendingSession(win) ?? null) : null;
 	});
 
 	// ========================================================================

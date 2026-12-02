@@ -16,17 +16,17 @@ export interface WindowSpawnTarget {
  */
 export function resolveWindowSpawnTarget(
 	cwd: string | undefined,
-	pendingSessionPath: string | undefined,
+	sessionPath: string | undefined,
 	kind: SessionKind | undefined,
 	fallbackCwd: string,
 	defaultWorkspaceCwd: string,
 ): WindowSpawnTarget {
-	const idle = cwd === undefined && pendingSessionPath === undefined && kind === undefined;
+	const idle = cwd === undefined && sessionPath === undefined && kind === undefined;
 	if (idle) return { cwd: defaultWorkspaceCwd, kind: "agent", fresh: true, placeholder: true };
 	return {
 		cwd: cwd && cwd.length > 0 ? cwd : fallbackCwd,
 		kind: kind ?? "agent",
-		fresh: false,
+		fresh: !sessionPath,
 		placeholder: false,
 	};
 }

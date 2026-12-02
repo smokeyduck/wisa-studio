@@ -110,6 +110,47 @@ describe("SidecarManager", () => {
 		}
 	});
 
+	it("does not reopen a saved session until the previous Core releases it", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-lease-"));
+		const binaryPath = path.join(dir, "fake-sidecar.ts");
+		const sessionPath = path.join(dir, "saved.jsonl");
+		const held = path.join(dir, "held");
+		const probed = path.join(dir, "probed");
+		const opened = path.join(dir, "opened");
+		const sidecar = new SidecarManager({ binaryPath, cwd: dir });
+		try {
+			await fs.writeFile(sessionPath, '{"type":"session","id":"saved-id"}\n');
+			await fs.writeFile(held, "");
+			await fs.writeFile(
+				binaryPath,
+				`#!/usr/bin/env bun
+import { existsSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const held = existsSync("held");
+if (args[0] === "session") {
+	writeFileSync("probed", "");
+	console.log(JSON.stringify({ held: held ? ["saved-id"] : [], unknown: [] }));
+} else {
+	writeFileSync("opened", JSON.stringify({ held, path: args[args.indexOf("--session") + 1] }));
+	console.log(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }));
+	process.stdin.resume();
+}
+`,
+				{ mode: 0o755 },
+			);
+			sidecar.restart(undefined, sessionPath, { restoredSession: true });
+			await vi.waitFor(() => fs.access(probed));
+			await expect(fs.access(opened)).rejects.toMatchObject({ code: "ENOENT" });
+			const ready = waitForReady(sidecar);
+			await fs.unlink(held);
+			await ready;
+			expect(JSON.parse(await fs.readFile(opened, "utf8"))).toEqual({ held: false, path: sessionPath });
+		} finally {
+			sidecar.dispose();
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("restarts fresh, without auto-resuming the folder's latest session, when asked", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-restart-fresh-"));
 		const logPath = path.join(tempDir, "argv.json");

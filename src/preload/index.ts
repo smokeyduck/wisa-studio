@@ -420,7 +420,6 @@ const api: OmpApi = {
 			} satisfies IpcConversationSearchPayload) as Promise<ConversationSearchResponse>,
 		openInNewWindow: (payload: IpcSessionOpenNewWindowPayload) =>
 			ipcRenderer.invoke(IPC_COMMANDS.SESSION_OPEN_NEW_WINDOW, payload) as Promise<boolean>,
-		consumePendingOpen: () => ipcRenderer.invoke(IPC_COMMANDS.SESSION_CONSUME_PENDING) as Promise<string | null>,
 	},
 
 	tabs: {

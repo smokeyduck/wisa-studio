@@ -1,6 +1,6 @@
 /**
  * Sidebar presentation prefs: pins, archive, aliases, navigation, workspace order,
- * list disclosure and explicit MRU access times. Hydrated once at App mount from
+ * list disclosure and workspace recency. Hydrated once at App mount from
  * one JSON blob under "sidebar". User changes roll back if persistence fails;
  * recency hints write fire-and-forget.
  */
@@ -22,7 +22,6 @@ interface SidebarPrefsBlob {
 	archivedSessions?: string[];
 	groupAliases?: Record<string, string>;
 	workspaceLastUsed?: Record<string, number>;
-	sessionLastUsed?: Record<string, number>;
 	workspaceOrder?: string[];
 	collapsedLists?: Record<string, boolean>;
 	expandedLists?: string[];
@@ -43,7 +42,6 @@ interface SidebarPrefsStore {
 	archivedSessions: string[];
 	groupAliases: Record<string, string>;
 	workspaceLastUsed: Record<string, number>;
-	sessionLastUsed: Record<string, number>;
 	workspaceOrder: string[];
 	collapsedLists: Record<string, boolean>;
 	expandedLists: string[];
@@ -67,12 +65,10 @@ interface SidebarPrefsStore {
 	toggleListExpanded: (id: string) => Promise<void>;
 	setLane: (lane: SidebarLane) => Promise<void>;
 	touchWorkspace: (cwd: string) => void;
-	touchSession: (path: string, cwd?: string) => void;
 	reset: () => void;
 }
 
 const MAX_RECENT_WORKSPACES = 100;
-const MAX_RECENT_SESSIONS = 500;
 
 function validIds(value: unknown): string[] {
 	return Array.isArray(value) ? [...new Set(value.filter(id => typeof id === "string" && id.length > 0))] : [];
@@ -94,11 +90,9 @@ function validRecencyMap(value: unknown): Record<string, number> {
 	return result;
 }
 
-function nextTimestamp(...maps: Record<string, number>[]): number {
+function nextTimestamp(map: Record<string, number>): number {
 	let latest = 0;
-	for (const map of maps) {
-		for (const value of Object.values(map)) latest = Math.max(latest, value);
-	}
+	for (const value of Object.values(map)) latest = Math.max(latest, value);
 	return Math.max(Date.now(), latest + 1);
 }
 
@@ -121,7 +115,6 @@ function prefsBlob(state: SidebarPrefsStore): SidebarPrefsBlob {
 		archivedSessions: state.archivedSessions,
 		groupAliases: state.groupAliases,
 		workspaceLastUsed: state.workspaceLastUsed,
-		sessionLastUsed: state.sessionLastUsed,
 		workspaceOrder: state.workspaceOrder,
 		collapsedLists: state.collapsedLists,
 		expandedLists: state.expandedLists,
@@ -152,7 +145,6 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 	archivedSessions: [],
 	groupAliases: {},
 	workspaceLastUsed: {},
-	sessionLastUsed: {},
 	workspaceOrder: [],
 	collapsedLists: {},
 	expandedLists: [],
@@ -171,7 +163,6 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 				archivedSessions: Array.isArray(blob?.archivedSessions) ? blob.archivedSessions : [],
 				groupAliases: blob?.groupAliases && typeof blob.groupAliases === "object" ? blob.groupAliases : {},
 				workspaceLastUsed: validRecencyMap(blob?.workspaceLastUsed),
-				sessionLastUsed: validRecencyMap(blob?.sessionLastUsed),
 				workspaceOrder: validIds(blob?.workspaceOrder),
 				collapsedLists: validCollapseMap(blob?.collapsedLists),
 				expandedLists: validIds(blob?.expandedLists),
@@ -322,21 +313,8 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 	touchWorkspace: cwd => {
 		if (!cwd) return;
 		const state = get();
-		const timestamp = nextTimestamp(state.workspaceLastUsed, state.sessionLastUsed);
+		const timestamp = nextTimestamp(state.workspaceLastUsed);
 		set({ workspaceLastUsed: touchedMap(state.workspaceLastUsed, cwd, timestamp, MAX_RECENT_WORKSPACES) });
-		persist(get);
-	},
-
-	touchSession: (path, cwd) => {
-		if (!path) return;
-		const state = get();
-		const timestamp = nextTimestamp(state.workspaceLastUsed, state.sessionLastUsed);
-		set({
-			sessionLastUsed: touchedMap(state.sessionLastUsed, path, timestamp, MAX_RECENT_SESSIONS),
-			workspaceLastUsed: cwd
-				? touchedMap(state.workspaceLastUsed, cwd, timestamp, MAX_RECENT_WORKSPACES)
-				: state.workspaceLastUsed,
-		});
 		persist(get);
 	},
 
@@ -349,7 +327,6 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 			archivedSessions: [],
 			groupAliases: {},
 			workspaceLastUsed: {},
-			sessionLastUsed: {},
 			workspaceOrder: [],
 			collapsedLists: {},
 			expandedLists: [],

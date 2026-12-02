@@ -111,7 +111,6 @@ interface MockOmp {
 		onExtensionError: Mock<(callback: (frame: ExtensionErrorFrame) => void) => () => void>;
 	};
 	sidecar: { getStatus: Mock<() => Promise<unknown>> };
-	sessions: { consumePendingOpen: Mock<() => Promise<unknown>> };
 	system: { notify: Mock<(title: string, body: string) => void> };
 	prefs: {
 		get: Mock<(key: string) => Promise<unknown>>;
@@ -186,9 +185,6 @@ function installMockOmp(): {
 			onExtensionError: vi.fn(() => () => {}),
 		},
 		sidecar: { getStatus: vi.fn(async () => ({ status: "ready", cwd: "/tmp" })) },
-		// Boot pulls the pending "open in new window" session before hydrating;
-		// null = none pending (the plain-attach path this suite drives).
-		sessions: { consumePendingOpen: vi.fn(async () => null) },
 		system: { notify: vi.fn() },
 		prefs: {
 			get: vi.fn(async () => null),
@@ -308,7 +304,6 @@ function installTabRoutedMockOmp(): {
 			getStatus: vi.fn(async () => ({ status: "ready", cwd: "/tmp" })),
 			getProxyWarnings: vi.fn(async () => []),
 		},
-		sessions: { consumePendingOpen: vi.fn(async () => null) },
 		system: { notify },
 		prefs: { get: vi.fn(async () => null), set: vi.fn(async () => {}) },
 	};

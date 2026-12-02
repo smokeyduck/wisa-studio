@@ -166,6 +166,23 @@ describe("persisted tab layout", () => {
 		expect(sanitizePersistedTabLayout(value, pathChecks(["/neutral"], []))).toBeNull();
 	});
 
+	it("keeps explicit empty chats and startup tabs whose transcript landed before the placeholder flag cleared", () => {
+		const tabs = [
+			{ cwd: "/a", kind: "chat", placeholder: false },
+			{ cwd: "/b", kind: "agent", placeholder: true, sessionPath: "/sessions/b.jsonl" },
+		];
+		expect(
+			sanitizePersistedTabLayout(
+				{ version: 1, activeIndex: 1, tabs },
+				pathChecks(["/a", "/b"], ["/sessions/b.jsonl"]),
+			),
+		).toEqual({
+			version: 1,
+			activeIndex: 1,
+			tabs: [tabs[0], { cwd: "/b", kind: "agent", sessionPath: "/sessions/b.jsonl" }],
+		});
+	});
+
 	it("migrates an empty first chat from layouts saved before placeholder metadata existed", () => {
 		const value = {
 			version: 1,

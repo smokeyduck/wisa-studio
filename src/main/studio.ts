@@ -23,7 +23,7 @@ import { resolveBundledOmp } from "./bundled-omp-path";
 import { CollabPhoneHost } from "./collab-phone";
 import { type ConversationIndex, openConversationIndex } from "./conversation-index";
 import { CustomThemesWatcher } from "./custom-themes";
-import { setupDeepLinks, startupFolder } from "./deep-link";
+import { handleOpenPath, setupDeepLinks, startupFolder } from "./deep-link";
 import { ensureDefaultWorkspace } from "./default-workspace";
 import { applyGpuFallbackIfNeeded, handleGpuProcessGone } from "./gpu-fallback";
 import { firstUsableCwd } from "./initial-cwd";
@@ -49,7 +49,7 @@ import { SidecarManager, type SidecarOptions } from "./sidecar";
 import { SidecarPool, WORKSPACE_PEER_TOOL } from "./sidecar-pool";
 import { StatsClient } from "./stats-client";
 import { StatsServerManager } from "./stats-server";
-import { type PersistedTabLayout, sanitizePersistedTabLayouts } from "./tab-layout";
+import { type PersistedTabLayout, sanitizePersistedTabLayouts, TabLayoutStore } from "./tab-layout";
 import { spawnTabForWindow } from "./tab-spawn";
 import { createTray, destroyTray } from "./tray";
 import { setupUpdater } from "./updater";
@@ -110,9 +110,9 @@ interface MainPrefs {
 	lastProject?: string;
 	proxyUrl?: string;
 	proxyDirect?: boolean;
-	/** One layout per live window, in window order. */
+	/** Legacy snapshot, read only until the first standalone checkpoint. */
 	tabLayouts?: PersistedTabLayout[];
-	/** Pre-multi-window shape, migrated on the first persist. */
+	/** Pre-multi-window shape. */
 	tabLayout?: PersistedTabLayout;
 	[key: string]: unknown;
 }
@@ -153,6 +153,7 @@ const WARM_SPARE_DELAY_MS = 3_000;
 // Module-level instances (alive for app lifetime)
 let windowManager: WindowManager;
 let sidecarPool: SidecarPool;
+let tabLayoutStore: TabLayoutStore | undefined;
 let statsServer: StatsServerManager | null = null;
 let sessionIndex: SessionIndex;
 let statsClient: StatsClient;
@@ -201,34 +202,25 @@ function installMainRuntimeLogging(): void {
 	});
 }
 
-/**
- * The saved session: one tab layout per window. Reads tolerate both the current
- * array and the pre-multi-window single layout written by older builds.
- */
-function readSavedTabLayouts(): PersistedTabLayout[] {
+function readLegacyTabLayouts(): PersistedTabLayout[] {
 	const store = prefsStore();
 	const layouts = sanitizePersistedTabLayouts(store.get("tabLayouts"));
-	if (layouts.length > 0) return layouts;
-	return sanitizePersistedTabLayouts(store.get("tabLayout"));
+	return layouts.length ? layouts : sanitizePersistedTabLayouts(store.get("tabLayout"));
 }
 
-/**
- * Rewrite the saved session from the live windows. Runs on every tab change and
- * every window close, so a window the user closed for good never comes back and
- * a secondary window's tabs are no longer dropped on the floor.
- */
-function persistTabLayouts(): void {
+/** Commit acknowledged tab mutations, never a partial window teardown. */
+function persistTabLayouts(changedWindow?: BrowserWindow, changedLayout?: PersistedTabLayout | null): void {
+	if (!tabLayoutStore) return;
 	const layouts: PersistedTabLayout[] = [];
 	for (const win of windowManager.getAllWindows()) {
-		const layout = sidecarPool.tabLayoutForWindow(win);
+		const layout = win === changedWindow ? changedLayout : sidecarPool.tabLayoutForWindow(win);
 		if (layout) layouts.push(layout);
 	}
-	// No live window means the app is quitting (or idle in the dock), not that
-	// the session was abandoned — writing an empty set would wipe the restore.
-	if (layouts.length === 0) return;
-	const store = prefsStore();
-	store.set("tabLayouts", layouts);
-	store.delete("tabLayout");
+	try {
+		tabLayoutStore.write(layouts);
+	} catch (error) {
+		writeRuntimeLog({ source: "tab-layout-save", ...errorMessage(error) });
+	}
 }
 
 /** Reopen one saved window: its tabs in order, at the layout's active cwd. */
@@ -241,31 +233,15 @@ function spawnWindowWithLayout(layout: PersistedTabLayout): BrowserWindow | null
 	return null;
 }
 
-/** Spawn a window with its own sidecar (the pool's 1:1 owner). Null on spawn failure.
- *  With no target, create a fresh global chat; explicit workspace/session
- *  requests retain their selected/fallback cwd and requested session kind. */
-function spawnWindow(cwd?: string, pendingSessionPath?: string, kind?: SessionKind): BrowserWindow | null {
-	const restoreSavedLayout = cwd === undefined && pendingSessionPath === undefined && kind === undefined;
-	if (restoreSavedLayout) {
-		const [saved] = readSavedTabLayouts();
-		if (saved) {
-			const restored = spawnWindowWithLayout(saved);
-			if (restored) return restored;
-		}
-	}
-	const target = resolveWindowSpawnTarget(
-		cwd,
-		pendingSessionPath,
-		kind,
-		resolveInitialCwd(),
-		ensureDefaultWorkspace(),
-	);
-	const win = windowManager.createWindow({ cwd: target.cwd, pendingSessionPath });
+/** Open a new window; saved windows are restored together only at startup. */
+function spawnWindow(cwd?: string, sessionPath?: string, kind?: SessionKind): BrowserWindow | null {
+	const target = resolveWindowSpawnTarget(cwd, sessionPath, kind, resolveInitialCwd(), ensureDefaultWorkspace());
+	const win = windowManager.createWindow({ cwd: target.cwd });
 	const sidecar = sidecarPool.acquire(
 		target.cwd,
 		win,
 		undefined,
-		undefined,
+		sessionPath,
 		target.kind,
 		undefined,
 		target.fresh,
@@ -373,7 +349,6 @@ app.whenReady().then(() => {
 			reportFailure: reportSidecarFailure,
 		});
 	});
-	sidecarPool.onWindowTabsChanged = () => persistTabLayouts();
 	// On Windows a spare duplicates a full Core process during cold I/O and memory pressure.
 	if (process.platform !== "win32") sidecarPool.warmSpareDelayMs = WARM_SPARE_DELAY_MS;
 	sidecarPool.uiResponder = (sidecar, request) => schedulerHost?.answerToolPrompt(sidecar, request) ?? false;
@@ -430,9 +405,6 @@ app.whenReady().then(() => {
 			customize.reset(tabId);
 		},
 	};
-	// A closed window's tabs have to leave the saved session with it, or the next
-	// launch resurrects a window the user deliberately shut.
-	windowManager.subscribeWindowClosed(() => persistTabLayouts());
 	sessionIndex = new SessionIndex(undefined, initialCwd);
 	const createRunSidecar: RunnerDeps["createSidecar"] = spec =>
 		new SidecarManager({
@@ -562,16 +534,23 @@ app.whenReady().then(() => {
 			() => callback({}),
 		);
 	});
-	// Read before the first window restores: every tab change rewrites the store,
-	// so a later read would only see the just-restored primary window.
-	const savedLayouts = readSavedTabLayouts();
-	spawnWindow(explicitStartupCwd);
-	// A bare launch restores the saved session in full. The window above carries
-	// layout[0]; these are the secondary windows whose tabs used to be dropped at
-	// relaunch. An argv cwd is an explicit "open this", not a restore.
-	if (!explicitStartupCwd) {
-		for (const layout of savedLayouts.slice(1)) spawnWindowWithLayout(layout);
+	let savedLayouts: PersistedTabLayout[] = [];
+	try {
+		tabLayoutStore = new TabLayoutStore(join(app.getPath("userData"), "tab-layout.db"));
+		const checkpoint = tabLayoutStore.read();
+		savedLayouts = checkpoint === undefined ? readLegacyTabLayouts() : sanitizePersistedTabLayouts(checkpoint);
+	} catch (error) {
+		tabLayoutStore?.close();
+		tabLayoutStore = undefined;
+		writeRuntimeLog({ source: "tab-layout-restore", ...errorMessage(error) });
+		savedLayouts = readLegacyTabLayouts();
 	}
+	// Do not replace the checkpoint with a partial snapshot if startup is interrupted.
+	for (const layout of savedLayouts) spawnWindowWithLayout(layout);
+	if (windowManager.getAllWindows().length === 0) spawnWindow(explicitStartupCwd);
+	else if (explicitStartupCwd) handleOpenPath(explicitStartupCwd, windowManager, spawnWindow);
+	persistTabLayouts();
+	sidecarPool.onWindowTabsChanged = persistTabLayouts;
 
 	// Tray, menu, deep links, updater
 	createTray(windowManager, spawnWindow);
@@ -610,6 +589,8 @@ installQuitGuard(
 		schedulerHost?.dispose();
 		statsServer?.kill();
 		sidecarPool?.disposeAll();
+		tabLayoutStore?.close();
+		tabLayoutStore = undefined;
 		sessionIndex?.stop();
 		logWatcher?.stop();
 		memoryWatcher?.stop();

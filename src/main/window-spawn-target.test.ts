@@ -17,7 +17,7 @@ describe("resolveWindowSpawnTarget", () => {
 		).toEqual({
 			cwd: "/selected-project",
 			kind: "agent",
-			fresh: false,
+			fresh: true,
 			placeholder: false,
 		});
 	});

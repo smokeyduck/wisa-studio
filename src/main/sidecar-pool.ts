@@ -16,10 +16,8 @@
  *
  * F-OWN (double-attach guard): `#sessionOwners` maps a session file to the
  * tab/window attached to it, registered at acquire (spawn-with-sessionPath),
- * from the RPC passthrough (switch_session success / get_state — the only
- * main-observable carriers of the file path), and dropped on release or when
- * session_info_update reports a sessionId change (the cached file is stale;
- * the renderer's hydrate re-registers the current one).
+ * explicit switch acknowledgements and Core state. A session id change
+ * releases the stale claim before fetching the new state, even for parked tabs.
  *
  * F-UI-ORIGIN (response routing): extension_ui / host_tool / host_uri
  * requests raised by a tab are recorded by request id → owning entry, so a
@@ -70,7 +68,12 @@ import {
 import type { WindowTabFact } from "./quit-guard";
 import type { SidecarManager } from "./sidecar";
 import { nextSnowflake } from "./snowflake";
-import { type PersistedTabDescriptor, type PersistedTabLayout, TAB_LAYOUT_VERSION } from "./tab-layout";
+import {
+	MAX_PERSISTED_TITLE,
+	type PersistedTabDescriptor,
+	type PersistedTabLayout,
+	TAB_LAYOUT_VERSION,
+} from "./tab-layout";
 
 export type SidecarFactory = (cwd: string, kind: "agent" | "chat", fresh: boolean) => SidecarManager;
 
@@ -153,7 +156,7 @@ interface PoolEntry {
 	notchStartedAt?: number | null;
 	notchUpdatedAt?: number;
 	notchSignature?: string;
-	notchRefresh?: { dirty: boolean };
+	notchRefresh?: { dirty: boolean; done: Promise<void> };
 	notchSessionChanges?: number;
 	notchObservedActivity?: boolean;
 	/**
@@ -163,11 +166,11 @@ interface PoolEntry {
 	 */
 	title?: string | null;
 	/**
-	 * Session file this tab is attached to (F-OWN). Set at acquire when
-	 * spawned with --session and maintained from the RPC passthrough via
-	 * noteSessionFile; the reverse key of #sessionOwners.
+	 * Session file this tab is attached to (F-OWN), the reverse key of #sessionOwners.
 	 */
 	sessionFile?: string;
+	/** Restored paths must go through the cold-start lease check, not a spare's switch_session. */
+	restoredSession?: boolean;
 	/**
 	 * Detaches the full-channel forwarders. Null while the tab is background
 	 * (nothing wired); set exactly once per active stint so switches move
@@ -478,6 +481,7 @@ export class SidecarPool {
 			// deferred tab registers too: it owns that file the moment it exists,
 			// which is what makes "open this session elsewhere" refuse-or-focus.
 			if (sessionPath) this.#registerSessionFile(entry, sessionPath);
+			if (deferStart && sessionPath) entry.restoredSession = true;
 			if (!deferStart && !this.#activeByWindow.has(entry.winId)) {
 				this.#activeByWindow.set(entry.winId, entry.tabId);
 				this.#visibleByWindow.set(entry.winId, new Set([entry.tabId]));
@@ -510,7 +514,7 @@ export class SidecarPool {
 	 */
 	#ensureStarted(entry: PoolEntry): void {
 		if (entry.sidecar.status !== "asleep") return;
-		const spare = this.#takeSpare(entry);
+		const spare = entry.restoredSession ? null : this.#takeSpare(entry);
 		if (spare) {
 			const asleep = entry.sidecar;
 			asleep.removeAllListeners();
@@ -521,7 +525,7 @@ export class SidecarPool {
 			return;
 		}
 		const sessionPath = entry.sessionFile;
-		if (sessionPath) entry.sidecar.restart(undefined, sessionPath);
+		if (sessionPath) entry.sidecar.restart(undefined, sessionPath, { restoredSession: entry.restoredSession });
 		else entry.sidecar.start();
 	}
 
@@ -610,6 +614,7 @@ export class SidecarPool {
 			}
 			// A restart/exit kills any in-flight run along with the process.
 			if (payload.status !== "ready") {
+				entry.sessionId = undefined;
 				this.#clearNotchEntry(entry);
 				this.#invalidatePeerSession(entry);
 				entry.activeTools?.clear();
@@ -647,6 +652,9 @@ export class SidecarPool {
 			this.#refreshNotchState(entry);
 		});
 		sidecar.on("sessionInfoUpdate", (frame: SessionInfoUpdateFrame) => {
+			const previousTitle = entry.title;
+			const replacesSession =
+				typeof frame.sessionId === "string" && entry.sessionId !== undefined && entry.sessionId !== frame.sessionId;
 			if (frame.title !== undefined) entry.title = frame.title;
 			if (typeof frame.sessionId === "string") {
 				const previousId = entry.sessionId;
@@ -654,12 +662,9 @@ export class SidecarPool {
 				if (previousId !== frame.sessionId && entry.peerSession?.id !== frame.sessionId) {
 					this.#invalidatePeerSession(entry);
 				}
-				// F-OWN: the session under this tab changed (switch / new session
-				// / crash-restart) — the cached file→owner mapping is stale. The
-				// first attach (previousId undefined) keeps the acquire-time
-				// registration; the renderer's hydrate (get_state) re-registers
-				// the current file after a real change.
-				if (previousId !== undefined && previousId !== frame.sessionId) {
+				// Free the old owner claim; light wiring fetches the new file without
+				// waiting for a visible renderer to hydrate.
+				if (replacesSession) {
 					entry.activeTools?.clear();
 					this.#clearNotchEntry(entry);
 					this.#unregisterSessionFile(entry);
@@ -672,6 +677,7 @@ export class SidecarPool {
 			// tab's title/id updates without waiting for a status flip.
 			forwardToWindow(win, IPC_EVENTS.TAB_STATUS, tabStatusPayload(entry));
 			this.#publishNotch();
+			if (entry.title !== previousTitle && !replacesSession) this.#notifyWindowTabsChanged(win);
 		});
 		const publishRunStatus = (): void => {
 			const payload = tabStatusPayload(entry);
@@ -1117,7 +1123,16 @@ export class SidecarPool {
 		const entry = owner ? this.#byTabId.get(owner.tabId) : undefined;
 		if (!entry || entryHasWork(entry) || entry.status !== "ready") return null;
 		const client = entry.sidecar.rpcClient;
-		return client ? await client.command(command) : null;
+		if (!client) return null;
+		const finish = command.type === "drop_session" ? this.beginPeerSessionChange(entry.tabId) : undefined;
+		let changed = false;
+		try {
+			const response = await client.command(command);
+			changed = response.success && (response.data as { cancelled?: boolean } | undefined)?.cancelled !== true;
+			return response;
+		} finally {
+			await finish?.(changed);
+		}
 	}
 
 	/** Make `tabId` the window's active tab (moves full event forwarding). False when unknown/foreign. */
@@ -1263,12 +1278,7 @@ export class SidecarPool {
 		return null;
 	}
 
-	/**
-	 * Record the session file a tab's sidecar is attached to. ipc.ts reports
-	 * this from the RPC passthrough (switch_session success, get_state — the
-	 * only main-observable carriers of the file path; session_info_update
-	 * itself carries just the id). Null unregisters (fresh unsaved session).
-	 */
+	/** Apply an explicit attach or detach when the file is already known to Main. */
 	noteSessionFile(tabId: string, sessionFile: string | null): void {
 		const entry = this.#byTabId.get(tabId);
 		if (!entry) return;
@@ -1291,7 +1301,12 @@ export class SidecarPool {
 		return this.#byTabId.get(tabId)?.notchEpoch ?? 0;
 	}
 
-	noteNotchState(tabId: string, state: RpcSessionState | undefined, epoch = this.notchStateEpoch(tabId)): void {
+	noteSessionState(
+		tabId: string,
+		state: RpcSessionState | undefined,
+		epoch = this.notchStateEpoch(tabId),
+		peerEpoch = this.peerCwdEpoch(tabId),
+	): void {
 		const entry = this.#byTabId.get(tabId);
 		if (
 			entry?.status !== "ready" ||
@@ -1301,6 +1316,20 @@ export class SidecarPool {
 			(entry.sessionId !== undefined && entry.sessionId !== state.sessionId)
 		)
 			return;
+		const previousFile = entry.sessionFile;
+		const previousTitle = entry.title;
+		entry.sessionId ??= state.sessionId;
+		if (previousFile !== (state.sessionFile || undefined)) {
+			if (state.sessionFile) this.#registerSessionFile(entry, state.sessionFile);
+			else this.#unregisterSessionFile(entry);
+		}
+		if (state.sessionName !== undefined) entry.title = state.sessionName;
+		const cwdChanged =
+			state.cwd && this.adoptSessionCwd(tabId, state.cwd, { sessionId: state.sessionId, epoch: peerEpoch });
+		if (!cwdChanged && (entry.sessionFile !== previousFile || entry.title !== previousTitle)) {
+			forwardToWindow(entry.win, IPC_EVENTS.TAB_STATUS, tabStatusPayload(entry));
+			this.#notifyWindowTabsChanged(entry.win);
+		}
 		entry.notchProvider = state.model?.provider;
 		entry.notchModel = state.model?.name || state.model?.id;
 		if (!entry.notchObservedActivity) {
@@ -1311,44 +1340,53 @@ export class SidecarPool {
 		this.#publishNotch();
 	}
 
-	/** Coalesce explicit metadata invalidations; tools and stream deltas never request state. */
-	#refreshNotchState(entry: PoolEntry): void {
+	/** Coalesce metadata invalidations, including session changes in parked tabs. */
+	#refreshNotchState(entry: PoolEntry): Promise<void> | undefined {
 		if (entry.status !== "ready" || !entry.sidecar.rpcClient) return;
 		if (entry.notchRefresh) {
 			entry.notchRefresh.dirty = true;
-			return;
+			return entry.notchRefresh.done;
 		}
-		const refresh = { dirty: false };
+		const refresh = {
+			dirty: false,
+			done: Promise.resolve().then(async () => {
+				try {
+					while (
+						entry.status === "ready" &&
+						this.#byTabId.get(entry.tabId) === entry &&
+						!entry.notchSessionChanges
+					) {
+						refresh.dirty = false;
+						const epoch = entry.notchEpoch ?? 0;
+						const peerEpoch = entry.peerEpoch ?? 0;
+						const response = await entry.sidecar.rpcClient
+							?.command({ type: "get_state" }, 5_000)
+							.catch(() => null);
+						if (response?.success) {
+							this.noteSessionState(entry.tabId, response.data as RpcSessionState, epoch, peerEpoch);
+						}
+						if (!refresh.dirty) break;
+					}
+				} finally {
+					entry.notchRefresh = undefined;
+				}
+			}),
+		};
 		entry.notchRefresh = refresh;
-		queueMicrotask(async () => {
-			try {
-				if (entry.status !== "ready" || this.#byTabId.get(entry.tabId) !== entry) return;
-				do {
-					refresh.dirty = false;
-					const epoch = entry.notchEpoch ?? 0;
-					const response = await entry.sidecar.rpcClient?.command({ type: "get_state" }, 5_000);
-					if (response?.success && this.#byTabId.get(entry.tabId) === entry)
-						this.noteNotchState(entry.tabId, response.data as RpcSessionState, epoch);
-				} while (refresh.dirty && entry.status === "ready" && this.#byTabId.get(entry.tabId) === entry);
-			} catch {
-				// Missing metadata stays unknown; the next explicit model/config/ready event retries.
-			} finally {
-				entry.notchRefresh = undefined;
-			}
-		});
+		return refresh.done;
 	}
 
 	/** Suspend peer traffic while Core can replace the session behind a tab. */
-	beginPeerSessionChange(tabId: string): ((changed: boolean) => void) | undefined {
+	beginPeerSessionChange(tabId: string): ((changed: boolean) => Promise<void> | undefined) | undefined {
 		const entry = this.#byTabId.get(tabId);
 		if (!entry) return undefined;
 		this.#clearNotchEntry(entry);
 		entry.notchSessionChanges = (entry.notchSessionChanges ?? 0) + 1;
 		this.sidecarLifecycle?.sessionChanged?.(tabId);
-		const finishNotch = (): void => {
+		const finishNotch = () => {
 			entry.notchEpoch = (entry.notchEpoch ?? 0) + 1;
 			entry.notchSessionChanges = (entry.notchSessionChanges ?? 1) - 1;
-			this.#refreshNotchState(entry);
+			return this.#refreshNotchState(entry);
 		};
 		if (!entry.sidecar.allowsInteractiveHostTools) return finishNotch;
 		this.#clearPeerInbox(entry);
@@ -1358,7 +1396,7 @@ export class SidecarPool {
 			if (changed) entry.peerSession = undefined;
 			entry.peerEpoch = (entry.peerEpoch ?? 0) + 1;
 			entry.peerSessionChanges = (entry.peerSessionChanges ?? 1) - 1;
-			finishNotch();
+			return finishNotch();
 		};
 	}
 
@@ -1504,10 +1542,8 @@ export class SidecarPool {
 				const descriptor: PersistedTabDescriptor = { cwd: entry.sidecar.cwd, kind: entry.kind };
 				if (entry.sessionFile) descriptor.sessionPath = entry.sessionFile;
 				if (entry.worktree) descriptor.worktree = entry.worktree;
-				if (entry.placeholder) descriptor.placeholder = true;
-				// Written even when the live title is null, so a cleared title
-				// cannot survive as a stale one until the tab is spawned again.
-				if (entry.title !== undefined) descriptor.title = entry.title ?? undefined;
+				if (entry.placeholder || entry.kind === "chat") descriptor.placeholder = entry.placeholder;
+				if (entry.title) descriptor.title = entry.title.slice(0, MAX_PERSISTED_TITLE);
 				return descriptor;
 			}),
 			...(groups.length > 0 ? { groups } : {}),

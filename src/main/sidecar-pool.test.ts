@@ -728,7 +728,7 @@ describe("SidecarPool tabs", () => {
 			activeIndex: 1,
 			tabs: [
 				{ cwd: "/agent", kind: "agent", sessionPath: "/sessions/a.jsonl" },
-				{ cwd: "/chat", kind: "chat" },
+				{ cwd: "/chat", kind: "chat", placeholder: false },
 			],
 			groups: [{ axis: "rows", firstIndex: 0, secondIndex: 1, ratio: 0.6 }],
 		});
@@ -751,7 +751,7 @@ describe("SidecarPool tabs", () => {
 			activeIndex: 1,
 			tabs: [
 				{ cwd: "/a", kind: "agent", sessionPath: "/sessions/a.jsonl" },
-				{ cwd: "/moved", kind: "chat", sessionPath: "/sessions/b.jsonl" },
+				{ cwd: "/moved", kind: "chat", sessionPath: "/sessions/b.jsonl", placeholder: false },
 			],
 		});
 
@@ -776,8 +776,8 @@ describe("SidecarPool tabs", () => {
 		sidecars[0]?.emitAgentEvents(["agent_start"]);
 
 		expect(pool.tabsForWindow(fw.win)[0]).toMatchObject({ tabId: "tab-idle", placeholder: false });
-		expect(pool.tabLayoutForWindow(fw.win)?.tabs[0]).not.toHaveProperty("placeholder");
-		expect(snapshots.at(-1)?.tabs[0]).not.toHaveProperty("placeholder");
+		expect(pool.tabLayoutForWindow(fw.win)?.tabs[0]).toMatchObject({ placeholder: false });
+		expect(snapshots.at(-1)?.tabs[0]).toMatchObject({ placeholder: false });
 	});
 
 	it("releases a tab: disposed, pool shrinks, active falls back to a sibling", () => {
@@ -939,6 +939,31 @@ describe("SidecarPool session ownership (F-OWN)", () => {
 
 		expect(pool.releaseTab("tab-a")).toBe(true);
 		expect(pool.sessionOwner("/sessions/s.jsonl")).toBeNull();
+	});
+
+	it("checkpoints a parked tab's Core session change without renderer hydration", async () => {
+		const { pool, sidecars } = fakePool();
+		const fw = fakeWindow(1);
+		pool.acquire("/current", fw.win, "active");
+		pool.acquire("/old", fw.win, "parked", "/sessions/old.jsonl");
+		const parked = sidecars[1]!;
+		parked.emitSessionInfo({ sessionId: "old" });
+		parked.emitStatus("ready");
+		vi.spyOn(parked.rpcClient, "command").mockResolvedValue({
+			type: "response",
+			command: "get_state",
+			success: true,
+			data: { sessionId: "new", cwd: "/new", sessionFile: "/sessions/new.jsonl", sessionName: "Parked session" },
+		});
+		const finish = pool.beginPeerSessionChange("parked")!;
+		parked.emitSessionInfo({ sessionId: "new", title: null });
+		await finish(true);
+		expect(pool.tabLayoutForWindow(fw.win)).toMatchObject({
+			activeIndex: 0,
+			tabs: [{ cwd: "/current" }, { cwd: "/new", sessionPath: "/sessions/new.jsonl", title: "Parked session" }],
+		});
+		expect(pool.sessionOwner("/sessions/old.jsonl")).toBeNull();
+		pool.disposeAll();
 	});
 
 	it("learns the file from noteSessionFile (get_state / switch_session reports)", () => {
@@ -1718,14 +1743,14 @@ describe("Notch session facts", () => {
 			isCompacting: false,
 			messageCount: 20,
 		} as RpcSessionState;
-		pool.noteNotchState("a", state);
+		pool.noteSessionState("a", state);
 		expect(snapshot()).toMatchObject({ phase: "working", startedAt: null });
-		pool.noteNotchState("a", { ...state, isStreaming: false, isCompacting: true });
+		pool.noteSessionState("a", { ...state, isStreaming: false, isCompacting: true });
 		expect(snapshot().phase).toBe("compacting");
-		pool.noteNotchState("a", { ...state, isStreaming: false });
+		pool.noteSessionState("a", { ...state, isStreaming: false });
 		expect(snapshot().phase).toBe("idle");
 		sidecar.emitAgentEvents(["agent_start", "agent_end"]);
-		pool.noteNotchState("a", state);
+		pool.noteSessionState("a", state);
 		expect(snapshot().phase).toBe("done");
 	});
 	it("keeps never-run idle, terminal done, retry and maintenance distinct with stable timers", () => {
@@ -1788,30 +1813,30 @@ describe("Notch session facts", () => {
 			sessionId: "session-a",
 			model: { provider: "custom", id: "m1", name: "Model One" },
 		} as RpcSessionState;
-		pool.noteNotchState("a", state);
+		pool.noteSessionState("a", state);
 		expect(snapshot()).toMatchObject({ provider: "custom", model: "Model One" });
 		const epoch = pool.notchStateEpoch("a");
 		const finish = pool.beginPeerSessionChange("a")!;
-		pool.noteNotchState("a", state, epoch);
+		pool.noteSessionState("a", state, epoch);
 		expect(snapshot().provider).toBeUndefined();
 		sidecar.emitSessionInfo({ sessionId: "session-b" });
 		finish(true);
-		pool.noteNotchState("a", state);
+		pool.noteSessionState("a", state);
 		expect(snapshot().model).toBeUndefined();
-		pool.noteNotchState("a", {
+		pool.noteSessionState("a", {
 			...state,
 			sessionId: "session-b",
 			model: { ...state.model!, provider: "google", name: "Gemini" },
 		});
 		expect(snapshot()).toMatchObject({ provider: "google", model: "Gemini" });
-		pool.noteNotchState("a", { ...state, sessionId: "session-b", model: null });
+		pool.noteSessionState("a", { ...state, sessionId: "session-b", model: null });
 		expect(snapshot().provider).toBeUndefined();
 		sidecar.emitStatus("restarting");
 		sidecar.emitStatus("ready");
 		expect(snapshot()).toMatchObject({ phase: "idle", startedAt: null });
 		expect(snapshot().model).toBeUndefined();
 		pool.disposeAll();
-		pool.noteNotchState("a", state);
+		pool.noteSessionState("a", state);
 		expect(pool.notchSessions()).toEqual([]);
 	});
 	it("coalesces model/fallback/config invalidations in a parked tab without querying for tools", async () => {

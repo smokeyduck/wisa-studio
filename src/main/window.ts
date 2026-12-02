@@ -68,24 +68,14 @@ export interface WindowRecord {
 	/** Stable id for routing/logging; equals win.webContents.id. */
 	id: number;
 	cwd: string;
-	/**
-	 * Session to switch to once the renderer is up (set when a window is opened
-	 * for a specific session). The renderer pulls this on boot and performs the
-	 * switch itself (switch_session + hydrate), which avoids the race where the
-	 * main process switches before/after the renderer's boot hydration.
-	 */
-	pendingSessionPath?: string;
 }
 
 /**
- * Spawn a window with its own sidecar (index.ts's pool-backed helper). With no
- * target it restores the saved session, else opens the GUI-owned workspace; an
- * explicit but empty cwd falls back to resolveInitialCwd. Neither path can land
- * on a bare process.cwd(), which is "/" for Finder-launched apps. `kind` is the
- * target session file's stamped kind (OPEN_NEW_WINDOW resolves it from the
- * session index); omitted = agent.
+ * Spawn a window with its own sidecar. With no target it opens the GUI-owned
+ * workspace; an explicit but empty cwd falls back to resolveInitialCwd.
+ * `kind` is the target transcript's stamped kind; omitted means agent.
  */
-export type SpawnWindow = (cwd?: string, pendingSessionPath?: string, kind?: SessionKind) => BrowserWindow | null;
+export type SpawnWindow = (cwd?: string, sessionPath?: string, kind?: SessionKind) => BrowserWindow | null;
 
 export class WindowManager {
 	#records = new Map<number, WindowRecord>();
@@ -97,7 +87,7 @@ export class WindowManager {
 	#lastFocusedWindowId: number | null = null;
 	#backgroundRestoreAvailable: () => boolean = () => false;
 	/**
-	 * Subscribe to window teardown (tray aggregates, tab-layout persistence).
+	 * Subscribe to window teardown (tray and taskbar status aggregates).
 	 * A listener set rather than one slot because more than one consumer needs
 	 * it — returns the unsubscribe function.
 	 */
@@ -110,7 +100,7 @@ export class WindowManager {
 		this.#store = new Store<StoreSchema>({ name: "window-state" });
 	}
 
-	createWindow(opts: { cwd: string; pendingSessionPath?: string }): BrowserWindow {
+	createWindow(opts: { cwd: string }): BrowserWindow {
 		const cwd = opts.cwd;
 		const saved = this.#store.get("windowState", {
 			width: DEFAULT_WIDTH,
@@ -172,7 +162,7 @@ export class WindowManager {
 			win.maximize();
 		}
 
-		const record: WindowRecord = { win, id: win.webContents.id, cwd, pendingSessionPath: opts.pendingSessionPath };
+		const record: WindowRecord = { win, id: win.webContents.id, cwd };
 		this.#records.set(record.id, record);
 		this.#observeRuntimeFailures(record);
 
@@ -491,14 +481,6 @@ export class WindowManager {
 	setRecordCwd(win: BrowserWindow, cwd: string): void {
 		const record = this.#records.get(win.webContents.id);
 		if (record) record.cwd = cwd;
-	}
-
-	/** Read-and-clear the session a fresh window should switch to (one-shot). */
-	consumePendingSession(win: BrowserWindow): string | undefined {
-		const record = this.#records.get(win.webContents.id);
-		const path = record?.pendingSessionPath;
-		if (record) record.pendingSessionPath = undefined;
-		return path;
 	}
 
 	getMainWindow(): BrowserWindow | null {

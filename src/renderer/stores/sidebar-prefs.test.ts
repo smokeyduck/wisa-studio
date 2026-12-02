@@ -77,26 +77,17 @@ describe("sidebar-prefs store", () => {
 		expect(useSidebarPrefs.getState().groupAliases).toEqual({});
 	});
 
-	it("touches sessions and workspaces with one monotonic persisted MRU clock", () => {
-		useSidebarPrefs.setState({
-			workspaceLastUsed: { "/work/old": 20 },
-			sessionLastUsed: { "/sessions/old.jsonl": 30 },
-		});
+	it("persists workspace recency even when a stored timestamp is ahead of the clock", () => {
+		const oldTimestamp = Date.now() + 60_000;
+		useSidebarPrefs.setState({ workspaceLastUsed: { "/work/old": oldTimestamp } });
 
-		useSidebarPrefs.getState().touchSession("/sessions/new.jsonl", "/work/new");
-		const sessionTimestamp = useSidebarPrefs.getState().sessionLastUsed["/sessions/new.jsonl"];
-		expect(sessionTimestamp).toBeGreaterThan(30);
-		expect(useSidebarPrefs.getState().workspaceLastUsed["/work/new"]).toBe(sessionTimestamp);
+		useSidebarPrefs.getState().touchWorkspace("/work/new");
 		expect(set).toHaveBeenLastCalledWith(
 			"sidebar",
 			expect.objectContaining({
-				sessionLastUsed: expect.objectContaining({ "/sessions/new.jsonl": sessionTimestamp }),
-				workspaceLastUsed: expect.objectContaining({ "/work/new": sessionTimestamp }),
+				workspaceLastUsed: { "/work/old": oldTimestamp, "/work/new": oldTimestamp + 1 },
 			}),
 		);
-
-		useSidebarPrefs.getState().touchWorkspace("/work/old");
-		expect(useSidebarPrefs.getState().workspaceLastUsed["/work/old"]).toBeGreaterThan(sessionTimestamp ?? 0);
 	});
 
 	it("hydrates from the persisted blob once and tolerates missing prefs", async () => {
@@ -105,7 +96,6 @@ describe("sidebar-prefs store", () => {
 			pinnedSessions: ["/s/p.jsonl"],
 			groupAliases: { "/work/a": "Alias" },
 			workspaceLastUsed: { "/work/a": 100, bad: "yesterday" },
-			sessionLastUsed: { "/s/p.jsonl": 200, bad: -1 },
 		});
 		await useSidebarPrefs.getState().hydrate();
 		expect(useSidebarPrefs.getState().pinnedGroups).toEqual(["/work/pinned"]);
@@ -113,7 +103,6 @@ describe("sidebar-prefs store", () => {
 		expect(useSidebarPrefs.getState().pinnedNav).toEqual(["memory", "skills", "plugins", "templates"]);
 		expect(useSidebarPrefs.getState().groupAliases).toEqual({ "/work/a": "Alias" });
 		expect(useSidebarPrefs.getState().workspaceLastUsed).toEqual({ "/work/a": 100 });
-		expect(useSidebarPrefs.getState().sessionLastUsed).toEqual({ "/s/p.jsonl": 200 });
 
 		// Second hydrate is a no-op (already hydrated).
 		const calls = get.mock.calls.length;

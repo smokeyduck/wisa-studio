@@ -126,7 +126,6 @@ export type TabDropSide = "before" | "after";
 // resolve out of order and leave main targeting the wrong sidecar.
 let switchVersion = 0;
 let routingChain: Promise<void> = Promise.resolve();
-let ratioFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * Tabs the user closed in this window. Late IPC frames for these ids must be
@@ -385,7 +384,7 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 	 * Show `id` — with its partner when `groups` pairs it — and make `groups`
 	 * the window's pairs. Every focus and pairing change goes through here.
 	 */
-	const showView = async (id: string, groups: SplitLayout[]): Promise<void> => {
+	const showView = async (id: string, groups: SplitLayout[], afterRouting?: () => Promise<void>): Promise<void> => {
 		const state = get();
 		if (!state.tabs.some(tab => tab.id === id)) return;
 		const split = groupOf(groups, id);
@@ -442,6 +441,7 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 			if (converged && get().activeTabId === id) await hydrateTabSession(id);
 			return;
 		}
+		await afterRouting?.();
 		if (version !== switchVersion) return;
 		if (focusChanged) settleTabRoute(id);
 		// A freshly spawned sidecar can become ready on the light TAB_STATUS
@@ -692,27 +692,12 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 		},
 
 		setSplitRatio: ratio => {
-			const state = get();
-			if (!state.split || !state.activeTabId) return;
-			const split = { ...state.split, ratio: clampRatio(ratio) };
-			set({ split, groups: state.groups.map(group => (group === state.split ? split : group)) });
-			// Debounce: keyboard stepping fires per keystroke and each routed view
-			// change lands in main's layout persistence. Main only needs the settled
-			// geometry, so flush the latest ratio after a short quiet window.
-			if (ratioFlushTimer) clearTimeout(ratioFlushTimer);
-			ratioFlushTimer = setTimeout(() => {
-				ratioFlushTimer = null;
-				const current = get();
-				if (!current.split || !current.activeTabId) return;
-				void routeTabView(
-					current.activeTabId,
-					[current.split.firstTabId, current.split.secondTabId],
-					current.groups,
-				).catch(() => {
-					// Stale ratio flush (window closing, tab gone) — the next
-					// reconcile re-converges the real view state.
-				});
-			}, 250);
+			const { split, activeTabId, groups } = get();
+			if (!split || !activeTabId) return;
+			const next = { ...split, ratio: clampRatio(ratio) };
+			const nextGroups = groups.map(group => (group === split ? next : group));
+			set({ split: next, groups: nextGroups });
+			void routeTabView(activeTabId, [next.firstTabId, next.secondTabId], nextGroups).catch(() => {});
 		},
 
 		moveTab: (id, targetId, side) => {
@@ -741,31 +726,28 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 			if (state.tabs.length <= 1) return;
 			const index = state.tabs.findIndex(tab => tab.id === id);
 			if (index === -1) return;
+			const release = async () => {
+				if (!(await window.omp.tabs.close(id))) return;
+				closedTabIds.add(id);
+				deleteSessionRuntime(id);
+				set(current => {
+					const groups = withoutPairsOf(current.groups, [id]);
+					return {
+						tabs: current.tabs.filter(tab => tab.id !== id),
+						groups,
+						split: groupOf(groups, current.activeTabId),
+					};
+				});
+			};
+			// Close before the next pane hydrates; a slow history read must not
+			// leave the closed session in the checkpoint.
 			if (state.split && groupHas(state.split, id)) {
-				// The pair on screen comes apart and the partner keeps the screen.
-				await get().unsplit(partnerOf(state.split, id));
+				await showView(partnerOf(state.split, id), withoutPairsOf(state.groups, [id]), release);
 			} else if (id === state.activeTabId) {
-				// Activate a neighbor BEFORE releasing — main's routing needs a live
-				// target and the window keeps painting a real session. Prefer the
-				// right neighbor (it shifts into the closed slot), else the left.
 				const neighbor = state.tabs[index + 1] ?? state.tabs[index - 1];
-				if (neighbor) await get().switchTab(neighbor.id);
-			}
-			// A pair in the background loses this tab too; main drops it on release.
-			set(current => {
-				const groups = withoutPairsOf(current.groups, [id]);
-				return {
-					tabs: current.tabs.filter(tab => tab.id !== id),
-					groups,
-					split: groupOf(groups, current.activeTabId),
-				};
-			});
-			closedTabIds.add(id);
-			deleteSessionRuntime(id);
-			try {
-				await window.omp.tabs.close(id);
-			} catch {
-				// Pre-tabs main (dev mismatch) tolerance; the entry is already gone.
+				if (neighbor) await showView(neighbor.id, state.groups, release);
+			} else {
+				await release();
 			}
 		},
 
@@ -876,10 +858,6 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 
 		reset: () => {
 			switchVersion += 1;
-			if (ratioFlushTimer) {
-				clearTimeout(ratioFlushTimer);
-				ratioFlushTimer = null;
-			}
 			for (const tab of get().tabs) deleteSessionRuntime(tab.id);
 			closedTabIds.clear();
 			routedGroupsKey = "[]";

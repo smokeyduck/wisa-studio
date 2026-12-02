@@ -2,12 +2,13 @@
  * Sidecar lifecycle manager: spawns omp --mode rpc-ui, handles restart,
  * routes frames to RpcClient and EventBatcher.
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
-import { stripVTControlCharacters } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify, stripVTControlCharacters } from "node:util";
 import Store from "electron-store";
 import { type FlagDenylist, parseLaunchProfile, profileToFlags, stripDenylistedFlags } from "../shared/launch-profile";
 import { DEFAULT_ROLE_MODEL_SELECTOR, parseModelRestoreFailure } from "../shared/model-restore";
@@ -46,9 +47,12 @@ import { mainT } from "./i18n";
 import { dropUnsupportedProxies } from "./proxy-env";
 import { attachNdjsonParser, supportsRpcProtocolV2 } from "./rpc-bridge";
 import { RpcClient } from "./rpc-client";
+import { readSessionHeaderId } from "./session-file-header";
 
 const MAX_RESTART_ATTEMPTS = 3;
 const RESTART_DELAYS = [1000, 2000, 4000];
+const SESSION_LEASE_WAIT_MS = 5_000;
+const execFileAsync = promisify(execFile);
 
 // Work owns its tool ceiling; launch profiles can still turn all tools off.
 const WORK_TOOL_FLAGS: FlagDenylist = {
@@ -309,6 +313,7 @@ export class SidecarManager extends EventEmitter {
 	 * Per spawn — a respawn opens the session itself through `--session`.
 	 */
 	#bindOnReady: { sessionPath: string | undefined } | null = null;
+	#restoredSessionPath: string | undefined;
 	#disposed = false;
 
 	constructor(options: SidecarOptions) {
@@ -345,7 +350,7 @@ export class SidecarManager extends EventEmitter {
 		const resolveProxyEnv = this.#options.proxyEnv;
 		const resolveShellEnv = this.#options.shellEnv;
 		if (!resolveProxyEnv && !resolveShellEnv) {
-			this.#spawn();
+			void this.#spawn();
 			return;
 		}
 		const fallback = () => ({}) as Record<string, string>;
@@ -361,11 +366,11 @@ export class SidecarManager extends EventEmitter {
 			if (this.#disposed || seq !== this.#startSeq) return;
 			this.#proxyEnvVars = proxyEnv;
 			this.#shellEnvVars = shellEnv;
-			this.#spawn();
+			void this.#spawn();
 		});
 	}
 
-	#spawn(): void {
+	async #spawn(): Promise<void> {
 		// One live child per manager. `#child` is only ever set here, so anything
 		// still attached means a previous spawn was never retired — kill it through
 		// the normal teardown instead of letting it run parser-less and unkillable.
@@ -374,7 +379,7 @@ export class SidecarManager extends EventEmitter {
 			this.#cleanup();
 			superseded.kill("SIGTERM");
 		}
-		this.#generation++;
+		const generation = ++this.#generation;
 		this.#lastStderr = [];
 		this.#bootedThisSpawn = false;
 		this.#bindOnReady = null;
@@ -448,9 +453,23 @@ export class SidecarManager extends EventEmitter {
 					env.PI_STREAM_IDLE_TIMEOUT_MS = "180000";
 				}
 			}
+			const childEnv = dropUnsupportedProxies(env);
+			const restoring = this.#restoredSessionPath;
+			if (!sourceCli && restoring && this.#resumeSessionPath === restoring) {
+				try {
+					await this.#waitForRestoredSession(command, restoring, cwd, childEnv, generation);
+				} catch (error) {
+					if (generation === this.#generation) {
+						console.warn("[sidecar] session lease check failed:", error);
+						this.#setStatus("error", mainT("sidecar.restoreBlocked"));
+					}
+					return;
+				}
+				if (generation !== this.#generation) return;
+			}
 			child = spawn(command, spawnArgs, {
 				stdio: ["pipe", "pipe", "pipe"],
-				env: dropUnsupportedProxies(env),
+				env: childEnv,
 				cwd,
 				windowsHide: true,
 			});
@@ -504,7 +523,7 @@ export class SidecarManager extends EventEmitter {
 			if (code === 0) {
 				this.#setStatus("exited", "Normal shutdown");
 			} else if (this.#recoverBootModelRestore()) {
-				this.#spawn();
+				void this.#spawn();
 			} else {
 				const msg = `Exit code ${code}${signal ? ` (signal: ${signal})` : ""}`;
 				this.#attemptRestart(msg);
@@ -517,6 +536,36 @@ export class SidecarManager extends EventEmitter {
 			if (this.#disposed) return;
 			this.#attemptRestart(err.message);
 		});
+	}
+
+	/** A previous Core can still hold the lease after Electron is killed. Opening it then forks the session. */
+	async #waitForRestoredSession(
+		command: string,
+		path: string,
+		cwd: string,
+		env: NodeJS.ProcessEnv,
+		generation: number,
+	): Promise<void> {
+		const id = await readSessionHeaderId(path).catch(() => null);
+		if (!id) return; // Core owns handling of missing and unrecognized transcripts.
+		const deadline = Date.now() + SESSION_LEASE_WAIT_MS;
+		while (generation === this.#generation) {
+			const { stdout } = await execFileAsync(command, ["session", "lease", "--json", "--", id], {
+				cwd,
+				env,
+				timeout: Math.max(1, deadline - Date.now()),
+				windowsHide: true,
+			});
+			const report: { held: string[]; unknown: string[] } = JSON.parse(stdout);
+			if (report.unknown.includes(id)) {
+				throw new Error("Core could not probe the session lease");
+			}
+			if (!report.held.includes(id)) return;
+			if (Date.now() >= deadline - 150) {
+				throw new Error("The previous Core still holds the session lease");
+			}
+			await delay(150);
+		}
 	}
 
 	#routeFrame(frame: unknown): void {
@@ -652,6 +701,7 @@ export class SidecarManager extends EventEmitter {
 		// An adopted spare still has its session to open: a crash before the
 		// switch must respawn into it.
 		if (!this.#bindOnReady) this.#resumeSessionPath = null;
+		this.#restoredSessionPath = undefined;
 		this.#bootedThisSpawn = true;
 		const modelFallback = this.#bootModelFallback ?? undefined;
 		this.#bootModelFallback = null;
@@ -743,7 +793,7 @@ export class SidecarManager extends EventEmitter {
 		this.#restartTimer = setTimeout(() => {
 			this.#restartTimer = null;
 			if (!this.#disposed) {
-				this.#spawn();
+				void this.#spawn();
 			}
 		}, delay);
 	}
@@ -895,11 +945,17 @@ export class SidecarManager extends EventEmitter {
 	}
 
 	/** `fresh` starts a new session instead of letting the agent auto-resume the folder's latest one. */
-	restart(cwd?: string, resumeSessionPath?: string, options: { fresh?: boolean } = {}): void {
+	restart(
+		cwd?: string,
+		resumeSessionPath?: string,
+		options: { fresh?: boolean; restoredSession?: boolean } = {},
+	): void {
 		this.#parkedFrames = null;
 		this.kill();
 		if (cwd) this.#options = { ...this.#options, cwd };
 		this.#resumeSessionPath = resumeSessionPath ?? null;
+		if (options.restoredSession) this.#restoredSessionPath = resumeSessionPath;
+		else if (resumeSessionPath !== this.#restoredSessionPath) this.#restoredSessionPath = undefined;
 		if (options.fresh) this.#freshLaunchPending = true;
 		this.#bootModelFallback = null;
 		this.#restartCount = 0;
