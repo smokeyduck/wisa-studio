@@ -1,6 +1,8 @@
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { DeepLinkPayload, MenuAction, MenuActionPayload, RunProgressState } from "../shared/ipc-types";
 import { nextLanguage } from "../shared/languages";
+import type { RpcVibeModeState } from "../shared/rpc-types";
 import { AgentHoverCardLayer } from "./components/agents/AgentHoverCard";
 import { PanelErrorBoundary, Spinner, ToastStack } from "./components/common";
 import { LinkMenuHost } from "./components/common/LinkMenu";
@@ -53,6 +55,7 @@ import {
 	setDisplayPreference,
 	useDisplayPreference,
 } from "./lib/display-preferences";
+import { describeError } from "./lib/errors";
 import { exportSessionHtml } from "./lib/export-session";
 import { useLang, useT } from "./lib/i18n";
 import { isImeKeyEvent } from "./lib/ime";
@@ -79,11 +82,17 @@ import { readWelcomePreferences } from "./lib/welcome";
 import { initCustomThemes } from "./stores/custom-themes";
 import { connectFileDraftGuard } from "./stores/file-drafts";
 import { openHandoffDialog } from "./stores/fork-handoff";
+import { useMascotStore } from "./stores/mascots";
 import { useModelStore } from "./stores/model";
 import { usePluginStudioStore } from "./stores/plugin-studio";
 import { useSchedulerStore } from "./stores/scheduler";
-import { useSessionStore } from "./stores/session";
-import { SessionRuntimeProvider } from "./stores/session-runtime-context";
+import { type SessionStore, useSessionStore } from "./stores/session";
+import {
+	type SessionRuntime,
+	SessionRuntimeProvider,
+	sessionRuntime,
+	sessionRuntimeStore,
+} from "./stores/session-runtime-context";
 import { useSettingsStore } from "./stores/settings";
 import { useTabRuntime } from "./stores/tab-runtime";
 import { cycleTab, moveActiveTab, selectTabAt, useSessionTabs, useTabsStore } from "./stores/tabs";
@@ -105,6 +114,9 @@ const SecurityCenter = lazy(() =>
 );
 const ProjectAuditPage = lazy(() =>
 	import("./components/panels/ProjectAuditPage").then(m => ({ default: m.ProjectAuditPage })),
+);
+const MascotOffice = lazy(() =>
+	import("./components/mascots/MascotWorkspace").then(m => ({ default: m.MascotOffice })),
 );
 const StatsDashboard = lazy(() =>
 	import("./components/stats/StatsDashboard").then(m => ({ default: m.StatsDashboard })),
@@ -252,6 +264,7 @@ function FocusedSessionEffects() {
 export function App() {
 	useEffect(connectFileDraftGuard, []);
 	useEffect(startWallpaperSync, []);
+	useEffect(() => void useMascotStore.getState().hydrate(), []);
 	useRpcEvents();
 	useExtensionUi();
 	// Session tabs: GET_TABS boot reconciliation + TAB_STATUS subscription.
@@ -263,6 +276,20 @@ export function App() {
 	useEffect(() => useSchedulerStore.getState().connect(), []);
 	const sidebarVisible = useUiStore(s => s.sidebarVisible);
 	const workspacePage = useUiStore(activeWorkspacePage);
+	const [mascotOfficeOpen, setMascotOfficeOpen] = useState(false);
+	const [officeChat, setOfficeChat] = useState<SessionRuntime | null>(null);
+	const [officeChatPending, setOfficeChatPending] = useState<SessionRuntime | null>(null);
+	const officeChatRequest = useRef<object | null>(null);
+	const officeVibeDefaults = useRef(new WeakSet<SessionRuntime>());
+	const officeChatRef = useRef<HTMLDivElement>(null);
+	const mascotsVisible = useMascotStore(state => state.prefs.visible);
+	useEffect(() => {
+		if (mascotsVisible) return;
+		officeChatRequest.current = null;
+		setOfficeChatPending(null);
+		setOfficeChat(null);
+		setMascotOfficeOpen(false);
+	}, [mascotsVisible]);
 	const theme = useUiStore(s => s.theme);
 	const fontSize = useUiStore(s => s.fontSize);
 	const followAgentTheme = useUiStore(s => s.followAgentTheme);
@@ -910,6 +937,66 @@ export function App() {
 	}, [lang, setLang, t]);
 
 	const focusedRuntime = useTabRuntime(activeTabId);
+	const officeVisible = !!activeTabId && !workspacePage && mascotOfficeOpen && mascotsVisible;
+	const officeChatVisible = officeVisible && !!focusedRuntime && officeChat === focusedRuntime;
+	useEffect(() => {
+		if (!officeChatVisible) return;
+		const box = officeChatRef.current;
+		const input = box?.querySelector<HTMLElement>('.omp-session-pane[data-active="true"] .omp-composer-box textarea');
+		(input ?? box?.querySelector<HTMLElement>(".wisa-office-chat-heading button"))?.focus({ preventScroll: true });
+	}, [officeChatVisible]);
+	const showOfficeChat = async () => {
+		const runtime = focusedRuntime;
+		if (!runtime || officeChatVisible || officeChatPending === runtime) return;
+		const { tabId } = runtime;
+		const tab = useTabsStore.getState().tabs.find(tab => tab.id === tabId);
+		const store = sessionRuntimeStore<SessionStore>(tabId, "session");
+		const state = store?.getState();
+		const request = {};
+		officeChatRequest.current = request;
+		if (
+			tab?.kind === "agent" &&
+			store &&
+			state?.status === "ready" &&
+			!state.collab?.readOnly &&
+			!officeVibeDefaults.current.has(runtime)
+		) {
+			setOfficeChatPending(runtime);
+			try {
+				// Core makes enabling an already-enabled mode a no-op and owns mode conflicts.
+				const result = await runtime.command({ type: "set_vibe_mode", enabled: true });
+				if (!result.success) throw new Error(result.error);
+				if (sessionRuntime(tabId) === runtime) {
+					store.setState({ vibeModeEnabled: (result.data as RpcVibeModeState | undefined)?.enabled === true });
+				}
+				// Reopening the popup must not undo an explicit later change in Session Controls.
+				officeVibeDefaults.current.add(runtime);
+			} catch (error) {
+				if (officeChatRequest.current === request && useTabsStore.getState().activeTabId === tabId) {
+					toast({ variant: "warning", title: t("modesPanel.vibe.toggleLabel"), message: describeError(error) });
+				}
+			} finally {
+				if (officeChatRequest.current === request) setOfficeChatPending(null);
+			}
+		}
+		if (
+			officeChatRequest.current === request &&
+			sessionRuntime(tabId) === runtime &&
+			useTabsStore.getState().activeTabId === tabId
+		) {
+			setOfficeChat(runtime);
+		}
+	};
+	const closeOfficeChat = () => {
+		setOfficeChat(null);
+		document.querySelector<HTMLElement>("[data-office-chat-trigger]")?.focus({ preventScroll: true });
+	};
+	const closeOffice = () => {
+		officeChatRequest.current = null;
+		setOfficeChatPending(null);
+		setOfficeChat(null);
+		setMascotOfficeOpen(false);
+	};
 	const workspace = workspacePage
 		? {
 				activeToolsOpen: <ActiveToolsDialog />,
@@ -955,7 +1042,7 @@ export function App() {
 			<main className="omp-workspace-main relative flex min-w-0 flex-1 flex-col">
 				<div className={workspace ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
 					<TitleBar />
-					<TabBar />
+					<TabBar onOpenMascotOffice={() => setMascotOfficeOpen(true)} mascotOfficeOpen={mascotOfficeOpen} />
 					<div className="shrink-0" data-toast-clearance>
 						<SidecarBanner />
 						<ConfigWarningsBanner />
@@ -963,7 +1050,56 @@ export function App() {
 					</div>
 					<AppPluginWorkspace>
 						<AppPluginSlot slot="workspace.header" />
-						<SplitWorkspace />
+						<div className="relative flex min-h-0 flex-1">
+							<div
+								className="flex min-h-0 min-w-0 flex-1 flex-col"
+								data-office-chat={officeChatVisible ? "open" : undefined}
+								id={officeChatVisible ? "wisa-office-chat" : undefined}
+								role={officeChatVisible ? "region" : undefined}
+								aria-label={officeChatVisible ? t("mascot.chat") : undefined}
+								inert={officeVisible && !officeChatVisible}
+								ref={officeChatRef}
+								onKeyDown={event => {
+									if (
+										!officeChatVisible ||
+										event.key !== "Escape" ||
+										event.defaultPrevented ||
+										isImeKeyEvent(event)
+									)
+										return;
+									event.preventDefault();
+									event.stopPropagation();
+									closeOfficeChat();
+								}}
+							>
+								{officeChatVisible && (
+									<header className="wisa-office-chat-heading">
+										<h3>{t("mascot.chat")}</h3>
+										<button
+											type="button"
+											aria-label={t("mascot.closeChat")}
+											title={t("mascot.closeChat")}
+											onClick={closeOfficeChat}
+										>
+											<X size={16} aria-hidden />
+										</button>
+									</header>
+								)}
+								<SplitWorkspace />
+							</div>
+							{officeVisible && (
+								<PanelErrorBoundary>
+									<Suspense fallback={null}>
+										<MascotOffice
+											onClose={closeOffice}
+											onOpenChat={showOfficeChat}
+											chatOpen={officeChatVisible}
+											chatPending={!!focusedRuntime && officeChatPending === focusedRuntime}
+										/>
+									</Suspense>
+								</PanelErrorBoundary>
+							)}
+						</div>
 						<AppPluginSlot slot="workspace.footer" />
 					</AppPluginWorkspace>
 				</div>

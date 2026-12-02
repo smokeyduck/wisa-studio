@@ -505,7 +505,7 @@ describe("TabBar", () => {
 		expect(tabWorkspaces()).toEqual(["alpha", "beta"]);
 	});
 
-	it("bounds chip width and exposes a truncated title through the tooltip", async () => {
+	it("exposes a long title and workspace in the tooltip", async () => {
 		useTabsStore.setState({
 			tabs: [
 				{
@@ -523,17 +523,8 @@ describe("TabBar", () => {
 		});
 		await mount(<TabBar />);
 
-		const [longChip, shortChip] = chips();
-		// Chips size to their title between a floor and a ceiling, so a long title
-		// cannot push its neighbors off the strip.
-		expect(
-			[longChip, shortChip].every(chip => {
-				const classes = chip?.getAttribute("class")?.split(/\s+/) ?? [];
-				return classes.includes("min-w-28") && classes.includes("max-w-52");
-			}),
-		).toBe(true);
-		expect(longChip?.getAttribute("title")).toContain("A deliberately long session title");
-		expect(longChip?.querySelector("[data-tab-title]")?.getAttribute("class")).toContain("truncate");
+		const [longChip] = chips();
+		expect(longChip?.getAttribute("title")).toBe("A deliberately long session title - alpha");
 	});
 
 	it("hides the close button at the single-tab floor and shows it with two tabs", async () => {

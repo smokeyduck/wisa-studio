@@ -264,6 +264,7 @@ export const IPC_COMMANDS = {
 	SYSTEM_REVEAL_PATH: "system:reveal-path",
 	/** Show save dialog */
 	SYSTEM_SAVE_DIALOG: "system:save-dialog",
+	SYSTEM_EXPORT_OFFICE_THEME: "system:export-office-theme",
 	/** Show open dialog */
 	SYSTEM_OPEN_DIALOG: "system:open-dialog",
 	/** Read clipboard */
@@ -1775,6 +1776,7 @@ export interface OmpApi {
 		/** Show a file or folder in the system file manager. */
 		revealPath(path: string): Promise<IpcOpenPathResult>;
 		showSaveDialog(defaultPath?: string, filters?: { name: string; extensions: string[] }[]): Promise<string | null>;
+		exportOfficeTheme(text: string): Promise<boolean>;
 		showOpenDialog(
 			filters?: { name: string; extensions: string[] }[],
 			options?: { directory?: boolean },

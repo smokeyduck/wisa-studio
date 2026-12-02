@@ -1411,7 +1411,7 @@ export function ProcessTurn({
 			)}
 			{streamingMessage && (
 				<div className={cx("omp-streaming-turn group flex px-6", turnClass)}>
-					<div className="omp-transcript-content min-w-0">
+					<div className="omp-transcript-content min-w-0" data-office-reply={hasText ? "" : undefined}>
 						<StreamingText />
 					</div>
 				</div>

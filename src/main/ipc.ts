@@ -77,6 +77,7 @@ import { isLanguagePreference } from "../shared/languages";
 import { parseLaunchProfile } from "../shared/launch-profile";
 import { NETWORK_LOOKUP_PREF, NETWORK_STATUS_CHANGED, NETWORK_STATUS_CHANNEL } from "../shared/network-status";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
+import { OFFICE_THEME_FILE_LIMIT } from "../shared/office-theme-file";
 import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
 import type { DroppedProxy } from "../shared/proxy";
 import type { RpcCommand, RpcSessionState } from "../shared/rpc-types";
@@ -1347,6 +1348,21 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			return result.canceled ? null : (result.filePath ?? null);
 		},
 	);
+
+	ipcMain.handle(IPC_COMMANDS.SYSTEM_EXPORT_OFFICE_THEME, async (event, text: unknown) => {
+		const owner = BrowserWindow.fromWebContents(event.sender);
+		if (!owner || !windowManager.recordFor(owner) || event.senderFrame !== event.sender.mainFrame)
+			throw new Error("Untrusted Office theme export sender");
+		if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > OFFICE_THEME_FILE_LIMIT)
+			throw new Error("Invalid Office theme export size");
+		const result = await dialog.showSaveDialog(owner, {
+			defaultPath: "wisa-office.json",
+			filters: [{ name: "JSON", extensions: ["json"] }],
+		});
+		if (result.canceled || !result.filePath || owner.isDestroyed()) return false;
+		await fsp.writeFile(result.filePath, text, { encoding: "utf8", mode: 0o600 });
+		return true;
+	});
 
 	ipcMain.handle(
 		IPC_COMMANDS.SYSTEM_OPEN_DIALOG,

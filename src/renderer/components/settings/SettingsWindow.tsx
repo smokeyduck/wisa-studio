@@ -33,6 +33,7 @@ import {
 	HelpCircle,
 	Info,
 	Keyboard,
+	LayoutGrid,
 	Network,
 	RefreshCw,
 	RotateCcw,
@@ -87,6 +88,7 @@ import { RadioGroup } from "./editors/RadioGroup";
 import { Section } from "./editors/Section";
 import { Toggle } from "./editors/Toggle";
 import { NetworkLookupSetting } from "./NetworkLookupSetting";
+import { OfficeSettingsPage } from "./OfficeSettingsPage";
 import { AdvancedTab } from "./pages/AdvancedTab";
 import { SchemaTabContent } from "./pages/SchemaTabContent";
 import { ShortcutsSettingsPage } from "./ShortcutsSettingsPage";
@@ -118,6 +120,7 @@ import {
 	MANAGEMENT_TAB_IDS,
 	MCP_TAB_ID,
 	NOTCH_TAB_ID,
+	OFFICE_TAB_ID,
 	RESOURCES_TAB_ID,
 	type SettingsResponseData,
 	SHORTCUTS_TAB_ID,
@@ -139,6 +142,7 @@ const SETTINGS_NAV_ICONS: Record<string, typeof SlidersHorizontal> = {
 	[APP_HELP_TAB_ID]: HelpCircle,
 	[ABOUT_TAB_ID]: Info,
 	[NOTCH_TAB_ID]: SlidersHorizontal,
+	[OFFICE_TAB_ID]: LayoutGrid,
 	model: Cpu,
 	providers: Network,
 	files: Folder,
@@ -782,6 +786,7 @@ export function SettingsWindow() {
 			if (isImeKeyEvent(event) || event.key.toLowerCase() !== "k" || (!event.metaKey && !event.ctrlKey)) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
+			if (!isTopmostDialog(dialogRef.current)) return;
 			searchInputRef.current?.focus();
 			searchInputRef.current?.select();
 		};
@@ -1043,6 +1048,7 @@ export function SettingsWindow() {
 										{tab === NOTCH_TAB_ID && (
 											<AgentNotchSettings draft={notchDraft} onDraftChange={setNotchDraft} />
 										)}
+										{tab === OFFICE_TAB_ID && <OfficeSettingsPage />}
 										{tab === SKILLS_TAB_ID && <SkillsSettingsPage query={query} />}
 										{tab === MCP_TAB_ID && <ExtensionSettingsPage query={query} tabId="mcp" />}
 										{tab === RESOURCES_TAB_ID && (

@@ -1,9 +1,9 @@
 /**
  * Session tab strip, mounted between TitleBar and SidecarBanner. One chip per
  * pooled sidecar tab: session title (or cwd basename; identical untitled
- * labels disambiguate with an index suffix), a slow status signal, the
- * workspace in its tooltip and accessible name, and a close × (hidden at the
- * single-tab floor and inline-confirmed while a run is live).
+ * labels disambiguate with an index suffix), a status signal, workspace
+ * context, and a close × (hidden at the single-tab floor and inline-confirmed
+ * while a run is live).
  *
  * gui#30: chips drag to reorder; a split pair is one merged chip whose halves
  * select its tabs; chips shrink to their set minimum width before the strip
@@ -48,6 +48,7 @@ import { useAgentPagesStore } from "../../stores/agent-pages";
 import { useAppPluginsStore } from "../../stores/app-plugins";
 import type { ComposerStore } from "../../stores/composer";
 import { useComposerStore } from "../../stores/composer";
+import { useMascotStore } from "../../stores/mascots";
 import type { MessagesStore } from "../../stores/messages";
 import { useMessagesStore } from "../../stores/messages";
 import type { QueueStore } from "../../stores/queue";
@@ -69,6 +70,7 @@ import {
 import { type TabWidth, useUiStore } from "../../stores/ui";
 import { isWorkCwd, useDefaultWorkspace } from "../../stores/workspace-mode";
 import { anchorFromEvent, ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
+import { TabMascotPerch } from "../mascots/TabMascotPerch";
 import { TabSearchMenu } from "./TabSearchMenu";
 
 /** Auto-cancel window for the armed close confirm (injectable for tests). */
@@ -76,9 +78,9 @@ const CONFIRM_CLOSE_MS = 3000;
 
 /** Chip width bounds per Settings → GUI → Tab bar: chips shrink to the minimum before the strip scrolls. */
 const CHIP_WIDTH: Record<TabWidth, string> = {
-	compact: "min-w-20 max-w-36",
-	default: "min-w-28 max-w-52",
-	wide: "min-w-36 max-w-80",
+	compact: "min-w-24 max-w-36",
+	default: "min-w-36 max-w-56",
+	wide: "min-w-44 max-w-80",
 };
 
 /** Which side of a chip a drag over it would land on. */
@@ -111,6 +113,8 @@ function TabChip({
 	onCancelClose,
 	onContextMenu,
 	onKeyboardNavigate,
+	onOpenMascotOffice,
+	mascotOfficeOpen,
 }: {
 	tab: SessionTab;
 	active: boolean;
@@ -130,6 +134,8 @@ function TabChip({
 	onCancelClose: () => void;
 	onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
 	onKeyboardNavigate: (key: string) => void;
+	onOpenMascotOffice?: () => void;
+	mascotOfficeOpen?: boolean;
 }) {
 	const t = useT();
 	const waitingLabel = t("tabs.needsReply");
@@ -141,20 +147,31 @@ function TabChip({
 	);
 	const signal = tabSignalPresentation(tab, activeRuntime);
 	const signalLabel = needsReply ? waitingLabel : t(signal.labelKey);
-	const selected = active;
+	const idle = !signal.active && signal.color === "var(--omp-dim)";
+	const showWorkspace = width !== "compact" && !needsReply && workspaceLabel !== label;
 	const select = () => {
 		useAppPluginsStore.getState().close();
 		if (useAgentPagesStore.getState().shown[tab.id]) useAgentPagesStore.getState().show(tab.id, null);
 		void switchTab(tab.id);
 	};
 
+	const pose = needsReply
+		? "waiting"
+		: signal.running
+			? "working"
+			: tab.unreadDone && tab.attention !== "failed"
+				? "done"
+				: active && idle && tab.status === "ready"
+					? "idle"
+					: "still";
 	return (
 		<div
 			id={`omp-tab-${tab.id}`}
 			role="tab"
 			draggable
-			aria-selected={selected}
+			aria-selected={active}
 			tabIndex={active ? 0 : -1}
+			data-visible={visible || undefined}
 			data-needs-reply={needsReply || undefined}
 			{...dropProps}
 			onClick={select}
@@ -183,20 +200,27 @@ function TabChip({
 			}}
 			title={`${label} - ${workspaceLabel}${tab.worktree ? ` - ${tab.worktree.branch}` : ""}${needsReply ? ` - ${waitingLabel}` : ""}`}
 			className={cx(
-				"no-drag relative flex shrink cursor-pointer items-center gap-2 overflow-hidden text-omp-md select-none",
+				"omp-tab-chip no-drag relative flex shrink cursor-pointer items-center gap-2 select-none",
 				CHIP_WIDTH[width],
-				paired ? "h-7 rounded-md ps-2" : "omp-tab-unit h-8 rounded-lg ps-3",
-				closable ? "pe-1" : "pe-3",
+				paired ? "h-9 rounded-sm ps-2" : "omp-tab-unit h-10 rounded-md ps-3",
+				width === "compact" ? "text-omp-md" : "text-omp-lg",
+				closable ? "pe-1.5" : "pe-3",
 				needsReply && "omp-tab-attention",
-				selected
-					? "bg-[var(--omp-selected-bg)] font-medium text-[var(--omp-text)]"
-					: visible || active
-						? paired
-							? "text-[var(--omp-text)] hover:bg-[var(--omp-sidebar-item-hover)]"
-							: "bg-[var(--omp-selected-bg)]/55 text-[var(--omp-text)] ring-1 ring-inset ring-[var(--omp-border)]"
-						: "text-[var(--omp-muted)] hover:bg-[var(--omp-sidebar-item-hover)] hover:text-[var(--omp-text)]",
+				!onOpenMascotOffice && "overflow-hidden",
 			)}
 		>
+			{onOpenMascotOffice && (
+				<TabMascotPerch
+					tab={tab}
+					label={label}
+					pose={pose}
+					officeOpen={active && mascotOfficeOpen === true}
+					onOpenOffice={() => {
+						select();
+						onOpenMascotOffice();
+					}}
+				/>
+			)}
 			{needsReply ? (
 				<MessageCircleQuestion size={14} className="omp-tab-attention-icon shrink-0" aria-label={signalLabel} />
 			) : (
@@ -204,16 +228,25 @@ function TabChip({
 					role="img"
 					aria-label={signalLabel}
 					title={signalLabel}
-					className={cx("omp-signal-light omp-tab-signal", signal.active && "omp-signal-light--active")}
-					data-idle={(!signal.active && signal.color === "var(--omp-dim)") || undefined}
+					className={
+						idle ? "sr-only" : cx("omp-signal-light omp-tab-signal", signal.active && "omp-signal-light--active")
+					}
 					style={{ color: signal.color }}
 				/>
 			)}
 			{tab.worktree && (
-				<GitBranch size={11} className="shrink-0 text-[var(--omp-accent)]" aria-label={t("tabs.kind.worktree")} />
+				<GitBranch
+					size={13}
+					className="shrink-0 text-(--omp-text-secondary)"
+					aria-label={t("tabs.kind.worktree")}
+				/>
 			)}
 			{tab.kind === "chat" && (
-				<MessageCircle size={11} className="shrink-0 text-[var(--omp-muted)]" aria-label={t("tabs.kind.chat")} />
+				<MessageCircle
+					size={13}
+					className="shrink-0 text-(--omp-text-secondary)"
+					aria-label={t("tabs.kind.chat")}
+				/>
 			)}
 			{confirmingClose ? (
 				<span className="min-w-0 truncate text-[var(--omp-error)]" title={t("tabs.confirmClose")}>
@@ -221,12 +254,18 @@ function TabChip({
 				</span>
 			) : (
 				<span className="min-w-0 flex-1 leading-tight">
-					{/* Long titles truncate; the chip's tooltip carries the full title. */}
-					<span className="block truncate" data-tab-title>
+					<span className="omp-tab-title block truncate" data-tab-title>
 						{label}
 					</span>
-					{needsReply && <span className="omp-tab-attention-label">{waitingLabel}</span>}
-					<span className="sr-only" data-tab-workspace>
+					{needsReply && (
+						<span className="omp-tab-attention-label block truncate text-omp-xxs font-semibold">
+							{waitingLabel}
+						</span>
+					)}
+					<span
+						className={showWorkspace ? "block truncate text-omp-xxs text-(--omp-muted)" : "sr-only"}
+						data-tab-workspace
+					>
 						{workspaceLabel}
 					</span>
 				</span>
@@ -299,31 +338,32 @@ function PairChip({
 	return (
 		<div
 			data-tab-pair=""
+			data-visible={onScreen || undefined}
 			{...dropProps}
-			className={cx(
-				"omp-tab-unit no-drag relative flex h-8 shrink items-center gap-0.5 rounded-lg pr-0.5 pl-2",
-				onScreen
-					? "bg-[var(--omp-selected-bg)]/40 ring-1 ring-inset ring-[var(--omp-border)]"
-					: "ring-1 ring-inset ring-[var(--omp-border-muted)]",
-			)}
+			className="omp-tab-unit omp-tab-pair no-drag relative flex h-10 shrink items-center gap-0.5 rounded-md px-px"
 		>
-			<PairIcon
-				aria-label={t("tabs.pair")}
-				size={11}
-				className={cx("shrink-0", onScreen ? "text-[var(--omp-accent)]" : "text-[var(--omp-dim)]")}
-			/>
+			<PairIcon aria-label={t("tabs.pair")} size={13} className="mx-1.5 shrink-0 text-(--omp-text-secondary)" />
 			{children}
 		</div>
 	);
 }
 
-export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?: number }) {
+export function TabBar({
+	confirmCloseMs = CONFIRM_CLOSE_MS,
+	onOpenMascotOffice,
+	mascotOfficeOpen,
+}: {
+	confirmCloseMs?: number;
+	onOpenMascotOffice?: () => void;
+	mascotOfficeOpen?: boolean;
+}) {
 	const t = useT();
 	const { sessions } = useSessionList("global");
 	const defaultWorkspace = useDefaultWorkspace();
 	const tabs = useTabsStore(s => s.tabs);
 	const activeTabId = useTabsStore(s => s.activeTabId);
 	const panelVisible = useUiStore(s => s.panelVisible && s.panelOwnerTabId === activeTabId);
+	const mascotsVisible = useMascotStore(s => s.prefs.visible) && onOpenMascotOffice != null;
 	const togglePanel = useUiStore(s => s.togglePanel);
 	const panelLabel = t("titlebar.togglePanel");
 	const groups = useTabsStore(s => s.groups);
@@ -414,8 +454,8 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 			: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
 		setOverflow(current => (current.start === start && current.end === end ? current : { start, end }));
 	}, [multiRow]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, width and labels change the strip's extent.
-	useLayoutEffect(measure, [measure, units, tabWidth, sessions]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, width, labels and mascots change the strip's extent.
+	useLayoutEffect(measure, [measure, units, tabWidth, sessions, mascotsVisible]);
 	useEffect(() => {
 		const strip = stripRef.current;
 		if (!strip || typeof ResizeObserver === "undefined") return;
@@ -425,11 +465,11 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 	}, [measure]);
 
 	// Keep the selected top-level tab in view as the strip changes.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: strip length changes its scroll extent.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, row layout and mascots change scroll alignment.
 	useEffect(() => {
 		if (!activeTabId) return;
 		document.getElementById(`omp-tab-${activeTabId}`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	}, [activeTabId, stripTabs.length]);
+	}, [activeTabId, stripTabs.length, tabRows, mascotsVisible]);
 
 	useEffect(() => {
 		if (!armedCloseTab) return;
@@ -610,6 +650,8 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 			width={tabWidth}
 			paired={paired}
 			needsReply={waitingTabIds.includes(tab.id)}
+			onOpenMascotOffice={mascotsVisible ? onOpenMascotOffice : undefined}
+			mascotOfficeOpen={mascotOfficeOpen && tab.id === activeTabId}
 			dropProps={dropProps}
 			confirmingClose={armedCloseTab?.tabId === tab.id}
 			closeNeedsConfirm={tabNeedsCloseConfirm(tab, liveRuntime)}
@@ -642,8 +684,8 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 			<div
 				data-tour="tabs"
 				className={cx(
-					"drag-region flex shrink-0 gap-1 border-b border-[var(--omp-border-muted)] bg-[var(--omp-titlebar-bg)] px-2.5",
-					multiRow ? "min-h-11 items-start py-1.5" : "h-11 items-center",
+					"drag-region flex min-h-13 shrink-0 gap-2 border-b border-(--omp-border) bg-(--omp-titlebar-bg) px-2.5 py-1",
+					multiRow ? "items-start" : "items-center",
 				)}
 			>
 				{/* Only the chips scroll; attention and Review controls stay reachable. */}
@@ -652,11 +694,12 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 					role="tablist"
 					aria-label={t("tabs.strip")}
 					data-rows={tabRows}
+					data-mascots={mascotsVisible || undefined}
 					data-fade-start={overflow.start || undefined}
 					data-fade-end={overflow.end || undefined}
 					className={cx(
-						"omp-tab-scroller flex min-w-0 items-center gap-1",
-						multiRow ? "max-h-[6.5rem] flex-wrap overflow-y-auto" : "overflow-x-auto",
+						"omp-tab-scroller flex min-w-0 items-center gap-1 p-0.5",
+						multiRow ? "max-h-33 flex-wrap overflow-y-auto" : "overflow-x-auto",
 					)}
 					onWheel={multiRow ? undefined : scrollStripOnWheel}
 					onScroll={measure}
@@ -686,7 +729,7 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 				{waitingTabs.length > 0 && (
 					<button
 						type="button"
-						className="omp-tab-attention-jump no-drag flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-omp-sm"
+						className="omp-tab-attention-jump no-drag mt-1 flex h-9 shrink-0 items-center gap-1.5 self-start rounded-md px-2.5 text-omp-sm font-medium"
 						title={waitingTabs.map(labelOf).join("\n")}
 						onClick={() => {
 							const current = waitingTabs.findIndex(tab => tab.id === activeTabId);
@@ -709,9 +752,10 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 						type="button"
 						aria-label={panelLabel}
 						aria-pressed={panelVisible}
+						data-inspector-trigger
 						onClick={togglePanel}
 						title={panelLabel}
-						className="omp-review-toggle no-drag omp-pressable ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg border border-(--omp-border-muted) text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:border-(--omp-border-accent) aria-pressed:bg-(--omp-accent-dim)"
+						className="omp-review-toggle no-drag omp-pressable mt-1 ml-auto flex size-9 shrink-0 items-center justify-center self-start rounded-md border border-(--omp-border) text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:border-(--omp-border-accent) aria-pressed:bg-(--omp-accent-dim)"
 					>
 						<PanelRight aria-hidden="true" size={17} />
 					</button>

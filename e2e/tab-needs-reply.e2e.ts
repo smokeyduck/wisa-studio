@@ -14,7 +14,13 @@ for (const theme of ["light", "dark"] as const) {
 		await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(project)]);
 		await fs.writeFile(
 			path.join(userData, "prefs.json"),
-			JSON.stringify({ language: "vi", firstRunComplete: true, theme, themeName: theme }),
+			JSON.stringify({
+				language: "vi",
+				firstRunComplete: true,
+				theme,
+				themeName: theme,
+				mascots: { visible: true },
+			}),
 		);
 		const env = {
 			...process.env,
@@ -55,6 +61,8 @@ for (const theme of ["light", "dark"] as const) {
 			await expect(waiting).toHaveCount(1);
 			await expect(waiting).toContainText("Cần trả lời");
 			await expect(waiting).toHaveAttribute("aria-selected", "false");
+			const mascotHand = waiting.locator(".wisa-mascot-arm-right");
+			await expect(mascotHand).toHaveCSS("animation-name", "wisa-mascot-wave");
 			await expect(jump).toHaveText("Cần trả lời · 1");
 			await expect(page.getByRole("dialog")).toHaveCount(0);
 			await expect(waiting).toHaveCSS("outline-style", "solid");
@@ -63,6 +71,7 @@ for (const theme of ["light", "dark"] as const) {
 			);
 			await page.screenshot({ path: `test-results/tab-needs-reply-${theme}-1280.png` });
 			await page.emulateMedia({ reducedMotion: "reduce" });
+			await expect(mascotHand).toHaveCSS("animation-name", "none");
 			expect(await waiting.evaluate(node => getComputedStyle(node, "::before").animationName)).toBe("none");
 			await jump.click();
 			await expect(waiting).toHaveAttribute("aria-selected", "true");

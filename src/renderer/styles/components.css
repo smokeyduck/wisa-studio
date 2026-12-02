@@ -587,6 +587,82 @@
 	--omp-editorial-edge: var(--omp-column-pad);
 }
 
+/* A second presentation of the mounted session pane, not another transcript or draft. */
+[data-office-chat="open"] {
+	position: absolute;
+	z-index: 2;
+	inset-block-end: 20px;
+	inset-inline-start: 20px;
+	width: min(38rem, calc(100% - clamp(220px, 26%, 304px) - 56px));
+	height: min(42rem, calc(100% - 148px));
+	overflow: hidden;
+	border: 1px solid var(--wisa-glass-edge);
+	border-radius: 24px;
+	background: var(--wisa-glass-canvas), var(--omp-bg-primary);
+	box-shadow: var(--wisa-glass-regular-shadow), var(--omp-shadow-lg);
+}
+
+.wisa-office-chat-heading {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex: none;
+	padding: 8px 12px 8px 16px;
+	border-block-end: 1px solid var(--wisa-glass-edge);
+	background: var(--wisa-glass-sheen), var(--wisa-glass-regular-background);
+	font-weight: 500;
+}
+
+.wisa-office-chat-heading button {
+	display: grid;
+	width: 32px;
+	height: 32px;
+	place-items: center;
+	border-radius: 8px;
+	color: var(--omp-muted);
+	cursor: pointer;
+}
+
+.wisa-office-chat-heading button:hover {
+	background: var(--omp-selected-bg);
+	color: var(--omp-text);
+}
+
+[data-office-chat="open"] .omp-split-workspace {
+	display: flex;
+	flex-direction: column;
+}
+
+[data-office-chat="open"] .omp-session-pane[data-active="true"] {
+	flex: 1;
+}
+
+[data-office-chat="open"] :is(.omp-session-pane[data-active="false"], .omp-split-divider) {
+	display: none;
+}
+
+[data-office-chat="open"] .omp-transcript-editorial {
+	--omp-editorial-inset: 12px;
+	--omp-editorial-edge: 12px;
+}
+
+[data-office-chat="open"] .omp-transcript-content[data-office-reply] {
+	flex: 0 1 auto;
+	width: fit-content;
+	max-width: 90%;
+	padding: 7px 12px;
+	border: 1px solid var(--wisa-glass-edge);
+	border-radius: 16px 16px 16px 4px;
+	background: var(--omp-bg-elevated);
+}
+
+@media (max-width: 1000px) {
+	[data-office-chat="open"] {
+		inset-inline: 12px;
+		width: auto;
+	}
+}
+
 /* One budget for all execution cards, including focused/full views. The
  * transcript viewport already excludes the composer and split-pane chrome. */
 .omp-workspace-dock {
@@ -2764,22 +2840,68 @@
 /* Session tabs (gui#30): the ends of an overflowing strip fade where more
    chips lie beyond them — sideways for one row, top/bottom when wrapped. */
 .omp-tab-scroller[data-fade-start] {
-	mask-image: linear-gradient(to right, transparent, #000 1.5rem);
+	mask-image: linear-gradient(to right, transparent, #000 0.5rem);
 }
 .omp-tab-scroller[data-fade-end] {
-	mask-image: linear-gradient(to left, transparent, #000 1.5rem);
+	mask-image: linear-gradient(to left, transparent, #000 0.5rem);
 }
 .omp-tab-scroller[data-fade-start][data-fade-end] {
-	mask-image: linear-gradient(to right, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+	mask-image: linear-gradient(to right, transparent, #000 0.5rem, #000 calc(100% - 0.5rem), transparent);
 }
 .omp-tab-scroller[data-rows="multi"][data-fade-start] {
-	mask-image: linear-gradient(to bottom, transparent, #000 0.75rem);
+	mask-image: linear-gradient(to bottom, transparent, #000 0.5rem);
 }
 .omp-tab-scroller[data-rows="multi"][data-fade-end] {
-	mask-image: linear-gradient(to top, transparent, #000 0.75rem);
+	mask-image: linear-gradient(to top, transparent, #000 0.5rem);
 }
 .omp-tab-scroller[data-rows="multi"][data-fade-start][data-fade-end] {
-	mask-image: linear-gradient(to bottom, transparent, #000 0.75rem, #000 calc(100% - 0.75rem), transparent);
+	mask-image: linear-gradient(to bottom, transparent, #000 0.5rem, #000 calc(100% - 0.5rem), transparent);
+}
+
+.omp-tab-pair {
+	background: var(--omp-bg-secondary);
+	box-shadow: inset 0 0 0 1px var(--omp-border);
+}
+
+.omp-tab-pair[data-visible] {
+	box-shadow: inset 0 0 0 1px var(--omp-border-strong);
+}
+
+.omp-tab-chip {
+	background-color: var(--omp-bg-tertiary);
+	border: 1px solid var(--omp-border-strong);
+	color: var(--omp-text-secondary);
+}
+
+.omp-tab-chip:is([data-visible], :hover) {
+	background-color: color-mix(in srgb, var(--omp-text) 8%, var(--omp-bg-tertiary));
+	color: var(--omp-text);
+}
+
+.omp-tab-chip[aria-selected="true"] {
+	background-color: var(--omp-bg-elevated);
+	border-color: var(--omp-border-accent);
+	border-bottom-color: var(--omp-accent);
+	box-shadow: inset 0 -1px var(--omp-accent);
+}
+
+.omp-tab-title {
+	font-weight: 500;
+}
+
+.omp-tab-chip[aria-selected="true"] .omp-tab-title {
+	font-weight: 600;
+}
+
+.omp-tab-chip:focus-visible {
+	outline: 2px solid var(--omp-accent);
+	outline-offset: -3px;
+}
+
+@media (forced-colors: active) {
+	.omp-tab-chip[aria-selected="true"] {
+		border-bottom-color: Highlight;
+	}
 }
 
 /* Pending input stays visible until answered; focusing the tab is not an acknowledgement. */
@@ -2809,14 +2931,6 @@
 .omp-tab-attention-label,
 .omp-tab-attention-jump {
 	color: color-mix(in srgb, var(--omp-warning) 65%, var(--omp-text));
-}
-
-.omp-tab-attention-label {
-	display: block;
-	font-size: 10px;
-	font-weight: 600;
-	line-height: 12px;
-	white-space: nowrap;
 }
 
 @keyframes omp-tab-input-ping {
@@ -3017,17 +3131,6 @@
 
 [data-sidebar-new-agent] > svg {
 	color: var(--omp-accent);
-}
-
-/* The active tab says so with a short accent bar, not only a grey fill. */
-.omp-tab-unit[aria-selected="true"]::before {
-	content: "";
-	position: absolute;
-	inset: auto 12px 0;
-	height: 2px;
-	border-radius: 2px 2px 0 0;
-	background: var(--omp-accent);
-	animation: omp-fade-in var(--omp-motion-fast) var(--omp-ease) both;
 }
 
 /* ============================================================================

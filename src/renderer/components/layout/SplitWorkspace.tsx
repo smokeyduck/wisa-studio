@@ -166,6 +166,7 @@ function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; l
 							aria-label={t("titlebar.togglePanel")}
 							aria-pressed={active && panelVisible}
 							className="omp-pressable flex size-8 shrink-0 items-center justify-center rounded-md text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:bg-(--omp-accent-dim)"
+							data-inspector-trigger
 							data-pane-review
 							onClick={() => void openReview()}
 							title={t("titlebar.togglePanel")}
