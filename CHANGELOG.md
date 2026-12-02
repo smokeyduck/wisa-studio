@@ -5,6 +5,27 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
+## [Unreleased]
+
+- Fix BrowserOS neo connections from Agent sessions on Windows when no `HOME` is set, and allow time for a slow MCP startup or a changed endpoint. Startup errors identify the failing step; a rejected tool call no longer disconnects the browser session.
+- Keep BrowserOS available after a cancelled action. Agent requests to pause browser control must specify a human handoff; ordinary troubleshooting does not require clicking Resume Agent.
+- Keep sessions in their existing sidebar order when opened for viewing, preserving pinned sessions and workspace sorting ([upstream #94](https://github.com/nornzach/oh-my-pi-gui/issues/94)).
+- Play local MP4 and WebM videos inline in conversations, with playback controls and seeking, without fetching remote videos ([upstream #95](https://github.com/nornzach/oh-my-pi-gui/pull/95)).
+- Show an actionable reinstall instruction when the packaged Agent binary is missing or cannot be executed ([upstream #97](https://github.com/nornzach/oh-my-pi-gui/issues/97)).
+- Keep provider edit actions below the scrolling model list and check for provider model updates once at startup. Show cleaner model names in the chat picker and make it clear how to use image, video, and speech models with their dedicated tools.
+- Keep image, video, and speech models out of the chat picker, including older AskWisa entries saved under custom provider names. They remain available to their dedicated tools.
+- Keep `Shift+Tab` scoped to the active composer in split view. The plan inspector opens when a plan is written or proposed, not just when Plan mode is enabled. Restore approved plans from the transcript and read drafts stored under shortened Windows session paths.
+- Mark a range of conversation messages and draft a reusable skill in a separate Chat. Review the excerpt before sending and edit the proposed `SKILL.md` before saving it to Skills.
+- Keep Add models or providers and Model Roles side by side at equal widths in the model picker, even in a narrow window.
+- Open Model Roles in Automatic mode. Switch to Manual to pin specific roles in the profile or project, without changing the defaults for other roles. Choose a video model for MP4 generation or let the Agent use an available one.
+- Start a new agent session with the `+` next to a workspace. Session tabs use larger titles and visible borders even when inactive, and show the workspace when it differs from the title.
+- Restore open session tabs, their order, selection and splits after a normal quit or an unexpected stop. Opening Wisa from a folder no longer replaces the previous windows.
+- Side questions show workspace reads and web searches as they happen. They answer directly without asking for clarification and cannot edit or delete files. Copy or branch from the answer, or explicitly send the question to the main model; the send option is enabled by default.
+- Keep the system shell available in Terminal when no other shell profiles are detected. On Windows, choose PowerShell or Command Prompt when installed; Git Bash is optional. Click outside Terminal to hide it without stopping the shell.
+- Show readable keyboard shortcuts for macOS, Windows, and Linux in menus, tooltips, and shortcut settings.
+- Show when automatic model routing is choosing a model for a subtask and which model it selected. Credit Jev when it made the choice.
+- Turn on Office in Settings to show session mascots on tabs and open the live agent floor plan. Rearrange rooms, change colors or use your own floor plan image, and import, export or restore the default Office theme. Assign mascots to sessions and customize how each mascot moves.
+
 ## [1.1.15] - 2026-12-01
 
 Core source: `smokeyduck/oh-my-pi@b90223595be9ecafaf9b1d6410fa7a2c762772d7` (stable Core 19.4.0, unchanged from v1.1.14).
