@@ -4051,6 +4051,7 @@ export const zh: Record<string, string> = {
 	"terminal.state.busy": "正在运行命令",
 	"terminal.state.input": "等你输入",
 	"terminal.openFailed": "无法启动终端：{error}",
+	"terminal.shellDiscoveryFailed": "无法列出可用的 Shell：{error}",
 	"terminal.emptyTitle": "没有打开的终端",
 	"terminal.defaultShell": "默认 Shell",
 	"terminal.systemShell": "系统默认",

@@ -4135,6 +4135,7 @@ export const de: Record<string, string> = {
 	"terminal.state.busy": "Befehl wird ausgeführt",
 	"terminal.state.input": "Wartet auf Ihre Eingabe",
 	"terminal.openFailed": "Terminal konnte nicht gestartet werden: {error}",
+	"terminal.shellDiscoveryFailed": "Verfügbare Shells konnten nicht aufgelistet werden: {error}",
 	"terminal.emptyTitle": "Kein Terminal geöffnet",
 	"terminal.defaultShell": "Standard-Shell",
 	"terminal.systemShell": "Systemstandard",

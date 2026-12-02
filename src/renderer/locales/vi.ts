@@ -3997,6 +3997,7 @@ export const vi: Record<string, string> = {
 	"terminal.state.busy": "Đang chạy lệnh",
 	"terminal.state.input": "Đang chờ bạn",
 	"terminal.openFailed": "Không thể khởi động terminal: {error}",
+	"terminal.shellDiscoveryFailed": "Không thể liệt kê các trình dòng lệnh khả dụng: {error}",
 	"terminal.emptyTitle": "Chưa mở terminal nào",
 	"terminal.defaultShell": "Trình dòng lệnh mặc định",
 	"terminal.systemShell": "Mặc định hệ thống",

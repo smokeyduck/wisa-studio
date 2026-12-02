@@ -4039,6 +4039,7 @@ export const ja: Record<string, string> = {
 	"terminal.state.busy": "コマンドを実行中",
 	"terminal.state.input": "入力待ち",
 	"terminal.openFailed": "ターミナルを起動できませんでした: {error}",
+	"terminal.shellDiscoveryFailed": "利用可能なシェルの一覧を取得できませんでした: {error}",
 	"terminal.emptyTitle": "開いているターミナルはありません",
 	"terminal.defaultShell": "既定のシェル",
 	"terminal.systemShell": "システムの既定値",

@@ -4176,6 +4176,7 @@ export const en: Record<string, string> = {
 	"terminal.state.busy": "Running a command",
 	"terminal.state.input": "Waiting for you",
 	"terminal.openFailed": "Couldn't start a terminal: {error}",
+	"terminal.shellDiscoveryFailed": "Couldn't list available shells: {error}",
 	"terminal.emptyTitle": "No terminal open",
 	"terminal.defaultShell": "Default shell",
 	"terminal.systemShell": "System default",

@@ -19,13 +19,14 @@ vi.hoisted(() => {
 	(globalThis as Record<string, unknown>).self = globalThis;
 });
 
-const { document, window, Event, HTMLElement, Node } = parseHTML("<html><body></body></html>");
+const { document, window, Event, HTMLElement, Element, Node } = parseHTML("<html><body></body></html>");
 
 const globals = globalThis as Record<string, unknown>;
 globals.document = document;
 globals.window = window;
 globals.Event = Event;
 globals.HTMLElement = HTMLElement;
+globals.Element = Element;
 globals.Node = Node;
 globals.IS_REACT_ACT_ENVIRONMENT = true;
 globals.requestAnimationFrame = (callback: () => void) => setTimeout(callback, 0);

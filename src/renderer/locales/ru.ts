@@ -4034,6 +4034,7 @@ export const ru: Record<string, string> = {
 	"terminal.state.busy": "Выполняется команда",
 	"terminal.state.input": "Ждёт вас",
 	"terminal.openFailed": "Не удалось запустить терминал: {error}",
+	"terminal.shellDiscoveryFailed": "Не удалось получить список доступных оболочек: {error}",
 	"terminal.emptyTitle": "Терминал не открыт",
 	"terminal.defaultShell": "Оболочка по умолчанию",
 	"terminal.systemShell": "Системная по умолчанию",

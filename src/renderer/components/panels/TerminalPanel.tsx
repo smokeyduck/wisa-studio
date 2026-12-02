@@ -33,8 +33,9 @@ const SHELL_NAMES: Record<RpcTerminalShell["id"], string> = {
 
 interface ShellSelection {
 	tabId: string;
-	path: string;
-	profiles: readonly RpcTerminalShell[];
+	path: string | null;
+	profiles: readonly RpcTerminalShell[] | null;
+	discoveryError?: string;
 }
 
 function TerminalChip({
@@ -144,26 +145,32 @@ export function TerminalPanel() {
 	const [opening, setOpening] = useState(false);
 	const [shellSelection, setShellSelection] = useState<ShellSelection | null>(null);
 	const [savingShell, setSavingShell] = useState(false);
-	const shell = shellSelection?.tabId === tabId ? shellSelection : null;
-	const unavailableShell = Boolean(shell?.path && !shell.profiles.some(profile => profile.path === shell.path));
+	const shell = sidecarUp && shellSelection?.tabId === tabId ? shellSelection : null;
+	const unavailableShell = Boolean(shell?.path && shell.profiles && !shell.profiles.some(p => p.path === shell.path));
+	const canOpenShell = Boolean(shell && shell.path !== null && !opening && !savingShell && !unavailableShell);
 
 	useEffect(() => {
 		if (!tabId || !sidecarUp) return;
 		let cancelled = false;
-		void Promise.all([
-			window.omp.prefs?.get(SHELL_PREF),
-			window.omp.rpc.commandForTab(tabId, { type: "terminal_shells" }).catch(() => null),
-		])
-			.then(([saved, response]) => {
-				if (cancelled) return;
-				const profiles = response?.success
-					? (response.data as RpcTerminalShellsResult | undefined)?.shells
-					: undefined;
-				setShellSelection({ tabId, path: typeof saved === "string" ? saved : "", profiles: profiles ?? [] });
-			})
-			.catch(error => {
+		setShellSelection({ tabId, path: null, profiles: null });
+		const update = (patch: Partial<Omit<ShellSelection, "tabId">>) => {
+			if (!cancelled) setShellSelection(current => (current?.tabId === tabId ? { ...current, ...patch } : current));
+		};
+		void Promise.resolve(window.omp.prefs?.get(SHELL_PREF)).then(
+			saved => update({ path: typeof saved === "string" ? saved : "" }),
+			error => {
 				if (!cancelled) toast({ variant: "error", message: describeError(error) });
-			});
+				update({ path: "" });
+			},
+		);
+		// Opening the system default does not require the discovery RPC to succeed or finish.
+		void window.omp.rpc
+			.commandForTab(tabId, { type: "terminal_shells" })
+			.then(response => {
+				if (!response.success) throw new Error(response.error);
+				update({ profiles: (response.data as RpcTerminalShellsResult).shells });
+			})
+			.catch(error => update({ discoveryError: describeError(error) }));
 		return () => {
 			cancelled = true;
 		};
@@ -174,7 +181,7 @@ export function TerminalPanel() {
 		setSavingShell(true);
 		try {
 			await window.omp.prefs.set(SHELL_PREF, path);
-			setShellSelection(current => (current ? { ...current, path } : current));
+			setShellSelection(current => (current?.tabId === tabId ? { ...current, path } : current));
 		} catch (error) {
 			toast({ variant: "error", title: t("settings.saveFailed"), message: describeError(error) });
 		} finally {
@@ -182,13 +189,13 @@ export function TerminalPanel() {
 		}
 	};
 	const openShell = async () => {
-		if (!tabId || !sidecarUp || opening || savingShell || !shell || unavailableShell) return;
+		if (!tabId || !canOpenShell) return;
 		const previous = useTerminalsStore.getState().byTab[tabId]?.terminals ?? [];
 		setOpening(true);
 		try {
 			const response = await window.omp.rpc.commandForTab(tabId, {
 				type: "terminal_open",
-				...(shell.path ? { shellPath: shell.path } : {}),
+				...(shell?.path ? { shellPath: shell.path } : {}),
 			});
 			if (!response.success) throw new Error(response.error);
 			await syncTerminals(tabId);
@@ -240,34 +247,54 @@ export function TerminalPanel() {
 		};
 	}, [tabId, activeId]);
 
+	const newShellButton = (
+		<button
+			type="button"
+			aria-label={t("terminal.newShell")}
+			title={active ? t("terminal.newShell") : undefined}
+			disabled={!canOpenShell}
+			onClick={() => void openShell()}
+			className={cx(
+				"omp-pressable flex shrink-0 items-center justify-center rounded-md disabled:opacity-40",
+				active
+					? "size-7 text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
+					: "gap-1.5 border border-(--omp-input-border) bg-(--omp-input-bg) px-2.5 py-1.5 text-omp-sm text-(--omp-text) hover:border-(--omp-border-strong)",
+			)}
+		>
+			<Plus aria-hidden size={14} />
+			{!active && t("terminal.newShell")}
+		</button>
+	);
+
 	return (
 		<div className="flex h-full flex-col">
 			<span className="sr-only">{t("panel.tabs.terminal")}</span>
-			<div
-				onWheel={scrollStripOnWheel}
-				className="omp-tab-scroller flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-(--omp-border-muted) px-2"
-			>
-				{tabId &&
-					terminals.map(terminal => (
-						<TerminalChip
-							key={terminal.terminalId}
-							terminal={terminal}
-							active={terminal.terminalId === activeId}
-							onSelect={() => setActiveTerminal(tabId, terminal.terminalId)}
-							onClose={() => void closeTerminal(tabId, terminal.terminalId)}
-						/>
-					))}
-				<button
-					type="button"
-					aria-label={t("terminal.newShell")}
-					title={t("terminal.newShell")}
-					disabled={!tabId || !sidecarUp || opening || savingShell || !shell || unavailableShell}
-					onClick={() => void openShell()}
-					className="omp-pressable flex size-7 shrink-0 items-center justify-center rounded-md text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text) disabled:opacity-40"
+			{terminals.length > 0 && (
+				<div
+					onWheel={scrollStripOnWheel}
+					className="omp-tab-scroller flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-(--omp-border-muted) px-2"
 				>
-					<Plus aria-hidden size={14} />
-				</button>
-			</div>
+					{tabId &&
+						terminals.map(terminal => (
+							<TerminalChip
+								key={terminal.terminalId}
+								terminal={terminal}
+								active={terminal.terminalId === activeId}
+								onSelect={() => setActiveTerminal(tabId, terminal.terminalId)}
+								onClose={() => void closeTerminal(tabId, terminal.terminalId)}
+							/>
+						))}
+					{active && newShellButton}
+				</div>
+			)}
+			{shell?.discoveryError && (
+				<p
+					role="status"
+					className="shrink-0 break-words border-b border-(--omp-border-muted) px-3 py-1.5 text-omp-xs text-(--omp-error)"
+				>
+					{t("terminal.shellDiscoveryFailed", { error: shell.discoveryError })}
+				</p>
+			)}
 			{active?.kind === "session" && active.running ? (
 				<SessionNotice terminal={active} />
 			) : (
@@ -287,29 +314,32 @@ export function TerminalPanel() {
 						title={sidecarUp ? t("terminal.emptyTitle") : t("terminal.unavailableTitle")}
 						hint={sidecarUp ? undefined : t("terminal.unavailableHint")}
 						action={
-							sidecarUp && terminals.length === 0 && shell && (shell.profiles.length > 0 || shell.path) ? (
-								<label className="flex w-56 max-w-full flex-col gap-1.5 text-start text-omp-sm text-(--omp-muted)">
+							<div className="flex w-56 max-w-full flex-col items-center gap-3">
+								<label className="flex w-full flex-col gap-1.5 text-start text-omp-sm text-(--omp-muted)">
 									{t("terminal.defaultShell")}
 									<select
 										className="w-full rounded-md border border-(--omp-input-border) bg-(--omp-input-bg) px-2 py-1.5 text-omp-sm text-(--omp-text)"
-										disabled={opening || savingShell}
+										disabled={!shell || shell.path === null || opening || savingShell}
 										onChange={event => void changeDefaultShell(event.currentTarget.value)}
-										value={shell.path}
+										value={shell?.path ?? ""}
 									>
 										<option value="">{t("terminal.systemShell")}</option>
-										{unavailableShell && (
-											<option value={shell.path} disabled>
-												{t("terminal.shellUnavailable", { path: shell.path })}
+										{shell?.path && (!shell.profiles || unavailableShell) && (
+											<option value={shell.path} disabled={unavailableShell}>
+												{unavailableShell
+													? t("terminal.shellUnavailable", { path: shell.path })
+													: shell.path}
 											</option>
 										)}
-										{shell.profiles.map(profile => (
+										{shell?.profiles?.map(profile => (
 											<option key={profile.path} value={profile.path}>
 												{SHELL_NAMES[profile.id]}
 											</option>
 										))}
 									</select>
 								</label>
-							) : undefined
+								{newShellButton}
+							</div>
 						}
 					/>
 				</div>

@@ -93,20 +93,21 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 		await expect(inspector.getByRole("heading", { name: "Thay đổi", exact: true })).toHaveCount(0);
 		await page.screenshot({ path: "test-results/sidebar-overview-vi.png", animations: "disabled" });
 		await inspector.getByRole("button", { name: "Terminal", exact: true }).click();
+		await expect(inspector.getByText("Chưa mở terminal nào", { exact: true })).toBeVisible();
 		const shellPicker = inspector.getByRole("combobox", { name: "Trình dòng lệnh mặc định", exact: true });
 		await expect(shellPicker).toHaveValue("");
-		const bash = shellPicker.getByRole("option", {
-			name: process.platform === "win32" ? "Git Bash" : "Bash",
-			exact: true,
-		});
-		await expect(bash).toHaveCount(1);
-		const bashPath = (await bash.getAttribute("value")) ?? "";
-		expect(bashPath).not.toBe("");
-		await shellPicker.selectOption(bashPath);
-		await expect(shellPicker).toHaveValue(bashPath);
+		await expect(shellPicker.getByRole("option", { name: "Mặc định hệ thống", exact: true })).toHaveCount(1);
+		const windows = process.platform === "win32";
+		const profileOption = shellPicker
+			.getByRole("option", { name: windows ? "Command Prompt (cmd)" : "Bash", exact: true })
+			.first();
+		const shellPath = (await profileOption.getAttribute("value")) ?? "";
+		expect(shellPath).not.toBe("");
+		await shellPicker.selectOption(shellPath);
+		await expect(shellPicker).toHaveValue(shellPath);
 		await inspector.getByRole("button", { name: "Tổng quan", exact: true }).click();
 		await inspector.getByRole("button", { name: "Terminal", exact: true }).click();
-		await expect(shellPicker).toHaveValue(bashPath);
+		await expect(shellPicker).toHaveValue(shellPath);
 		await page.screenshot({ path: "test-results/sidebar-terminal-shell-picker-vi.png", animations: "disabled" });
 		await inspector.getByRole("button", { name: "Shell mới", exact: true }).click();
 		await expect(inspector.locator(".xterm-screen")).toBeVisible();
@@ -130,9 +131,17 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 			return shell.terminalId;
 		});
 		expect(terminalId).toBeTruthy();
+		const composer = page.locator('.omp-session-pane[data-active="true"] .omp-composer-box textarea');
+		await composer.click();
+		await expect(inspector).toHaveCount(0);
+		await expect(composer).toBeFocused();
+		await toggle.click();
+		await expect(inspector.locator(".xterm-screen")).toBeVisible();
 		const viewport = inspector.locator(".omp-terminal-viewport");
 		await viewport.click();
-		await page.keyboard.type('printf "SIDEBAR_%s:%s\\n" SHELL_OK "$BASH_VERSION"');
+		await page.keyboard.type(
+			windows ? "for %p in (OK) do @echo SIDEBAR_CMD_%p" : 'printf "SIDEBAR_%s:%s\\n" SHELL_OK "$BASH_VERSION"',
+		);
 		await page.keyboard.press("Enter");
 		await expect
 			.poll(async () =>
@@ -141,10 +150,10 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 					return JSON.stringify(result.data);
 				}, terminalId as string),
 			)
-			.toMatch(/SIDEBAR_SHELL_OK:\d+\.\d+/);
+			.toMatch(windows ? /SIDEBAR_CMD_OK/ : /SIDEBAR_SHELL_OK:\d+\.\d+/);
 		await page.screenshot({ path: "test-results/sidebar-terminal-vi.png", animations: "disabled" });
 		await inspector.getByRole("button", { name: "Đóng terminal", exact: true }).click();
-		await expect(shellPicker).toHaveValue(bashPath);
+		await expect(shellPicker).toHaveValue(shellPath);
 		await inspector.getByRole("button", { name: "Tổng quan", exact: true }).click();
 		const disabled = await page.evaluate(() => window.omp.rpc.mcpAction("sidebar-proof", "disable"));
 		expect(disabled.success).toBe(true);

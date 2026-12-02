@@ -266,6 +266,64 @@ async function readSetting(page) {
 	);
 }
 
+async function verifyWindowsTerminal(page) {
+	const options = { exact: true };
+	const wait = { timeout: 15_000 };
+	const welcome = page.getByRole("dialog", { name: "Welcome to Wisa", ...options });
+	const sidebar = page.getByRole("button", { name: "Right sidebar", ...options });
+	const inspector = page.locator(".omp-inspector");
+	const terminalTab = inspector.getByRole("button", { name: "Terminal", ...options });
+	stage = "installed Windows GUI Terminal empty state and shell discovery";
+	await welcome.getByRole("button", { name: "Close", ...options }).click(wait);
+	await sidebar.click(wait);
+	await terminalTab.click(wait);
+	await inspector.getByText("No terminal open", options).waitFor(wait);
+	const picker = inspector.getByRole("combobox", { name: "Default shell", ...options });
+	await picker.waitFor(wait);
+	assert.equal(await picker.inputValue(wait), "");
+	assert.equal(await picker.locator('option[value=""]').textContent(wait), "System default");
+	await picker.selectOption({ label: "Command Prompt (cmd)" }, wait);
+
+	stage = "installed Windows GUI start native cmd";
+	await inspector.getByRole("button", { name: "New shell", ...options }).click(wait);
+	const viewport = inspector.locator(".omp-terminal-viewport");
+	await viewport.locator(".xterm-screen").waitFor(wait);
+	const terminalId = await bounded(
+		page.evaluate(async () => {
+			const response = await window.omp.rpc.command({ type: "terminal_list" });
+			return response.success
+				? response.data.terminals.find(shell => shell.kind === "shell" && shell.running && /^cmd\.exe$/i.test(shell.title))
+						?.terminalId
+				: undefined;
+		}),
+		15_000,
+	);
+	assert(terminalId);
+
+	stage = "installed Windows GUI dismiss and reopen Terminal without ending cmd";
+	await page.locator('.omp-session-pane[data-active="true"] .omp-composer-box textarea').click(wait);
+	await inspector.waitFor({ ...wait, state: "hidden" });
+	await sidebar.click(wait);
+	await terminalTab.click(wait);
+	await viewport.locator(".xterm-screen").waitFor(wait);
+
+	stage = "installed Windows GUI send input and read native cmd output";
+	await viewport.click(wait);
+	await page.keyboard.type("for %p in (OK) do @echo WISA_NATIVE_CMD_%p");
+	await page.keyboard.press("Enter");
+	await page.waitForFunction(
+		async id => {
+			const response = await window.omp.rpc.command({ type: "terminal_snapshot", terminalId: id });
+			return response.success && response.data.data.includes("WISA_NATIVE_CMD_OK");
+		},
+		terminalId,
+		{ ...wait, polling: 200 },
+	);
+	await inspector.getByRole("button", { name: "Close terminal", ...options }).click(wait);
+	await picker.waitFor(wait);
+	console.log("PASS installed Windows GUI: discovered, opened, retained and used native cmd in Terminal");
+}
+
 async function verifyRenderer(page) {
 	// Check the current renderer after settling, not a PID that happened to exist during boot.
 	await delay(10_000);
@@ -333,6 +391,8 @@ try {
 		assert.equal(await fs.readlink(staleLink), await fs.readlink(legacyStalePluginLink));
 		console.log("PASS packaged GUI: upgraded legacy Wisa desktop and agent data without changing the originals");
 	}
+	// The Windows installer is the release gate for native Terminal; its shipped app is byte-identical to win-unpacked.
+	if (upgrade && process.platform === "win32") await verifyWindowsTerminal(page);
 	stage = "getSettings through preload IPC";
 	const toggled = !(await readSetting(page));
 	stage = "setSetting and readback through preload IPC";

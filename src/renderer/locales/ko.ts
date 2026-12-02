@@ -3999,6 +3999,7 @@ export const ko: Record<string, string> = {
 	"terminal.state.busy": "명령 실행 중",
 	"terminal.state.input": "사용자 입력 대기 중",
 	"terminal.openFailed": "터미널을 시작하지 못했습니다: {error}",
+	"terminal.shellDiscoveryFailed": "사용 가능한 셸을 나열하지 못했습니다: {error}",
 	"terminal.emptyTitle": "열린 터미널 없음",
 	"terminal.defaultShell": "기본 셸",
 	"terminal.systemShell": "시스템 기본값",

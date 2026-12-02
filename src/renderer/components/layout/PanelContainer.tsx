@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useActiveTabRouteReady } from "../../hooks/use-active-tab-route";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
+import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
@@ -161,6 +162,29 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 		}, 150);
 		return () => window.clearTimeout(timer);
 	}, [width]);
+
+	useEffect(() => {
+		// Other inspector views stay open for reference while working in the conversation.
+		if (!open || visiblePanelTab !== "terminal") return;
+		const dismissOutside = (event: MouseEvent) => {
+			const panel = panelRef.current;
+			const target = event.target;
+			if (
+				!panel ||
+				!(target instanceof Element) ||
+				panel.contains(target) ||
+				target.closest("[data-inspector-trigger]") ||
+				document.querySelector('[role="dialog"]') ||
+				isDevOverlayEvent(event)
+			) {
+				return;
+			}
+			// Wait for click rather than pointerdown so the dock cannot move the target mid-gesture.
+			closePanel();
+		};
+		document.addEventListener("click", dismissOutside, true);
+		return () => document.removeEventListener("click", dismissOutside, true);
+	}, [open, visiblePanelTab, closePanel]);
 
 	const startDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
 		dragging.current = true;

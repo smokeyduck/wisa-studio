@@ -376,7 +376,7 @@ jobs:
           test "$count" -ge 1
           test -f dist/win-unpacked/locales/en-US.pak
 
-      - name: Verify unpacked, installed NSIS, and portable GUI settings persistence
+      - name: Verify unpacked, installed NSIS, and portable GUI (settings, migration, native Terminal)
         working-directory: oh-my-pi/packages/gui
         timeout-minutes: 26
         shell: pwsh
@@ -430,7 +430,7 @@ jobs:
             if ($target -ne $installedExe) { throw "NSIS shortcut targets the wrong executable: shortcut=[$target] expected=[$installedExe]" }
           }
           node scripts/smoke-packaged-gui.mjs $installedExe --upgrade-profile
-          if ($LASTEXITCODE -ne 0) { throw 'Installed NSIS GUI profile upgrade and settings proof failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Installed NSIS GUI profile upgrade, settings or native Terminal proof failed' }
           bun scripts/smoke-browseros.ts $installedExe
           if ($LASTEXITCODE -ne 0) { throw 'Installed BrowserOS neo MCP proof through OMP Core failed' }
           # Execute the shipped wrapper: NSIS forwards Playwright's launch flags to its extracted GUI.

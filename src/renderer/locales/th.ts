@@ -4044,6 +4044,7 @@ export const th: Record<string, string> = {
 	"terminal.state.busy": "กำลังรันคำสั่ง",
 	"terminal.state.input": "กำลังรอคุณ",
 	"terminal.openFailed": "เปิดเทอร์มินัลไม่สำเร็จ: {error}",
+	"terminal.shellDiscoveryFailed": "ไม่สามารถแสดงรายการเชลล์ที่ใช้ได้: {error}",
 	"terminal.emptyTitle": "ยังไม่ได้เปิดเทอร์มินัล",
 	"terminal.defaultShell": "เชลล์เริ่มต้น",
 	"terminal.systemShell": "ค่าเริ่มต้นของระบบ",
