@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { createInterface as readline } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium, _electron as electron } from "playwright";
@@ -146,7 +147,29 @@ async function closeGui() {
 	guiPage = undefined;
 	gui = undefined;
 	if (!owned) return;
+	const quitEvents = [];
+	const output = readline(owned.process().stderr);
+	output.on("line", line => {
+		const event = /^WISA_QUIT_PROOF (before-quit|before-quit-prevented|window-close|window-closed|window-all-closed|will-quit|will-quit-prevented|quit|process-exit|uncaught)$/.exec(line)?.[1];
+		if (event) quitEvents.push(event);
+	});
 	try {
+		await bounded(
+			owned.evaluate(({ app, BrowserWindow }) => {
+				const record = event => process.stderr.write(`WISA_QUIT_PROOF ${event}\n`);
+				app.on("before-quit", event => record(event.defaultPrevented ? "before-quit-prevented" : "before-quit"));
+				app.on("will-quit", event => record(event.defaultPrevented ? "will-quit-prevented" : "will-quit"));
+				app.on("window-all-closed", () => record("window-all-closed"));
+				app.on("quit", () => record("quit"));
+				for (const window of BrowserWindow.getAllWindows()) {
+					window.on("close", () => record("window-close"));
+					window.on("closed", () => record("window-closed"));
+				}
+				process.once("exit", () => record("process-exit"));
+				process.on("uncaughtExceptionMonitor", () => record("uncaught"));
+			}),
+			5_000,
+		);
 		// Use the application's quit IPC so its quit latch runs normal sidecar teardown.
 		await bounded(
 			Promise.all([
@@ -160,7 +183,10 @@ async function closeGui() {
 		);
 	} catch {
 		cleanupFailed = true;
+		console.error(`Packaged GUI quit events: ${quitEvents.join(", ") || "none"}`);
 		throw new Error("GUI shutdown failed");
+	} finally {
+		output.close();
 	}
 }
 
