@@ -70,7 +70,7 @@ import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { basename, cx, formatTimeAgo } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
-import { compileKeymap, KEYMAP_ACTIONS, onEscape } from "../../lib/keymap";
+import { compileKeymap, formatKeybinding, KEYMAP_ACTIONS, onEscape, PRIMARY_MODIFIER } from "../../lib/keymap";
 import { sessionDisplayTitle } from "../../lib/session-title";
 import {
 	buildSessionTree,
@@ -210,7 +210,7 @@ export function Sidebar() {
 	const actionChords = useMemo(() => {
 		const chords = new Map<string, string[]>();
 		for (const [chord, action] of compileKeymap(KEYMAP_ACTIONS, keymapOverrides)) {
-			chords.set(action, [...(chords.get(action) ?? []), chord]);
+			chords.set(action, [...(chords.get(action) ?? []), formatKeybinding(chord)]);
 		}
 		return chords;
 	}, [keymapOverrides]);
@@ -1409,7 +1409,7 @@ export function Sidebar() {
 			icon: Command,
 			label: t("titlebar.commands"),
 			shortcut: actionChords.get("palette")?.[0],
-			title: t("titlebar.commandsHint", { shortcut: paletteShortcut }),
+			title: paletteShortcut ? t("titlebar.commandsHint", { shortcut: paletteShortcut }) : t("titlebar.commands"),
 			onClick: () => useUiStore.getState().openCommandPalette(),
 		},
 		{
@@ -1777,7 +1777,10 @@ export function Sidebar() {
 						aria-pressed={selecting}
 						aria-label={t("sidebar.bulk.select")}
 						onClick={() => (selecting ? endSelection() : startSelection([]))}
-						title={t("sidebar.bulk.selectHint")}
+						title={t("sidebar.bulk.selectHint", {
+							toggle: formatKeybinding(PRIMARY_MODIFIER),
+							range: formatKeybinding("⇧"),
+						})}
 						className={rowActionButton}
 					>
 						<ListChecks aria-hidden="true" size={14} strokeWidth={1.5} />

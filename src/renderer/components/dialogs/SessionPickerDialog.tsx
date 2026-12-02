@@ -27,6 +27,7 @@ import { describeError } from "../../lib/errors";
 import { basename, cx, formatTimeAgo } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { formatKeybinding } from "../../lib/keymap";
 import { mergeContentMatches, rankSessions, type SessionSortMode } from "../../lib/session-search";
 import { browsableSessions } from "../../lib/session-tree";
 import { useSessionStore } from "../../stores/session";
@@ -267,7 +268,7 @@ export function SessionPickerDialog() {
 					>
 						<FolderTree size={11} />
 					</button>
-					<Kbd>esc</Kbd>
+					<Kbd>{formatKeybinding("Esc")}</Kbd>
 				</div>
 				<div
 					className="min-h-0 flex-1 overflow-y-auto p-1.5"

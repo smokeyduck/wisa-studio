@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { sanitizeToolText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { formatKeybinding } from "../../lib/keymap";
 import { useNowTick } from "../../lib/now-tick";
 import { Badge, type BadgeVariant } from "../common";
 import { formatElapsed, subagentElapsedMs, subagentPrimaryLabel } from "../panels/subagent-graph";
@@ -227,7 +228,9 @@ function AgentHoverCard({ target }: { target: HoverTarget }) {
 					))}
 				</ul>
 			)}
-			<div className="mt-2 text-omp-xxs text-[var(--omp-dim)]">{t("agents.openHint")}</div>
+			<div className="mt-2 text-omp-xxs text-[var(--omp-dim)]">
+				{t("agents.openHint", { modifier: formatKeybinding("⌥") })}
+			</div>
 		</div>
 	);
 }

@@ -13,6 +13,7 @@ import { isSessionOutputPath } from "../../../shared/session-output";
 import { openPathExternally, previewFile, revealPath } from "../../lib/file-actions";
 import { copyText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { formatKeybinding, IS_MAC, PRIMARY_MODIFIER } from "../../lib/keymap";
 import type { FileTarget } from "../../lib/link-targets";
 import { resolvePath } from "../../lib/path-resolver";
 import { toast } from "../../stores/toast";
@@ -32,11 +33,10 @@ interface LinkMenu {
 
 const useLinkMenuStore = create<{ menu: LinkMenu | null }>(() => ({ menu: null }));
 
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const IS_WINDOWS = typeof navigator !== "undefined" && /Win/.test(navigator.platform);
 
 /** The modifier that sends a link outside the app, as hints name it. */
-export const LINK_MODIFIER = IS_MAC ? "⌘" : "Ctrl";
+export const LINK_MODIFIER = formatKeybinding(PRIMARY_MODIFIER);
 
 function selectedText(): string {
 	return typeof window.getSelection === "function" ? (window.getSelection()?.toString() ?? "") : "";

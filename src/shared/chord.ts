@@ -208,6 +208,12 @@ function normalizeBaseKey(raw: string): string | null {
  * of ⌃/⌥/⌘ — unmodified and shift-only "chords" are unbindable by design.
  */
 export function parseChord(input: string): Chord | null {
+	const chord = parseKeystroke(input);
+	return chord && (chord.ctrl || chord.alt || chord.meta) ? chord : null;
+}
+
+/** Parse a displayable keystroke, including bare and shift-only keys that cannot be remapped. */
+export function parseKeystroke(input: string): Chord | null {
 	const trimmed = input.trim();
 	if (!trimmed) return null;
 	const flags = { ctrl: false, alt: false, shift: false, meta: false };
@@ -234,7 +240,6 @@ export function parseChord(input: string): Chord | null {
 	}
 	const key = normalizeBaseKey(base.trim());
 	if (!key) return null;
-	if (!flags.ctrl && !flags.alt && !flags.meta) return null;
 	return { ...flags, key };
 }
 

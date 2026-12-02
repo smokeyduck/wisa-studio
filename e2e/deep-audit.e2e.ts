@@ -853,7 +853,7 @@ test("deep GUI audit: settings rows, nested controls, and command discoverabilit
 		await capabilities.getByRole("button", { name: "Back to chat", exact: true }).click();
 		await expect(capabilities).toHaveCount(0);
 		await expect(page.locator('button[data-command-center-entry="true"]').first()).toHaveAccessibleName(
-			"Commands ⌘K",
+			process.platform === "darwin" ? "Commands Command + K" : "Commands Ctrl + K",
 		);
 		await page.locator('button[data-command-center-entry="true"]').first().click();
 		const palette = page.getByRole("dialog");

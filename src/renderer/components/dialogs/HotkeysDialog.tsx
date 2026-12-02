@@ -1,7 +1,13 @@
 import { Settings2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { actionChords, SHORTCUT_SECTIONS, shortcutSectionRows } from "../../lib/keymap";
+import {
+	formatBuiltInShortcut,
+	formatShortcut,
+	matchesKeybindingSearch,
+	SHORTCUT_SECTIONS,
+	shortcutSectionRows,
+} from "../../lib/keymap";
 import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { Button, Input, Kbd, Modal } from "../common";
 
@@ -40,11 +46,11 @@ export function HotkeysDialog({ open }: { open: boolean }) {
 							? {
 									id: row.entry.id,
 									label: t(row.entry.labelKey),
-									keys: actionChords(row.entry, overrides).join(" / "),
+									keys: formatShortcut(row.entry.id, overrides),
 								}
-							: { id: row.row.labelKey, label: t(row.row.labelKey), keys: row.row.keys },
+							: { id: row.row.labelKey, label: t(row.row.labelKey), keys: formatBuiltInShortcut(row.row, t) },
 				)
-				.filter(row => !q || row.label.toLowerCase().includes(q) || (row.keys || off).toLowerCase().includes(q)),
+				.filter(row => !q || row.label.toLowerCase().includes(q) || matchesKeybindingSearch(row.keys || off, q)),
 		})).filter(group => group.rows.length > 0);
 	}, [query, t, overrides]);
 
@@ -84,7 +90,9 @@ export function HotkeysDialog({ open }: { open: boolean }) {
 							<div key={row.id} className="flex items-center justify-between gap-4 px-3 py-2 text-omp-md">
 								<span className="text-[var(--omp-text)]">{row.label}</span>
 								{row.keys ? (
-									<Kbd variant="keycap">{row.keys}</Kbd>
+									<Kbd className="max-w-[66%]" variant="keycap">
+										{row.keys}
+									</Kbd>
 								) : (
 									<span className="shrink-0 text-omp-sm text-[var(--omp-dim)]">{t("hotkeys.off")}</span>
 								)}

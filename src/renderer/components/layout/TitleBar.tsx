@@ -18,6 +18,7 @@ import type { SessionStats } from "../../../shared/rpc-types";
 import { useSessionStats } from "../../hooks/use-session-stats";
 import { cx, formatCost, formatDuration, formatPercent, formatTokens } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { formatShortcut } from "../../lib/keymap";
 import { useNowTick } from "../../lib/now-tick";
 import { isRecording, subscribeRecording, toggleRecording } from "../../lib/recording";
 import { headerHasAppMenu } from "../../lib/window-chrome";
@@ -25,7 +26,7 @@ import { useMessagesStore } from "../../stores/messages";
 import { useSessionStore } from "../../stores/session";
 import { useActiveTabKind } from "../../stores/tabs";
 import { useToolsStore } from "../../stores/tools";
-import { useUiStore } from "../../stores/ui";
+import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
 import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
 import { BrowserStatusButton } from "./BrowserStatusButton";
@@ -38,6 +39,8 @@ import { createToolTimingSelector, prepareSessionExecutionDuration, sessionCache
  */
 export function TitleBar() {
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
+	const worktreeShortcut = formatShortcut("tab.newWorktree", shortcuts);
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const recording = useSyncExternalStore(subscribeRecording, isRecording);
 	const isChat = useActiveTabKind() === "chat";
@@ -254,7 +257,7 @@ export function TitleBar() {
 			<button
 				type="button"
 				aria-label={t("tabs.new.worktree")}
-				title={t("tabs.new.worktreeHint")}
+				title={`${t("tabs.new.worktreeHint")}${worktreeShortcut ? ` (${worktreeShortcut})` : ""}`}
 				onClick={() => openWorktreeDialog()}
 				className={iconButton}
 			>

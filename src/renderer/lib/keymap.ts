@@ -30,8 +30,9 @@
  * CmdOrCtrl); user bindings are taken literally on every platform.
  */
 
-import { chordFromEvent, type KeyEventLike, parseChord, serializeChord } from "../../shared/chord";
+import { chordFromEvent, type KeyEventLike, parseChord, parseKeystroke, serializeChord } from "../../shared/chord";
 import { NATIVE_CHORDS } from "../../shared/hotkeys";
+import type { translate } from "./i18n";
 import { isImeKeyEvent } from "./ime";
 
 export * from "../../shared/chord";
@@ -97,6 +98,67 @@ export type KeymapOverrides = Record<string, string[]>;
 
 /** Whether this renderer runs on macOS, where ⌘ is the command key. */
 export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+type KeybindingPlatform = "mac" | "windows" | "linux";
+const KEYBINDING_PLATFORM: KeybindingPlatform = IS_MAC
+	? "mac"
+	: typeof navigator !== "undefined" && navigator.platform.startsWith("Win")
+		? "windows"
+		: "linux";
+
+/** The modifier conventional for actions that accept Command on Mac and Ctrl elsewhere. */
+export const PRIMARY_MODIFIER = IS_MAC ? "⌘" : "⌃";
+
+const KEY_NAMES: Readonly<Record<string, string>> = {
+	"↑": "Up",
+	"↓": "Down",
+	"←": "Left",
+	"→": "Right",
+	"↵": "Enter",
+	"⇥": "Tab",
+	"␣": "Space",
+	"⎋": "Esc",
+	"⌫": "Backspace",
+	"⌦": "Delete",
+};
+
+/** Format the keys literally. Adapt defaults before formatting, never user bindings. */
+export function formatKeybinding(chord: string, platform: KeybindingPlatform = KEYBINDING_PLATFORM): string {
+	const meta = platform === "mac" ? "Command" : platform === "windows" ? "Windows" : "Super";
+	const alt = platform === "mac" ? "Option" : "Alt";
+	switch (chord) {
+		case "⌘":
+			return meta;
+		case "⌃":
+			return "Ctrl";
+		case "⌥":
+			return alt;
+		case "⇧":
+			return "Shift";
+	}
+	const parsed = parseKeystroke(chord);
+	if (!parsed) return chord;
+	const parts: string[] = [];
+	if (parsed.meta) parts.push(meta);
+	if (parsed.ctrl) parts.push("Ctrl");
+	if (parsed.alt) parts.push(alt);
+	if (parsed.shift) parts.push("Shift");
+	parts.push(KEY_NAMES[parsed.key] ?? parsed.key);
+	return parts.join(" + ");
+}
+
+export function formatKeybindings(
+	chords: readonly string[],
+	platform: KeybindingPlatform = KEYBINDING_PLATFORM,
+): string {
+	return chords.map(chord => formatKeybinding(chord, platform)).join(" / ");
+}
+
+/** Let a shortcut search match both Ctrl+Enter and the displayed Ctrl + Enter. */
+export function matchesKeybindingSearch(keys: string, query: string): boolean {
+	const normalize = (text: string) => text.toLowerCase().replace(/\s*\+\s*/g, "+");
+	return normalize(keys).includes(normalize(query));
+}
 
 /** Anything an Escape handler can claim: React synthetic events and native events alike. */
 interface EscapeCapable {
@@ -278,6 +340,8 @@ export const KEYMAP_ACTIONS = [
 	{ id: "hotkeys", labelKey: "hotkeys.row.hotkeys", defaults: ["⌘/", "⌃/"], overlaySafe: true, hotkeyGroup: "view" },
 ] as const satisfies readonly KeymapAction[];
 
+const FOLLOW_UP_DEFAULT = "⌘↵";
+
 /** The composer's own keys (InputArea.handleKeyDown), active while it has focus. */
 const COMPOSER_SHORTCUTS: readonly ShortcutEntry[] = [
 	// ⌘↵ is Enter with a modifier, not a chord of its own: it follows the send key.
@@ -286,7 +350,7 @@ const COMPOSER_SHORTCUTS: readonly ShortcutEntry[] = [
 		labelKey: "hotkeys.row.followUpSend",
 		kind: "composer",
 		group: "input",
-		defaults: ["⌘↵"],
+		defaults: [FOLLOW_UP_DEFAULT],
 		fixed: true,
 	},
 	{ id: "composer.history", labelKey: "hotkeys.row.history", kind: "composer", group: "input", defaults: ["⌃R"] },
@@ -333,6 +397,7 @@ export interface BuiltInShortcut {
 	readonly section: ShortcutSectionId;
 	readonly keys: string;
 	readonly labelKey: string;
+	readonly click?: boolean;
 	/** Listed before the section's shortcuts rather than after. */
 	readonly first?: boolean;
 }
@@ -343,27 +408,45 @@ export interface BuiltInShortcut {
  * TUI rows (suspend, display reset, $EDITOR) are deliberately absent.
  */
 export const BUILT_IN_SHORTCUTS: readonly BuiltInShortcut[] = [
-	{ section: "input", keys: "Enter", labelKey: "hotkeys.row.send", first: true },
-	{ section: "input", keys: "⇧Enter", labelKey: "hotkeys.row.newline", first: true },
+	{ section: "input", keys: formatKeybinding("Enter"), labelKey: "hotkeys.row.send", first: true },
+	{ section: "input", keys: formatKeybinding("⇧Enter"), labelKey: "hotkeys.row.newline", first: true },
 	{ section: "input", keys: "-> / =>", labelKey: "hotkeys.row.queueShorthand", first: true },
 	{ section: "input", keys: "!", labelKey: "hotkeys.row.bashMode", first: true },
 	{ section: "input", keys: "$", labelKey: "hotkeys.row.pythonMode", first: true },
 	{ section: "input", keys: "@", labelKey: "hotkeys.row.mention", first: true },
 	{ section: "input", keys: "/", labelKey: "hotkeys.row.commands", first: true },
-	{ section: "input", keys: "↑ / ↓", labelKey: "hotkeys.row.historyNav", first: true },
-	{ section: "generation", keys: "Esc", labelKey: "hotkeys.row.abort", first: true },
-	{ section: "generation", keys: "Tab", labelKey: "hotkeys.row.thinkingCycle", first: true },
-	{ section: "generation", keys: "⇧Tab", labelKey: "hotkeys.row.planToggle", first: true },
-	{ section: "view", keys: "Enter / ⇧Enter", labelKey: "hotkeys.row.findStep" },
+	{ section: "input", keys: formatKeybindings(["↑", "↓"]), labelKey: "hotkeys.row.historyNav", first: true },
+	{ section: "generation", keys: formatKeybinding("Esc"), labelKey: "hotkeys.row.abort", first: true },
+	{ section: "generation", keys: formatKeybinding("Tab"), labelKey: "hotkeys.row.thinkingCycle", first: true },
+	{ section: "generation", keys: formatKeybinding("⇧Tab"), labelKey: "hotkeys.row.planToggle", first: true },
+	{ section: "view", keys: formatKeybindings(["Enter", "⇧Enter"]), labelKey: "hotkeys.row.findStep" },
 	// The menu's accelerators: ⌘G on macOS, F3 elsewhere (main/menu.ts).
-	{ section: "view", keys: IS_MAC ? "⌘G / ⇧⌘G" : "F3 / ⇧F3", labelKey: "hotkeys.row.findStepMenu" },
+	{
+		section: "view",
+		keys: formatKeybindings(IS_MAC ? ["⌘G", "⇧⌘G"] : ["F3", "⇧F3"]),
+		labelKey: "hotkeys.row.findStepMenu",
+	},
 	// The sidebar takes either modifier; each platform is shown its own.
-	{ section: "sidebar", keys: IS_MAC ? "⌘-click" : "⌃-click", labelKey: "hotkeys.row.sidebarToggleSelect" },
-	{ section: "sidebar", keys: "⇧-click", labelKey: "hotkeys.row.sidebarRangeSelect" },
-	{ section: "sidebar", keys: platformChord("⌘A"), labelKey: "hotkeys.row.sidebarSelectAll" },
-	{ section: "sidebar", keys: "⌫", labelKey: "hotkeys.row.sidebarDeleteSelected" },
-	{ section: "sidebar", keys: "Esc", labelKey: "hotkeys.row.sidebarEndSelect" },
+	{
+		section: "sidebar",
+		keys: formatKeybinding(PRIMARY_MODIFIER),
+		labelKey: "hotkeys.row.sidebarToggleSelect",
+		click: true,
+	},
+	{
+		section: "sidebar",
+		keys: formatKeybinding("⇧"),
+		labelKey: "hotkeys.row.sidebarRangeSelect",
+		click: true,
+	},
+	{ section: "sidebar", keys: formatKeybinding(platformChord("⌘A")), labelKey: "hotkeys.row.sidebarSelectAll" },
+	{ section: "sidebar", keys: formatKeybindings(["⌫", "⌦"]), labelKey: "hotkeys.row.sidebarDeleteSelected" },
+	{ section: "sidebar", keys: formatKeybinding("Esc"), labelKey: "hotkeys.row.sidebarEndSelect" },
 ];
+
+export function formatBuiltInShortcut(row: BuiltInShortcut, t: typeof translate): string {
+	return row.click ? t("hotkeys.click", { modifier: row.keys }) : row.keys;
+}
 
 /** A section's rows in display order: leading built-in keys, its shortcuts, then the rest. */
 export function shortcutSectionRows(
@@ -387,7 +470,7 @@ export function shortcutEntry(id: string): ShortcutEntry | undefined {
 }
 
 /** The composer's follow-up send chord as the platform's keyboard has it. */
-export const FOLLOW_UP_CHORD = platformChord("⌘↵");
+export const FOLLOW_UP_CHORD = platformChord(FOLLOW_UP_DEFAULT);
 
 /**
  * Whether Enter (or a send-button click) with these modifiers sends a follow-up,
@@ -434,6 +517,21 @@ export function actionChords(
 	mac = IS_MAC,
 ): readonly string[] {
 	return overrides[shortcut.id] ?? defaultChords(shortcut, mac);
+}
+
+/** The effective display hint, absent when the shortcut is disabled. */
+export function formatShortcut(
+	id: string,
+	overrides: KeymapOverrides,
+	platform: KeybindingPlatform = KEYBINDING_PLATFORM,
+): string {
+	const entry = shortcutEntry(id);
+	if (!entry) return "";
+	const chords = actionChords(entry, overrides, platform === "mac");
+	// A native accelerator uses only the first binding.
+	const first = chords[0];
+	if (entry.kind === "native") return first ? formatKeybinding(first, platform) : "";
+	return formatKeybindings(chords, platform);
 }
 
 /** The saved overrides with `[]` for every shortcut the user turned off. */

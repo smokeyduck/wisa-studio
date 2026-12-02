@@ -8,6 +8,7 @@ import type { RefObject } from "react";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { formatKeybinding } from "../../lib/keymap";
 
 export interface TranscriptFindBarProps {
 	query: string;
@@ -31,6 +32,9 @@ export function TranscriptFindBar({
 }: TranscriptFindBarProps) {
 	const t = useT();
 	const searched = query.trim().length > 0;
+	const previous = t("chat.find.previous", { chord: formatKeybinding("⇧Enter") });
+	const next = t("chat.find.next", { chord: formatKeybinding("Enter") });
+	const close = t("chat.find.close", { chord: formatKeybinding("Esc") });
 	const stepButton =
 		"omp-pressable flex h-7 w-7 items-center justify-center rounded-md text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)] disabled:pointer-events-none disabled:opacity-40";
 
@@ -80,8 +84,8 @@ export function TranscriptFindBar({
 				type="button"
 				onClick={() => onStep(-1)}
 				disabled={total === 0}
-				aria-label={t("chat.find.previous")}
-				title={t("chat.find.previous")}
+				aria-label={previous}
+				title={previous}
 				className={stepButton}
 			>
 				<ChevronUp size={15} />
@@ -90,19 +94,13 @@ export function TranscriptFindBar({
 				type="button"
 				onClick={() => onStep(1)}
 				disabled={total === 0}
-				aria-label={t("chat.find.next")}
-				title={t("chat.find.next")}
+				aria-label={next}
+				title={next}
 				className={stepButton}
 			>
 				<ChevronDown size={15} />
 			</button>
-			<button
-				type="button"
-				onClick={onClose}
-				aria-label={t("chat.find.close")}
-				title={t("chat.find.close")}
-				className={stepButton}
-			>
+			<button type="button" onClick={onClose} aria-label={close} title={close} className={stepButton}>
 				<X size={14} />
 			</button>
 		</div>

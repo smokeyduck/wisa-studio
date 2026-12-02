@@ -146,7 +146,7 @@ afterEach(async () => {
 	await act(async () => root?.unmount());
 	container?.remove();
 	document.body.innerHTML = "";
-	useUiStore.setState({ commandPaletteOpen: false, tutorialOpen: false });
+	useUiStore.setState({ commandPaletteOpen: false, tutorialOpen: false, keymapOverrides: {}, keymapDisabled: [] });
 	useSessionStore.getState().reset();
 	useTabsStore.setState({ tabs: [], activeTabId: null });
 });
@@ -188,6 +188,17 @@ describe("panel keyboard handling", () => {
 		expect(useUiStore.getState().commandPaletteOpen).toBe(true);
 		await keyDown(rows()[3], "Escape");
 		expect(useUiStore.getState().commandPaletteOpen).toBe(false);
+	});
+
+	it("updates the search shortcut without hiding the command when disabled", async () => {
+		seedTab("agent");
+		await mount();
+		await act(async () => useUiStore.setState({ keymapOverrides: { "search.conversations": ["⌃⇧Y"] } }));
+		expect(rowByLabel(translate("cmd.search")).textContent).toContain("Ctrl + Shift + Y");
+		await act(async () => useUiStore.setState({ keymapDisabled: ["search.conversations"] }));
+		const search = rowByLabel(translate("cmd.search"));
+		expect(search.getAttribute("aria-disabled")).toBe("false");
+		expect(search.textContent).not.toContain("Ctrl + Shift + Y");
 	});
 });
 

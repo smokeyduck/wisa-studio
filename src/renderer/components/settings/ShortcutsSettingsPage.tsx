@@ -17,6 +17,11 @@ import {
 	chordFromEvent,
 	defaultChords,
 	findShortcutConflict,
+	formatBuiltInShortcut,
+	formatKeybinding,
+	formatKeybindings,
+	formatShortcut,
+	matchesKeybindingSearch,
 	parseChord,
 	SHORTCUT_SECTIONS,
 	type ShortcutConflict,
@@ -87,7 +92,10 @@ export function ShortcutsSettingsPage() {
 		// Picking the default again clears the override, so a later default change reaches this user.
 		setKeymapOverride(entry.id, sameChords([chord], defaultChords(entry)) ? [] : [chord]);
 		setRecording(null);
-		toast({ variant: "success", message: t("hotkeys.remap.saved", { action: t(entry.labelKey), chord }) });
+		toast({
+			variant: "success",
+			message: t("hotkeys.remap.saved", { action: t(entry.labelKey), chord: formatKeybinding(chord) }),
+		});
 	};
 
 	// Recording: swallow every key at window-capture phase so nothing reaches the
@@ -138,8 +146,9 @@ export function ShortcutsSettingsPage() {
 			rows: shortcutSectionRows(section).filter(row => {
 				if (!q) return true;
 				const name = t(row.kind === "entry" ? row.entry.labelKey : row.row.labelKey).toLowerCase();
-				const keys = row.kind === "entry" ? actionChords(row.entry, effective).join(" ") : row.row.keys;
-				return name.includes(q) || keys.toLowerCase().includes(q);
+				const keys =
+					row.kind === "entry" ? formatShortcut(row.entry.id, effective) : formatBuiltInShortcut(row.row, t);
+				return name.includes(q) || matchesKeybindingSearch(keys, q);
 			}),
 		})).filter(section => section.rows.length > 0);
 	}, [query, t, effective]);
@@ -150,7 +159,9 @@ export function ShortcutsSettingsPage() {
 	const renderBuiltIn = (row: BuiltInShortcut) => (
 		<div className="flex items-center gap-3 px-3 py-2" key={row.labelKey}>
 			<span className="min-w-0 flex-1 text-omp-md text-(--omp-text)">{t(row.labelKey)}</span>
-			<Kbd variant="keycap">{row.keys}</Kbd>
+			<Kbd className="max-w-[50%]" variant="keycap">
+				{formatBuiltInShortcut(row, t)}
+			</Kbd>
 			<span className="w-[4.75rem] shrink-0 text-right text-omp-xs text-(--omp-dim)">{t("shortcuts.builtIn")}</span>
 		</div>
 	);
@@ -159,14 +170,14 @@ export function ShortcutsSettingsPage() {
 		if (entry.fixed) {
 			return renderBuiltIn({
 				section: entry.group,
-				keys: defaultChords(entry).join(" / "),
+				keys: formatKeybindings(defaultChords(entry)),
 				labelKey: entry.labelKey,
 			});
 		}
 		const on = !disabled.includes(entry.id);
 		const customized = saved[entry.id] !== undefined;
 		// A turned-off shortcut still shows its chord, struck through, so turning it back on is predictable.
-		const keys = actionChords(entry, saved).join(" / ");
+		const keys = formatShortcut(entry.id, saved);
 		const active = recording?.id === entry.id ? recording : null;
 		const hint =
 			entry.id === "window.toggle"
@@ -188,7 +199,7 @@ export function ShortcutsSettingsPage() {
 					{active ? (
 						<span className="flex shrink-0 items-center gap-1">
 							<Kbd className="border-(--omp-border-accent) text-(--omp-text)" variant="keycap">
-								{active.chord ?? t("hotkeys.remap.pressChord")}
+								{active.chord ? formatKeybinding(active.chord) : t("hotkeys.remap.pressChord")}
 							</Kbd>
 							<button
 								aria-label={t("common.cancel")}
@@ -205,7 +216,7 @@ export function ShortcutsSettingsPage() {
 							aria-label={t("shortcuts.change", { action: t(entry.labelKey) })}
 							className={cx(
 								kbdClass("keycap"),
-								"transition-colors enabled:hover:border-(--omp-border-accent) enabled:hover:text-(--omp-text) disabled:cursor-not-allowed disabled:line-through disabled:opacity-60",
+								"max-w-[50%] transition-colors enabled:hover:border-(--omp-border-accent) enabled:hover:text-(--omp-text) disabled:cursor-not-allowed disabled:line-through disabled:opacity-60",
 							)}
 							disabled={!on}
 							onClick={() => setRecording({ id: entry.id, chord: null, conflict: null })}

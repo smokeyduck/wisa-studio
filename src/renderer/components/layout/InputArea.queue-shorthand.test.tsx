@@ -372,6 +372,7 @@ afterEach(async () => {
 	useTabsStore.getState().reset();
 	useUiStore.getState().closeComposerEditor();
 	useUiStore.getState().closeFilePreview();
+	useUiStore.setState({ keymapOverrides: {}, keymapDisabled: [] });
 	setWindowWidth(1200);
 	vi.restoreAllMocks();
 });
@@ -750,6 +751,8 @@ describe("InputArea follow-up send", () => {
 	it("queues a follow-up on the platform modifier with Enter or a send click while a turn runs", async () => {
 		await mount();
 		await typeInto(findTextarea(), "then rerun the suite");
+		const keyboardHint = IS_MAC ? "Command + Enter" : "Ctrl + Enter";
+		expect(sendButton().getAttribute("title")).toContain(keyboardHint);
 		await pressEnter(findTextarea(), followUpModifier);
 		await flush();
 		await flush();
@@ -809,6 +812,7 @@ describe("InputArea follow-up send", () => {
 		await mount();
 		await act(async () => useSessionStore.setState({ isStreaming: false }));
 		await typeInto(findTextarea(), "start here");
+		expect(sendButton().getAttribute("title")).toBe("Send (Enter) · New line (Shift + Enter)");
 
 		await holdModifier(true);
 		expect(document.querySelector("[role='status']")).toBeNull();
@@ -939,6 +943,18 @@ describe("InputArea draft editor", () => {
 
 		expect(useUiStore.getState().composerEditorOpen).toBe(true);
 		expect(useUiStore.getState().composerEditorInitial).toBe("summary alpha\nbravo");
+	});
+
+	it("advertises the effective editor binding and omits a disabled history binding without hiding either action", async () => {
+		useUiStore.setState({ keymapOverrides: { "composer.editor": ["⌃⇧E"] }, keymapDisabled: ["composer.history"] });
+		await mount();
+		const add = document.querySelector('button[aria-label="Add to message"]') as unknown as TestElement;
+		await click(add);
+		const rows = Array.from(document.querySelectorAll('[role="menuitem"]'), item => item.textContent?.trim());
+		const editor = rows.find(text => text?.startsWith(translate("editor.title")));
+		expect(editor).toContain("Ctrl + Shift + E");
+		expect(editor).not.toContain("Ctrl + G");
+		expect(rows).toContain(translate("input.history.title"));
 	});
 
 	it("opens the same expanded draft from the ⌃G chord", async () => {

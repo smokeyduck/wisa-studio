@@ -33,7 +33,7 @@ import type { RpcQueuedMessage } from "../../../shared/rpc-types";
 import { describeError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
-import { onEscape } from "../../lib/keymap";
+import { formatKeybinding, onEscape, PRIMARY_MODIFIER } from "../../lib/keymap";
 import { optimisticWrite } from "../../lib/optimistic";
 import { type QueueLane, type QueueStore, useQueuedMessages, useQueueStore } from "../../stores/queue";
 import { type SessionStore, useSessionStore } from "../../stores/session";
@@ -191,7 +191,7 @@ const SortableQueuedRow = memo(function SortableQueuedRow({
 							className="omp-pressable rounded-sm p-1 text-(--omp-accent) hover:bg-(--omp-bg-tertiary) disabled:cursor-not-allowed disabled:opacity-40"
 							disabled={!ready || draft.trim().length === 0}
 							onClick={saveEdit}
-							title={t("queuePanel.saveEditHint")}
+							title={t("queuePanel.saveEditHint", { chord: formatKeybinding(`${PRIMARY_MODIFIER}Enter`) })}
 							type="button"
 						>
 							<Check size={12} />

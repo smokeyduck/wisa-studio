@@ -2,6 +2,7 @@ import { Download, Loader2 } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { DictationView } from "../../lib/dictation";
 import { useT } from "../../lib/i18n";
+import { formatKeybinding } from "../../lib/keymap";
 
 /** Bar weights of the level meter: loudest in the middle. */
 const METER_WEIGHTS = [0.5, 0.8, 1, 0.75, 0.45];
@@ -67,12 +68,12 @@ export function DictationStrip({
 				{recording && (
 					<button type="button" className="omp-dictation-action" onClick={onDone}>
 						{t("voice.dictation.done")}
-						<kbd>↵</kbd>
+						<kbd>{formatKeybinding("Enter")}</kbd>
 					</button>
 				)}
 				<button type="button" className="omp-dictation-action" onClick={onCancel}>
 					{recording ? t("voice.dictation.discard") : t("voice.dictation.cancel")}
-					<kbd>esc</kbd>
+					<kbd>{formatKeybinding("Esc")}</kbd>
 				</button>
 			</span>
 			{downloading && (

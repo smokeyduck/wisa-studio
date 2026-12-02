@@ -8,6 +8,7 @@ import type { RpcMemoryEditOutcome, RpcMemoryListEntry } from "../../../shared/r
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { formatKeybinding } from "../../lib/keymap";
 import { Button, TextArea } from "../common";
 
 /** How long a destructive button stays armed after its first click. */
@@ -136,7 +137,10 @@ export function AddNote({
 			) : (
 				text.length > 0 && (
 					<p className="text-omp-xs text-(--omp-dim)">
-						{t("memory.notes.enterHint")}
+						{t("memory.notes.enterHint", {
+							save: formatKeybinding("Enter"),
+							newline: formatKeybinding("⇧Enter"),
+						})}
 						{text.length > 800 && ` - ${text.length}/1000`}
 					</p>
 				)
@@ -248,7 +252,13 @@ export function MemoryEntryRow({
 						<Button icon={<X size={12} />} onClick={cancel} size="sm" variant="ghost">
 							{t("common.cancel")}
 						</Button>
-						<span className="ml-auto text-omp-xs text-(--omp-dim)">{problem ?? t("memory.notes.editHint")}</span>
+						<span className="ml-auto text-omp-xs text-(--omp-dim)">
+							{problem ??
+								t("memory.notes.editHint", {
+									save: formatKeybinding("Enter"),
+									cancel: formatKeybinding("Esc"),
+								})}
+						</span>
 					</div>
 				</div>
 			</li>

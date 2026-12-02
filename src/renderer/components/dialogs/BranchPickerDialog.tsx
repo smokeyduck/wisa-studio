@@ -10,6 +10,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useMemo, us
 import { describeError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { formatKeybinding } from "../../lib/keymap";
 import { branchSessionFromEntry } from "../../lib/messages";
 import { useSessionStore } from "../../stores/session";
 import { toast } from "../../stores/toast";
@@ -168,7 +169,7 @@ export function BranchPickerDialog() {
 						ref={inputRef}
 						value={query}
 					/>
-					<Kbd>esc</Kbd>
+					<Kbd>{formatKeybinding("Esc")}</Kbd>
 				</div>
 				<div
 					className="min-h-0 flex-1 overflow-y-auto p-1.5"

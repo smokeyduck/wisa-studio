@@ -202,6 +202,28 @@ test("a running task keeps both send and stop reachable", async () => {
 	await expect(composer).toHaveValue("");
 });
 
+test("composer keeps shortcuts in the send tooltip without adding an inline row", async () => {
+	const box = page.locator(".omp-composer-box");
+	const composer = box.locator("textarea");
+	const send = box.getByRole("button", { name: "Send (Enter)", exact: true });
+	await expect(send).toHaveAttribute("title", "Send (Enter) · New line (Shift + Enter)");
+	await expect(box).not.toContainText("New line (Shift + Enter)");
+	const modifier = process.platform === "darwin" ? "Meta" : "Control";
+	const label = process.platform === "darwin" ? "Command + Enter" : "Ctrl + Enter";
+	const before = (await recorded("follow_up")).length;
+	await command("fixture running");
+	const stop = page.getByRole("button", { name: "Abort", exact: true });
+	try {
+		await composer.fill("queue this after the current answer");
+		await expect(send).toHaveAttribute("title", `Steer now (Enter) - Follow up after this turn (${label})`);
+		await expect(box).not.toContainText("Follow up after this turn");
+		await composer.press(`${modifier}+Enter`);
+		await expect.poll(async () => (await recorded("follow_up")).length).toBe(before + 1);
+	} finally {
+		await stop.click();
+	}
+});
+
 test("long approval remains complete and Enter is neutral", async () => {
 	await command("fixture approval");
 	const modal = page.getByRole("dialog");

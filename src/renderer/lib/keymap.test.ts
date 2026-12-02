@@ -20,6 +20,8 @@ import {
 	EDITABLE_SHORTCUTS,
 	effectiveOverrides,
 	findShortcutConflict,
+	formatKeybinding,
+	formatShortcut,
 	isComposerShortcut,
 	isFollowUpSend,
 	isSelectAll,
@@ -284,6 +286,20 @@ describe("isComposerShortcut", () => {
 		expect(isComposerShortcut("composer.history", ctrlR, effectiveOverrides({}, ["composer.history"]), true)).toBe(
 			false,
 		);
+	});
+});
+
+describe("keybinding display", () => {
+	it.each([
+		["mac", "Command + Enter", "Option + Esc", "Command + Shift + E"],
+		["windows", "Ctrl + Enter", "Alt + Esc", "Windows + Shift + E"],
+		["linux", "Ctrl + Enter", "Alt + Esc", "Super + Shift + E"],
+	] as const)("formats defaults and literal remaps on %s", (platform, followUp, alt, custom) => {
+		expect(formatShortcut("composer.followUp", {}, platform).split(" / ")[0]).toBe(followUp);
+		expect(formatKeybinding("⌥⎋", platform)).toBe(alt);
+		const override = { "composer.editor": ["meta+shift+e"] };
+		expect(formatShortcut("composer.editor", override, platform)).toBe(custom);
+		expect(formatShortcut("composer.editor", effectiveOverrides(override, ["composer.editor"]), platform)).toBe("");
 	});
 });
 

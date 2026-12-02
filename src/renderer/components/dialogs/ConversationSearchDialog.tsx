@@ -25,6 +25,7 @@ import {
 import { basename, cx, formatClock, formatTimeAgo } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { formatKeybinding, PRIMARY_MODIFIER } from "../../lib/keymap";
 import { useSessionStore } from "../../stores/session";
 import { useSidebarPrefs } from "../../stores/sidebar-prefs";
 import { useUiStore } from "../../stores/ui";
@@ -57,7 +58,8 @@ function saveScope(scope: Scope): void {
 	}
 }
 
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const OPEN_IN_TAB = formatKeybinding(`${PRIMARY_MODIFIER}Enter`);
+const OPEN_IN_TAB_MODIFIER = formatKeybinding(PRIMARY_MODIFIER);
 
 export function ConversationSearchDialog() {
 	const open = useUiStore(state => state.conversationSearchOpen);
@@ -246,7 +248,7 @@ function SearchPanel() {
 				key={`${item.result.path}:${item.hit.entryId}`}
 				onClick={(event: ReactMouseEvent) => openHit(item, event.metaKey || event.ctrlKey)}
 				onMouseMove={() => setActiveIndex(index)}
-				title={t("search.openHint")}
+				title={t("search.openHint", { modifier: OPEN_IN_TAB_MODIFIER })}
 				type="button"
 			>
 				<span
@@ -355,7 +357,6 @@ function SearchPanel() {
 		return results.map(renderSession);
 	})();
 
-	const shortcutMod = isMac ? "⌘" : "Ctrl";
 	return (
 		<div
 			className={`omp-dialog-overlay omp-fade-in fixed inset-0 ${DIALOG_OVERLAY_Z} flex items-start justify-center bg-[var(--omp-overlay-bg)] p-4 pt-[12dvh]`}
@@ -419,11 +420,11 @@ function SearchPanel() {
 					{body}
 				</div>
 				<div className="flex items-center gap-3 border-t border-(--omp-border-muted) px-3.5 py-2 text-omp-xxs text-(--omp-dim)">
-					<span className="flex min-w-0 items-center gap-1.5 truncate">
-						<Kbd>↵</Kbd>
+					<span className="flex min-w-0 flex-wrap items-center gap-1.5">
+						<Kbd>{formatKeybinding("Enter")}</Kbd>
 						{t("search.footer.open")}
 						<span aria-hidden>-</span>
-						<Kbd>{`${shortcutMod}↵`}</Kbd>
+						<Kbd>{OPEN_IN_TAB}</Kbd>
 						{t("search.footer.newTab")}
 					</span>
 					<span className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums">

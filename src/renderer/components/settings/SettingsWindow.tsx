@@ -58,7 +58,7 @@ import { describeError } from "../../lib/errors";
 import { cx } from "../../lib/format";
 import { useLang, useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
-import { platformChord } from "../../lib/keymap";
+import { formatKeybinding, platformChord } from "../../lib/keymap";
 import { setCodeLineNumbersPref } from "../../lib/markdown";
 import { en } from "../../locales/en";
 import { ru } from "../../locales/ru";
@@ -941,7 +941,7 @@ export function SettingsWindow() {
 								<Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(--omp-dim)" size={14} />
 								<input
 									aria-label={t("settings.searchPlaceholder")}
-									className="h-8 w-full rounded-lg border border-(--omp-border-muted) bg-(--omp-input-bg) pl-8 pr-2 text-omp-sm text-(--omp-text) outline-none transition-colors placeholder:text-(--omp-dim) focus:border-(--omp-input-focus-border) min-[1080px]:pr-10"
+									className="h-8 w-full rounded-lg border border-(--omp-border-muted) bg-(--omp-input-bg) pl-8 pr-2 text-omp-sm text-(--omp-text) outline-none transition-colors placeholder:text-(--omp-dim) focus:border-(--omp-input-focus-border) min-[1080px]:pr-20"
 									onChange={event => setQuery(event.target.value)}
 									placeholder={t("settings.searchPlaceholder")}
 									ref={searchInputRef}
@@ -949,7 +949,7 @@ export function SettingsWindow() {
 									value={query}
 								/>
 								<span className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 text-omp-xxs text-(--omp-dim) min-[1080px]:inline">
-									{platformChord("⌘K")}
+									{formatKeybinding(platformChord("⌘K"))}
 								</span>
 							</div>
 						)}

@@ -82,7 +82,8 @@ export interface CommandMenuItem {
 	description?: string;
 	category: CommandCategory;
 	affordance: CommandAffordance;
-	shortcut?: string;
+	shortcutId?: string;
+	fixedShortcut?: string;
 	aliases?: string[];
 }
 
@@ -526,7 +527,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.new"),
 		description: t("cmd.new.desc"),
 		category: "session",
-		shortcut: "⌘N",
+		shortcutId: "session.new",
 		affordance: { kind: "action", run: () => newSessionGuarded() },
 	});
 	add({
@@ -534,7 +535,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.newTab"),
 		description: t("cmd.newTab.desc"),
 		category: "session",
-		shortcut: "⌘T",
+		shortcutId: "tab.new",
 		affordance: { kind: "action", run: () => useUiStore.getState().openNewAgentTab() },
 	});
 	add({
@@ -542,7 +543,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.newChatTab"),
 		description: t("cmd.newChatTab.desc"),
 		category: "session",
-		shortcut: "⇧⌘T",
+		shortcutId: "tab.newChat",
 		affordance: { kind: "action", run: () => useTabsStore.getState().openTab({ kind: "chat" }) },
 	});
 	add({
@@ -564,7 +565,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.search"),
 		description: t("cmd.search.desc"),
 		category: "session",
-		shortcut: "⇧⌘F",
+		shortcutId: "search.conversations",
 		aliases: ["find", "conversations"],
 		affordance: { kind: "window", open: () => useUiStore.getState().openConversationSearch() },
 	});
@@ -710,7 +711,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.retry"),
 		description: t("cmd.retry.desc"),
 		category: "session",
-		shortcut: "⌥R",
+		shortcutId: "retry",
 		affordance: { kind: "action", run: () => ctx.retryTurn() },
 	});
 	add({
@@ -754,7 +755,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.model.cycle"),
 		description: t("cmd.model.cycle.desc"),
 		category: "model",
-		shortcut: "⌃P",
+		shortcutId: "model.cycleForward",
 		affordance: { kind: "action", run: () => ctx.rpc.cycleModel() },
 	});
 	add({
@@ -762,7 +763,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.thinking.cycle"),
 		description: t("cmd.thinking.cycle.desc"),
 		category: "model",
-		shortcut: "Tab",
+		fixedShortcut: "Tab",
 		affordance: { kind: "action", run: () => ctx.rpc.cycleThinkingLevel() },
 	});
 	// /effort <level>: prefill hands off to the composer's slash-arg completion,
@@ -1315,7 +1316,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.plan"),
 		description: t("cmd.plan.desc"),
 		category: "modes",
-		shortcut: "⌥⇧P",
+		shortcutId: "plan.toggle",
 		affordance: {
 			kind: "toggle",
 			get: () => ctx.planModeEnabled,
@@ -1485,7 +1486,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.settings"),
 		description: t("cmd.settings.desc"),
 		category: "view",
-		shortcut: "⌘,",
+		shortcutId: "settings",
 		affordance: { kind: "window", open: ctx.openSettings },
 	});
 	add({

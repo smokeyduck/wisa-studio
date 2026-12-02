@@ -35,7 +35,15 @@ import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { parseComposerMode } from "../../lib/input-modes";
-import { effectiveOverrides, FOLLOW_UP_CHORD, isComposerShortcut, isFollowUpSend, onEscape } from "../../lib/keymap";
+import {
+	effectiveOverrides,
+	FOLLOW_UP_CHORD,
+	formatKeybinding,
+	formatShortcut,
+	isComposerShortcut,
+	isFollowUpSend,
+	onEscape,
+} from "../../lib/keymap";
 import { abortActiveTurn } from "../../lib/messages";
 import { modelLabel } from "../../lib/model-label";
 import { manufacturerLabel } from "../../lib/model-manufacturer";
@@ -62,7 +70,7 @@ import { sessionRuntimeStore, useRuntimeTabId, withSessionRuntime } from "../../
 import { useSettingsStore } from "../../stores/settings";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
-import { useUiStore } from "../../stores/ui";
+import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { useTabIsWork } from "../../stores/workspace-mode";
 import { ContextMenu, type ContextMenuAnchor } from "../common/ContextMenu";
 import { FileAttachmentCard } from "../common/FileAttachmentCard";
@@ -87,6 +95,10 @@ import { WallpaperControl } from "./WallpaperControl";
 import "./composer-model-material.css";
 
 const MENTION_FS_DEBOUNCE_MS = 150;
+
+const ENTER = formatKeybinding("Enter");
+const NEWLINE = formatKeybinding("⇧Enter");
+const FOLLOW_UP = formatKeybinding(FOLLOW_UP_CHORD);
 
 /** Local brand tints, keyed by the same manufacturer aliases as the bundled marks. */
 const COMPOSER_MODEL_COLORS: Readonly<Record<string, string>> = {
@@ -143,6 +155,7 @@ export function InputArea() {
 	const { attachFiles, attachImages, readingImages, readOnly: collabReadOnly } = useComposerFiles();
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const t = useT();
+	const shortcutHints = useEffectiveKeymapOverrides();
 	const rpc = useTabRpc();
 	const contextTabId = useRuntimeTabId();
 	const activeTabId = useTabsStore(state => state.activeTabId);
@@ -161,7 +174,7 @@ export function InputArea() {
 		status !== "ready"
 			? t("input.placeholder.connecting")
 			: isStreaming
-				? t("input.placeholder.streaming", { chord: FOLLOW_UP_CHORD })
+				? t("input.placeholder.streaming", { chord: FOLLOW_UP })
 				: isChat
 					? t("input.placeholder.chat")
 					: isWork
@@ -1356,7 +1369,7 @@ export function InputArea() {
 												id: "composer-editor",
 												label: t("editor.title"),
 												icon: SquarePen,
-												hint: "⌃G",
+												hint: formatShortcut("composer.editor", shortcutHints) || undefined,
 												onSelect: () => {
 													setAddMenu(null);
 													openDraftEditor();
@@ -1366,7 +1379,7 @@ export function InputArea() {
 												id: "composer-history",
 												label: t("input.history.title"),
 												icon: History,
-												hint: "⌃R",
+												hint: formatShortcut("composer.history", shortcutHints) || undefined,
 												onSelect: () => {
 													setAddMenu(null);
 													setHistorySearchOpen(true);
@@ -1477,8 +1490,8 @@ export function InputArea() {
 											readingImages
 												? t("common.loading")
 												: isStreaming
-													? t("input.sendStreaming", { chord: FOLLOW_UP_CHORD })
-													: t("input.send")
+													? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })
+													: t("input.sendIdle", { enter: ENTER, newline: NEWLINE })
 										}
 										className={cx("omp-send-button", followUpHeld && "omp-send-button--follow-up")}
 									>

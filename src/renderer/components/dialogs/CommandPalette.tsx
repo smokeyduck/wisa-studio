@@ -6,7 +6,7 @@ import { useRuntimeTabId } from "../../stores/session-runtime-context";
  * submenus, prompts) instead of injecting "/command" text into the composer.
  */
 
-import { Check, ChevronRight, CornerDownLeft, History, Search, X } from "lucide-react";
+import { Check, ChevronRight, History, Search, X } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AvailableCommand } from "../../../shared/rpc-types";
 import { hydrateSession, hydrateTabSession } from "../../hooks/use-rpc-events";
@@ -24,6 +24,7 @@ import {
 import { describeError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { formatKeybinding, formatShortcut } from "../../lib/keymap";
 import { retryLastTurn as retryLastTurnShared } from "../../lib/messages";
 import { supportsPriorityMode } from "../../lib/service-tier";
 import { openHandoffDialog } from "../../stores/fork-handoff";
@@ -32,7 +33,7 @@ import { useSessionStore } from "../../stores/session";
 import { useSettingsStore } from "../../stores/settings";
 import { useActiveTabKind } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
-import { useUiStore } from "../../stores/ui";
+import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { Kbd, Spinner } from "../common";
 import { DIALOG_OVERLAY_Z, isTopmostDialog, registerDialogLayer } from "../common/dialog-layer";
 import { commandIcon } from "./command-icons";
@@ -122,6 +123,7 @@ export function CommandPalette() {
 	const tabRpc = useTabRpc();
 	const tabId = useRuntimeTabId();
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const open = useUiStore(state => state.commandPaletteOpen);
 	const close = useUiStore(state => state.closeCommandPalette);
 	const openModelPicker = useUiStore(state => state.openModelPicker);
@@ -567,6 +569,9 @@ export function CommandPalette() {
 		const isSubmenu = item.affordance.kind === "submenu";
 		const toggleOn = item.affordance.kind === "toggle" ? item.affordance.get() : null;
 		const CommandIcon = commandIcon(item);
+		const shortcut = item.shortcutId
+			? formatShortcut(item.shortcutId, shortcuts)
+			: item.fixedShortcut && formatKeybinding(item.fixedShortcut);
 
 		return (
 			<button
@@ -601,7 +606,6 @@ export function CommandPalette() {
 								{toggleOn ? t("palette.on") : t("palette.off")}
 							</span>
 						)}
-						{item.shortcut && <Kbd>{item.shortcut}</Kbd>}
 					</span>
 					<span className="block truncate text-omp-xs text-(--omp-muted)">
 						{disabled
@@ -621,9 +625,8 @@ export function CommandPalette() {
 						<Check className={`shrink-0 ${toggleOn ? "text-(--omp-success)" : "text-transparent"}`} size={12} />
 					)
 				)}
-				{isActive && !isSubmenu && toggleOn === null && (
-					<CornerDownLeft className="shrink-0 text-(--omp-dim)" size={11} />
-				)}
+				{shortcut && <Kbd className="hidden max-w-[45%] truncate min-[420px]:inline">{shortcut}</Kbd>}
+				{isActive && !disabled && !isSubmenu && toggleOn === null && <Kbd>{formatKeybinding("Enter")}</Kbd>}
 			</button>
 		);
 	};
@@ -665,7 +668,7 @@ export function CommandPalette() {
 						value={query}
 					/>
 					{loading && <Spinner size="sm" />}
-					<Kbd>esc</Kbd>
+					<Kbd>{formatKeybinding("Esc")}</Kbd>
 				</div>
 				{commandsError !== null && (
 					<div className="flex items-center gap-2 border-b border-(--omp-border-muted) px-3 py-1.5">

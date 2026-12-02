@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { describeError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { formatKeybinding, PRIMARY_MODIFIER } from "../../lib/keymap";
 import { useUiStore } from "../../stores/ui";
 import { Button, Modal, Spinner } from "../common";
 
@@ -162,7 +163,7 @@ export function ComposerEditorDialog() {
 							{t("editor.cancel")}
 						</Button>
 						<Button onClick={save} size="sm">
-							{t("editor.save")}
+							{t("editor.save", { chord: formatKeybinding(`${PRIMARY_MODIFIER}Enter`) })}
 						</Button>
 					</span>
 				</div>
