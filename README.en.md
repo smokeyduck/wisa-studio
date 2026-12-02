@@ -10,12 +10,12 @@ Detailed setup, feature and development reference for Wisa, the desktop AI agent
 
 | Platform | Package |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.15-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.15) |
-| macOS Intel | `wisa-studio-1.1.15-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.15) |
-| Windows x64 installer | [`wisa-studio-1.1.15-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15-setup.exe) |
-| Windows x64 portable | [`wisa-studio-1.1.15-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.15.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.15_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio_1.1.15_amd64.deb) |
+| macOS Apple Silicon | `wisa-studio-1.1.16-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.16) |
+| macOS Intel | `wisa-studio-1.1.16-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.16) |
+| Windows x64 installer | [`wisa-studio-1.1.16-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio-1.1.16-setup.exe) |
+| Windows x64 portable | [`wisa-studio-1.1.16-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio-1.1.16-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.16.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio-1.1.16.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.16_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio_1.1.16_amd64.deb) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
@@ -23,9 +23,9 @@ macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, 
 
 **Windows requirements:** Windows 10 x64 version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
-### What's fixed in 1.1.15
+### What's new in 1.1.16
 
-Fix a Windows startup crash when upgrading older Wisa profiles with linked Agent Packs such as Cloudflare. If v1.1.13 or v1.1.14 cannot open, run the new installer over the existing installation without deleting your profile folders. See the [changelog](CHANGELOG.md#1115---2026-12-01).
+Customize the Office and session mascots, reopen sessions and splits after restarting, and draft a reusable skill from selected messages. This release also fixes BrowserOS neo startup and Windows terminal handling in Wisa. See the [changelog](CHANGELOG.md#1116---2026-12-03).
 
 ## Get an API key
 

@@ -1320,6 +1320,7 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"세션 시작 시 뱅크에 누락된 기본 제공 멘탈 모델(project-conventions, project-decisions, user-preferences)을 생성합니다.",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "멘탈 모델 토큰 한도" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "Hindsight 정신 모델 표시 최대 글자 수",
 	},
@@ -1498,6 +1499,16 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "인라인 read 미리 보기",
 		description: "요약 줄 대신 기록에 read 결과 표시",
 	},
+	"ssh.multiplexing": {
+		label: "SSH 연결 다중화",
+		description:
+			"ssh:// 작업에 호스트별 OpenSSH ControlMaster 연결을 공유합니다. 끄면 다중화 옵션을 재정의하지 않고 OpenSSH 설정을 따릅니다.",
+	},
+	"toolInterceptor.enabled": {
+		label: "도구 호출 차단",
+		description: "승인을 요청하기 전에 패턴 또는 평가 결과에 따라 도구 호출을 차단합니다.",
+	},
+	"toolInterceptor.rules": { label: "도구 호출 차단 규칙" },
 	"tools.approval": {
 		label: "도구 승인 규칙",
 		description:

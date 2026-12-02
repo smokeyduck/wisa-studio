@@ -1307,10 +1307,11 @@ export const JA_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Repository Worktrees": "リポジトリのワークツリー",
 	"Smart when the judge role resolves to a native TypeSafe jev model, else Always":
 		"判定ロールがネイティブのTypeSafe jevモデルに解決される場合はスマート、それ以外は常時",
-	"Spinners at 250 ms, no shimmer, no blink/fade": "スピナーは250ミリ秒間隔。光沢アニメーション、点滅、フェードなし",
+	"Spinners at 250 ms, no shimmer, no blink/fade, no setup splash or outro":
+		"スピナーは250ミリ秒間隔。光沢、点滅、フェード、セットアップの開始・終了演出なし",
 	Static: "静止",
-	"Static spinners and title, no shimmer, no blink/fade":
-		"スピナーとタイトルを静止表示。光沢アニメーション、点滅、フェードなし",
+	"Static spinners and title, no shimmer, no blink/fade, no setup splash or outro":
+		"スピナーとタイトルを静止表示。光沢、点滅、フェード、セットアップの開始・終了演出なし",
 	"This Directory": "このディレクトリ",
 	"Trevor (American male)": "Trevor（アメリカ英語・男性）",
 	"Up to 1 worker": "最大1ワーカー",

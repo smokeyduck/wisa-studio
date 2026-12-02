@@ -5,7 +5,9 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
-## [Unreleased]
+## [1.1.16] - 2026-12-03
+
+Core source: `smokeyduck/oh-my-pi@bf11b613306cba183f090b816b38b14dc16c0af0` (stable Core 19.4.1 with Wisa patches; synchronized against upstream `v19.4.1`).
 
 - Fix BrowserOS neo connections from Agent sessions on Windows when no `HOME` is set, and allow time for a slow MCP startup or a changed endpoint. Startup errors identify the failing step; a rejected tool call no longer disconnects the browser session.
 - Keep BrowserOS available after a cancelled action. Agent requests to pause browser control must specify a human handoff; ordinary troubleshooting does not require clicking Resume Agent.
@@ -22,6 +24,8 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Restore open session tabs, their order, selection and splits after a normal quit or an unexpected stop. Opening Wisa from a folder no longer replaces the previous windows.
 - Side questions show workspace reads and web searches as they happen. They answer directly without asking for clarification and cannot edit or delete files. Copy or branch from the answer, or explicitly send the question to the main model; the send option is enabled by default.
 - Keep the system shell available in Terminal when no other shell profiles are detected. On Windows, choose PowerShell or Command Prompt when installed; Git Bash is optional. Click outside Terminal to hide it without stopping the shell.
+- Agent-controlled Terminal respects Bash approval restrictions when running commands, opening shells, or sending input. Reading terminal output is unaffected.
+- When Wisa's SSH multiplexing is turned off, interactive SSH terminals leave connection sharing to your OpenSSH configuration.
 - Show readable keyboard shortcuts for macOS, Windows, and Linux in menus, tooltips, and shortcut settings.
 - Show when automatic model routing is choosing a model for a subtask and which model it selected. Credit Jev when it made the choice.
 - Turn on Office in Settings to show session mascots on tabs and open the live agent floor plan. Rearrange rooms, change colors or use your own floor plan image, and import, export or restore the default Office theme. Assign mascots to sessions and customize how each mascot moves.

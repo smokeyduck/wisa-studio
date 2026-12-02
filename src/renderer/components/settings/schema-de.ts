@@ -1369,6 +1369,7 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Beim Sitzungsstart fehlende integrierte mentale Modelle (project-conventions, project-decisions, user-preferences) in der Speicherbank erstellen.",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "Tokenlimit für mentale Modelle" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "Hindsight: Maximale Darstellungslänge mentaler Modelle (Zeichen)",
 	},
@@ -1561,6 +1562,16 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Direkte read-Vorschau",
 		description: "Zeigt read-Ergebnisse im Verlauf statt einer Zusammenfassungszeile an",
 	},
+	"ssh.multiplexing": {
+		label: "SSH-Multiplexing",
+		description:
+			"Für ssh://-Vorgänge eine OpenSSH-ControlMaster-Verbindung pro Host nutzen. Wenn deaktiviert, gelten die OpenSSH-Einstellungen ohne Überschreiben der Multiplexing-Optionen.",
+	},
+	"toolInterceptor.enabled": {
+		label: "Werkzeugaufrufe abfangen",
+		description: "Werkzeugaufrufe vor der Freigabeanfrage anhand von Mustern oder Bewertungen blockieren.",
+	},
+	"toolInterceptor.rules": { label: "Regeln zum Abfangen von Werkzeugaufrufen" },
 	"tools.approval": {
 		label: "Freigaberegeln für Werkzeuge",
 		description:

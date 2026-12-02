@@ -1369,6 +1369,7 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Au début de la session, crée dans la banque les modèles mentaux intégrés manquants (project-conventions, project-decisions, user-preferences).",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "Limite de jetons des modèles mentaux" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "Longueur maximale du rendu des modèles mentaux Hindsight (caractères)",
 	},
@@ -1560,6 +1561,16 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Aperçu intégré de read",
 		description: "Afficher les résultats de read dans la transcription plutôt qu’une ligne de résumé",
 	},
+	"ssh.multiplexing": {
+		label: "Multiplexage SSH",
+		description:
+			"Partager une connexion OpenSSH ControlMaster par hôte pour les opérations ssh://. Si désactivé, conserver la configuration OpenSSH sans remplacer les options de multiplexage.",
+	},
+	"toolInterceptor.enabled": {
+		label: "Intercepter les appels d’outils",
+		description: "Bloquer les appels d’outils selon des motifs ou des évaluations avant de demander une approbation.",
+	},
+	"toolInterceptor.rules": { label: "Règles d’interception des appels d’outils" },
 	"tools.approval": {
 		label: "Règles d’approbation des outils",
 		description:

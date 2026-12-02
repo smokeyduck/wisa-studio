@@ -1345,11 +1345,11 @@ export const DE_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Repository Worktrees": "Worktrees des Repositorys",
 	"Smart when the judge role resolves to a native TypeSafe jev model, else Always":
 		"Intelligent, wenn der Bewertungsrolle ein natives TypeSafe jev-Modell zugewiesen wird, andernfalls immer",
-	"Spinners at 250 ms, no shimmer, no blink/fade":
-		"Ladeindikatoren mit 250 ms Intervall, ohne Schimmern, Blinken oder Überblenden",
+	"Spinners at 250 ms, no shimmer, no blink/fade, no setup splash or outro":
+		"Ladeindikatoren im 250-ms-Takt, ohne Schimmern, Blinken, Überblenden oder Start- und Abschlussanimation der Einrichtung",
 	Static: "Statisch",
-	"Static spinners and title, no shimmer, no blink/fade":
-		"Statische Ladeindikatoren und statischer Titel, ohne Schimmern, Blinken oder Überblenden",
+	"Static spinners and title, no shimmer, no blink/fade, no setup splash or outro":
+		"Statische Ladeindikatoren und Titel, ohne Schimmern, Blinken, Überblenden oder Start- und Abschlussanimation der Einrichtung",
 	"This Directory": "Dieses Verzeichnis",
 	"Trevor (American male)": "Trevor (amerikanisch, männlich)",
 	"Up to 1 worker": "Bis zu 1 Arbeitsprozess",

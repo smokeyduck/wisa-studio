@@ -148,7 +148,7 @@ bun scripts/smoke-sidecar.mjs resources/omp     # + .x64 on an Intel host, .exe 
 
 Cross-compilation is not runtime verification — smoke-test each binary on a compatible host.
 
-An npm natives leaf may ship only one x64 variant (`pi-natives-darwin-x64@18.8.0` carries `baseline` only); `build:omp` sets aside a stale local sibling for the build so the embedder doesn't reject it, then restores it.
+Core 19.4.1 and later use one native addon per platform and architecture. The Linux and Windows release workflows build and verify that exact addon from the pinned Core source before packaging.
 
 ### Phase 5 — Installers
 

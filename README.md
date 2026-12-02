@@ -49,18 +49,18 @@ Languages: **English, Tiếng Việt, 中文, Русский, ไทย, 日本�
 
 **[Latest release](https://github.com/smokeyduck/wisa-studio/releases/latest)** · [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Changelog](CHANGELOG.md)
 
-The links below are for **v1.1.15**. Download counters count asset downloads, not unique users or installations.
+The links below are for **v1.1.16**. Download counters count asset downloads, not unique users or installations.
 
 | Platform | Official package | Installation |
 |---|---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.15-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.15) | Open the DMG, drag **Wisa** to **Applications**, then launch it there. |
-| macOS Intel | `wisa-studio-1.1.15-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.15) | Use the Intel package, not the Apple Silicon build. |
-| Windows x64 | [Installer](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15-setup.exe) | Run the installer and follow its checks. |
-| Windows x64 | [Portable](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15-portable.exe) | Run without installation; app data still lives in your user profile. |
-| Linux x64 | [AppImage](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio-1.1.15.AppImage) | Make executable, then run in a graphical desktop session. |
-| Debian / Ubuntu x64 | [deb](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.15/wisa-studio_1.1.15_amd64.deb) | Install with your package manager. |
+| macOS Apple Silicon | `wisa-studio-1.1.16-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.16) | Open the DMG, drag **Wisa** to **Applications**, then launch it there. |
+| macOS Intel | `wisa-studio-1.1.16-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.16) | Use the Intel package, not the Apple Silicon build. |
+| Windows x64 | [Installer](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio-1.1.16-setup.exe) | Run the installer and follow its checks. |
+| Windows x64 | [Portable](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio-1.1.16-portable.exe) | Run without installation; app data still lives in your user profile. |
+| Linux x64 | [AppImage](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio-1.1.16.AppImage) | Make executable, then run in a graphical desktop session. |
+| Debian / Ubuntu x64 | [deb](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.16/wisa-studio_1.1.16_amd64.deb) | Install with your package manager. |
 
-**Fixed in v1.1.15:** A Windows startup crash when upgrading older Wisa profiles with linked Agent Packs such as Cloudflare. If v1.1.13 or v1.1.14 cannot open, run the new installer over the existing installation without deleting your profile folders. See the [release notes](CHANGELOG.md#1115---2026-12-01).
+**New in v1.1.16:** Customize the Office and session mascots, reopen sessions and splits after restarting, and draft a reusable skill from selected messages. This release also fixes BrowserOS neo startup and Windows Terminal handling in Wisa. See the [release notes](CHANGELOG.md#1116---2026-12-03).
 
 **The packaged app includes the agent and native MCP client. No separate Node, Bun, Python or omp CLI installation is needed.** Wisa uses [BrowserOS neo](https://www.browseros.com/download) as its optional Agent browser. Wisa downloads the verified vendor build only when you choose to install it, after connecting your first model or in Settings → Updates. The title-bar globe opens BrowserOS neo; Wisa reads the browser's published local MCP address without asking you to paste a URL. No remote debugging, CDP connector, fallback browser, or change to your system default. BrowserOS owns its profiles, saved sign-ins and tabs; quitting Wisa does not close it. Other inspector tabs still remember your selection. Git, SSH, project dependencies and third-party MCP services remain separate prerequisites when a workflow uses them.
 
@@ -89,17 +89,17 @@ Use the exact filename from the release you downloaded:
 
 ```bash
 # AppImage
-chmod +x wisa-studio-1.1.15.AppImage
-./wisa-studio-1.1.15.AppImage
+chmod +x wisa-studio-1.1.16.AppImage
+./wisa-studio-1.1.16.AppImage
 
 # Debian / Ubuntu package instead
-sudo apt install ./wisa-studio_1.1.15_amd64.deb
+sudo apt install ./wisa-studio_1.1.16_amd64.deb
 ```
 
 If AppImage reports a missing `libfuse.so.2`, install your distribution's FUSE 2 compatibility package, or extract and run without mounting:
 
 ```bash
-./wisa-studio-1.1.15.AppImage --appimage-extract
+./wisa-studio-1.1.16.AppImage --appimage-extract
 ./squashfs-root/AppRun
 ```
 

@@ -37,6 +37,7 @@
 import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 
 const guiRoot = path.join(import.meta.dir, "..");
@@ -103,14 +104,6 @@ interface SidecarTarget {
 	readonly platformTag: string;
 	/** Default output path under packages/gui/resources/. */
 	readonly out: string;
-	/** Addon filenames the embed step looks for, in preference order. */
-	readonly addonFilenames: readonly string[];
-}
-
-function addonFilenamesFor(platformTag: string): readonly string[] {
-	return platformTag.endsWith("-x64")
-		? [`pi_natives.${platformTag}-modern.node`, `pi_natives.${platformTag}-baseline.node`]
-		: [`pi_natives.${platformTag}.node`];
 }
 
 function sidecarOutName(osName: string, arch: string): string {
@@ -134,7 +127,6 @@ function resolveTarget(): SidecarTarget {
 						? "omp.exe"
 						: "omp",
 			),
-			addonFilenames: addonFilenamesFor(platformTag),
 		};
 	}
 	const match = /^bun-(darwin|linux|win32|windows)-(arm64|x64)(?:-.*)?$/.exec(targetFlag);
@@ -151,7 +143,6 @@ function resolveTarget(): SidecarTarget {
 		target: bunTarget,
 		platformTag,
 		out: path.join(guiRoot, "resources", sidecarOutName(osName, arch)),
-		addonFilenames: addonFilenamesFor(platformTag),
 	};
 }
 
@@ -161,10 +152,8 @@ function resolveTarget(): SidecarTarget {
 
 const nativesPkg = (await Bun.file(path.join(nativesDir, "package.json")).json()) as { version: string };
 
-/** Filenames we staged that did NOT exist before — removed after the build so the monorepo tree stays clean. */
-const addedByUs: string[] = [];
-/** Pre-existing files we overwrote with the matching-version addon — restored after the build. */
-const replacedByUs: Record<string, Uint8Array> = {};
+let stagedPath: string | undefined;
+let backupPath: string | undefined;
 
 /** The loader's own release-identity checks (post-link stamp, plus the pre-stamp export sentinel). */
 const versionSentinel = createRequire(import.meta.url)(path.join(nativesNativeDir, "version-sentinel.js")) as {
@@ -186,22 +175,13 @@ async function addonMatchesVersion(filePath: string): Promise<boolean> {
 }
 
 async function stageNativeAddon(target: SidecarTarget): Promise<void> {
-	for (const filename of target.addonFilenames) {
-		const local = path.join(nativesNativeDir, filename);
-		if ((await Bun.file(local).exists()) && (await addonMatchesVersion(local))) return;
-	}
-	// Stale or missing: snapshot any pre-existing files so they can be restored,
-	// then fall through to provisioning the matching version.
-	for (const filename of target.addonFilenames) {
-		const local = path.join(nativesNativeDir, filename);
-		if (await Bun.file(local).exists()) {
-			replacedByUs[filename] = Buffer.from(await Bun.file(local).arrayBuffer());
-			console.log(`[build:omp] replacing stale addon ${filename} (version sentinel ≠ ${nativesPkg.version})`);
-		}
-	}
+	const filename = `pi_natives.${target.platformTag}.node`;
+	const local = path.join(nativesNativeDir, filename);
+	const exists = await Bun.file(local).exists();
+	if (exists && (await addonMatchesVersion(local))) return;
 	const leafPackage = `@oh-my-pi/pi-natives-${target.platformTag}`;
 	console.log(`[build:omp] staging ${leafPackage}@${nativesPkg.version} (target ${target.platformTag})`);
-	const cacheDir = path.join(process.env.TMPDIR ?? "/tmp", `omp-natives-${target.platformTag}-${nativesPkg.version}`);
+	const cacheDir = path.join(tmpdir(), `omp-natives-${target.platformTag}-${nativesPkg.version}`);
 	const installDir = path.join(cacheDir, "node_modules", "@oh-my-pi", `pi-natives-${target.platformTag}`);
 	if (!(await Bun.file(path.join(installDir, "package.json")).exists())) {
 		await fs.mkdir(cacheDir, { recursive: true });
@@ -233,45 +213,38 @@ async function stageNativeAddon(target: SidecarTarget): Promise<void> {
 					`Failed to download ${leafPackage}@${nativesPkg.version} (exit ${exit}).`,
 					"Either publish/avail that natives version, or build the addon from source:",
 					"  bun --cwd=packages/natives run build   # requires the Rust toolchain",
-					`then re-run this script (expects ${target.addonFilenames.join(" / ")} in packages/natives/native/).`,
+					`then re-run this script (expects ${filename} in packages/natives/native/).`,
 				].join("\n"),
 			);
 		}
 	}
-	let stagedCount = 0;
-	for (const filename of target.addonFilenames) {
-		const src = path.join(installDir, filename);
-		if (await Bun.file(src).exists()) {
-			if (!(filename in replacedByUs)) addedByUs.push(filename);
-			await Bun.write(path.join(nativesNativeDir, filename), Bun.file(src));
-			stagedCount++;
+	const source = path.join(installDir, filename);
+	if (!(await Bun.file(source).exists()) || !(await addonMatchesVersion(source))) {
+		throw new Error(`${leafPackage}@${nativesPkg.version} does not contain a matching ${filename}`);
+	}
+	if (exists) {
+		const backupDir = await fs.mkdtemp(path.join(nativesNativeDir, ".wisa-native-"));
+		const backup = path.join(backupDir, filename);
+		try {
+			await fs.rename(local, backup);
+		} catch (error) {
+			await fs.rmdir(backupDir);
+			throw error;
 		}
+		backupPath = backup;
 	}
-	if (stagedCount === 0) {
-		throw new Error(
-			`${leafPackage}@${nativesPkg.version} installed but contains none of: ${target.addonFilenames.join(", ")}`,
-		);
-	}
-	// A leaf can ship a subset of the variants (darwin-x64@18.8.0 carries only
-	// baseline). A stale sibling the leaf did not replace would still be picked
-	// up by the embedder, which rejects any unstamped addon — set it aside
-	// (its bytes are already snapshotted in replacedByUs and restored after).
-	for (const filename of target.addonFilenames) {
-		const local = path.join(nativesNativeDir, filename);
-		if (!(filename in replacedByUs) || !(await Bun.file(local).exists())) continue;
-		if (await addonMatchesVersion(local)) continue;
-		console.log(`[build:omp] setting aside ${filename}: ${leafPackage}@${nativesPkg.version} does not ship it`);
-		await fs.rm(local, { force: true });
-	}
+	stagedPath = local;
+	await fs.copyFile(source, local);
 }
 
-/** Undo the staging writes: remove files we added, restore files we overwrote. */
-async function restoreStagedAddons(): Promise<void> {
-	for (const filename of addedByUs) {
-		await fs.rm(path.join(nativesNativeDir, filename), { force: true });
-	}
-	for (const [filename, original] of Object.entries(replacedByUs)) {
-		await Bun.write(path.join(nativesNativeDir, filename), original);
+/** Restore the previous addon, or remove the staged copy if there was none. */
+async function restoreStagedAddon(): Promise<void> {
+	if (!stagedPath) return;
+	if (backupPath) {
+		await fs.rename(backupPath, stagedPath);
+		await fs.rmdir(path.dirname(backupPath));
+	} else {
+		await fs.rm(stagedPath, { force: true });
 	}
 }
 
@@ -320,8 +293,8 @@ const target = resolveTarget();
 const out = argValue("--out") ?? target.out;
 const shouldAdhocSign = process.platform === "darwin" && (!target.target || target.platformTag.startsWith("darwin-"));
 
-await stageNativeAddon(target);
 try {
+	await stageNativeAddon(target);
 	try {
 		await runPackageScript(statsDir, "gen:stats");
 		// Fork builds have no upstream CDN release for their viewer hash. Embed the
@@ -345,15 +318,11 @@ try {
 		});
 		if (shouldAdhocSign) await signMacBinary(out);
 	} finally {
-		// Compiled assets are temporary source substitutions. Reset every family
-		// even when generation or compilation fails; Promise.all starts both
-		// cleanups before surfacing an individual failure.
+		// Reset the temporary stats substitution even when compilation fails.
 		await restoreGeneratedAssets();
 	}
 } finally {
-	// Staged .node files are untracked artifacts: remove files we added and
-	// restore any local matching-path addon that predated this build.
-	await restoreStagedAddons();
+	await restoreStagedAddon();
 }
 
 console.log(`built bundled omp → ${out}${target.target ? ` (target ${target.target})` : ""}`);

@@ -1301,11 +1301,11 @@ export const KO_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Repository Worktrees": "저장소 worktree",
 	"Smart when the judge role resolves to a native TypeSafe jev model, else Always":
 		"판정 역할에 네이티브 TypeSafe jev 모델이 지정되면 스마트 모드, 그 외에는 항상 적용",
-	"Spinners at 250 ms, no shimmer, no blink/fade":
-		"회전 표시기는 250 ms 간격으로 표시하며, 반짝임과 깜박임/페이드 효과는 사용하지 않음",
+	"Spinners at 250 ms, no shimmer, no blink/fade, no setup splash or outro":
+		"회전 표시기는 250ms 간격으로 갱신하며, 반짝임, 깜박임, 페이드, 설정 시작·종료 애니메이션은 표시하지 않음",
 	Static: "정적",
-	"Static spinners and title, no shimmer, no blink/fade":
-		"회전 표시기와 제목을 정적으로 표시하며, 반짝임과 깜박임/페이드 효과는 사용하지 않음",
+	"Static spinners and title, no shimmer, no blink/fade, no setup splash or outro":
+		"회전 표시기와 제목을 정적으로 표시하며, 반짝임, 깜박임, 페이드, 설정 시작·종료 애니메이션은 표시하지 않음",
 	"This Directory": "이 디렉터리",
 	"Trevor (American male)": "Trevor (미국 남성)",
 	"Up to 1 worker": "작업자 최대 1개",

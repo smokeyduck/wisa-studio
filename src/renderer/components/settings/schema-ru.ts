@@ -1351,6 +1351,7 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"В начале сессии создавать отсутствующие встроенные ментальные модели (project-conventions, project-decisions, user-preferences) в банке.",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "Лимит токенов для ментальной модели" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "hindsight.mentalModelMaxRenderChars",
 	},
@@ -1533,6 +1534,16 @@ export const RU_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Встроенный предпросмотр чтения",
 		description: "Показывать результаты read в стенограмме вместо строк сводки",
 	},
+	"ssh.multiplexing": {
+		label: "Мультиплексирование SSH",
+		description:
+			"Использовать одно соединение OpenSSH ControlMaster на хост для операций ssh://. При отключении применяются настройки OpenSSH без переопределения параметров мультиплексирования.",
+	},
+	"toolInterceptor.enabled": {
+		label: "Перехват вызовов инструментов",
+		description: "Блокировать вызовы по заданным шаблонам или результатам оценки до запроса подтверждения.",
+	},
+	"toolInterceptor.rules": { label: "Правила перехвата вызовов" },
 	"tools.approval": {
 		label: "Правила подтверждения инструментов",
 		description:

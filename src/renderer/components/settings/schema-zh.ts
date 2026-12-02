@@ -443,6 +443,16 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		label: "语音听写提交触发",
 		description: "选择语音听写何时自动提交：从不、松手（2 个以上词）、松手且句子完整、或当我说“提交”。",
 	},
+	"ssh.multiplexing": {
+		label: "SSH 连接复用",
+		description:
+			"对每台主机的 ssh:// 操作复用一个 OpenSSH ControlMaster 连接。关闭后不覆盖连接复用选项，沿用 OpenSSH 配置。",
+	},
+	"toolInterceptor.enabled": {
+		label: "拦截工具调用",
+		description: "请求审批前，按匹配规则或评估结果拦截工具调用。",
+	},
+	"toolInterceptor.rules": { label: "工具调用拦截规则" },
 	"tools.approval": {
 		label: "工具审批策略",
 		description:
@@ -1408,6 +1418,7 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		label: "Hindsight 心智模型刷新间隔",
 		description: "重新读取心智模型的间隔（毫秒，默认 5 分钟）",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "心智模型的令牌上限" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "Hindsight 心智模型渲染上限",
 		description: "心智模型渲染进指令时的最大字符数（默认 16000）",

@@ -1354,11 +1354,11 @@ export const FR_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Repository Worktrees": "Arbres de travail du dépôt",
 	"Smart when the judge role resolves to a native TypeSafe jev model, else Always":
 		"Mode intelligent lorsque le rôle d’évaluateur correspond à un modèle TypeSafe jev natif, sinon mode Toujours",
-	"Spinners at 250 ms, no shimmer, no blink/fade":
-		"Indicateurs de chargement à 250 ms, sans effet de brillance, ni clignotement ni fondu",
+	"Spinners at 250 ms, no shimmer, no blink/fade, no setup splash or outro":
+		"Indicateurs de chargement toutes les 250 ms, sans brillance, clignotement, fondu ni animation d’ouverture ou de fin de configuration",
 	Static: "Statique",
-	"Static spinners and title, no shimmer, no blink/fade":
-		"Indicateurs de chargement et titre statiques, sans effet de brillance, ni clignotement ni fondu",
+	"Static spinners and title, no shimmer, no blink/fade, no setup splash or outro":
+		"Indicateurs de chargement et titre statiques, sans brillance, clignotement, fondu ni animation d’ouverture ou de fin de configuration",
 	"This Directory": "Ce répertoire",
 	"Trevor (American male)": "Trevor (voix masculine américaine)",
 	"Up to 1 worker": "Jusqu’à 1 processus de travail",

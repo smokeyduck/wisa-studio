@@ -125,6 +125,10 @@ export const ZH_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Knight Rider 1982 red light bouncing left-right": "《Knight Rider》1982 年版红灯左右往返",
 	Disabled: "已禁用",
 	"No animation; static muted text": "无动画；静态弱化文本",
+	"Spinners at 250 ms, no shimmer, no blink/fade, no setup splash or outro":
+		"加载指示器每 250 毫秒更新，无闪光、闪烁、淡入淡出或设置开场和结束动画",
+	"Static spinners and title, no shimmer, no blink/fade, no setup splash or outro":
+		"加载指示器和标题静止，无闪光、闪烁、淡入淡出或设置开场和结束动画",
 	"Auto-detect per prompt": "按提示词自动检测",
 	min: "最低",
 	"Very brief reasoning (~1k tokens)": "极简推理（约 1k token）",

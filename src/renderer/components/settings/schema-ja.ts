@@ -1331,6 +1331,7 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"セッション開始時に、バンクに存在しない組み込みメンタルモデル（project-conventions、project-decisions、user-preferences）を作成します。",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "メンタルモデルのトークン上限" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "Hindsightのメンタルモデル表示文字数上限",
 	},
@@ -1509,6 +1510,16 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "read のインラインプレビュー",
 		description: "記録内に要約行ではなく read の結果を表示します。",
 	},
+	"ssh.multiplexing": {
+		label: "SSH 接続の多重化",
+		description:
+			"ssh:// の操作でホストごとに OpenSSH ControlMaster 接続を共有します。無効にすると多重化オプションを上書きせず、OpenSSH の設定に従います。",
+	},
+	"toolInterceptor.enabled": {
+		label: "ツール呼び出しの遮断",
+		description: "承認を求める前に、パターンや評価結果に基づいてツール呼び出しを遮断します。",
+	},
+	"toolInterceptor.rules": { label: "ツール呼び出しの遮断ルール" },
 	"tools.approval": {
 		label: "ツールの承認ルール",
 		description:

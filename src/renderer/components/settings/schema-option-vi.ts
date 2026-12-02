@@ -1314,9 +1314,11 @@ export const VI_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Repository Worktrees": "Repository Worktrees",
 	"Smart when the judge role resolves to a native TypeSafe jev model, else Always":
 		"Smart when the judge role resolves to a native TypeSafe jev model, else Always",
-	"Spinners at 250 ms, no shimmer, no blink/fade": "Spinners at 250 ms, no shimmer, no blink/fade",
+	"Spinners at 250 ms, no shimmer, no blink/fade, no setup splash or outro":
+		"Biểu tượng tải cập nhật mỗi 250 ms; không lấp lánh, nhấp nháy, chuyển mờ hay có hiệu ứng đầu và cuối phần thiết lập",
 	Static: "Static",
-	"Static spinners and title, no shimmer, no blink/fade": "Static spinners and title, no shimmer, no blink/fade",
+	"Static spinners and title, no shimmer, no blink/fade, no setup splash or outro":
+		"Biểu tượng tải và tiêu đề tĩnh; không lấp lánh, nhấp nháy, chuyển mờ hay có hiệu ứng đầu và cuối phần thiết lập",
 	"This Directory": "This Directory",
 	"Trevor (American male)": "Trevor (American male)",
 	"Up to 1 worker": "Up to 1 worker",

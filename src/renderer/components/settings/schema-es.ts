@@ -1371,6 +1371,7 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Al iniciar una sesión, crea en el banco los modelos mentales integrados que falten (project-conventions, project-decisions, user-preferences).",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "Límite de tokens para modelos mentales" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "Máximo de caracteres mostrados del modelo mental de Hindsight",
 	},
@@ -1559,6 +1560,16 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Vista previa en línea de read",
 		description: "Muestra los resultados de read en el historial en lugar de una línea de resumen.",
 	},
+	"ssh.multiplexing": {
+		label: "Multiplexación SSH",
+		description:
+			"Compartir una conexión OpenSSH ControlMaster por host para las operaciones ssh://. Al desactivar esta opción, se conserva la configuración de OpenSSH sin modificar las opciones de multiplexación.",
+	},
+	"toolInterceptor.enabled": {
+		label: "Interceptar llamadas de herramientas",
+		description: "Bloquear llamadas de herramientas según patrones o evaluaciones antes de solicitar aprobación.",
+	},
+	"toolInterceptor.rules": { label: "Reglas de interceptación de herramientas" },
 	"tools.approval": {
 		label: "Reglas de aprobación de herramientas",
 		description:

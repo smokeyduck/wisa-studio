@@ -1337,6 +1337,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Khi bắt đầu phiên, tạo các mô hình tinh thần tích hợp còn thiếu (project-conventions, project-decisions, user-preferences) trong ngân hàng.",
 	},
+	"hindsight.mentalModelMaxTokens": { label: "Giới hạn token cho mô hình tinh thần" },
 	"hindsight.mentalModelMaxRenderChars": {
 		label: "hindsight.mentalModelMaxRenderChars",
 	},
@@ -1516,6 +1517,16 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Xem trước read nội tuyến",
 		description: "Hiển thị kết quả read trong bản ghi thay vì dòng tóm tắt",
 	},
+	"ssh.multiplexing": {
+		label: "Dùng chung kết nối SSH",
+		description:
+			"Dùng một kết nối OpenSSH ControlMaster cho mỗi máy khi thao tác qua ssh://. Khi tắt, giữ nguyên cấu hình OpenSSH và không ghi đè các tùy chọn dùng chung kết nối.",
+	},
+	"toolInterceptor.enabled": {
+		label: "Chặn lệnh gọi công cụ",
+		description: "Chặn lệnh gọi công cụ theo mẫu hoặc kết quả đánh giá trước khi yêu cầu phê duyệt.",
+	},
+	"toolInterceptor.rules": { label: "Quy tắc chặn lệnh gọi công cụ" },
 	"tools.approval": {
 		label: "Quy tắc phê duyệt công cụ",
 		description:

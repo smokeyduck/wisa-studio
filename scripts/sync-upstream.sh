@@ -65,9 +65,7 @@ bun install
 
 new_version="$(node -p "require('./packages/natives/package.json').version")"
 host="$(node -p '`${process.platform}-${process.arch}`')"
-addon="pi_natives.$host"
-if [[ "$host" == *-x64 ]]; then addon+=-baseline; fi
-addon+=.node
+addon="pi_natives.$host.node"
 say "4/7 pi_natives for v$new_version ($host)"
 native_dir="$PI_NATIVES_DIR/$new_version"
 workspace_addon="packages/natives/native/$addon"

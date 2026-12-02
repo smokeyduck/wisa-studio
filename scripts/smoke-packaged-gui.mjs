@@ -6,6 +6,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { chromium, _electron as electron } from "playwright";
 
 const upgrade = process.argv[3] === "--upgrade-profile";
@@ -375,6 +376,14 @@ try {
 		await fs.symlink(missingPluginCache, legacyStalePluginLink, type);
 	}
 	let page = await launchGui();
+	stage = "packaged notices match release source";
+	const licenses = fileURLToPath(new URL("../../../licenses/", page.url()));
+	for (const name of ["LICENSE", "NOTICE", "LICENSE-SCOPE.md", "LICENSE-POLYFORM-STRICT"]) {
+		const expected = await fs.readFile(path.resolve(import.meta.dirname, "..", name));
+		const shipped = await fs.readFile(path.join(licenses, name));
+		assert.ok(shipped.equals(expected), `Packaged ${name} differs from release source`);
+	}
+	console.log("PASS packaged notices: LICENSE, NOTICE, LICENSE-SCOPE.md, LICENSE-POLYFORM-STRICT");
 	if (upgrade) {
 		stage = "legacy profile copied without changing originals";
 		assert.equal(await fs.readFile(path.join(userData, "..", "agent", agentFile), "utf8"), transcript);
