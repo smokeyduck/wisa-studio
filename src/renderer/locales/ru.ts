@@ -3343,6 +3343,16 @@ export const ru: Record<string, string> = {
 	"markdown.remoteImageOpen": "Загрузить изображение",
 	"chat.quoteSelection": "Цитировать",
 	"chat.copyMessage": "Скопировать текст сообщения",
+	"chat.skillRange.start": "Отметить отсюда",
+	"chat.skillRange.selected": "Убрать отметку начала",
+	"chat.skillRange.end": "Завершить выделение и составить навык",
+	"chat.skillRange.marked":
+		"Начало отмечено. Выберите более поздний ответ агента, чтобы составить навык в новом чате.",
+	"chat.skillRange.unavailable": "Этот отрывок уже недоступен или содержит слишком мало текста. Отметьте его заново.",
+	"chat.skillRange.tooLong": "Отрывок слишком длинный. Выберите более короткий фрагмент.",
+	"chat.skillRange.review": "Проверить черновик навыка",
+	"chat.skillRange.reviewHint":
+		"Проверьте инструкции и удалите личные данные, прежде чем сохранить черновик в разделе навыков.",
 	"chat.userMessage.expand": "Развернуть",
 	"chat.userMessage.collapse": "Свернуть",
 	"chat.branchFromHere": "Создать ветку обсуждения в новой вкладке отсюда",

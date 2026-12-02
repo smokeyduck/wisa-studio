@@ -3401,6 +3401,16 @@ export const es: Record<string, string> = {
 	"markdown.videoUnavailable": "El vídeo no está disponible",
 	"chat.quoteSelection": "Citar",
 	"chat.copyMessage": "Copiar texto del mensaje",
+	"chat.skillRange.start": "Marcar desde aquí",
+	"chat.skillRange.selected": "Quitar la marca de inicio",
+	"chat.skillRange.end": "Terminar aquí y redactar una habilidad",
+	"chat.skillRange.marked":
+		"Inicio marcado. Elige una respuesta posterior del agente para redactar una habilidad en un chat nuevo.",
+	"chat.skillRange.unavailable": "Este fragmento ya no está disponible o contiene muy poco texto. Vuelve a marcarlo.",
+	"chat.skillRange.tooLong": "El fragmento es demasiado largo. Elige uno más corto.",
+	"chat.skillRange.review": "Revisar borrador de habilidad",
+	"chat.skillRange.reviewHint":
+		"Comprueba las instrucciones y elimina los datos privados antes de guardar en Habilidades.",
 	"chat.userMessage.expand": "Expandir",
 	"chat.userMessage.collapse": "Contraer",
 	"chat.branchFromHere": "Crear una rama en una nueva pestaña desde aquí",

@@ -10,12 +10,19 @@ import { messageTimestampMs } from "../../lib/message-identity";
 import { abortActiveTurn, isRenderableMessageText, messageText } from "../../lib/messages";
 import { PREVIEW_SCROLL_SM } from "../../lib/preview";
 import { collapsibleReadTarget, groupReadRows, type ReadGroupEntry } from "../../lib/read-group";
+import {
+	buildSkillPrompt,
+	isSkillRangeMessage,
+	matchesSkillRangeMessage,
+	type SkillDraft,
+} from "../../lib/skill-from-transcript";
 import { useTabRpc } from "../../lib/tab-rpc";
+import type { ComposerStore } from "../../stores/composer";
 import { useExtensionUiStore } from "../../stores/extension-ui";
 import { useMessagesStore } from "../../stores/messages";
 import { type QueueLane, useQueuedMessages, useQueueStore } from "../../stores/queue";
-import { useSessionStore } from "../../stores/session";
-import { useRuntimeTabId } from "../../stores/session-runtime-context";
+import { type SessionStore, useSessionStore } from "../../stores/session";
+import { sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
 import { useSettingsStore } from "../../stores/settings";
 import { useSubagentsStore } from "../../stores/subagents";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
@@ -64,6 +71,7 @@ import {
 } from "./history-window";
 import { MessageBubble } from "./MessageBubble";
 import { NetworkWaitHint } from "./NetworkWaitHint";
+import { SkillDraftDialog } from "./SkillDraftDialog";
 import { StreamingText } from "./StreamingText";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { TranscriptFindBar } from "./TranscriptFindBar";
@@ -257,6 +265,59 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		foldSubagentNotices(displayMessages, id => id === selectedSubagent, all, new Map());
 		return all.get(selectedSubagent);
 	}, [selectedSubagent, windowStart, completions, displayMessages]);
+	const [skillStart, setSkillStart] = useState<AgentMessage | null>(null);
+	const [skillDraft, setSkillDraft] = useState<SkillDraft | null>(null);
+	const [openingSkillChat, setOpeningSkillChat] = useState(false);
+	const openingSkillChatRef = useRef(false);
+	const skillStartRow = useMemo(
+		() =>
+			skillStart
+				? historyRows.findIndex(row => row.kind === "message" && matchesSkillRangeMessage(row.message, skillStart))
+				: -1,
+		[historyRows, skillStart],
+	);
+	const handleSkillRange = useCallback(
+		async (message: AgentMessage, action: "start" | "selected" | "end") => {
+			if (openingSkillChatRef.current || switchPending || !tabId) return;
+			if (action !== "end") {
+				setSkillStart(action === "start" ? message : null);
+				return;
+			}
+			if (!skillStart) return;
+			const result = buildSkillPrompt(displayMessages, skillStart, message);
+			if ("error" in result) {
+				toast({ variant: "warning", message: t(`chat.skillRange.${result.error}`) });
+				return;
+			}
+			const tabs = useTabsStore.getState();
+			const cwd =
+				sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().cwd ||
+				tabs.tabs.find(tab => tab.id === tabId)?.cwd;
+			if (!cwd) {
+				toast({ variant: "warning", message: t("chat.skillRange.unavailable") });
+				return;
+			}
+			openingSkillChatRef.current = true;
+			setOpeningSkillChat(true);
+			try {
+				const target = await tabs.openTab({ kind: "chat", cwd });
+				if (!target) return;
+				const composer = sessionRuntimeStore<ComposerStore>(target, "composer");
+				if (!composer) {
+					toast({ variant: "error", message: t("tabs.newFailed") });
+					return;
+				}
+				composer.getState().setDraft(current => (current ? `${current}\n\n${result.prompt}` : result.prompt));
+				setSkillStart(null);
+			} catch (cause) {
+				toast({ variant: "error", title: t("tabs.newFailed"), message: describeError(cause) });
+			} finally {
+				openingSkillChatRef.current = false;
+				setOpeningSkillChat(false);
+			}
+		},
+		[displayMessages, skillStart, switchPending, t, tabId],
+	);
 	const repliedRows = useMemo(() => {
 		const result = new Set<HistoryRow>();
 		const nextActivity = new Map<string, number>();
@@ -1056,6 +1117,19 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 						total={findMatches.length}
 					/>
 				)}
+				{skillStart && !switchPending && (
+					<div className="flex items-center justify-between gap-3 border-b border-(--omp-border-muted) px-4 py-1.5 text-omp-xs text-(--omp-muted)">
+						<span role="status">{t("chat.skillRange.marked")}</span>
+						<button
+							className="rounded-md px-2 py-1 hover:bg-(--omp-selected-bg) disabled:opacity-50"
+							disabled={openingSkillChat}
+							onClick={() => setSkillStart(null)}
+							type="button"
+						>
+							{t("common.cancel")}
+						</button>
+					</div>
+				)}
 				<div
 					ref={parentRef}
 					aria-label={t("chat.transcript.label")}
@@ -1130,6 +1204,19 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 								const processKey = processMessage ? processExpansionKey(processMessage) : rowKey;
 								const liveProcess = processKey === liveProcessKey;
 								const previous = rows[item.index - 1];
+								const canMarkSkill =
+									readOnly === null &&
+									tabId &&
+									!switchPending &&
+									row.kind === "message" &&
+									isSkillRangeMessage(row.message);
+								const skillAction = canMarkSkill
+									? item.index === skillStartRow
+										? "selected"
+										: skillStartRow >= 0 && item.index > skillStartRow && row.message.role === "assistant"
+											? "end"
+											: "start"
+									: undefined;
 								return (
 									<div
 										key={item.key}
@@ -1154,6 +1241,10 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 											{row.kind === "message" ? (
 												<MessageBubble
 													message={row.message}
+													onReviewSkillDraft={
+														readOnly === null && isChat && !switchPending ? setSkillDraft : undefined
+													}
+													onSkillRangeAction={skillAction ? handleSkillRange : undefined}
 													onUserTextExpandedChange={
 														row.message.role === "user" ? updateUserTextExpanded : undefined
 													}
@@ -1161,6 +1252,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 													repeats={row.repeats}
 													rowKey={row.message.role === "user" ? rowKey : undefined}
 													runningIndicator="dot"
+													skillRangeAction={skillAction}
+													skillRangeBusy={openingSkillChat}
 													todoReminders={row.todoReminders}
 													userTextExpanded={
 														row.message.role === "user" ? expandedUserKeys.has(rowKey) : undefined
@@ -1236,6 +1329,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 					onClose={() => setSelectedSubagent(null)}
 				/>
 			)}
+			{skillDraft && <SkillDraftDialog draft={skillDraft} onClose={() => setSkillDraft(null)} />}
 			<ConversationNavigator
 				activeIndex={activeConversationIndex}
 				anchors={conversationAnchors}

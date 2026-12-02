@@ -3429,6 +3429,17 @@ export const de: Record<string, string> = {
 	"markdown.videoUnavailable": "Video ist nicht verfügbar",
 	"chat.quoteSelection": "Zitieren",
 	"chat.copyMessage": "Nachrichtentext kopieren",
+	"chat.skillRange.start": "Ab hier markieren",
+	"chat.skillRange.selected": "Startmarkierung entfernen",
+	"chat.skillRange.end": "Hier beenden und Skill entwerfen",
+	"chat.skillRange.marked":
+		"Start markiert. Wähle eine spätere Agent-Antwort, um einen Skill in einem neuen Chat zu entwerfen.",
+	"chat.skillRange.unavailable":
+		"Der Ausschnitt ist nicht mehr verfügbar oder enthält zu wenig Text. Markiere ihn erneut.",
+	"chat.skillRange.tooLong": "Der Ausschnitt ist zu lang. Wähle einen kürzeren Ausschnitt.",
+	"chat.skillRange.review": "Skill-Entwurf prüfen",
+	"chat.skillRange.reviewHint":
+		"Prüfe die Anweisungen und entferne private Angaben, bevor du den Entwurf unter Skills speicherst.",
 	"chat.userMessage.expand": "Aufklappen",
 	"chat.userMessage.collapse": "Zuklappen",
 	"chat.branchFromHere": "Ab hier in einem neuen Tab verzweigen",

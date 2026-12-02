@@ -3429,6 +3429,17 @@ export const fr: Record<string, string> = {
 	"markdown.videoUnavailable": "La vidéo n’est pas disponible",
 	"chat.quoteSelection": "Citer",
 	"chat.copyMessage": "Copier le texte du message",
+	"chat.skillRange.start": "Marquer à partir d’ici",
+	"chat.skillRange.selected": "Retirer le repère de début",
+	"chat.skillRange.end": "Terminer ici et rédiger une compétence",
+	"chat.skillRange.marked":
+		"Début marqué. Choisissez une réponse ultérieure de l’agent pour rédiger une compétence dans une nouvelle discussion.",
+	"chat.skillRange.unavailable":
+		"Cet extrait n’est plus disponible ou contient trop peu de texte. Marquez-le à nouveau.",
+	"chat.skillRange.tooLong": "L’extrait est trop long. Choisissez un passage plus court.",
+	"chat.skillRange.review": "Vérifier le brouillon de compétence",
+	"chat.skillRange.reviewHint":
+		"Vérifiez les instructions et retirez les informations privées avant d’enregistrer dans Compétences.",
 	"chat.userMessage.expand": "Développer",
 	"chat.userMessage.collapse": "Réduire",
 	"chat.branchFromHere": "Créer une branche dans un nouvel onglet à partir d’ici",

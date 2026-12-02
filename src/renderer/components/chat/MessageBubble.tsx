@@ -1,6 +1,8 @@
 import {
 	Archive,
 	Bell,
+	BookmarkPlus,
+	BookOpen,
 	Bot,
 	Check,
 	CircleAlert,
@@ -14,7 +16,7 @@ import {
 	Terminal,
 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { memo, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { languageDetails } from "../../../shared/languages";
 import type { AgentMessage, ImageContent, MessageContent, ToolCallContent } from "../../../shared/rpc-types";
 import { OutputText } from "../../lib/ansi";
@@ -27,6 +29,7 @@ import { editFromMessage, forkSessionFromMessageInNewTab, isRenderableMessageTex
 import { extractModelMentions, type ModelMentionChip } from "../../lib/model-mentions";
 import { approvedPlanInMessage } from "../../lib/plan-tool";
 import { PREVIEW_SCROLL_LG } from "../../lib/preview";
+import { parseSkillDraft, type SkillDraft } from "../../lib/skill-from-transcript";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { useMessagesStore } from "../../stores/messages";
 import { useSessionStore } from "../../stores/session";
@@ -64,6 +67,10 @@ export interface MessageBubbleProps {
 	rowKey?: string;
 	userTextExpanded?: boolean;
 	onUserTextExpandedChange?: (rowKey: string, expanded: boolean) => void;
+	skillRangeAction?: "start" | "selected" | "end";
+	skillRangeBusy?: boolean;
+	onSkillRangeAction?: (message: AgentMessage, action: "start" | "selected" | "end") => void;
+	onReviewSkillDraft?: (draft: SkillDraft) => void;
 }
 
 const COMPACTION_METHOD_KEYS: Record<string, string> = {
@@ -506,6 +513,10 @@ export const MessageBubble = memo(function MessageBubble({
 	rowKey,
 	userTextExpanded,
 	onUserTextExpandedChange,
+	skillRangeAction,
+	skillRangeBusy,
+	onSkillRangeAction,
+	onReviewSkillDraft,
 }: MessageBubbleProps) {
 	const t = useT();
 	const rpc = useTabRpc();
@@ -516,6 +527,24 @@ export const MessageBubble = memo(function MessageBubble({
 	const isStreaming = useSessionStore(state => state.isStreaming);
 	// A subagent page: copy stays, edit and branch would act on the main session.
 	const readOnly = useReadOnlyTranscript();
+	const skillDraft = useMemo(
+		() => (onReviewSkillDraft && !readOnly ? parseSkillDraft(message) : undefined),
+		[message, onReviewSkillDraft, readOnly],
+	);
+	const skillRangeLabel = skillRangeAction && t(`chat.skillRange.${skillRangeAction}`);
+	const skillRangeButton = !readOnly && skillRangeAction && onSkillRangeAction && (
+		<button
+			aria-label={skillRangeLabel}
+			aria-pressed={skillRangeAction === "end" ? undefined : skillRangeAction === "selected"}
+			className="omp-pressable flex h-6 w-6 items-center justify-center rounded-md hover:bg-(--omp-selected-bg) hover:text-(--omp-text) aria-pressed:text-(--omp-accent) disabled:opacity-50"
+			disabled={skillRangeBusy}
+			onClick={() => onSkillRangeAction(message, skillRangeAction)}
+			title={skillRangeLabel}
+			type="button"
+		>
+			{skillRangeAction === "end" ? <BookOpen size={13} /> : <BookmarkPlus size={13} />}
+		</button>
+	);
 	const invocation = commandInvocation(message);
 	if (invocation) return <CommandInvocationCard invocation={invocation} />;
 	if (message.role === "bashExecution" || message.role === "pythonExecution") {
@@ -744,6 +773,7 @@ export const MessageBubble = memo(function MessageBubble({
 							<GitBranch size={13} />
 						</button>
 					)}
+					{skillRangeButton}
 				</div>
 			</div>
 		);
@@ -839,6 +869,17 @@ export const MessageBubble = memo(function MessageBubble({
 					className="omp-pressable flex h-6 w-6 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)] disabled:cursor-wait disabled:opacity-50"
 				>
 					<GitBranch size={13} />
+				</button>
+			)}
+			{skillRangeButton}
+			{skillDraft && onReviewSkillDraft && (
+				<button
+					className="omp-pressable flex h-6 items-center gap-1.5 rounded-md px-1.5 text-(--omp-accent) hover:bg-(--omp-selected-bg)"
+					onClick={() => onReviewSkillDraft(skillDraft)}
+					type="button"
+				>
+					<BookOpen size={13} />
+					{t("chat.skillRange.review")}
 				</button>
 			)}
 		</div>
