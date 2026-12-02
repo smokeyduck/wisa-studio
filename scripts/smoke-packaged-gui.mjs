@@ -189,8 +189,8 @@ async function closeGui() {
 			}),
 			5_000,
 		);
-		// Playwright's close event waits on stdio too. A Windows descendant can
-		// hold a pipe open after Electron and its launcher have both exited.
+		// Initiate normal Electron quit through Playwright, but use OS liveness
+		// for completion: Playwright can keep waiting on a closed Windows app.
 		const exited =
 			child.exitCode === null && child.signalCode === null
 				? once(child, "exit")
@@ -201,7 +201,6 @@ async function closeGui() {
 		assert.equal(code, 0);
 		assert.equal(signal, null);
 		for (const stream of child.stdio) stream?.destroy();
-		await bounded(closing, 5_000);
 	} catch {
 		cleanupFailed = true;
 		console.error(`Packaged GUI quit events: ${quitEvents.join(", ") || "none"}`);
