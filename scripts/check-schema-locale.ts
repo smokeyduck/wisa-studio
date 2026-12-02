@@ -9,6 +9,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { bundledOmpFilename, resolveOmpCandidate } from "../src/main/bundled-omp-path";
 import { RU_SCHEMA_OPTION_TEXT } from "../src/renderer/components/settings/schema-option-ru";
 import { VI_SCHEMA_OPTION_TEXT } from "../src/renderer/components/settings/schema-option-vi";
@@ -45,11 +46,11 @@ if (!(lang in LOCALES) || (sidecarIndex !== -1 && (!sidecarArg || sidecarArg.sta
 
 // Pinned sidecar only: the check runs the Core schema this checkout ships, never
 // an installed binary or a global CLI.
-const sidecarPath = sidecarIndex === -1
-	? join(import.meta.dir, "..", "resources", bundledOmpFilename())
-	: resolve(sidecarArg);
+const sidecarPath =
+	sidecarIndex === -1 ? join(import.meta.dir, "..", "resources", bundledOmpFilename()) : resolve(sidecarArg);
 const sidecar = resolveOmpCandidate(sidecarPath);
-if (!sidecar) throw new Error(`No pinned sidecar at ${sidecarPath}. Build the matching sidecar before checking locales.`);
+if (!sidecar)
+	throw new Error(`No pinned sidecar at ${sidecarPath}. Build the matching sidecar before checking locales.`);
 const locale = LOCALES[lang];
 
 const temporary = await mkdtemp(join(tmpdir(), `omp-${lang}-schema-`));
@@ -94,6 +95,10 @@ const child = spawn(sidecar, ["--mode", "rpc-ui"], {
 	cwd: temporary,
 	env,
 	stdio: ["pipe", "pipe", "pipe"],
+});
+const closed = new Promise<void>(accept => {
+	child.once("close", () => accept());
+	child.once("error", () => accept());
 });
 /**
  * The Core schema is authored upstream and its option text carries em dashes
@@ -161,13 +166,30 @@ try {
 	if (missing.size) throw new Error(`Missing ${locale.name} schema translations:\n${[...missing].join("\n")}`);
 	console.log(`${locale.name} schema covers all ${entries.length} bundled settings and their options.`);
 } finally {
-	// `close` never fires when the spawn itself failed (ENOENT, EACCES), so a
-	// bare `await exited` would hang the whole check instead of reporting.
-	const exited = new Promise<void>(accept => {
-		child.once("close", () => accept());
-		child.once("error", () => accept());
-	});
-	if (child.exitCode === null) child.kill();
-	await Promise.race([exited, new Promise<void>(accept => setTimeout(accept, 5_000).unref())]);
-	await rm(temporary, { recursive: true, force: true });
+	await disposeSidecar();
+}
+
+async function disposeSidecar(): Promise<void> {
+	// EOF lets Core dispose the RPC session and release its profile handles before removal.
+	child.stdin.end();
+	const waitForClose = () => Promise.race([closed.then(() => true), delay(5_000, false, { ref: false })]);
+	if (!(await waitForClose())) {
+		child.kill();
+		if (!(await waitForClose())) throw new Error("Schema sidecar did not close after termination");
+	}
+	if (windows) {
+		// Match the packaged proof: use Node's bounded retries while Windows releases file handles.
+		const cleanup = Bun.spawn(
+			[
+				"node",
+				"-e",
+				'require("node:fs").rmSync(process.argv[1], { recursive: true, force: true, maxRetries: 10, retryDelay: 250 })',
+				temporary,
+			],
+			{ stdio: ["ignore", "inherit", "inherit"] },
+		);
+		if ((await cleanup.exited) !== 0) throw new Error(`Could not remove schema profile ${temporary}`);
+	} else {
+		await rm(temporary, { recursive: true, force: true });
+	}
 }
