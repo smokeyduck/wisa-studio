@@ -2,6 +2,8 @@ import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 
 export const JA_MAIN_TEXT: Record<MainTextKey, string> = {
+	"sidecar.restoreBlocked":
+		"このセッションは別のインスタンスで開いたままの可能性があります。必要に応じてそのインスタンスを閉じ、エージェントを再起動してください。",
 	"appPlugins.exportTitle": "プラグインのソースパッケージをエクスポート",
 	"appPlugins.importTitle": "Wisaプラグインをインポート",
 	"appPlugins.confirmTitle": "Wisa — プラグインの権限",

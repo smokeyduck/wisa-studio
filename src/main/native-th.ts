@@ -1,6 +1,7 @@
 import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 export const TH_MAIN_TEXT: Record<MainTextKey, string> = {
+	"sidecar.restoreBlocked": "เซสชันนี้อาจยังเปิดอยู่ในอินสแตนซ์อื่น หากจำเป็น ให้ปิดอินสแตนซ์นั้นแล้วเริ่มเอเจนต์ใหม่",
 	"appPlugins.exportTitle": "ส่งออกแพ็กเกจซอร์สปลั๊กอิน",
 	"appPlugins.importTitle": "นำเข้าปลั๊กอิน Wisa",
 	"appPlugins.confirmTitle": "Wisa — สิทธิ์ปลั๊กอิน",

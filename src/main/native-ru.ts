@@ -1,6 +1,8 @@
 import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 export const RU_MAIN_TEXT: Record<MainTextKey, string> = {
+	"sidecar.restoreBlocked":
+		"Возможно, сеанс ещё открыт в другом экземпляре. При необходимости закройте его, затем перезапустите агента.",
 	"appPlugins.exportTitle": "Экспорт исходного пакета плагина",
 	"appPlugins.importTitle": "Импорт плагина Wisa",
 	"appPlugins.confirmTitle": "Wisa — Разрешения плагина",

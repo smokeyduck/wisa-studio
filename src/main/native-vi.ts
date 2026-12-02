@@ -1,6 +1,8 @@
 import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 export const VI_MAIN_TEXT: Record<MainTextKey, string> = {
+	"sidecar.restoreBlocked":
+		"Phiên này có thể vẫn đang mở ở nơi khác. Nếu cần, hãy đóng phiên ở đó rồi khởi động lại Agent.",
 	"appPlugins.exportTitle": "Xuất gói mã nguồn Plugin",
 	"appPlugins.importTitle": "Nhập Plugin cho Wisa",
 	"appPlugins.confirmTitle": "Wisa — Quyền của Plugin",

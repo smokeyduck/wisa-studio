@@ -12,6 +12,7 @@ import type {
 	SidecarStatusPayload,
 } from "../shared/rpc-types";
 import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
+import { bundledOmpFilename } from "./bundled-omp-path";
 import { missingSidecarMessage, type SidecarFailureReport, SidecarManager } from "./sidecar";
 
 async function waitForReady(sidecar: SidecarManager): Promise<void> {
@@ -504,6 +505,22 @@ describe("SidecarManager", () => {
 		}
 	});
 
+	it("shows the reinstall instruction when the packaged binary exists but is unusable", async () => {
+		const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-empty-sidecar-"));
+		const binaryPath = path.join(cwd, bundledOmpFilename());
+		const sidecar = new SidecarManager({ binaryPath, cwd, packaged: true });
+		const statuses: SidecarStatusPayload[] = [];
+		sidecar.on("status", payload => statuses.push(payload));
+		try {
+			await fs.writeFile(binaryPath, "", { mode: 0o700 });
+			sidecar.start();
+			expect(statuses.at(-1)).toMatchObject({ status: "error", message: expect.stringContaining("Reinstall Wisa") });
+		} finally {
+			sidecar.dispose();
+			await fs.rm(cwd, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps the build instruction for a dev tree with no sidecar binary", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-nobin-dev-"));
 		const statuses: SidecarStatusPayload[] = [];
@@ -521,7 +538,7 @@ describe("SidecarManager", () => {
 
 	it("names the missing packaged binary by path", () => {
 		expect(missingSidecarMessage(true, "/Applications/omp.app/Contents/Resources")).toContain(
-			path.join("/Applications/omp.app/Contents/Resources", "omp"),
+			path.join("/Applications/omp.app/Contents/Resources", bundledOmpFilename()),
 		);
 	});
 

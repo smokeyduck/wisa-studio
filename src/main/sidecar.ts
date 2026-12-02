@@ -38,9 +38,11 @@ import type {
 } from "../shared/rpc-types";
 import { BTW_FRAME_TYPES, DICTATION_FRAME_TYPES, LIVE_FRAME_TYPES, TERMINAL_FRAME_TYPES } from "../shared/rpc-types";
 import { agentDir } from "./agent-paths";
+import { bundledOmpFilename, isUsableBundledOmp } from "./bundled-omp-path";
 import { defaultWorkspacePath } from "./default-workspace";
 import { agentSpawnEnv } from "./dev-profile";
 import { EventBatcher } from "./event-batcher";
+import { mainT } from "./i18n";
 import { dropUnsupportedProxies } from "./proxy-env";
 import { attachNdjsonParser, supportsRpcProtocolV2 } from "./rpc-bridge";
 import { RpcClient } from "./rpc-client";
@@ -231,8 +233,8 @@ export function missingSidecarMessage(packaged: boolean, resourcesPath?: string)
 	if (!packaged) {
 		return "Built-in omp not found. Build it with `bun --cwd=packages/gui run build:omp`, then relaunch.";
 	}
-	const target = resourcesPath ? join(resourcesPath, "omp") : "the bundled omp binary";
-	return `Wisa is missing from this installation (${target}). Reinstall Wisa, then relaunch.`;
+	const target = resourcesPath ? join(resourcesPath, bundledOmpFilename()) : "the bundled omp binary";
+	return `This Wisa installation is missing a usable agent binary (${target}). Reinstall Wisa, then relaunch.`;
 }
 
 export interface SidecarEvents {
@@ -377,6 +379,10 @@ export class SidecarManager extends EventEmitter {
 		this.#bootedThisSpawn = false;
 		this.#bindOnReady = null;
 		const { binaryPath, sourceCli, cwd, extraFlags } = this.#options;
+		if (this.#options.packaged && !sourceCli && !isUsableBundledOmp(binaryPath)) {
+			this.#setStatus("error", missingSidecarMessage(true, process.resourcesPath));
+			return;
+		}
 
 		const args = ["--mode", "rpc-ui"];
 		if (this.#resumeSessionPath) args.push("--session", this.#resumeSessionPath);

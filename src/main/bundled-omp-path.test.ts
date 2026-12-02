@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +29,17 @@ describe("resolveBundledOmp", () => {
 		expect(resolveBundledOmp(true, resources, root)).toBeNull();
 		expect(resolveBundledOmp(true, undefined, root)).toBeNull();
 		const shipped = join(resources, bundledOmpFilename());
+		mkdirSync(shipped);
+		expect(resolveBundledOmp(true, resources, root)).toBeNull();
+		rmSync(shipped, { recursive: true });
+		writeFileSync(shipped, "", { mode: 0o700 });
+		expect(resolveBundledOmp(true, resources, root)).toBeNull();
 		writeFileSync(shipped, "wisa");
+		if (process.platform !== "win32") {
+			chmodSync(shipped, 0o600);
+			expect(resolveBundledOmp(true, resources, root)).toBeNull();
+			chmodSync(shipped, 0o700);
+		}
 		expect(resolveBundledOmp(true, resources, root)).toBe(shipped);
 	});
 
@@ -37,7 +47,7 @@ describe("resolveBundledOmp", () => {
 		const root = mkdtempSync(join(tmpdir(), "wisa-dev-bundled-"));
 		roots.push(root);
 		const override = join(root, bundledOmpFilename());
-		writeFileSync(override, "dev");
+		writeFileSync(override, "dev", { mode: 0o700 });
 		vi.stubEnv("OMP_BUNDLED_OMP", override);
 		expect(resolveBundledOmp(false, undefined, root)).toBe(override);
 	});

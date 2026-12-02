@@ -2,6 +2,8 @@ import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 
 export const DE_MAIN_TEXT: Record<MainTextKey, string> = {
+	"sidecar.restoreBlocked":
+		"Diese Sitzung ist möglicherweise noch in einer anderen Instanz geöffnet. Schließe sie bei Bedarf und starte den Agenten neu.",
 	"appPlugins.exportTitle": "Plugin-Quellpaket exportieren",
 	"appPlugins.importTitle": "Wisa-Plugin importieren",
 	"appPlugins.confirmTitle": "Wisa — Plugin-Berechtigungen",

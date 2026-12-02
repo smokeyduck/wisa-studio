@@ -2,6 +2,8 @@ import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 
 export const KO_MAIN_TEXT: Record<MainTextKey, string> = {
+	"sidecar.restoreBlocked":
+		"이 세션이 다른 인스턴스에서 아직 열려 있을 수 있습니다. 필요한 경우 해당 인스턴스를 닫은 다음 에이전트를 다시 시작하세요.",
 	"appPlugins.exportTitle": "플러그인 소스 패키지 내보내기",
 	"appPlugins.importTitle": "Wisa 플러그인 가져오기",
 	"appPlugins.confirmTitle": "Wisa — 플러그인 권한",

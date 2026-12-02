@@ -93,6 +93,7 @@ export type MainTextKey =
 	| "restart.later"
 	| "restart.now"
 	| "restart.title"
+	| "sidecar.restoreBlocked"
 	| "tasks.notify.auth"
 	| "tasks.notify.authBody"
 	| "tasks.notify.blocked"
@@ -114,6 +115,10 @@ export type MainTextKey =
 	| "updates.unsupportedArchitecture";
 
 const TEXT: Record<MainTextKey, Record<"en" | "zh", string>> = {
+	"sidecar.restoreBlocked": {
+		en: "This session may still be open elsewhere. Close the other instance if needed, then restart the Agent.",
+		zh: "此会话可能仍在其他实例中打开。如有需要，请关闭该实例，然后重启智能体。",
+	},
 	"appPlugins.importTitle": { en: "Import a Wisa Plugin", zh: "导入 Wisa 插件" },
 	"appPlugins.exportTitle": { en: "Export Plugin source package", zh: "导出插件源码包" },
 	"appPlugins.confirmTitle": { en: "Wisa — Plugin permissions", zh: "Wisa — 插件权限" },
@@ -358,9 +363,10 @@ const TEXT: Record<MainTextKey, Record<"en" | "zh", string>> = {
 	},
 };
 
-const prefs = new Store<{ language?: LanguagePreference }>({ name: "prefs" });
+let prefs: Store<{ language?: LanguagePreference }> | undefined;
 
 export function getMainLanguagePreference(): LanguagePreference | undefined {
+	prefs ??= new Store({ name: "prefs" });
 	const stored = prefs.get("language");
 	return isLanguagePreference(stored) ? stored : undefined;
 }
