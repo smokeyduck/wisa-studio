@@ -613,13 +613,31 @@ for (const theme of ["dark", "light"] as const) {
 			await expect.poll(() => page.evaluate(() => window.omp.prefs.get("sidebar"))).toMatchObject({ pinnedNav: [] });
 			await expect(composer).toBeVisible();
 			await expect(draft).toHaveValue("Sidebar glass keyboard draft");
+			const strip = page.getByRole("tablist", { name: "Session tabs", exact: true });
+			const active = strip.getByRole("tab", { selected: true });
+			await session.click();
+			const title = active.locator("[data-tab-title]");
+			const workspaceLabel = active.locator("[data-tab-workspace]");
+			await expect(title).toHaveText("Glass sidebar session");
+			await expect(workspaceLabel).toHaveText("glass-project");
+			const titleBounds = await title.boundingBox();
+			const workspaceBounds = await workspaceLabel.boundingBox();
+			if (!titleBounds || !workspaceBounds) throw new Error("Missing session tab labels");
+			expect(workspaceBounds.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height);
+			const client = page.locator(".omp-sidebar-workspace-row").filter({ hasText: "client-workspace" });
+			await client.getByRole("button", { name: "client-workspace", exact: true }).focus();
+			await page.keyboard.press("Tab");
+			const add = client.getByRole("button", { name: "New agent session here", exact: true });
+			await expect(add).toBeFocused();
+			await page.keyboard.press("Enter");
+			await expect(active).toContainText("client-workspace");
 			expect(errors).toEqual([]);
 		});
 	});
 
 	test(`Tab close stays easy to hit on single tabs and split pairs in ${theme} mode`, async () => {
 		const verifyClose = async (page: Page) => {
-			await page.setViewportSize({ width: 1280, height: 907 });
+			await page.setViewportSize({ width: 1536, height: 1088 });
 			const strip = page.locator(".omp-tab-scroller");
 			for (const label of ["Tab actions", "All tabs", "New Agent Tab", "New Chat Tab"]) {
 				await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
@@ -644,6 +662,9 @@ for (const theme of ["dark", "light"] as const) {
 				await page.mouse.move(5, 150);
 				const close = closeOf(tab);
 				await expect(close).toBeHidden();
+				await expect(tab).toHaveCSS("border-top-style", "solid");
+				await expect(tab).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+				await expect(tab).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 				const atRest = await tabBounds();
 				await tab.hover({ position: { x: 24, y: 12 } });
 				await expect(close).toBeVisible();
@@ -654,6 +675,10 @@ for (const theme of ["dark", "light"] as const) {
 				return close;
 			};
 			const inactive = strip.locator('[role="tab"][aria-selected="false"]');
+			const active = strip.getByRole("tab", { selected: true });
+			const indicatorColor = (tab: Locator) => tab.evaluate(node => getComputedStyle(node).borderBottomColor);
+			expect(await indicatorColor(active)).not.toBe(await indicatorColor(inactive));
+			await page.screenshot({ path: `test-results/session-tabs-${theme}-1536x1088.png`, scale: "css" });
 			await expect(closeOf(strip.locator('[role="tab"][aria-selected="true"]'))).toBeVisible();
 			await expectSteadyClose(inactive);
 			await inactive.click({ button: "right" });
@@ -662,10 +687,11 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(pair.getByRole("tab")).toHaveCount(2);
 			await expect(page.locator(".omp-review-toggle")).toHaveCount(0);
 			const partnerId = await pair.locator('[role="tab"][aria-selected="true"]').getAttribute("id");
+			await page.setViewportSize({ width: 820, height: 760 });
 			const backgroundHalf = pair.locator('[role="tab"][aria-selected="false"]');
 			const close = await expectSteadyClose(backgroundHalf);
-			await page.screenshot({ path: `test-results/tab-close-${theme}-1280x907.png`, scale: "css" });
 			await page.mouse.move(5, 150);
+			await page.screenshot({ path: `test-results/tab-close-${theme}-820x760.png`, scale: "css" });
 			await backgroundHalf.focus();
 			await expect(close).toBeVisible();
 			await page.keyboard.press("Tab");

@@ -63,7 +63,6 @@
 .omp-wallpaper-action,
 .omp-segmented,
 .omp-glide--thumb,
-.omp-tab-unit,
 .omp-card,
 .omp-onboarding-choice,
 .omp-note,
@@ -417,14 +416,12 @@ optgroup {
 
 .omp-segmented > button,
 .omp-glide--thumb,
-.omp-glide--pill,
-.omp-tab-unit {
+.omp-glide--pill {
 	border-radius: 999px;
 }
 
 .omp-glide--thumb,
-.omp-segmented:not([data-glide-ready]) > button[aria-pressed="true"],
-.omp-tab-unit[aria-selected="true"] {
+.omp-segmented:not([data-glide-ready]) > button[aria-pressed="true"] {
 	background-color: var(--wisa-glass-clear-background);
 	box-shadow: inset 0 1px var(--wisa-glass-rim), inset 0 -1px var(--wisa-glass-edge), var(--omp-shadow-sm);
 }
