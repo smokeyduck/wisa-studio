@@ -81,6 +81,24 @@ async function bounded(operation, milliseconds) {
 	}
 }
 
+function processRunning(pid) {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		if (error.code !== "ESRCH") throw error;
+		return false;
+	}
+}
+
+async function waitForProcessExit(pid) {
+	const deadline = Date.now() + 15_000;
+	while (processRunning(pid)) {
+		if (Date.now() >= deadline) throw new Error("Electron process still running");
+		await delay(100);
+	}
+}
+
 let gui;
 let wrapper;
 let wrapperExit;
@@ -152,8 +170,9 @@ async function closeGui() {
 		const event = /^WISA_QUIT_PROOF (before-quit|before-quit-prevented|window-close|window-closed|window-all-closed|will-quit|will-quit-prevented|quit|process-exit|uncaught)$/.exec(line)?.[1];
 		if (event) quitEvents.push(event);
 	});
+	let appPid;
 	try {
-		await bounded(
+		appPid = await bounded(
 			owned.evaluate(({ app, BrowserWindow }) => {
 				const record = event => process.stderr.write(`WISA_QUIT_PROOF ${event}\n`);
 				app.on("before-quit", event => record(event.defaultPrevented ? "before-quit-prevented" : "before-quit"));
@@ -166,18 +185,29 @@ async function closeGui() {
 				}
 				process.once("exit", () => record("process-exit"));
 				process.on("uncaughtExceptionMonitor", () => record("uncaught"));
+				return process.pid;
 			}),
 			5_000,
 		);
-		// Playwright invokes Electron's normal quit guard and detaches its main-process inspector.
-		// The exit code also proves that the Windows launcher released the app process.
-		const exited = once(child, "exit");
-		const [[code, signal]] = await bounded(Promise.all([exited, owned.close()]), 15_000);
+		// Playwright's close event waits on stdio too. A Windows descendant can
+		// hold a pipe open after Electron and its launcher have both exited.
+		const exited =
+			child.exitCode === null && child.signalCode === null
+				? once(child, "exit")
+				: Promise.resolve([child.exitCode, child.signalCode]);
+		const closing = owned.close();
+		const stopped = Promise.all([exited, waitForProcessExit(appPid)]);
+		const [[code, signal]] = await bounded(Promise.race([stopped, closing.then(() => stopped)]), 15_000);
 		assert.equal(code, 0);
 		assert.equal(signal, null);
+		for (const stream of child.stdio) stream?.destroy();
+		await bounded(closing, 5_000);
 	} catch {
 		cleanupFailed = true;
 		console.error(`Packaged GUI quit events: ${quitEvents.join(", ") || "none"}`);
+		if (appPid) {
+			console.error(`Packaged GUI quit processes: electron alive=${processRunning(appPid)}, launcher exit=${child.exitCode}, signal=${child.signalCode}`);
+		}
 		throw new Error("GUI shutdown failed");
 	} finally {
 		output.close();
