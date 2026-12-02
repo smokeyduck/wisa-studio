@@ -1,9 +1,16 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server as HttpServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BrowserController } from "./browser-controller";
 import { BrowserDriver } from "./browser-driver";
+import { discoverNeoEndpoints } from "./browser-preferences";
+
+vi.mock("electron", () => ({ shell: {} }));
 
 const servers: HttpServer[] = [];
 const clients: BrowserDriver[] = [];
@@ -19,7 +26,15 @@ afterEach(async () => {
 		),
 	);
 });
-async function fixture(redirect?: string, name = "browseros-neo") {
+async function fixture({
+	redirect,
+	name = "browseros-neo",
+	rejectTools = false,
+}: {
+	redirect?: string;
+	name?: string;
+	rejectTools?: boolean;
+} = {}) {
 	let selectedPage = 1;
 	const calls: string[] = [];
 	const http = createServer(async (request, response) => {
@@ -35,6 +50,11 @@ async function fixture(redirect?: string, name = "browseros-neo") {
 		}
 		const chunks: Buffer[] = [];
 		for await (const chunk of request) chunks.push(Buffer.from(chunk));
+		const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+		if (rejectTools && body.method === "tools/list") {
+			response.writeHead(503).end("Vendor response body must not reach the Agent");
+			return;
+		}
 		const server = new Server({ name, version: "test-native" }, { capabilities: { tools: {} } });
 		server.setRequestHandler(ListToolsRequestSchema, async () => ({
 			tools: [
@@ -73,7 +93,7 @@ async function fixture(redirect?: string, name = "browseros-neo") {
 			void server.close();
 		});
 		await server.connect(transport);
-		await transport.handleRequest(request, response, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+		await transport.handleRequest(request, response, body);
 	});
 	servers.push(http);
 	await new Promise<void>(resolve => http.listen(0, "127.0.0.1", resolve));
@@ -99,6 +119,39 @@ describe("native Streamable HTTP MCP client (protocol fixture, not BrowserOS run
 		]);
 		await expect(client.call("tabs", { page: 99 })).rejects.toThrow("Page is closed");
 	});
+	it("uses the published Windows endpoint without HOME for Agent tool discovery and execution", async () => {
+		const { endpoint } = await fixture();
+		const root = await mkdtemp(join(tmpdir(), "wisa-browser-discovery-"));
+		const runtime = join(root, "BrowserClaw", "User Data", ".browseros", ".browserclaw");
+		const unexpectedLaunch = async () => {
+			throw new Error("A live published endpoint must not relaunch BrowserOS.");
+		};
+		const controller = new BrowserController(root, undefined, {
+			detect: () => "chrome.exe",
+			discover: () => discoverNeoEndpoints("win32", { LOCALAPPDATA: root }, join(root, "home")),
+			connect: BrowserDriver.connect,
+			open: unexpectedLaunch,
+			provision: unexpectedLaunch,
+		});
+		try {
+			await mkdir(runtime, { recursive: true });
+			await writeFile(join(runtime, "runtime.json"), JSON.stringify({ url: new URL(endpoint).origin }));
+			await expect(controller.call({ action: "tools" })).resolves.toEqual([
+				{ type: "text", text: '{"tools":["tabs","snapshot"]}' },
+			]);
+			await expect(controller.call({ action: "tools", tool: "tabs" })).resolves.toEqual([
+				{ type: "text", text: expect.stringContaining('"required":["page"]') },
+			]);
+			await controller.call({ action: "call", tool: "tabs", arguments: { page: 2 } });
+			await expect(controller.call({ action: "call", tool: "snapshot", arguments: {} })).resolves.toContainEqual({
+				type: "text",
+				text: "[ref=e2] heading Billing",
+			});
+		} finally {
+			await controller.dispose();
+			await rm(root, { recursive: true, force: true });
+		}
+	});
 	it("rejects an unadvertised tool before dispatch", async () => {
 		const { endpoint, calls } = await fixture();
 		const client = await BrowserDriver.connect(endpoint, new AbortController().signal, () => {});
@@ -107,15 +160,23 @@ describe("native Streamable HTTP MCP client (protocol fixture, not BrowserOS run
 		expect(calls).toEqual([]);
 	});
 	it("does not accept a different MCP server at the published address", async () => {
-		const { endpoint } = await fixture(undefined, "other-mcp-server");
+		const { endpoint } = await fixture({ name: "other-mcp-server" });
 		await expect(BrowserDriver.connect(endpoint, new AbortController().signal, () => {})).rejects.toThrow(
 			"not BrowserOS neo MCP",
 		);
 	});
 	it("does not follow a native endpoint redirect to another service", async () => {
 		const destination = await fixture();
-		const source = await fixture(destination.endpoint);
-		await expect(BrowserDriver.connect(source.endpoint, new AbortController().signal, () => {})).rejects.toThrow();
+		const source = await fixture({ redirect: destination.endpoint });
+		await expect(BrowserDriver.connect(source.endpoint, new AbortController().signal, () => {})).rejects.toThrow(
+			"handshake failed at initialize",
+		);
 		expect(destination.calls).toEqual([]);
+	});
+	it("distinguishes a failed tool inventory from initialization without exposing the HTTP response body", async () => {
+		const { endpoint } = await fixture({ rejectTools: true });
+		await expect(BrowserDriver.connect(endpoint, new AbortController().signal, () => {})).rejects.toMatchObject({
+			message: "BrowserOS neo MCP handshake failed at tools/list.",
+		});
 	});
 });

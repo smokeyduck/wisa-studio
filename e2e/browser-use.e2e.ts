@@ -7,14 +7,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
-import { discoverNeoEndpoint } from "../src/main/browser-preferences";
+import { discoverNeoEndpoints } from "../src/main/browser-preferences";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcSessionState } from "../src/shared/rpc-types";
 
 const model = "browseros-native-proof";
 type NativeTool = { name: string; inputSchema: Record<string, unknown> };
 type Visit = { round: number; stored: string | null; cookies: string; title: string };
-type ProofMode = "browse" | "blocked" | "pause";
+type ProofMode = "browse" | "blocked" | "invalid-pause" | "pause";
 
 // Core wraps MCP results in tool text; inspect JSON envelopes, never invent a
 // native tool name, element selector, page id or legacy browser_use action.
@@ -87,6 +87,17 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 	let answer = "";
 	let promptText = "";
 	const expectedTools: NativeTool[] = [];
+	const readVendorTools = async () => {
+		await client.connect(new StreamableHTTPClientTransport(url));
+		expect(client.getServerVersion()?.name).toBe("browseros-neo");
+		let cursor: string | undefined;
+		do {
+			const listed = await client.listTools({ cursor });
+			expectedTools.push(...listed.tools);
+			cursor = listed.nextCursor;
+		} while (cursor);
+		expect(expectedTools.length).toBeGreaterThan(0);
+	};
 	let nativeTools: NativeTool[] = [];
 	let blockedRequests = 0;
 	const server = createServer(async (req, res) => {
@@ -144,6 +155,9 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				if (nextStep === 1) args = { action: "tools" };
 				else if (nextStep === 2) {
 					const names = objects(lastTool?.content).find(value => Array.isArray(value.tools))?.tools;
+					if (!names) throw new Error(`Agent could not list native BrowserOS tools: ${output?.slice(0, 750)}`);
+					// Do not warm MCP with a test client before the Agent's first real request.
+					if (!expectedTools.length) await readVendorTools();
 					expect(names).toEqual(expectedTools.map(tool => tool.name));
 					args = { action: "tools", tool: "tabs" };
 				} else if (nextStep === 3) {
@@ -166,10 +180,13 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 					await expect.poll(() => visits.has(round), { timeout: 15_000 }).toBe(true);
 				}
 			} else if (nextStep === 1) {
-				args = mode === "pause" ? { action: "pause" } : openPage(nativeTools, `${address}/blocked?round=${round}`);
+				if (mode === "pause") args = { action: "pause", reason: "security_check" };
+				else if (mode === "invalid-pause") args = { action: "pause" };
+				else args = openPage(nativeTools, `${address}/blocked?round=${round}`);
 			} else {
 				expect(nextStep).toBe(2);
-				expect(output).toMatch(/paus/i);
+				if (mode === "invalid-pause") expect(output).toContain("specific human handoff reason");
+				else expect(output).toMatch(/paus/i);
 			}
 			const toolCalls = args
 				? [
@@ -199,19 +216,8 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 		}
 	});
 	try {
-		// This talks to the explicitly supplied external endpoint, not a mock MCP.
-		expect(await discoverNeoEndpoint()).toBe(url.href);
-		await client.connect(new StreamableHTTPClientTransport(url));
-		expect(client.getServerVersion()?.name).toBe("browseros-neo");
-		let cursor: string | undefined;
-		do {
-			const listed = await client.listTools({ cursor });
-			expectedTools.push(...listed.tools);
-			cursor = listed.nextCursor;
-		} while (cursor);
-		expect(expectedTools.length).toBeGreaterThan(0);
-		// Fail clearly on an incompatible native schema instead of falling back.
-		openPage(expectedTools, "http://127.0.0.1/");
+		// Read the publication without warming the vendor MCP before the Agent's first request.
+		expect(await discoverNeoEndpoints()).toContain(url.href);
 		server.listen(0, "127.0.0.1");
 		await once(server, "listening");
 		const port = server.address();
@@ -304,8 +310,12 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 					promptText,
 				);
 				if (!sent.success) throw new Error(`${sent.error}; ${failures.join("; ")}`);
+				const expectedStep = mode === "browse" ? 4 : 2;
 				await expect
-					.poll(() => failures.length > 0 || step >= (mode === "browse" ? 4 : 2), { timeout: 45_000 })
+					.poll(() => failures.length > 0 || step >= expectedStep, {
+						timeout: 55_000,
+						message: `Native BrowserOS ${mode}, round ${round}: Agent did not reach step ${expectedStep}`,
+					})
 					.toBe(true);
 				expect(failures).toEqual([]);
 				await expect(page.getByText(answer, { exact: true }).last()).toBeVisible();
@@ -331,6 +341,8 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				expect((await page.evaluate(() => window.omp.browser.command({ action: "resume" }))).status).toBe(
 					"connected",
 				);
+				await prompt("invalid-pause");
+				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("connected");
 				await prompt("pause");
 				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("paused");
 			}

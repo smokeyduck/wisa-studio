@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { CallToolResultSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResultSchema, type Tool, ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { BrowserContent } from "../shared/browser";
 import { browserEndpoint } from "./browser-preferences";
 
@@ -11,10 +11,28 @@ export interface BrowserDriverApi {
 	close(): Promise<void>;
 }
 
+/** The native session answered; only the requested tool operation failed. */
+export class BrowserToolError extends Error {}
+
+type HandshakeStage = "initialize" | "identity" | "tools/list";
+
+/** Do not expose response bodies or request headers in Agent-facing startup errors. */
+export class BrowserHandshakeError extends Error {
+	constructor(stage: HandshakeStage, cause: unknown) {
+		super(
+			stage === "identity"
+				? "The published endpoint is not BrowserOS neo MCP."
+				: `BrowserOS neo MCP handshake failed at ${stage}.`,
+			{ cause },
+		);
+	}
+}
+
 /** BrowserOS owns the browser. This client owns only its native MCP connection. */
 export class BrowserDriver implements BrowserDriverApi {
 	#client = new Client({ name: "wisa-studio", version: "1.0.0" }, { capabilities: {} });
 	#tools: Tool[] | undefined;
+	#catalogRevision = 0;
 	get version(): string | null {
 		return this.#client.getServerVersion()?.version ?? null;
 	}
@@ -35,26 +53,36 @@ export class BrowserDriver implements BrowserDriverApi {
 			},
 		});
 		driver.#client.onclose = onClosed;
+		driver.#client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+			driver.#catalogRevision++;
+			driver.#tools = undefined;
+		});
 		const abort = () => {
 			void driver.close();
 		};
 		signal.addEventListener("abort", abort, { once: true });
+		let stage: HandshakeStage = "initialize";
 		try {
 			signal.throwIfAborted();
 			await driver.#client.connect(transport, { signal, timeout: 10_000 });
+			stage = "identity";
 			if (driver.#client.getServerVersion()?.name !== "browseros-neo")
-				throw new Error("The published endpoint is not BrowserOS neo MCP.");
+				throw new Error("Unexpected MCP server identity.");
+			stage = "tools/list";
 			await driver.tools(signal);
 			signal.throwIfAborted();
 			return driver;
 		} catch (error) {
 			await driver.close();
-			throw error;
+			throw new BrowserHandshakeError(stage, error);
 		} finally {
 			signal.removeEventListener("abort", abort);
 		}
 	}
 	async tools(signal?: AbortSignal): Promise<Tool[]> {
+		signal?.throwIfAborted();
+		if (this.#tools) return this.#tools;
+		const revision = this.#catalogRevision;
 		const tools: Tool[] = [];
 		let cursor: string | undefined;
 		const cursors = new Set<string>();
@@ -65,12 +93,12 @@ export class BrowserDriver implements BrowserDriverApi {
 			if (cursor && cursors.has(cursor)) throw new Error("BrowserOS MCP returned a repeated tools cursor.");
 			if (cursor) cursors.add(cursor);
 		} while (cursor);
-		this.#tools = tools;
+		if (this.#catalogRevision === revision) this.#tools = tools;
 		return tools;
 	}
 	async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<BrowserContent[]> {
-		if (!this.#tools?.some(tool => tool.name === name))
-			throw new Error("Unknown BrowserOS tool. Read action=tools first.");
+		if (!(await this.tools(signal)).some(tool => tool.name === name))
+			throw new BrowserToolError("Unknown BrowserOS tool. Read action=tools first.");
 		const result = CallToolResultSchema.parse(
 			await this.#client.callTool({ name, arguments: args }, CallToolResultSchema, { signal, timeout: 60_000 }),
 		);
@@ -82,7 +110,7 @@ export class BrowserDriver implements BrowserDriverApi {
 		}
 		if (result.structuredContent) content.push({ type: "text", text: JSON.stringify(result.structuredContent) });
 		if (result.isError)
-			throw new Error(
+			throw new BrowserToolError(
 				content
 					.filter(item => item.type === "text")
 					.map(item => item.text)

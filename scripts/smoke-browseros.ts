@@ -4,8 +4,7 @@ import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { BrowserDriver } from "../src/main/browser-driver";
-import { discoverNeoEndpoint } from "../src/main/browser-preferences";
+import { discoverNeoEndpoints } from "../src/main/browser-preferences";
 import { provisionNeoBrowser } from "../src/main/browser-provision";
 
 if (
@@ -71,7 +70,10 @@ async function proveBrowser(binary: string, executable: string, playwright: stri
 	const runtime = join(home, ".browserclaw");
 	const appData = join(home, "appData");
 	await mkdir(appData, { recursive: true });
-	process.env.BROWSERCLAW_DIR = runtime;
+	// Windows normally has no HOME. Exercise the vendor's default runtime path,
+	// not a test-only BROWSERCLAW_DIR that hides production discovery failures.
+	const discoveryEnv = windows ? { LOCALAPPDATA: appData } : { BROWSERCLAW_DIR: runtime };
+	const vendorProfile = windows ? join(appData, "BrowserClaw", "User Data") : join(work, "profile");
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([key]) =>
 			/^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|TEMP|TMP|TMPDIR|DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|LANG|LC_ALL|RUNNER_TRACKING_ID)$/i.test(
@@ -82,7 +84,7 @@ async function proveBrowser(binary: string, executable: string, playwright: stri
 	const browser = spawn(
 		binary,
 		[
-			`--user-data-dir=${join(work, "profile")}`,
+			`--user-data-dir=${vendorProfile}`,
 			"--no-first-run",
 			"--no-default-browser-check",
 			// Keep the real MCP server bundled with the verified vendor installer for the entire test.
@@ -96,12 +98,11 @@ async function proveBrowser(binary: string, executable: string, playwright: stri
 			windowsHide: true,
 			env: {
 				...env,
-				HOME: home,
 				USERPROFILE: home,
 				CFFIXED_USER_HOME: home,
 				APPDATA: appData,
 				LOCALAPPDATA: appData,
-				BROWSERCLAW_DIR: runtime,
+				...(windows ? {} : { HOME: home, BROWSERCLAW_DIR: runtime }),
 			},
 		},
 	);
@@ -112,35 +113,28 @@ async function proveBrowser(binary: string, executable: string, playwright: stri
 		const deadline = AbortSignal.any([started.signal, AbortSignal.timeout(60_000)]);
 		const endpoint = await Promise.race([
 			(async () => {
-				let lastError: unknown = "runtime.json was not published";
 				while (!deadline.aborted) {
-					const address = await discoverNeoEndpoint();
-					if (address) {
-						try {
-							const driver = await BrowserDriver.connect(
-								address,
-								AbortSignal.any([deadline, AbortSignal.timeout(2_000)]),
-								() => {},
-							);
-							console.log(`BrowserOS neo MCP ${driver.version} is ready (${process.platform}/${process.arch})`);
-							await driver.close();
-							return address;
-						} catch (error) {
-							lastError = error;
-						}
-					}
+					const [address] = await discoverNeoEndpoints(platform, discoveryEnv, home);
+					if (address) return address;
 					await delay(250, undefined, { ref: false });
 				}
-				throw new Error("Native BrowserOS neo did not publish a ready MCP endpoint", { cause: lastError });
+				throw new Error("Native BrowserOS neo did not publish its MCP endpoint.");
 			})(),
 			exited.then(([code, signal]) => {
-				throw new Error(`BrowserOS neo exited before MCP was ready (${code ?? signal}).`);
+				throw new Error(`BrowserOS neo exited before publishing its MCP endpoint (${code ?? signal}).`);
 			}),
 		]);
 		console.log(`Verifying BrowserOS neo through ${executable}`);
+		const proofEnv = { ...process.env };
+		if (windows) {
+			for (const key of Object.keys(proofEnv)) {
+				if (/^(HOME|USERPROFILE|LOCALAPPDATA|BROWSERCLAW_DIR)$/i.test(key)) delete proofEnv[key];
+			}
+			proofEnv.USERPROFILE = home;
+		}
 		const proof = Bun.spawn(["node", playwright, "test", "e2e/browser-use.e2e.ts"], {
 			stdio: ["ignore", "inherit", "inherit"],
-			env: { ...process.env, OMP_GUI_TEST_APP: executable, WISA_BROWSEROS_MCP_URL: endpoint },
+			env: { ...proofEnv, ...discoveryEnv, OMP_GUI_TEST_APP: executable, WISA_BROWSEROS_MCP_URL: endpoint },
 		});
 		if ((await proof.exited) !== 0) throw new Error(`Native BrowserOS proof failed for ${executable}`);
 	} catch (error) {

@@ -42,7 +42,7 @@ function fixture() {
 	return { host, browser, sidecar, sendSideChannel, emitter };
 }
 
-// Resolve the host's result and finally callbacks without timing-dependent polling.
+// Resolve the host's asynchronous result callbacks without timing-dependent polling.
 async function settled() {
 	await Promise.resolve();
 	await Promise.resolve();
@@ -93,6 +93,18 @@ describe("built-in browser host authorization", () => {
 		result.resolve([{ type: "text", text: "Done" }]);
 		await settled();
 		expect(sendSideChannel).toHaveBeenCalledWith(expect.objectContaining({ id: request.id, isError: false }));
+	});
+
+	it("accepts the next browser action as soon as the preceding result is delivered", async () => {
+		const { host, sidecar, sendSideChannel } = fixture();
+		const next = { ...request, id: "request-2", toolCallId: "tool-2", arguments: { action: "tools", tool: "tabs" } };
+		const nextReply = Promise.withResolvers<unknown>();
+		sendSideChannel
+			.mockImplementationOnce(() => host.handleToolCall(sidecar, next))
+			.mockImplementationOnce(frame => nextReply.resolve(frame));
+		host.register("tab", sidecar);
+		host.handleToolCall(sidecar, request);
+		await expect(nextReply.promise).resolves.toMatchObject({ id: next.id, isError: false });
 	});
 
 	it("revokes a running request on reset/close without leaking its late result into another session", async () => {

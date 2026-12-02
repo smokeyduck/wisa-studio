@@ -16,6 +16,8 @@ export interface BrowserState {
 
 export type BrowserCommand = { action: "install" | "open" | "pause" | "resume" };
 
+export const BROWSER_HANDOFF_REASONS = ["sign_in", "account_choice", "security_check", "user_requested"] as const;
+
 export interface BrowserApi {
 	getState(): Promise<BrowserState>;
 	command(command: BrowserCommand): Promise<BrowserState>;

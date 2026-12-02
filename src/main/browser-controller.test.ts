@@ -1,10 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserContent } from "../shared/browser";
 import { BrowserController, type BrowserControllerServices } from "./browser-controller";
-import { browserEndpoint, discoverNeoEndpoint } from "./browser-preferences";
+import { BrowserToolError } from "./browser-driver";
+import { browserEndpoint, discoverNeoEndpoints } from "./browser-preferences";
 
 vi.mock("electron", () => ({ shell: { openPath: vi.fn() } }));
 const directories: string[] = [];
@@ -33,7 +35,7 @@ function fixture({ installed = true, running = true, provisionEnabled = false } 
 	const services = {
 		detect: vi.fn<BrowserControllerServices["detect"]>(() => (installed ? executable : null)),
 		provision: vi.fn<BrowserControllerServices["provision"]>(async () => executable),
-		discover: vi.fn<BrowserControllerServices["discover"]>(async () => (running ? endpoint : null)),
+		discover: vi.fn<BrowserControllerServices["discover"]>(async () => (running ? [endpoint] : [])),
 		connect: vi.fn<BrowserControllerServices["connect"]>(async () => driver),
 		open: vi.fn<BrowserControllerServices["open"]>(async () => {}),
 	};
@@ -130,6 +132,89 @@ describe("BrowserOS native MCP host", () => {
 		expect(services.provision).not.toHaveBeenCalled();
 		await controller.dispose();
 	});
+	it("starts the installed browser when no runtime endpoint has been published", async () => {
+		const { controller, services } = fixture({ running: false });
+		services.open.mockImplementationOnce(async () => {
+			services.discover.mockResolvedValue([endpoint]);
+		});
+		await expect(controller.call({ action: "tools", tool: "snapshot" })).resolves.toEqual([
+			{
+				type: "text",
+				text: '{"name":"snapshot","inputSchema":{"type":"object","properties":{"page":{"type":"number"}}}}',
+			},
+		]);
+		expect(services.open).toHaveBeenCalledExactlyOnceWith(executable);
+		expect(controller.getState()).toMatchObject({ status: "connected", endpoint });
+		await controller.dispose();
+	});
+	it("recovers a stale endpoint after launch and waits for a slow native MCP handshake", async () => {
+		const { controller, services, driver } = fixture();
+		const liveEndpoint = "http://127.0.0.1:19201/mcp";
+		services.connect.mockRejectedValueOnce(new Error("Connection refused"));
+		services.open.mockImplementationOnce(async () => {
+			services.discover.mockResolvedValueOnce([]).mockResolvedValue([liveEndpoint]);
+		});
+		services.connect.mockImplementationOnce(async (_endpoint, signal) => {
+			await delay(2_100, undefined, { signal });
+			return driver;
+		});
+
+		await expect(controller.call({ action: "tools" })).resolves.toEqual([
+			{ type: "text", text: '{"tools":["snapshot"]}' },
+		]);
+		expect(services.open).toHaveBeenCalledExactlyOnceWith(executable);
+		expect(services.connect.mock.calls.map(([address]) => address)).toEqual([endpoint, liveEndpoint]);
+		expect(controller.getState()).toMatchObject({ status: "connected", endpoint: liveEndpoint });
+		await controller.dispose();
+	});
+	it("uses a second published Windows endpoint without relaunching when the first is stale", async () => {
+		const { controller, services } = fixture();
+		const liveEndpoint = "http://127.0.0.1:19201/mcp";
+		services.discover.mockResolvedValue([endpoint, liveEndpoint]);
+		services.connect.mockRejectedValueOnce(new Error("Connection refused"));
+		await expect(controller.call({ action: "tools" })).resolves.toEqual([
+			{ type: "text", text: '{"tools":["snapshot"]}' },
+		]);
+		expect(controller.getState()).toMatchObject({ status: "connected", endpoint: liveEndpoint });
+		expect(services.open).not.toHaveBeenCalled();
+		await controller.dispose();
+	});
+	it("preserves the native session after a tool rejection without replaying the action", async () => {
+		const { controller, services, driver } = fixture();
+		driver.call.mockRejectedValueOnce(new BrowserToolError("The tab has closed."));
+		await expect(controller.call({ action: "call", tool: "snapshot", arguments: { page: 4 } })).rejects.toThrow(
+			"The tab has closed.",
+		);
+		await expect(controller.call({ action: "tools", tool: "missing" })).rejects.toThrow("Unknown BrowserOS tool");
+		await expect(controller.call({ action: "tools" })).resolves.toEqual([
+			{ type: "text", text: '{"tools":["snapshot"]}' },
+		]);
+		expect(controller.getState().status).toBe("connected");
+		expect(driver.call).toHaveBeenCalledOnce();
+		expect(services.connect).toHaveBeenCalledOnce();
+		await controller.dispose();
+	});
+	it("keeps browsing when Agent pause has no valid handoff, then pauses for a security check", async () => {
+		const { controller, services } = fixture();
+		await controller.call({ action: "tools" });
+		for (const args of [{ action: "pause" }, { action: "pause", reason: "slow_page" }]) {
+			await expect(controller.call(args)).rejects.toThrow("specific human handoff reason");
+		}
+		await expect(controller.call({ action: "tools", tool: "snapshot" })).resolves.toContainEqual({
+			type: "text",
+			text: expect.stringContaining('"name":"snapshot"'),
+		});
+		expect(services.connect).toHaveBeenCalledOnce();
+
+		await expect(controller.call({ action: "pause", reason: "security_check" })).resolves.toContainEqual({
+			type: "text",
+			text: expect.stringContaining("click Resume Agent"),
+		});
+		expect(controller.getState().status).toBe("paused");
+		await expect(controller.call({ action: "tools" })).rejects.toThrow("Only the user");
+		await expect(controller.command({ action: "resume" })).resolves.toMatchObject({ status: "connected" });
+		await controller.dispose();
+	});
 	it("disconnects only MCP on pause and resumes only from the explicit user command", async () => {
 		const { controller, driver, services } = fixture();
 		await controller.call({ action: "tools" });
@@ -160,8 +245,8 @@ describe("BrowserOS native MCP host", () => {
 		expect(controller.getState().status).toBe("paused");
 		expect(driver.close).toHaveBeenCalledOnce();
 	});
-	it("cancels active native work promptly and drops late results", async () => {
-		const { controller, driver } = fixture();
+	it("cancels just the active request without reconnecting or replaying it", async () => {
+		const { controller, driver, services } = fixture();
 		const pending = Promise.withResolvers<BrowserContent[]>();
 		const entered = Promise.withResolvers<void>();
 		driver.call.mockImplementationOnce(() => {
@@ -173,8 +258,35 @@ describe("BrowserOS native MCP host", () => {
 		await entered.promise;
 		abort.abort();
 		await expect(result).rejects.toThrow("cancelled");
-		expect(driver.close).toHaveBeenCalledOnce();
+		expect(controller.getState()).toMatchObject({ status: "connected", error: null });
+		expect(driver.close).not.toHaveBeenCalled();
 		pending.resolve([{ type: "image", data: "late", mimeType: "image/png" }]);
+		await expect(controller.call({ action: "tools" })).resolves.toEqual([
+			{ type: "text", text: '{"tools":["snapshot"]}' },
+		]);
+		expect(services.connect).toHaveBeenCalledOnce();
+		expect(driver.call).toHaveBeenCalledOnce();
+		await controller.dispose();
+	});
+	it("returns to ready when startup is cancelled and connects on the next request", async () => {
+		const { controller, services } = fixture();
+		const entered = Promise.withResolvers<void>();
+		services.connect.mockImplementationOnce(async (_endpoint, signal) => {
+			const pending = Promise.withResolvers<never>();
+			signal.addEventListener("abort", () => pending.reject(signal.reason), { once: true });
+			entered.resolve();
+			return pending.promise;
+		});
+		const abort = new AbortController();
+		const result = controller.call({ action: "tools" }, abort.signal);
+		await entered.promise;
+		abort.abort();
+		await expect(result).rejects.toThrow("cancelled");
+		expect(controller.getState()).toMatchObject({ status: "ready", error: null });
+		await expect(controller.call({ action: "tools" })).resolves.toEqual([
+			{ type: "text", text: '{"tools":["snapshot"]}' },
+		]);
+		expect(services.open).not.toHaveBeenCalled();
 		await controller.dispose();
 	});
 	it("keeps setup failure visible and retries only when the user requests installation again", async () => {
@@ -213,7 +325,7 @@ describe("native browser boundary", () => {
 		const runtime = join(data, "runtime.json");
 		for (const url of ["http://127.0.0.1:4777", "http://127.0.0.1:9010"]) {
 			writeFileSync(runtime, JSON.stringify({ url }));
-			expect(await discoverNeoEndpoint()).toBe(`${url}/mcp`);
+			expect(await discoverNeoEndpoints()).toEqual([`${url}/mcp`]);
 		}
 		for (const url of [
 			"http://example.com:1234",
@@ -224,10 +336,43 @@ describe("native browser boundary", () => {
 			"http://localhost:9200/json/version",
 		]) {
 			writeFileSync(runtime, JSON.stringify({ url }));
-			expect(await discoverNeoEndpoint()).toBeNull();
+			expect(await discoverNeoEndpoints()).toEqual([]);
 		}
 		writeFileSync(runtime, '{"url":');
-		expect(await discoverNeoEndpoint()).toBeNull();
+		expect(await discoverNeoEndpoints()).toEqual([]);
+	});
+	it("finds the BrowserOS publication in the Windows profile when HOME is absent", async () => {
+		const { data } = fixture();
+		const home = join(data, "home");
+		const localAppData = join(data, "localAppData");
+		const homeRuntime = join(home, ".browserclaw", "runtime.json");
+		const profileRuntime = join(
+			localAppData,
+			"BrowserClaw",
+			"User Data",
+			".browseros",
+			".browserclaw",
+			"runtime.json",
+		);
+		for (const [file, port] of [
+			[homeRuntime, 10010],
+			[profileRuntime, 10011],
+		] as const) {
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, JSON.stringify({ url: `http://127.0.0.1:${port}` }));
+		}
+		const homeEndpoint = "http://127.0.0.1:10010/mcp";
+		const profileEndpoint = "http://127.0.0.1:10011/mcp";
+		expect(await discoverNeoEndpoints("win32", { LOCALAPPDATA: localAppData }, home)).toEqual([
+			profileEndpoint,
+			homeEndpoint,
+		]);
+		expect(await discoverNeoEndpoints("win32", { HOME: home, LOCALAPPDATA: localAppData }, home)).toEqual([
+			homeEndpoint,
+			profileEndpoint,
+		]);
+		const override = { BROWSERCLAW_DIR: data, LOCALAPPDATA: localAppData };
+		expect(await discoverNeoEndpoints("win32", override, home)).toEqual([]);
 	});
 	it("rejects remote hosts, credentials, query tokens and WebSocket URLs at the transport boundary", () => {
 		for (const url of [

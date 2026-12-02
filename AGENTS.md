@@ -33,6 +33,16 @@ This file governs the **WISA STUDIO GUI sub-repository**. Read it before any edi
 - **All GUI work commits to this repo and pushes to `origin/main`.** Never commit GUI paths into the enclosing monorepo's git — from its perspective this directory is an intentionally untracked, self-contained checkout.
 - Agent-side work (RPC commands, session logic, `packages/agent|coding-agent|ai|…`) belongs to the **monorepo**, commits at the monorepo root, and pushes to `smokeyduck/oh-my-pi` (fork) — it does not exist in this repo's history even though the files sit above this directory.
 
+### BrowserOS: cổng kiểm thử bắt buộc
+
+- Cài đặt được hoặc mở được cửa sổ BrowserOS neo không chứng minh Agent dùng được trình duyệt. Khi sửa tích hợp hay đổi bản BrowserOS, phải chứng minh từ phiên Agent thật: `browser_use` liệt kê công cụ, đọc schema, gọi công cụ native và kiểm tra kết quả trên một trang cục bộ. Không mở sẵn kết nối MCP trong test để làm nóng đường bắt tay của Agent.
+- Kiểm tra cả BrowserOS đang chạy lẫn đường khởi động khi chưa có endpoint hoặc endpoint cũ, bắt tay chậm, Pause/Resume của người dùng, mở lại phiên và khởi động lại Wisa. Báo riêng phần nào chỉ có test hồi quy và nền tảng nào đã chạy bộ cài thật. Không phát hành khi kiểm thử BrowserOS bắt buộc ở Phase 5 chưa qua.
+- Chỉ dùng Streamable HTTP MCP native của BrowserOS neo tại endpoint loopback được vendor công bố. Không dò cổng, dùng CDP, bỏ qua Pause/Resume hay phát lại tự động thao tác có thể đã thực hiện. Khi lỗi, phân biệt chưa công bố endpoint, bắt tay thất bại và công cụ từ chối trên phiên đang kết nối.
+
+### Đồng bộ GUI từ dự án gốc
+
+- [`nornzach/oh-my-pi-gui`](https://github.com/nornzach/oh-my-pi-gui) chỉ là nguồn tham chiếu GUI, khác upstream Core ở dưới. Đọc changelog và diff theo tag/SHA; chuyển có chọn lọc các thay đổi tương thích vào `main`. Không merge đè lịch sử Wisa, không push về GUI upstream và không lấy pin Core, thương hiệu, profile hay cấu hình phát hành từ đó.
+
 ### Upstream sync (pulling new omp features)
 
 Always the script (it re-provisions what a plain merge misses), from anywhere:

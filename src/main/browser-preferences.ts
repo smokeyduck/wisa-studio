@@ -28,10 +28,9 @@ export function browserEndpoint(value: unknown): string {
 }
 
 /** BrowserOS publishes this for external clients; never guess a port or query DevTools. */
-export async function discoverNeoEndpoint(): Promise<string | null> {
+async function readNeoEndpoint(directory: string): Promise<string | null> {
 	try {
-		const file = join(process.env.BROWSERCLAW_DIR?.trim() || join(homedir(), ".browserclaw"), "runtime.json");
-		const state: unknown = JSON.parse(await readFile(file, "utf8"));
+		const state: unknown = JSON.parse(await readFile(join(directory, "runtime.json"), "utf8"));
 		if (!state || typeof state !== "object" || !("url" in state) || typeof state.url !== "string") return null;
 		const url = new URL(state.url);
 		if (url.pathname !== "/" || !url.port || url.search || url.hash) return null;
@@ -40,4 +39,29 @@ export async function discoverNeoEndpoint(): Promise<string | null> {
 	} catch {
 		return null;
 	}
+}
+
+export async function discoverNeoEndpoints(
+	platform = process.platform,
+	env = process.env,
+	home = homedir(),
+): Promise<string[]> {
+	const override = env.BROWSERCLAW_DIR?.trim();
+	if (override) {
+		const endpoint = await readNeoEndpoint(override);
+		return endpoint ? [endpoint] : [];
+	}
+	const vendorHome = env.HOME?.trim();
+	const homeRuntime = join(vendorHome || home, ".browserclaw");
+	const localAppData = platform === "win32" ? env.LOCALAPPDATA?.trim() : undefined;
+	if (!localAppData) {
+		const endpoint = await readNeoEndpoint(homeRuntime);
+		return endpoint ? [endpoint] : [];
+	}
+	// BrowserOS uses the launch config's parent when HOME is absent on Windows.
+	const profileRuntime = join(localAppData, "BrowserClaw", "User Data", ".browseros", ".browserclaw");
+	const [first, second] = vendorHome ? [homeRuntime, profileRuntime] : [profileRuntime, homeRuntime];
+	const [primary, alternate] = await Promise.all([readNeoEndpoint(first), readNeoEndpoint(second)]);
+	if (!primary) return alternate ? [alternate] : [];
+	return alternate && alternate !== primary ? [primary, alternate] : [primary];
 }
