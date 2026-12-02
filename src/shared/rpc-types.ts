@@ -118,6 +118,7 @@ export type RpcCommand =
 			modelId: string | null;
 			/** Saved as `modelId`'s `:level` suffix; one of the candidate's `thinkingLevels`. */
 			thinkingLevel?: ThinkingLevel | "auto";
+			scope?: "global" | "project";
 	  }
 	| { id?: string; type: "get_model_role_metadata" }
 
@@ -1650,6 +1651,8 @@ export interface ModelInfo {
 	cost?: ModelCost;
 	/** Wire API the model speaks (`openai-responses`, `anthropic-messages`, …); present on `get_state`. */
 	api?: string;
+	/** Core's output task; omitted on ordinary chat models. */
+	kind?: string;
 	/** pi-native forwards declared modalities without applying the local Chat Completions guard. */
 	transport?: string;
 	/** Endpoint and model identity from the sidecar's full Model snapshot. */
@@ -2535,7 +2538,7 @@ export interface ModelRoleCandidate {
 	provider: string;
 	id: string;
 	name: string;
-	kind: "chat" | "tiny" | "image" | "tts" | "stt" | "search" | "judge";
+	kind: "chat" | "tiny" | "image" | "video" | "tts" | "stt" | "search" | "judge" | "embedding" | "rerank";
 	/** Thinking levels a role can run this model at, in menu order; empty when it does not reason. */
 	thinkingLevels?: (ThinkingLevel | "auto")[];
 }
@@ -2553,11 +2556,13 @@ export interface ModelRoleEntry extends ModelRoleMetadata {
 	/** Set when `model` names one of `candidates`; absent for aliases and fallback chains. */
 	selected?: ModelRoleSelection;
 	source: string;
+	projectAssigned?: boolean;
 	/** Backend-filtered eligible models; never shared with the chat picker. */
 	candidates: ModelRoleCandidate[];
 }
 
 export interface ModelRolesResult {
+	storage?: "global" | "project";
 	roles: ModelRoleEntry[];
 }
 

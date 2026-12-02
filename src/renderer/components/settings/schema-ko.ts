@@ -2436,9 +2436,9 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		description: "사용자 메시지가 이 문자 수보다 짧으면 Sharpshooter 추출을 건너뜁니다(기본값: 16).",
 	},
 	"btw.inject": {
-		label: "/btw 명령 삽입",
+		label: "보조 질문을 기본 모델에 보내기",
 		description:
-			"/btw에 제어 명령을 요청하면 해당 명령을 <inject> 태그로 감싸 응답에서 강조 표시합니다. Alt+I(app.btw.inject)를 누르면 해당 명령을 기본 세션으로 보냅니다.",
+			"답변이 완료되면 원래 질문 또는 작성된 지시를 기본 모델에 보내는 버튼을 표시합니다. 자동으로 보내지 않습니다.",
 	},
 	"hindsight.globalScope": {
 		label: "Hindsight 전역 범위",

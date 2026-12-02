@@ -220,6 +220,7 @@ const command = vi.fn(
 );
 
 const setModel = vi.fn(async (): Promise<RpcResponse> => ok("set_model"));
+const getModelRoles = vi.fn(async (): Promise<RpcResponse> => ok("get_model_roles", { roles: [] }));
 
 Object.assign(window as unknown as Record<string, unknown>, {
 	omp: {
@@ -227,7 +228,7 @@ Object.assign(window as unknown as Record<string, unknown>, {
 			command,
 			setModel,
 			setModelRole: vi.fn(async (): Promise<RpcResponse> => ok("set_model_role")),
-			getModelRoles: vi.fn(async (): Promise<RpcResponse> => ok("get_model_roles", { roles: [] })),
+			getModelRoles,
 			getModelRoleMetadata: vi.fn(async (): Promise<RpcResponse> => ok("get_model_role_metadata", { roles: [] })),
 			getUsage: vi.fn(async (): Promise<RpcResponse> => ok("get_usage", { reports: [] })),
 		},
@@ -274,9 +275,31 @@ afterEach(async () => {
 	useToastStore.setState({ toasts: [] });
 	command.mockClear();
 	setModel.mockClear();
+	getModelRoles.mockReset();
 });
 
 describe("ModelCompare row availability", () => {
+	it("does not offer the video role for a chat model", async () => {
+		getModelRoles.mockResolvedValueOnce(
+			ok("get_model_roles", {
+				roles: [
+					role({ id: "default" }),
+					role({
+						id: "video",
+						section: "kind",
+						candidates: [{ provider: "serving", id: "video-model", name: "Video", kind: "video" }],
+					}),
+				],
+			}),
+		);
+		await mountMatrix();
+		const options = rowFor("serving-model")?.querySelector(
+			`select[aria-label="${translate("modelCompare.assignRole")}"]`,
+		);
+		expect(options?.querySelector('option[value="default"]')).toBeTruthy();
+		expect(options?.querySelector('option[value="video"]')).toBeNull();
+	});
+
 	it("will not point the session at a provider that is off or signed out", async () => {
 		await mountMatrix();
 

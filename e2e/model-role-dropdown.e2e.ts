@@ -11,7 +11,10 @@ test("long model-role dropdowns flip upward and stay inside a short scrolling pa
 	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(project)]);
-	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));
+	await fs.writeFile(
+		path.join(userData, "prefs.json"),
+		JSON.stringify({ language: "en", firstRunComplete: true, onboarding: { tutorialCompleted: { v1: true } } }),
+	);
 	const env = {
 		...process.env,
 		WISA_PROFILE_ROOT: profile,
@@ -34,6 +37,7 @@ test("long model-role dropdowns flip upward and stay inside a short scrolling pa
 		const palette = page.getByRole("dialog");
 		await palette.getByRole("textbox").fill("Model Roles");
 		await palette.locator('button[data-command-name="model-roles"]').click();
+		await page.getByRole("button", { name: "Manual", exact: true }).click();
 		const trigger = page.getByRole("button", { name: "Model for Default", exact: true });
 		const picker = page.getByRole("listbox");
 		const geometry = () =>
@@ -75,13 +79,13 @@ test("long model-role dropdowns flip upward and stay inside a short scrolling pa
 		await expect(picker).toHaveCount(0);
 		await expect(trigger).toBeFocused();
 
-		await page.setViewportSize({ width: 1280, height: 480 });
+		await page.setViewportSize({ width: 1280, height: 320 });
 		await trigger.click();
 		await expectContained();
 		box = await geometry();
 		expect(box.panelBottom).toBeLessThanOrEqual(box.anchorTop - 3);
 		await page.screenshot({ path: "test-results/model-role-dropdown-up.png" });
-		await page.setViewportSize({ width: 1280, height: 360 });
+		await page.setViewportSize({ width: 1280, height: 300 });
 		await expectContained();
 		box = await geometry();
 		expect(box.panelHeight).toBeLessThan(288);

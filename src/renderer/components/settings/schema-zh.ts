@@ -1908,9 +1908,8 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	},
 	// omp 18.14–18.15
 	"btw.inject": {
-		label: "/btw 引导注入",
-		description:
-			"让 /btw 起草引导提示时，把它放在 <inject> 标签中并在回答里高亮；按 Alt+I（app.btw.inject）将其发送到主会话。",
+		label: "将侧边问题发送给主模型",
+		description: "侧边问题回答完成后，显示按钮，可将原问题或拟好的指令发送给主模型。不会自动发送。",
 	},
 	"hindsight.globalScope": {
 		label: "Hindsight 全局作用域",

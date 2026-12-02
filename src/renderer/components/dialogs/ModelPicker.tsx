@@ -4,7 +4,7 @@ import { useTabRpc } from "../../lib/tab-rpc";
  * Selection retains the original provider and model id.
  */
 
-import { Check, ChevronRight, Plus, Search, TriangleAlert } from "lucide-react";
+import { Check, ChevronRight, Plus, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import {
 	type CSSProperties,
 	type KeyboardEvent as ReactKeyboardEvent,
@@ -18,6 +18,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { isMediaModelApi } from "../../../shared/custom-provider";
 import type { LoginProvider, ModelInfo } from "../../../shared/rpc-types";
 import { applyModelInfo, hydrateSession } from "../../hooks/use-rpc-events";
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
@@ -47,6 +48,10 @@ const PANEL_MAX_WIDTH_PX = 23 * 16;
 const PANEL_MAX_HEIGHT_PX = 44 * 16;
 /** Share of the viewport height the list may claim before it scrolls. */
 const PANEL_VIEWPORT_HEIGHT = 0.7;
+
+function isChatModel(model: ModelInfo): boolean {
+	return (model.kind ?? "chat") === "chat" && !isMediaModelApi(model.api);
+}
 
 // Editorial popularity order, not live usage/market-share data. Unlisted makers
 // and connection-only groups follow alphabetically; routing ids stay untouched.
@@ -90,6 +95,7 @@ export function ModelPicker() {
 	const current = useModelStore(state => state.model);
 	const refreshAvailableModels = useModelStore(state => state.refreshAvailableModels);
 	const openProviders = useUiStore(state => state.openProviders);
+	const openModelRoles = useUiStore(state => state.openModelRoles);
 	// Live session usage: models whose window is smaller render with an
 	// over-context warning and compact-first on pick (TUI markOverContext parity).
 	const contextUsage = useSessionStore(state => state.contextUsage);
@@ -97,14 +103,16 @@ export function ModelPicker() {
 	// A cold tab already knows its live model. Keep it usable while the first
 	// catalog read is in flight or the sidecar has only a partial catalog.
 	const availableModels = useMemo(() => {
+		const chat = catalog.every(isChatModel) ? catalog : catalog.filter(isChatModel);
 		if (
 			current &&
-			(catalog.length === 0 ||
-				(refreshPending && !catalog.some(model => model.provider === current.provider && model.id === current.id)))
+			isChatModel(current) &&
+			(chat.length === 0 || refreshPending) &&
+			!catalog.some(model => model.provider === current.provider && model.id === current.id)
 		) {
-			return [current, ...catalog];
+			return [current, ...chat];
 		}
-		return catalog;
+		return chat;
 	}, [catalog, current, refreshPending]);
 
 	const [query, setQuery] = useState("");
@@ -274,6 +282,7 @@ export function ModelPicker() {
 				!model.id.toLowerCase().includes(q) &&
 				!model.provider.toLowerCase().includes(q) &&
 				!model.name?.toLowerCase().includes(q) &&
+				!modelLabel(model)?.toLowerCase().includes(q) &&
 				!model.description?.toLowerCase().includes(q) &&
 				!connection.toLowerCase().includes(q) &&
 				!manufacturer.toLowerCase().includes(q)
@@ -610,17 +619,11 @@ export function ModelPicker() {
 																		</Badge>
 																	)}
 																</div>
-																{(label !== model.id || model.description) && (
+																{model.description && (
 																	<span
 																		className="truncate text-omp-xxs text-(--omp-dim)"
 																		title={model.description}
 																	>
-																		{/* Only the id is code; the description is prose and stays
-																	    in the interface face, which carries CJK text. */}
-																		{label !== model.id && (
-																			<span className="font-mono">{model.id}</span>
-																		)}
-																		{label !== model.id && model.description && " - "}
 																		{model.description}
 																	</span>
 																)}
@@ -711,17 +714,30 @@ export function ModelPicker() {
 					)}
 				</div>
 				{/* Adding a model means adding (or signing in to) its provider. */}
-				<div className="flex shrink-0 items-center border-t border-(--omp-border-muted) px-3 py-2">
+				<div className="grid shrink-0 grid-cols-2 gap-2 border-t border-(--omp-border-muted) px-3 py-2">
 					<button
 						type="button"
-						className="omp-pressable flex items-center gap-1.5 rounded-md px-1.5 py-1 text-omp-sm text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
+						className="omp-pressable flex min-w-0 items-center justify-center gap-1.5 rounded-md px-1.5 py-1 text-omp-sm text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
+						title={t("modelPicker.addModels")}
 						onClick={() => {
 							close();
 							openProviders();
 						}}
 					>
-						<Plus aria-hidden size={13} />
-						{t("modelPicker.addModels")}
+						<Plus aria-hidden className="shrink-0" size={13} />
+						<span className="truncate">{t("modelPicker.addModels")}</span>
+					</button>
+					<button
+						type="button"
+						className="omp-pressable flex min-w-0 items-center justify-center gap-1.5 rounded-md px-1.5 py-1 text-omp-sm text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
+						title={t("cmd.modelRoles")}
+						onClick={() => {
+							close();
+							openModelRoles();
+						}}
+					>
+						<SlidersHorizontal aria-hidden className="shrink-0" size={13} />
+						<span className="truncate">{t("cmd.modelRoles")}</span>
 					</button>
 				</div>
 			</div>

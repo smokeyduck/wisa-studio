@@ -1534,7 +1534,12 @@ export interface OmpApi {
 		setPlanMode(enabled: boolean): Promise<RpcResponse>;
 		getPlanMode(): Promise<RpcResponse>;
 		getModelRoles(): Promise<RpcResponse>;
-		setModelRole(role: string, modelId: string | null, thinkingLevel?: ThinkingLevel | "auto"): Promise<RpcResponse>;
+		setModelRole(
+			role: string,
+			modelId: string | null,
+			thinkingLevel?: ThinkingLevel | "auto",
+			scope?: "global" | "project",
+		): Promise<RpcResponse>;
 		getModelRoleMetadata(): Promise<RpcResponse>;
 		getAvailableCommands(): Promise<RpcResponse>;
 		getSkills(): Promise<RpcResponse>;

@@ -274,8 +274,12 @@ export function createSessionRpcClient(transport: RpcTransport): SessionRpcClien
 		setPlanMode: (enabled: boolean) => rpcCommand({ type: "set_plan_mode", enabled }),
 		getPlanMode: () => rpcCommand({ type: "get_plan_mode" }),
 		getModelRoles: () => rpcCommand({ type: "get_model_roles" }),
-		setModelRole: (role: string, modelId: string | null, thinkingLevel?: ThinkingLevel | "auto") =>
-			rpcCommand({ type: "set_model_role", role, modelId, thinkingLevel }),
+		setModelRole: (
+			role: string,
+			modelId: string | null,
+			thinkingLevel?: ThinkingLevel | "auto",
+			scope?: "global" | "project",
+		) => rpcCommand({ type: "set_model_role", role, modelId, thinkingLevel, scope }),
 		getModelRoleMetadata: () => rpcCommand({ type: "get_model_role_metadata" }),
 		getAvailableCommands: () => rpcCommand({ type: "get_available_commands" }),
 		getSkills: () => rpcCommand({ type: "get_skills" }),

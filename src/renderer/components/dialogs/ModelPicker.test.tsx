@@ -244,11 +244,45 @@ describe("ModelPicker vendor groups", () => {
 		expect(command).toHaveBeenCalledWith({ type: "get_available_models", forceRefresh: true }, undefined);
 	});
 
-	it("shows a human model name in the open group", async () => {
+	it("shows the model's human name without repeating the technical ID", async () => {
 		useModelStore.setState({ model: { provider: "minimax", id: "minimax-m3.1-flash" }, availableModels: CATALOG });
 		await openPicker();
 
-		expect(panel()?.textContent).toContain("MiniMax M3.1 Flash");
+		const row = panel()?.querySelector('[role="option"][aria-selected="true"]');
+		expect(row?.textContent).toContain("MiniMax M3.1 Flash");
+		expect(row?.textContent).not.toContain("minimax-m3.1-flash");
+		expect(row?.querySelector('[title="minimax-m3.1-flash"]')).not.toBeNull();
+	});
+
+	it("does not offer media models from a stale catalog or use one as the cold chat fallback", async () => {
+		const image: ModelInfo = { provider: "wisa", id: "image-route", api: "openai-images" };
+		useModelStore.setState({
+			model: image,
+			catalogRefreshPending: true,
+			availableModels: [
+				...CATALOG,
+				{ provider: "wisa", id: "video-route", api: "openrouter-video" },
+				{ provider: "wisa", id: "speech-route", api: "openai-speech" },
+				{ provider: "cac", id: "gpt-image-2.6", kind: "image", api: "openai-completions" },
+				{ provider: "cac", id: "grok-voice-tts-1.0", kind: "tts", api: "openai-completions" },
+				{ provider: "cac", id: "grok-imagine-video-1.5", kind: "video", api: "openai-completions" },
+			],
+		});
+		await openPicker();
+		expect(panel()?.querySelectorAll('[role="option"]')).toHaveLength(CATALOG.length);
+		expect(panel()?.querySelector('[aria-selected="true"]')).toBeNull();
+	});
+
+	it("does not re-add a stale current model when the catalog identifies it as media", async () => {
+		const current = { provider: "cac", id: "gpt-image-2.6-flare", api: "openai-completions" };
+		useModelStore.setState({
+			model: current,
+			catalogRefreshPending: true,
+			availableModels: [{ ...current, kind: "image" }, ...CATALOG],
+		});
+		await openPicker();
+		expect(panel()?.querySelectorAll('[role="option"]')).toHaveLength(CATALOG.length);
+		expect(panel()?.querySelector('[aria-selected="true"]')).toBeNull();
 	});
 
 	it("explains the INT tier on the score itself", async () => {

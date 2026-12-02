@@ -1688,14 +1688,24 @@ export const de: Record<string, string> = {
 		"Dieser Agent bietet derzeit weder TypeSafe noch eine automatische Modellzuweisung für Aufgaben an.",
 	"modelRoles.jev.noModels": "Es ist noch kein natives TypeSafe-Bewertungsmodell verfügbar.",
 	"modelRoles.assignmentHelp":
-		"Weisen Sie Rollen feste Modelle ohne Jev zu. Um für delegierte Aufgaben ein anderes Modell zu verwenden, wählen Sie es unter „Teilaufgaben“ aus. Rollen werden nur verwendet, wenn der Agent oder eine Funktion sie anfordert; sie bewirken nicht, dass das Hauptmodell jede Aufgabe aufteilt oder delegiert.",
-	"modelRoles.unassignedHelp":
-		"„Nicht zugewiesen“ bedeutet, dass für diese Rolle kein Modell festgelegt ist. Je nach Funktion richtet sich das Kernsystem nach der Agentenkonfiguration, den Katalogpräferenzen oder dem Sitzungsmodell. Es lässt nicht für jede Aufgabe einen KI-Router ein Modell auswählen.",
+		"Wenn eine Rolle gebraucht wird, wählt der Agent ein Modell. Ihre gespeicherten Zuweisungen haben weiterhin Vorrang.",
+	"modelRoles.unassignedHelp": "Der Agent wählt bei Bedarf ein Modell für diese Rolle.",
+	"modelRoles.manualHelp":
+		"Legen Sie für beliebige Rollen ein Modell fest. Für alle anderen Rollen wird das Modell automatisch gewählt.",
 	"modelRoles.jev.alternative":
 		"Jev ist optional: Die obigen festen Rollenzuweisungen funktionieren ohne TypeSafe. Jev weist geeigneten Unteragenten-Aufgaben erst nach deren Delegierung ein Modell zu; es entscheidet nicht, wann das Hauptmodell Aufgaben delegiert.",
 	"modelRoles.header": "Modellzuweisungen",
 	"modelRoles.refresh": "Aktualisieren",
-	"modelRoles.default": "Nicht zugewiesen",
+	"modelRoles.default": "Automatisch",
+	"modelRoles.mode.auto": "Automatisch",
+	"modelRoles.mode.manual": "Manuell",
+	"modelRoles.mode.label": "Modus für die Modellzuweisung",
+	"modelRoles.storage.global": "Wird in diesem Profil gespeichert",
+	"modelRoles.storage.project": "Wird in diesem Projekt gespeichert",
+	"modelRoles.clearProject": "Profileinstellungen übernehmen",
+	"modelRoles.source.global": "Profil",
+	"modelRoles.source.project": "Projekt",
+	"modelRoles.source.session": "Sitzung",
 	"modelRoles.help": "Leitfaden zu Rollen",
 	"modelRoles.role.default.name": "Standard",
 	"modelRoles.role.default.description": "Allgemeine Gespräche und Aufgaben ohne eigenes Modell.",
@@ -1721,6 +1731,8 @@ export const de: Record<string, string> = {
 	"modelRoles.role.widget.description": "Den Fortschritt von Hintergrundaufträgen zusammenfassen.",
 	"modelRoles.role.image.name": "Bilderzeugung",
 	"modelRoles.role.image.description": "Bilder anhand von Beschreibungen erstellen.",
+	"modelRoles.role.video.name": "Videoerzeugung",
+	"modelRoles.role.video.description": "MP4-Videos anhand von Beschreibungen erstellen.",
 	"modelRoles.role.web.name": "Websuche",
 	"modelRoles.role.web.description": "Informationen im Web finden.",
 	"modelRoles.role.speech.name": "Sprachsynthese",
@@ -1739,6 +1751,7 @@ export const de: Record<string, string> = {
 	"modelRoles.section.chat": "Allgemeine Aufgaben",
 	"modelRoles.section.kind": "Spezialisierte Aufgaben",
 	"modelRoles.noCandidates": "Keine geeigneten Modelle für diese Rolle.",
+	"modelRoles.videoUnavailable": "Kein Modell zur Videoerzeugung verfügbar",
 	"modelRoles.select": "Modell für {role}",
 	"modelRoles.search": "Modelle suchen",
 	"modelRoles.savedSelector": "{model} (gespeichert)",
@@ -2470,6 +2483,17 @@ export const de: Record<string, string> = {
 	"providerCfg.form.modelApiInherit": "(vom Anbieter übernehmen)",
 	"providerCfg.form.modelApiHint":
 		"Lassen Sie diese Einstellung offen, um den oben angezeigten wirksamen Standardwert zu verwenden, oder überschreiben Sie ihn nur für dieses Modell. Der Modellname bestimmt nicht dessen API.",
+	"providerCfg.media.image": "Bilderzeugung",
+	"providerCfg.media.image.help":
+		"Kein Chatmodell. Aktiviere unter Werkzeuge die Bilderzeugung und weise das Modell unter Modellrollen der Bilderzeugung zu.",
+	"providerCfg.media.video": "Videoerzeugung",
+	"providerCfg.media.video.help":
+		"Kein Chatmodell. Aktiviere unter Werkzeuge die Videoerzeugung und bitte den Agenten im Chat, mit der vollständigen Modell-ID unten eine MP4 zu erstellen.",
+	"providerCfg.media.speech": "Sprachsynthese",
+	"providerCfg.media.speech.help":
+		"Kein Chatmodell. Aktiviere unter Werkzeuge die Spracherzeugung und weise das Modell unter Modellrollen der Sprachsynthese zu.",
+	"providerCfg.media.toolSettings": "Werkzeugeinstellungen",
+	"providerCfg.media.copySelector": "Vollständige Modell-ID kopieren",
 	"providerCfg.form.modelBaseUrl": "Endpunkt überschreiben",
 	"providerCfg.form.modelBaseUrlPlaceholder": "https://...",
 	"providerCfg.form.modelBaseUrlHint": "Basis-URL nur für dieses Modell überschreiben.",

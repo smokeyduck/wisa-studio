@@ -2466,9 +2466,9 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		description: "Tin nhắn người dùng ngắn hơn số ký tự này sẽ bỏ qua việc trích xuất Sharpshooter (mặc định 16).",
 	},
 	"btw.inject": {
-		label: "Chèn câu lệnh từ /btw",
+		label: "Gửi câu hỏi phụ tới model chính",
 		description:
-			"Khi bạn yêu cầu /btw một câu lệnh điều khiển, nó định dạng câu lệnh đó trong thẻ <inject> và làm nổi bật trong câu trả lời; Alt+I (app.btw.inject) gửi câu lệnh đó vào phiên chính.",
+			"Khi có câu trả lời phụ, hiện nút gửi câu hỏi gốc hoặc lời nhắc đã soạn tới model chính. Không tự động gửi.",
 	},
 	"hindsight.globalScope": {
 		label: "Phạm vi toàn cục của Hindsight",

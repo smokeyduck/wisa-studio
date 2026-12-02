@@ -1679,14 +1679,24 @@ export const es: Record<string, string> = {
 	"modelRoles.jev.unavailable": "Este agente no ofrece actualmente TypeSafe ni enrutamiento de tareas.",
 	"modelRoles.jev.noModels": "Todavía no hay ningún modelo nativo de TypeSafe Judge disponible.",
 	"modelRoles.assignmentHelp":
-		"Asigna modelos fijos por función sin Jev. Para usar un modelo diferente en el trabajo delegado, elígelo en Subtareas. Las funciones solo se aplican cuando el agente o una característica las solicita; no hacen que el modelo principal divida o delegue todas las tareas.",
-	"modelRoles.unassignedHelp":
-		"Sin asignar significa que no hay ningún modelo fijado para esta función. Core sigue la configuración del agente, las preferencias del catálogo o el modelo de la sesión, según la característica. No pide a un enrutador de IA que elija para cada tarea.",
+		"El agente elige un modelo cuando necesita un rol. Tus asignaciones guardadas siguen teniendo prioridad.",
+	"modelRoles.unassignedHelp": "El agente elige un modelo para este rol cuando lo necesita.",
+	"modelRoles.manualHelp":
+		"Fija un modelo para los roles que quieras. En los demás se elige un modelo automáticamente.",
 	"modelRoles.jev.alternative":
 		"Jev es opcional: las asignaciones fijas de funciones anteriores funcionan sin TypeSafe. Jev solo enruta las tareas de subagentes aptas después de que se hayan delegado; no decide cuándo delega el modelo principal.",
 	"modelRoles.header": "Asignaciones de modelos",
 	"modelRoles.refresh": "Actualizar",
-	"modelRoles.default": "Sin asignar",
+	"modelRoles.default": "Automático",
+	"modelRoles.mode.auto": "Automático",
+	"modelRoles.mode.manual": "Manual",
+	"modelRoles.mode.label": "Modo de asignación de modelos",
+	"modelRoles.storage.global": "Se guarda en este perfil",
+	"modelRoles.storage.project": "Se guarda en este proyecto",
+	"modelRoles.clearProject": "Usar los valores predeterminados del perfil",
+	"modelRoles.source.global": "Perfil",
+	"modelRoles.source.project": "Proyecto",
+	"modelRoles.source.session": "Sesión",
 	"modelRoles.help": "Guía de funciones",
 	"modelRoles.role.default.name": "Predeterminado",
 	"modelRoles.role.default.description": "Conversación general y tareas sin un modelo específico.",
@@ -1712,6 +1722,8 @@ export const es: Record<string, string> = {
 	"modelRoles.role.widget.description": "Resume el progreso de las tareas en segundo plano.",
 	"modelRoles.role.image.name": "Generación de imágenes",
 	"modelRoles.role.image.description": "Crea imágenes a partir de descripciones.",
+	"modelRoles.role.video.name": "Generación de vídeo",
+	"modelRoles.role.video.description": "Crea vídeos MP4 a partir de descripciones.",
 	"modelRoles.role.web.name": "Búsqueda web",
 	"modelRoles.role.web.description": "Busca información en la web.",
 	"modelRoles.role.speech.name": "Síntesis de voz",
@@ -1730,6 +1742,7 @@ export const es: Record<string, string> = {
 	"modelRoles.section.chat": "Tareas generales",
 	"modelRoles.section.kind": "Tareas especializadas",
 	"modelRoles.noCandidates": "No hay modelos aptos para este rol.",
+	"modelRoles.videoUnavailable": "No hay modelos de vídeo disponibles",
 	"modelRoles.select": "Modelo para {role}",
 	"modelRoles.search": "Buscar modelos",
 	"modelRoles.savedSelector": "{model} (guardado)",
@@ -2451,6 +2464,17 @@ export const es: Record<string, string> = {
 	"providerCfg.form.modelApiInherit": "(heredar del proveedor)",
 	"providerCfg.form.modelApiHint":
 		"Déjalo sin configurar para usar el valor predeterminado efectivo que se muestra arriba, o anúlalo solo para este modelo. El nombre del modelo no determina su API.",
+	"providerCfg.media.image": "Generación de imágenes",
+	"providerCfg.media.image.help":
+		"No es un modelo de chat. Activa la generación de imágenes en Herramientas y asigna el modelo a esa función en Roles de modelo.",
+	"providerCfg.media.video": "Generación de vídeo",
+	"providerCfg.media.video.help":
+		"No es un modelo de chat. Activa la generación de vídeo en Herramientas y pide al agente en el chat que cree un MP4 con el ID completo que aparece abajo.",
+	"providerCfg.media.speech": "Síntesis de voz",
+	"providerCfg.media.speech.help":
+		"No es un modelo de chat. Activa la generación de voz en Herramientas y asigna el modelo a Síntesis de voz en Roles de modelo.",
+	"providerCfg.media.toolSettings": "Ajustes de herramientas",
+	"providerCfg.media.copySelector": "Copiar ID completo del modelo",
 	"providerCfg.form.modelBaseUrl": "Anulación del endpoint",
 	"providerCfg.form.modelBaseUrlPlaceholder": "https://...",
 	"providerCfg.form.modelBaseUrlHint": "Anula la URL base solo para este modelo.",

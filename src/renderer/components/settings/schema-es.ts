@@ -2528,9 +2528,9 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 			"Los mensajes del usuario con menos de este número de caracteres omiten la extracción de Sharpshooter (16 por defecto).",
 	},
 	"btw.inject": {
-		label: "Insertar instrucciones desde /btw",
+		label: "Enviar la pregunta secundaria al modelo principal",
 		description:
-			"Cuando pides a /btw una instrucción de control, la formatea dentro de una etiqueta <inject> y la resalta en la respuesta; Alt+I (app.btw.inject) envía esa instrucción a la sesión principal.",
+			"Una vez lista la respuesta, muestra un botón para enviar la pregunta original o la instrucción redactada al modelo principal. No se envía nada automáticamente.",
 	},
 	"hindsight.globalScope": {
 		label: "Ámbito global de Hindsight",

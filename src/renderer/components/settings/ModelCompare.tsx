@@ -431,7 +431,12 @@ export function ModelCompare({ open, onClose }: ModelCompareProps) {
 	const assignableRoles = useCallback(
 		(row: Row): ModelRoleEntry[] => {
 			if (!roles) return [];
-			return roles.filter(role => !metaById.get(role.id)?.hidden || row.roles.some(r => r.id === role.id));
+			return roles.filter(
+				role =>
+					row.roles.some(assigned => assigned.id === role.id) ||
+					(!metaById.get(role.id)?.hidden &&
+						(role.id !== "video" || role.candidates.some(model => `${model.provider}/${model.id}` === row.key))),
+			);
 		},
 		[roles, metaById],
 	);

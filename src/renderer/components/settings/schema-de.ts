@@ -2537,9 +2537,9 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 			"Bei Benutzernachrichten mit weniger als dieser Anzahl an Zeichen wird die Sharpshooter-Extraktion übersprungen (Standard: 16).",
 	},
 	"btw.inject": {
-		label: "Anweisung aus /btw einfügen",
+		label: "Nebenfrage an das Hauptmodell senden",
 		description:
-			"Wenn Sie /btw um eine Steuerungsanweisung bitten, wird diese in einem <inject>-Tag formatiert und in der Antwort hervorgehoben; Alt+I (app.btw.inject) sendet sie an die Hauptsitzung.",
+			"Zeigt nach der Antwort eine Schaltfläche, um die ursprüngliche Frage oder den formulierten Auftrag an das Hauptmodell zu senden. Nichts wird automatisch gesendet.",
 	},
 	"hindsight.globalScope": {
 		label: "Globaler Geltungsbereich für Hindsight",

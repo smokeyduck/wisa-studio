@@ -8,9 +8,8 @@ export function isMediaModelApi(api: unknown): api is (typeof CUSTOM_MEDIA_APIS)
 	return CUSTOM_MEDIA_APIS.some(candidate => candidate === api);
 }
 
-/** Family defaults are a Wisa gateway contract, never a generic vendor heuristic. */
-export function isWisaGateway(provider: string, baseUrl: string): boolean {
-	if (provider !== "wisa") return false;
+/** AskWisa-specific media routing follows the endpoint even under a custom provider name. */
+export function isAskWisaEndpoint(baseUrl: string): boolean {
 	try {
 		const url = new URL(baseUrl);
 		return (
@@ -22,6 +21,11 @@ export function isWisaGateway(provider: string, baseUrl: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/** Chat family defaults are opt-in for the seeded Wisa provider. */
+export function isWisaGateway(provider: string, baseUrl: string): boolean {
+	return provider === "wisa" && isAskWisaEndpoint(baseUrl);
 }
 
 export function wisaModelApi(id: string): CustomProviderApi {

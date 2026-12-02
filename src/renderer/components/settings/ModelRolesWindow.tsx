@@ -15,16 +15,21 @@ import type { ModelRoleCandidate, ModelRoleEntry, ModelRolesResult, ThinkingLeve
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { describeError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
-import { useTabRpc } from "../../lib/tab-rpc";
+import { type TabRpc, useTabRpc } from "../../lib/tab-rpc";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { toast } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { AsyncSection, Button, Modal } from "../common";
+import { Glide } from "../common/Glide";
 import { JevRoutingSection } from "./JevRoutingSection";
 
 type ThinkingSelector = ThinkingLevel | "auto";
 type Translate = (k: string, p?: Record<string, string | number>) => string;
+type RoleStorage = NonNullable<ModelRolesResult["storage"]>;
+type AssignmentMode = "auto" | "manual";
+
+const EMPTY_ROLES: ModelRoleEntry[] = [];
 
 const PICKER_MAX_HEIGHT = 288;
 const PICKER_GAP = 4;
@@ -43,6 +48,7 @@ const BUILTIN_ROLES: Record<string, true> = {
 	advisor: true,
 	widget: true,
 	image: true,
+	video: true,
 	web: true,
 	speech: true,
 	dictation: true,
@@ -66,6 +72,37 @@ function candidateKey(model: { provider: string; id: string }): string {
 	return `${model.provider}/${model.id}`;
 }
 
+function roleSource(role: ModelRoleEntry, t: Translate): string | undefined {
+	if (!role.model) return undefined;
+	if (role.source === "project" || role.source === "global") return t(`modelRoles.source.${role.source}`);
+	if (role.source === "runtime" || role.source === "overlay") return t("modelRoles.source.session");
+}
+
+function roleModelLabel(role: ModelRoleEntry, t: Translate, name?: string): string {
+	if (role.model) return name ?? role.selected?.id ?? role.model;
+	return role.id === "video" && role.candidates.length === 0
+		? t("modelRoles.videoUnavailable")
+		: t("modelRoles.default");
+}
+
+function AutomaticRoleRow({ role, t }: { role: ModelRoleEntry; t: Translate }) {
+	const model = role.model;
+	const selected = role.selected ? candidateKey(role.selected) : model;
+	const name = selected ? role.candidates.find(candidate => candidateKey(candidate) === selected)?.name : undefined;
+	const source = roleSource(role, t);
+	return (
+		<div className="omp-list-row flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-(--omp-border-muted) py-2">
+			<span className="min-w-0 basis-28 text-omp-sm font-medium text-(--omp-text) sm:basis-36">
+				{roleName(role, t)}
+			</span>
+			<span className="min-w-0 flex-1 basis-36 truncate px-2 text-omp-sm text-(--omp-muted)" title={model}>
+				{roleModelLabel(role, t, name)}
+			</span>
+			{source && <span className="text-omp-xs text-(--omp-dim)">{source}</span>}
+		</div>
+	);
+}
+
 function levelName(level: ThinkingSelector, t: Translate): string {
 	return level === "inherit" ? t("modelRoles.thinking.inherit") : t(`input.thinking.name.${level}`);
 }
@@ -84,12 +121,14 @@ function modelPickChange(role: ModelRoleEntry, model: ModelRoleCandidate): RoleC
 
 function RoleRow({
 	role,
+	storage,
 	onChange,
 	busy,
 	sidecarReady,
 	t,
 }: {
 	role: ModelRoleEntry;
+	storage: RoleStorage;
 	onChange: (change: RoleChange) => void;
 	busy: boolean;
 	sidecarReady: boolean;
@@ -101,6 +140,8 @@ function RoleRow({
 	// `selected` still matches unsuffixed selectors verbatim.
 	const selectedKey = role.selected ? candidateKey(role.selected) : role.model;
 	const currentCandidate = candidates.find(model => candidateKey(model) === selectedKey);
+	const usesProfile = storage === "project" && !role.projectAssigned;
+	const source = roleSource(role, t);
 	const savedOnly = role.model && !currentCandidate;
 	const savedLevel = role.selected?.thinkingLevel ?? "inherit";
 	const levelOptions = currentCandidate?.thinkingLevels ?? [];
@@ -224,9 +265,7 @@ function RoleRow({
 		group.push(model);
 		providerGroups.set(model.provider, group);
 	}
-	const currentLabel =
-		currentCandidate?.name ??
-		(role.model ? (role.selected?.id ?? role.model.split("/").pop()) : t("modelRoles.default"));
+	const currentLabel = roleModelLabel(role, t, currentCandidate?.name);
 
 	return (
 		<div className="omp-list-row flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--omp-border-muted)] py-2">
@@ -248,6 +287,7 @@ function RoleRow({
 					type="button"
 				>
 					<span className="min-w-0 flex-1 truncate">{currentLabel}</span>
+					{source && <span className="shrink-0 text-omp-xs text-(--omp-dim)">{source}</span>}
 					<ChevronDown className="shrink-0 text-[var(--omp-dim)]" size={12} />
 				</button>
 				{open && (
@@ -286,7 +326,7 @@ function RoleRow({
 							/>
 						</div>
 						<button
-							aria-selected={!role.model}
+							aria-selected={storage === "project" ? usesProfile : !role.model}
 							className="flex w-full items-center rounded px-2 py-1.5 text-left text-omp-sm hover:bg-[var(--omp-selected-bg)]"
 							disabled={!sidecarReady}
 							onClick={() => {
@@ -299,11 +339,11 @@ function RoleRow({
 							title={!sidecarReady ? t("modelRoles.notConnected") : undefined}
 							type="button"
 						>
-							{t("modelRoles.default")}
+							{t(storage === "project" ? "modelRoles.clearProject" : "modelRoles.default")}
 						</button>
 						{savedOnly && (
 							<button
-								aria-selected
+								aria-selected={!usesProfile}
 								className="flex w-full items-center break-all rounded px-2 py-1.5 text-left text-omp-sm hover:bg-[var(--omp-selected-bg)]"
 								disabled={!sidecarReady}
 								onClick={() => {
@@ -332,7 +372,7 @@ function RoleRow({
 									return (
 										<button
 											key={value}
-											aria-selected={value === selectedKey}
+											aria-selected={!usesProfile && value === selectedKey}
 											className="flex w-full min-w-0 flex-col items-start rounded px-2 py-1.5 text-left text-omp-sm hover:bg-[var(--omp-selected-bg)]"
 											disabled={!sidecarReady}
 											onClick={() => {
@@ -395,13 +435,19 @@ export function ModelRolesWindow() {
 	const close = useUiStore(s => s.closeModelRoles);
 	const t = useT();
 	const sidecarReady = useSessionStore(s => s.status) === "ready";
+	const cwd = useSessionStore(s => s.cwd);
 	const catalogGeneration = useModelStore(s => s.catalogGeneration);
 	const requestVersion = useRef(0);
 
-	const [roles, setRoles] = useState<ModelRoleEntry[]>([]);
+	const [mode, setMode] = useState<AssignmentMode>("auto");
+	const [snapshot, setSnapshot] = useState<{ rpc: TabRpc; cwd: string; data: ModelRolesResult }>();
+	const [refresh, setRefresh] = useState(0);
+	const data = snapshot?.rpc === tabRpc && snapshot.cwd === cwd ? snapshot.data : undefined;
+	const roles = data?.roles ?? EMPTY_ROLES;
+	const storage = data?.storage ?? "global";
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [busyRole, setBusyRole] = useState<string | null>(null);
+	const [saving, setSaving] = useState(false);
 
 	const load = useCallback(async () => {
 		const version = ++requestVersion.current;
@@ -419,7 +465,7 @@ export function ModelRolesWindow() {
 			const res = await tabRpc.getModelRoles();
 			if (version !== requestVersion.current) return;
 			if (res.success) {
-				setRoles((res.data as ModelRolesResult).roles);
+				setSnapshot({ rpc: tabRpc, cwd, data: res.data as ModelRolesResult });
 				setError(null);
 			} else {
 				setError(describeError(res.error));
@@ -429,19 +475,19 @@ export function ModelRolesWindow() {
 		} finally {
 			if (version === requestVersion.current) setLoading(false);
 		}
-	}, [sidecarReady, t, tabRpc.getModelRoles]);
+	}, [sidecarReady, t, tabRpc, cwd]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: invalidate replies when their originating RPC client changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: invalidate replies when their originating tab or workspace changes.
 	useEffect(() => {
 		return () => {
 			requestVersion.current++;
 		};
-	}, [tabRpc.getModelRoles]);
+	}, [tabRpc, cwd]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: discovery can change the eligible role pool without changing the RPC client.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: discovery and saved assignments can change the result without changing the RPC client.
 	useEffect(() => {
 		if (open) void load();
-	}, [open, load, catalogGeneration]);
+	}, [open, load, catalogGeneration, refresh]);
 
 	const sections = useMemo(() => {
 		const visible = roles.filter(role => !role.hidden);
@@ -452,10 +498,13 @@ export function ModelRolesWindow() {
 	}, [roles]);
 
 	const handleChange = async ({ role, modelId, thinkingLevel, droppedLevel }: RoleChange) => {
-		if (!sidecarReady) return;
-		setBusyRole(role);
+		if (!sidecarReady || !data || saving) return;
+		setSaving(true);
 		try {
-			const res = await tabRpc.setModelRole(role, modelId, thinkingLevel);
+			const res =
+				storage === "project"
+					? await tabRpc.setModelRole(role, modelId, thinkingLevel, "project")
+					: await tabRpc.setModelRole(role, modelId, thinkingLevel);
 			if (res.success) {
 				// The receipt carries the stored selector, `:level` suffix included.
 				const saved = (res.data as { modelId?: string | null } | undefined)?.modelId ?? modelId;
@@ -473,26 +522,35 @@ export function ModelRolesWindow() {
 							}
 						: { variant: "success", message },
 				);
-				await load();
+				setRefresh(value => value + 1);
 			} else {
 				toast({ variant: "error", title: t("modelRoles.failed"), message: res.error });
 			}
 		} catch (cause) {
 			toast({ variant: "error", title: t("modelRoles.failed"), message: String(cause) });
 		} finally {
-			setBusyRole(null);
+			setSaving(false);
 		}
 	};
 
 	return (
 		<Modal dockable open={open} onClose={close} title={t("modelRoles.title")} size="lg">
 			<div className="flex min-w-0 flex-col gap-3" data-tour="roles">
-				<div className="flex flex-col gap-2 text-omp-sm leading-relaxed text-[var(--omp-muted)]">
-					<p>{t("modelRoles.assignmentHelp")}</p>
-					<p>{t("modelRoles.unassignedHelp")}</p>
-				</div>
-				<div className="flex items-center justify-between">
-					<span className="omp-section-label">{t("modelRoles.header")}</span>
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<div className="omp-segmented" role="group" aria-label={t("modelRoles.mode.label")}>
+						<Glide activeKey={mode} selector='[aria-pressed="true"]' variant="thumb" />
+						{(["auto", "manual"] as const).map(value => (
+							<button
+								aria-pressed={mode === value}
+								className="h-7 flex-1 px-3 text-omp-sm font-medium whitespace-nowrap"
+								key={value}
+								onClick={() => setMode(value)}
+								type="button"
+							>
+								{t(`modelRoles.mode.${value}`)}
+							</button>
+						))}
+					</div>
 					<Button
 						size="sm"
 						variant="ghost"
@@ -505,6 +563,12 @@ export function ModelRolesWindow() {
 						{t("modelRoles.refresh")}
 					</Button>
 				</div>
+				<p className="text-omp-sm leading-relaxed text-(--omp-muted)">
+					{t(mode === "auto" ? "modelRoles.assignmentHelp" : "modelRoles.manualHelp")}
+					{mode === "manual" && data && (
+						<span className="mt-1 block text-omp-xs text-(--omp-dim)">{t(`modelRoles.storage.${storage}`)}</span>
+					)}
+				</p>
 
 				<AsyncSection
 					className="py-8"
@@ -520,16 +584,21 @@ export function ModelRolesWindow() {
 					{sections.map(section => (
 						<div key={section.key} className="mb-3 flex min-w-0 flex-col">
 							<span className="omp-section-label">{t(`modelRoles.section.${section.key}`)}</span>
-							{section.roles.map(role => (
-								<RoleRow
-									key={role.id}
-									role={role}
-									onChange={handleChange}
-									busy={busyRole === role.id}
-									sidecarReady={sidecarReady}
-									t={t}
-								/>
-							))}
+							{section.roles.map(role =>
+								mode === "auto" ? (
+									<AutomaticRoleRow key={role.id} role={role} t={t} />
+								) : (
+									<RoleRow
+										key={role.id}
+										role={role}
+										storage={storage}
+										onChange={handleChange}
+										busy={saving}
+										sidecarReady={sidecarReady}
+										t={t}
+									/>
+								),
+							)}
 						</div>
 					))}
 					<details className="text-omp-sm text-[var(--omp-muted)]">

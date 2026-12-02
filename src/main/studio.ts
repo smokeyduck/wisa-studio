@@ -14,6 +14,7 @@ import { BROWSER_CHANNELS } from "../shared/browser";
 import type { SessionKind } from "../shared/ipc-types";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
 import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
+import type { ProvidersResult } from "../shared/rpc-types";
 import { AppPluginAuthoring } from "./app-plugin-authoring";
 import { registerAppPluginHost } from "./app-plugin-host";
 import { installQuitGuard, requestQuit } from "./app-quit";
@@ -381,6 +382,7 @@ app.whenReady().then(() => {
 		relayUrl: () => process.env.OMP_COLLAB_RELAY_URL ?? "wss://my.omp.sh",
 		hubName: () => app.getName(),
 	});
+	let startupCatalogRequested = false;
 	sidecarPool.sidecarLifecycle = {
 		ready: tab => {
 			if (tab.kind === "agent") {
@@ -394,6 +396,23 @@ app.whenReady().then(() => {
 					);
 			}
 			void collabPhone?.ready(tab.tabId, tab.sidecar);
+			const { sidecar } = tab;
+			const client = sidecar.rpcClient;
+			if (!startupCatalogRequested && client) {
+				startupCatalogRequested = true;
+				// Core owns discovery and pushes completion if it outlives the bounded RPC.
+				void client
+					.command({ type: "get_providers", forceRefresh: true })
+					.then(response => {
+						if (!response.success) throw new Error(response.error);
+						if (sidecar.rpcClient !== client) return;
+						sidecar.emit("modelCatalogUpdate", {
+							...(response.data as ProvidersResult),
+							type: "model_catalog_update",
+						});
+					})
+					.catch(error => writeRuntimeLog({ source: "model-catalog", ...errorMessage(error) }));
+			}
 		},
 		down: tabId => {
 			browserHost.close(tabId);

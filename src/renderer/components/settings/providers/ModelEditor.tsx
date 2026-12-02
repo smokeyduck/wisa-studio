@@ -6,13 +6,22 @@
 
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { isMediaModelApi } from "../../../../shared/custom-provider";
 import { CUSTOM_MODEL_APIS, type CustomProviderModelInput } from "../../../../shared/ipc-types";
+import { copyText } from "../../../lib/format";
 import { useT } from "../../../lib/i18n";
+import { toast } from "../../../stores/toast";
+import { useUiStore } from "../../../stores/ui";
 import { Button } from "../../common";
 
 /** Protocols accepted by models.yml (re-export from shared types). */
 const PROVIDER_PROTOCOLS = CUSTOM_MODEL_APIS;
 const COST_FIELDS = ["input", "output", "cacheRead", "cacheWrite"] as const;
+const MEDIA_TASKS = {
+	"openai-images": { task: "image", setting: "generate_image.enabled" },
+	"openrouter-video": { task: "video", setting: "generate_video.enabled" },
+	"openai-speech": { task: "speech", setting: "speechgen.enabled" },
+} as const;
 type CostField = (typeof COST_FIELDS)[number];
 
 export interface ModelRow extends Omit<CustomProviderModelInput, "id"> {
@@ -24,15 +33,31 @@ interface ModelEditorProps {
 	model: ModelRow;
 	readonly: boolean;
 	effectiveApi?: string;
+	providerId: string;
 	disabled: boolean;
 	onUpdate: (key: number, patch: Partial<Omit<ModelRow, "key">>) => void;
 	onRemove?: (key: number) => void;
 	canRemove: boolean;
 }
 
-function ModelEditor({ model, readonly, effectiveApi, disabled, onUpdate, onRemove, canRemove }: ModelEditorProps) {
+function ModelEditor({
+	model,
+	readonly,
+	effectiveApi,
+	providerId,
+	disabled,
+	onUpdate,
+	onRemove,
+	canRemove,
+}: ModelEditorProps) {
 	const t = useT();
 	const [expanded, setExpanded] = useState(false);
+	const api = model.api ?? effectiveApi;
+	const media = isMediaModelApi(api) ? MEDIA_TASKS[api] : undefined;
+	const selector =
+		expanded && media?.task === "video" && providerId && model.id.trim()
+			? `${providerId}/${model.id.trim()}`
+			: undefined;
 	const [costDrafts, setCostDrafts] = useState<Record<CostField, string>>(() => ({
 		input: model.cost?.input?.toString() ?? "",
 		output: model.cost?.output?.toString() ?? "",
@@ -95,7 +120,7 @@ function ModelEditor({ model, readonly, effectiveApi, disabled, onUpdate, onRemo
 					value={model.id}
 					onChange={e => onUpdate(model.key, { id: e.target.value })}
 					placeholder={t("providerCfg.form.modelIdPlaceholder")}
-					className={`${INPUT_CLASS} flex-1 font-mono`}
+					className={`${INPUT_CLASS} min-w-0 flex-1 basis-0 font-mono`}
 					disabled={readonly || disabled}
 				/>
 				<input
@@ -103,14 +128,21 @@ function ModelEditor({ model, readonly, effectiveApi, disabled, onUpdate, onRemo
 					value={model.name ?? ""}
 					onChange={e => onUpdate(model.key, { name: e.target.value || undefined })}
 					placeholder={t("providerCfg.form.modelNamePlaceholder")}
-					className={`${INPUT_CLASS} flex-1`}
+					className={`${INPUT_CLASS} min-w-0 flex-1 basis-0`}
 					disabled={readonly || disabled}
 				/>
-				{!model.api && effectiveApi && (
-					<span className="shrink-0 text-omp-xs text-(--omp-dim)">
+				{media ? (
+					<span
+						className="shrink-0 rounded border border-(--omp-border-muted) px-1.5 text-omp-xs text-(--omp-muted)"
+						title={api}
+					>
+						{t(`providerCfg.media.${media.task}`)}
+					</span>
+				) : !model.api && effectiveApi ? (
+					<span className="max-w-1/3 shrink-0 truncate text-omp-xs text-(--omp-dim)" title={effectiveApi}>
 						{t("providerCfg.form.modelApiAuto", { api: effectiveApi })}
 					</span>
-				)}
+				) : null}
 				<Button
 					size="sm"
 					variant="ghost"
@@ -133,6 +165,39 @@ function ModelEditor({ model, readonly, effectiveApi, disabled, onUpdate, onRemo
 
 			{expanded && (
 				<div className="space-y-3 border-t border-(--omp-border-muted) px-3 py-3">
+					{media && (
+						<div className="space-y-2 rounded-md border border-(--omp-border-muted) px-3 py-2">
+							<p className="text-omp-sm leading-relaxed text-(--omp-muted)">
+								{t(`providerCfg.media.${media.task}.help`)}
+							</p>
+							<div className="flex flex-wrap items-center gap-2">
+								<Button
+									size="sm"
+									variant="secondary"
+									onClick={() => useUiStore.getState().openSettings("tools", media.setting)}
+								>
+									{t("providerCfg.media.toolSettings")}
+								</Button>
+								{selector && (
+									<Button
+										size="sm"
+										variant="ghost"
+										title={selector}
+										onClick={() =>
+											void copyText(selector).then(ok =>
+												toast({
+													variant: ok ? "success" : "error",
+													message: t(ok ? "copySelector.copied" : "copySelector.failed"),
+												}),
+											)
+										}
+									>
+										{t("providerCfg.media.copySelector")}
+									</Button>
+								)}
+							</div>
+						</div>
+					)}
 					<div className="grid grid-cols-2 gap-3">
 						<label className="flex flex-col gap-1">
 							<span className="text-omp-sm font-medium text-(--omp-text)">{t("providerCfg.form.modelApi")}</span>

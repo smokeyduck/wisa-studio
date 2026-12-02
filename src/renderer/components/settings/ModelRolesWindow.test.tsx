@@ -94,6 +94,10 @@ function buttonWithLabel(label: string): HTMLButtonElement | undefined {
 		| undefined;
 }
 
+async function enterManual(label = "Manual") {
+	await act(async () => buttonWithLabel(label)?.click());
+}
+
 afterEach(async () => {
 	await act(async () => root?.unmount());
 	delete (window as unknown as { omp?: unknown }).omp;
@@ -105,6 +109,37 @@ afterEach(async () => {
 });
 
 describe("ModelRolesWindow", () => {
+	it("starts in Automatic, preserves saved pins and switches views without writing assignments", async () => {
+		const { setModelRole } = installRpc(async () => ({
+			success: true,
+			data: {
+				storage: "project",
+				roles: [
+					{ ...ROLES[0], source: "global" },
+					{ ...ROLES[1], id: "video", candidates: [] },
+				],
+			},
+		}));
+		useSessionStore.getState().setStatus("ready", "/repo");
+		useUiStore.getState().openModelRoles();
+		await mount(<ModelRolesWindow />);
+		expect(buttonWithLabel("Automatic")?.getAttribute("aria-pressed")).toBe("true");
+		expect(bodyText()).toContain("Claude");
+		expect(bodyText()).toContain("No video model available");
+		expect(byLabel("Model for Default")).toBeUndefined();
+		await enterManual();
+		expect(bodyText()).toContain("Saves to this project");
+		expect(byLabel("Model for Default")?.textContent).toContain("Claude");
+		expect(byLabel("Model for Default")?.textContent).toContain("Profile");
+		await act(async () => byLabel("Model for Default")?.click());
+		expect(document.body.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe(
+			"Use profile defaults",
+		);
+		await act(async () => buttonWithLabel("Automatic")?.click());
+		expect(byLabel("Model for Default")).toBeUndefined();
+		expect(setModelRole).not.toHaveBeenCalled();
+	});
+
 	it("requests roles and renders visible ones, filtering backend-hidden roles", async () => {
 		const { getModelRoles } = installRpc();
 		useSessionStore.getState().setStatus("ready", "/repo");
@@ -135,6 +170,7 @@ describe("ModelRolesWindow", () => {
 		useUiStore.getState().openModelRoles();
 
 		await mount(<ModelRolesWindow />);
+		await enterManual();
 
 		const trigger = [...document.body.querySelectorAll("button")].find(
 			button => button.getAttribute("aria-label") === "Model for Default",
@@ -214,6 +250,7 @@ describe("ModelRolesWindow", () => {
 		useUiStore.getState().openModelRoles();
 
 		await mount(<ModelRolesWindow />);
+		await enterManual();
 		await act(async () => {
 			useSessionStore.getState().setStatus("exited", "/repo");
 		});
@@ -234,6 +271,7 @@ describe("ModelRolesWindow", () => {
 		useUiStore.getState().openModelRoles();
 
 		await mount(<ModelRolesWindow />);
+		await enterManual();
 
 		const trigger = [...document.body.querySelectorAll("button")].find(
 			button => button.getAttribute("aria-label") === "Model for Default",
@@ -259,6 +297,7 @@ describe("ModelRolesWindow", () => {
 		useSessionStore.getState().setStatus("ready", "/repo");
 		useUiStore.getState().openModelRoles();
 		await mount(<ModelRolesWindow />);
+		await enterManual("Thủ công");
 
 		expect(byLabel("Mô hình cho Nhanh")).toBeDefined();
 		expect(byLabel("Mức suy luận cho Nhanh")).toBeDefined();
@@ -312,6 +351,7 @@ describe("ModelRolesWindow", () => {
 		useSessionStore.getState().setStatus("ready", "/repo");
 		useUiStore.getState().openModelRoles();
 		await mount(<ModelRolesWindow />);
+		await enterManual();
 
 		expect(byLabel("Model for Default")?.getAttribute("title")).toBe(selector);
 		await act(async () => byLabel("Model for Default")?.click());
@@ -353,6 +393,7 @@ async function mountLevelRoles() {
 	useSessionStore.getState().setStatus("ready", "/repo");
 	useUiStore.getState().openModelRoles();
 	await mount(<ModelRolesWindow />);
+	await enterManual();
 	return rpc;
 }
 

@@ -498,7 +498,7 @@ describe("ProviderConfigDialog", () => {
 		expect(getAvailableModels).toHaveBeenLastCalledWith(true, "mock");
 		expect(ids()).toContain("image-route");
 		expect(ids()).not.toContain("old-route");
-		expect(text()).toContain("openai-images");
+		expect(text()).toContain(translate("providerCfg.media.image"));
 		expect(upsertProvider).not.toHaveBeenCalled();
 		getAvailableModels.mockResolvedValueOnce({
 			type: "response",
@@ -514,6 +514,26 @@ describe("ProviderConfigDialog", () => {
 		expect(ids()).toContain("image-route");
 	});
 
+	it("preserves the discovered image protocol when editing its name under a chat provider API", async () => {
+		getAvailableModels.mockResolvedValueOnce({
+			type: "response",
+			command: "get_available_models",
+			success: true,
+			data: { models: [{ provider: "mock", id: "image-route", api: "openai-images" }] },
+		});
+		useUiStore.getState().openProviderConfig({
+			...mockProvider(),
+			discovery: { type: "openai-models-list" },
+			models: [],
+		});
+		await mountDialog();
+		await change('div:has(> input[value="image-route"]) > input:nth-of-type(2)', "My image model");
+		await click(translate("providerCfg.form.save"));
+		expect(upsertProvider.mock.calls[0]?.[0]?.models).toEqual([
+			{ id: "image-route", name: "My image model", api: "openai-images" },
+		]);
+	});
+
 	it("refreshes and saves manual rows in one click without freezing a media model onto a chat API", async () => {
 		endpointLists([
 			discovered("old-image", { api: "openai-images" }),
@@ -522,7 +542,7 @@ describe("ProviderConfigDialog", () => {
 		]);
 		useUiStore.getState().openProviderConfig({
 			...mockProvider(),
-			id: "wisa",
+			id: "cac",
 			baseUrl: "https://api.askwisa.com/v1",
 			models: [{ id: "old-image", name: "Custom name", api: "openai-responses" }, { id: "private-chat" }],
 		});

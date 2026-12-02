@@ -2456,9 +2456,9 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 			"ユーザーメッセージがこの文字数未満の場合、Sharpshooter による抽出をスキップします（デフォルト: 16）。",
 	},
 	"btw.inject": {
-		label: "/btw から指示を挿入",
+		label: "サイド質問をメインモデルに送信",
 		description:
-			"/btw に操作指示を求めると、その指示が <inject> タグで整形され、回答内で強調表示されます。Alt+I（app.btw.inject）でその指示をメインセッションに送信します。",
+			"サイド質問への回答ができると、元の質問や作成した指示をメインモデルに送るボタンを表示します。自動では送信しません。",
 	},
 	"hindsight.globalScope": {
 		label: "Hindsight のグローバルスコープ",

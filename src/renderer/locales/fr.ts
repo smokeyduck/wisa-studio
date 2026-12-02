@@ -1688,14 +1688,24 @@ export const fr: Record<string, string> = {
 	"modelRoles.jev.unavailable": "Cet agent ne propose actuellement ni TypeSafe ni le routage des tâches.",
 	"modelRoles.jev.noModels": "Aucun modèle Judge natif de TypeSafe n’est encore disponible.",
 	"modelRoles.assignmentHelp":
-		"Attribuez des modèles fixes par rôle sans Jev. Pour utiliser un autre modèle pour le travail délégué, choisissez-le dans Sous-tâches. Les rôles ne s’appliquent que lorsque l’agent ou une fonctionnalité les sollicite ; ils n’obligent pas le modèle principal à décomposer ou à déléguer chaque tâche.",
-	"modelRoles.unassignedHelp":
-		"Non attribué signifie qu’aucun modèle n’est imposé pour ce rôle. Selon la fonctionnalité, le moteur suit la configuration de l’agent, les préférences du catalogue ou le modèle de la session. Il ne demande pas à un routeur d’IA de choisir pour chaque tâche.",
+		"L’agent choisit un modèle lorsqu’il a besoin d’un rôle. Vos attributions enregistrées restent prioritaires.",
+	"modelRoles.unassignedHelp": "L’agent choisit un modèle pour ce rôle si nécessaire.",
+	"modelRoles.manualHelp":
+		"Imposez un modèle aux rôles de votre choix. Pour les autres rôles, le modèle est choisi automatiquement.",
 	"modelRoles.jev.alternative":
 		"Jev est facultatif : les attributions de rôles fixes ci-dessus fonctionnent sans TypeSafe. Jev ne route que les tâches de sous-agents admissibles après leur délégation ; il ne décide pas quand le modèle principal délègue.",
 	"modelRoles.header": "Attributions de modèles",
 	"modelRoles.refresh": "Actualiser",
-	"modelRoles.default": "Non attribué",
+	"modelRoles.default": "Automatique",
+	"modelRoles.mode.auto": "Automatique",
+	"modelRoles.mode.manual": "Manuel",
+	"modelRoles.mode.label": "Mode d’attribution des modèles",
+	"modelRoles.storage.global": "Enregistré dans ce profil",
+	"modelRoles.storage.project": "Enregistré dans ce projet",
+	"modelRoles.clearProject": "Utiliser les valeurs par défaut du profil",
+	"modelRoles.source.global": "Profil",
+	"modelRoles.source.project": "Projet",
+	"modelRoles.source.session": "Session",
 	"modelRoles.help": "Guide des rôles",
 	"modelRoles.role.default.name": "Par défaut",
 	"modelRoles.role.default.description": "Conversations générales et tâches sans modèle dédié.",
@@ -1721,6 +1731,8 @@ export const fr: Record<string, string> = {
 	"modelRoles.role.widget.description": "Résumer la progression des tâches en arrière-plan.",
 	"modelRoles.role.image.name": "Génération d’images",
 	"modelRoles.role.image.description": "Créer des images à partir de descriptions.",
+	"modelRoles.role.video.name": "Génération de vidéos",
+	"modelRoles.role.video.description": "Créer des vidéos MP4 à partir de descriptions.",
 	"modelRoles.role.web.name": "Recherche sur le Web",
 	"modelRoles.role.web.description": "Trouver des informations sur le Web.",
 	"modelRoles.role.speech.name": "Synthèse vocale",
@@ -1739,6 +1751,7 @@ export const fr: Record<string, string> = {
 	"modelRoles.section.chat": "Tâches générales",
 	"modelRoles.section.kind": "Tâches spécialisées",
 	"modelRoles.noCandidates": "Aucun modèle admissible pour ce rôle.",
+	"modelRoles.videoUnavailable": "Aucun modèle de génération vidéo disponible",
 	"modelRoles.select": "Modèle pour {role}",
 	"modelRoles.search": "Rechercher des modèles",
 	"modelRoles.savedSelector": "{model} (enregistré)",
@@ -2473,6 +2486,17 @@ export const fr: Record<string, string> = {
 	"providerCfg.form.modelApiInherit": "(hériter du fournisseur)",
 	"providerCfg.form.modelApiHint":
 		"Ne définissez aucune valeur pour utiliser la valeur par défaut effective affichée ci-dessus, ou remplacez-la uniquement pour ce modèle. Le nom du modèle ne détermine pas son API.",
+	"providerCfg.media.image": "Génération d’images",
+	"providerCfg.media.image.help":
+		"Ce modèle n’est pas destiné au chat. Activez la génération d’images dans Outils, puis attribuez-lui ce rôle dans Rôles des modèles.",
+	"providerCfg.media.video": "Génération de vidéos",
+	"providerCfg.media.video.help":
+		"Ce modèle n’est pas destiné au chat. Activez la génération de vidéos dans Outils, puis demandez à l’agent de créer un MP4 avec l’identifiant complet ci-dessous.",
+	"providerCfg.media.speech": "Synthèse vocale",
+	"providerCfg.media.speech.help":
+		"Ce modèle n’est pas destiné au chat. Activez la génération vocale dans Outils, puis attribuez-lui le rôle Synthèse vocale dans Rôles des modèles.",
+	"providerCfg.media.toolSettings": "Paramètres des outils",
+	"providerCfg.media.copySelector": "Copier l’identifiant complet du modèle",
 	"providerCfg.form.modelBaseUrl": "Remplacement du point de terminaison",
 	"providerCfg.form.modelBaseUrlPlaceholder": "https://...",
 	"providerCfg.form.modelBaseUrlHint": "Remplacer l’URL de base uniquement pour ce modèle.",

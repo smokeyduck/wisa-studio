@@ -44,6 +44,7 @@ function Harness({ onUpdate }: { onUpdate: (model: ModelRow) => void }) {
 	return (
 		<ModelEditor
 			model={model}
+			providerId="test"
 			readonly={false}
 			disabled={false}
 			onUpdate={(_key, patch) =>
