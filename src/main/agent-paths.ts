@@ -1,4 +1,5 @@
 import * as os from "node:os";
+import { dirname, join } from "node:path";
 import { appProfilePaths } from "../shared/profile-paths";
 
 const defaults = appProfilePaths(os.homedir(), true);
@@ -18,4 +19,9 @@ export function agentDir(): string {
 
 export function agentConfigDir(): string {
 	return configDirectory;
+}
+
+/** Sidecar TMPDIR/TMP/TEMP and its session-local artifact fallback. */
+export function agentTempDir(): string {
+	return join(dirname(directory), "tmp");
 }

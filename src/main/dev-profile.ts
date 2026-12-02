@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { app } from "electron";
 import { appProfilePaths, WISA_PROJECT_CONFIG_DIR } from "../shared/profile-paths";
-import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
+import { agentConfigDir, agentDir, agentTempDir, configureAgentProfile } from "./agent-paths";
 import { legacyWisaProfile, migrateLegacyProfile } from "./profile-migration";
 
 function legacyConfigName(packaged: boolean): string {
@@ -133,7 +133,7 @@ export function agentSpawnEnv(inherited: NodeJS.ProcessEnv = process.env, cwd?: 
 		resolve(automationRoot ?? homedir()),
 		legacyConfigName(basename(configDir) !== "dev"),
 	);
-	const temp = join(root, "tmp");
+	const temp = agentTempDir();
 	env.TMPDIR = temp;
 	env.TMP = temp;
 	env.TEMP = temp;

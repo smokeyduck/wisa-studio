@@ -44,7 +44,6 @@ interface MockOmp {
 		setSubagentSubscription: Mock<(level: string) => Promise<RpcResponse>>;
 	};
 	app: { quit: Mock<() => void> };
-	sessions: { consumePendingOpen: Mock<() => Promise<unknown>> };
 }
 
 function installMockOmp(): MockOmp {
@@ -79,7 +78,6 @@ function installMockOmp(): MockOmp {
 			getSubagents: vi.fn(async () => success({ subagents: [] })),
 			setSubagentSubscription: vi.fn(async () => success({})),
 		},
-		sessions: { consumePendingOpen: vi.fn(async () => null) },
 		app: { quit: vi.fn() },
 	};
 	(globalThis as Record<string, unknown>).window = { omp, confirm: vi.fn(() => true), close: vi.fn() };

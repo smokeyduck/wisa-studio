@@ -50,11 +50,13 @@ afterEach(() => {
 	useUiStore.getState().setThinkingExpanded(false);
 });
 
-it("renders an approved plan as expandable Markdown without displaying the execution instructions", () => {
+it.each(["user", "developer"] as const)("renders an approved plan from a synthetic %s turn as Markdown", role => {
 	const content = `Plan approved.\n\n<instruction>\nInternal execution guidance.\n</instruction>\n\n<plan path="local://sample-plan.md">\n## Implementation\n\n- **Verify** the result.\n</plan>\n\n<critical>\nRecovery guidance.\n</critical>`;
 	const html = renderToStaticMarkup(
 		<I18nProvider>
-			<MessageBubble message={{ role: "user", synthetic: true, content }} />
+			<MessageBubble
+				message={{ role, attribution: "agent", synthetic: true, content: [{ type: "text", text: content }] }}
+			/>
 		</I18nProvider>,
 	);
 	const { document: rendered } = parseHTML(html);

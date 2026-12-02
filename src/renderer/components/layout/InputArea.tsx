@@ -26,7 +26,7 @@ import { type AvailableCommand, type ImageContent, isThinkingLevel } from "../..
 import { useFollowUpModifierHeld } from "../../hooks/use-follow-up-modifier";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import { splitAttachmentMentions } from "../../lib/attachment-mentions";
-import { buildCurrentCommandMenu, runSessionCommand, withGuiNativeCommands } from "../../lib/command-registry";
+import { runSessionCommand, withGuiNativeCommands } from "../../lib/command-registry";
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { useDisplayPreference } from "../../lib/display-preferences";
 import { tryEmojiInlineReplace } from "../../lib/emoji";
@@ -58,7 +58,7 @@ import { composerFileKey, useComposerStore } from "../../stores/composer";
 import { useInputHistoryStore } from "../../stores/input-history";
 import { type ModelSpeed, useModelStore } from "../../stores/model";
 import { type SessionStore, useSessionStore } from "../../stores/session";
-import { sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
+import { sessionRuntimeStore, useRuntimeTabId, withSessionRuntime } from "../../stores/session-runtime-context";
 import { useSettingsStore } from "../../stores/settings";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
@@ -777,16 +777,18 @@ export function InputArea() {
 			}
 		}
 		// Plain Tab accepts the active completion when a menu is open (same as Enter);
-		// otherwise it cycles reasoning. Shift+Tab toggles plan mode via the registry's `plan` command.
+		// Otherwise Tab cycles reasoning; Shift+Tab toggles Plan on this composer’s session.
 		if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented) {
 			e.preventDefault();
 			if (e.shiftKey) {
-				const plan = buildCurrentCommandMenu(commands).find(item => item.name === "plan");
-				if (plan?.affordance.kind === "toggle") {
-					void Promise.resolve(plan.affordance.set(!plan.affordance.get())).catch(cause =>
-						toast({ variant: "error", title: t("palette.failed"), message: String(cause) }),
-					);
-				}
+				if (e.repeat || isChat || !runtimeTabId || status !== "ready") return;
+				withSessionRuntime(runtimeTabId, () => {
+					const next = !useSessionStore.getState().planModeEnabled;
+					void runSessionCommand(rpc.setPlanMode(next), t("palette.failed"), data => {
+						const mode = data as { enabled?: boolean } | undefined;
+						useSessionStore.setState({ planModeEnabled: mode?.enabled ?? next });
+					});
+				});
 			} else {
 				void runSessionCommand(rpc.cycleThinkingLevel(), t("palette.failed"), data => {
 					if (!data || typeof data !== "object" || !("thinkingLevel" in data)) return;

@@ -1,24 +1,65 @@
 import { promises as fs } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { IpcResolvedPath } from "../shared/ipc-types";
+import { agentTempDir } from "./agent-paths";
+import { readSessionHeaderId } from "./session-file-header";
 import { resolveWithin } from "./workspace-paths";
 
-/** Mirrors Core 19 local-root.ts for Windows paths that would exceed MAX_PATH. */
-async function shortWindowsLocalRoot(sessionFile: string): Promise<string | null> {
-	const handle = await fs.open(sessionFile, "r");
-	try {
-		const bytes = Buffer.alloc(64 * 1024);
-		const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
-		const firstLine = bytes.subarray(0, bytesRead).toString("utf8").split("\n")[0];
-		const header: { type?: unknown; id?: unknown } = JSON.parse(firstLine);
-		if (header.type !== "session" || typeof header.id !== "string" || !header.id) return null;
-		const id = header.id.replace(/[^a-zA-Z0-9_.-]/g, "_");
-		if (!id || id === "." || id === "..") return null;
-		return path.join(os.tmpdir(), "omp-local", id);
-	} finally {
-		await handle.close();
+function temporaryLocalRoot(id: string): string | null {
+	const safe = id.replace(/[^a-zA-Z0-9_.-]/g, "_");
+	return safe && safe !== "." && safe !== ".." ? path.join(agentTempDir(), "omp-local", safe) : null;
+}
+
+async function realSessionDirectory(directory: string): Promise<string | null> {
+	const parent = await fs.realpath(path.dirname(directory));
+	const resolved = await fs.realpath(directory);
+	return path.relative(path.join(parent, path.basename(directory)), resolved) === "" ? resolved : null;
+}
+
+/** Core 19 uses the same temporary root for unsaved sessions and long Windows paths. */
+async function sessionLocalRoot(
+	sessionFile: string | null,
+	sessionId: string | null,
+	platform: NodeJS.Platform,
+): Promise<string | null> {
+	if (sessionFile?.endsWith(".jsonl")) {
+		const root = sessionFile.slice(0, -".jsonl".length);
+		const local = path.resolve(root, "local");
+		if (platform !== "win32" || local.length < 180) {
+			const realRoot = await realSessionDirectory(root);
+			return realRoot ? realSessionDirectory(path.join(realRoot, "local")) : null;
+		}
+		sessionId ??= await readSessionHeaderId(sessionFile);
 	}
+	const local = sessionId ? temporaryLocalRoot(sessionId) : null;
+	if (!local) return null;
+	const realParent = await realSessionDirectory(path.dirname(local));
+	return realParent ? realSessionDirectory(path.join(realParent, path.basename(local))) : null;
+}
+
+function localRelativePath(target: string): string | null {
+	const relative = decodeURIComponent(target.slice("local://".length));
+	return relative &&
+		!/[\\\x00-\x1f\x7f:?#]/.test(relative) &&
+		!relative.split("/").some(part => !part || part === "." || part === "..")
+		? relative
+		: null;
+}
+
+async function existingFileWithin(root: string, relative: string): Promise<string | null> {
+	const candidate = resolveWithin(root, relative);
+	if (!candidate) return null;
+	try {
+		const resolved = await fs.realpath(candidate);
+		if (resolved !== root && resolveWithin(root, resolved) && (await fs.stat(resolved)).isFile()) return resolved;
+	} catch (error) {
+		if (!missing(error)) throw error;
+	}
+	return null;
+}
+
+function missing(error: unknown): boolean {
+	return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
 }
 
 /** Read-only lookup in the calling tab's session; never accepts a renderer-supplied root. */
@@ -28,43 +69,68 @@ export async function resolveSessionOutputPath(
 	platform: NodeJS.Platform = process.platform,
 ): Promise<IpcResolvedPath | null> {
 	if (!sessionFile?.endsWith(".jsonl")) return null;
-	const sessionRoot = sessionFile.slice(0, -".jsonl".length);
 	try {
-		const needsShortRoot =
-			/^local:\/\//i.test(target) && platform === "win32" && path.resolve(sessionRoot, "local").length >= 180;
-		const shortRoot = needsShortRoot ? await shortWindowsLocalRoot(sessionFile) : null;
-		if (needsShortRoot && !shortRoot) return null;
-		const physicalRoot = shortRoot ?? sessionRoot;
-		const root = await fs.realpath(physicalRoot);
-		const sessionParent = await fs.realpath(path.dirname(physicalRoot));
-		if (root !== path.join(sessionParent, path.basename(physicalRoot))) return null;
-		let base = root;
-		let relative: string;
 		const legacy = /^artifact:\/\/(\d+)$/i.exec(target);
+		let file: string | null;
 		if (legacy) {
+			const root = await realSessionDirectory(sessionFile.slice(0, -".jsonl".length));
+			if (!root) return null;
 			const files = (await fs.readdir(root)).filter(name => name.startsWith(`${legacy[1]}.`));
-			if (files.length !== 1) return null;
-			relative = files[0];
+			file = files.length === 1 ? await existingFileWithin(root, files[0]) : null;
 		} else {
 			if (!/^local:\/\//i.test(target)) return null;
-			relative = decodeURIComponent(target.slice("local://".length));
-			// Validate before URL/path normalization can erase traversal or authority syntax.
-			if (
-				!relative ||
-				/[\\\x00-\x1f\x7f:?#]/.test(relative) ||
-				relative.split("/").some(part => !part || part === "." || part === "..")
-			)
-				return null;
-			base = shortRoot ? root : await fs.realpath(path.join(root, "local"));
-			if (!resolveWithin(root, base) || (!shortRoot && base === root)) return null;
+			const relative = localRelativePath(target);
+			const root = relative ? await sessionLocalRoot(sessionFile, null, platform) : null;
+			file = root && relative ? await existingFileWithin(root, relative) : null;
 		}
-		const candidate = resolveWithin(base, relative);
-		if (!candidate) return null;
-		const absolutePath = await fs.realpath(candidate);
-		if (!resolveWithin(base, absolutePath) || absolutePath === base) return null;
-		if (!(await fs.stat(absolutePath)).isFile()) return null;
-		return { absolutePath, kind: "file" };
+		return file ? { absolutePath: file, kind: "file" } : null;
 	} catch {
 		return null;
+	}
+}
+
+/** Read the plan from this tab's actual Core session, without adding a turn to its transcript. */
+export async function readSessionPlan(
+	target: string,
+	{ cwd, sessionFile, sessionId }: { cwd: string; sessionFile: string | null; sessionId: string },
+	findDraft: boolean,
+	platform: NodeJS.Platform = process.platform,
+): Promise<{ path: string; content: string } | null> {
+	try {
+		if (/^local:\/\//i.test(target)) {
+			const relative = localRelativePath(target);
+			if (!relative) throw new Error("Invalid session plan path");
+			const root = await sessionLocalRoot(sessionFile, sessionId, platform);
+			if (!root) return null;
+			const exact = await existingFileWithin(root, relative);
+			if (exact) return { path: target, content: await fs.readFile(exact, "utf8") };
+			if (!findDraft) return null;
+
+			// Core starts with local://PLAN.md; agents may choose a titled draft instead.
+			let newest: { name: string; file: string; mtime: number } | undefined;
+			for (const entry of await fs.readdir(root, { withFileTypes: true })) {
+				if (!entry.isFile() || !/plan\.md$/i.test(entry.name)) continue;
+				const file = path.join(root, entry.name);
+				try {
+					const stat = await fs.lstat(file);
+					if (stat.isFile() && (!newest || stat.mtimeMs > newest.mtime)) {
+						newest = { name: entry.name, file, mtime: stat.mtimeMs };
+					}
+				} catch (error) {
+					if (!missing(error)) throw error;
+				}
+			}
+			return newest
+				? { path: `local://${encodeURIComponent(newest.name)}`, content: await fs.readFile(newest.file, "utf8") }
+				: null;
+		}
+
+		const candidate = resolveWithin(cwd, target);
+		if (!candidate) throw new Error("Plan path escapes the workspace");
+		const file = await existingFileWithin(await fs.realpath(cwd), path.relative(cwd, candidate));
+		return file ? { path: file, content: await fs.readFile(file, "utf8") } : null;
+	} catch (error) {
+		if (missing(error)) return null;
+		throw error;
 	}
 }

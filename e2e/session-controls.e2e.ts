@@ -46,7 +46,7 @@ for (const language of ["vi", "en"] as const) {
 				.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status)
 				.toBe("ready");
 			const mainWindow = await app.browserWindow(page);
-			await mainWindow.evaluate(window => window.setContentSize(1280, 900));
+			await mainWindow.evaluate(window => window.setContentSize(1536, 1088));
 			const trigger = page.locator("[data-session-controls-trigger]");
 			const controls = page.getByRole("complementary", { name: t["modesPanel.title"], exact: true });
 			const composer = page.locator(".omp-composer-box textarea");
@@ -91,6 +91,15 @@ for (const language of ["vi", "en"] as const) {
 				)
 				.toBe(true);
 			await page.screenshot({ path: `test-results/session-controls-${language}-goal.png`, animations: "disabled" });
+			await composer.click();
+			await expect(controls).toHaveCount(0);
+			await expect(composer).toBeFocused();
+			await expect(composer).toHaveValue("Keep this draft");
+			await trigger.click();
+			await expect(controls).toBeVisible();
+			await trigger.click();
+			await expect(controls).toHaveCount(0);
+			await trigger.click();
 			await composer.fill("Draft remains editable");
 			await expect(controls).toBeVisible();
 			await controls.getByRole("tab", { name: t["modesPanel.tabs.loop"], exact: true }).click();
@@ -136,7 +145,9 @@ for (const language of ["vi", "en"] as const) {
 			await expect(
 				page.getByText(t["chat.commandActivated"].replace("{command}", "/guided-goal"), { exact: true }),
 			).toHaveCount(2);
-			await expect(page.locator(".omp-transcript-content").getByText("Ship reliable sync", { exact: true })).toBeVisible();
+			await expect(
+				page.locator(".omp-transcript-content").getByText("Ship reliable sync", { exact: true }),
+			).toBeVisible();
 			await expect(
 				page.getByText("Internal interview instructions must not appear in chat.", { exact: true }),
 			).toHaveCount(0);
@@ -157,6 +168,12 @@ for (const language of ["vi", "en"] as const) {
 			});
 			await controls.getByRole("button", { name: t["modesPanel.close"], exact: true }).press("Escape");
 			await expect(controls).toHaveCount(0);
+			if (await compact.isVisible()) await compact.click();
+			await trigger.click();
+			await expect(controls).toBeVisible();
+			await composer.click({ position: { x: 10, y: 10 } });
+			await expect(controls).toHaveCount(0);
+			await expect(composer).toBeFocused();
 			expect(errors).toEqual([]);
 		} finally {
 			const exited = once(app.process(), "exit");

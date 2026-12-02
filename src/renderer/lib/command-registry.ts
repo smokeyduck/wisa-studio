@@ -1802,14 +1802,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		category: "other",
 		affordance: {
 			kind: "action",
-			run: () => {
-				// The plan panel only shows while plan mode is on · point at the toggle otherwise.
-				if (!useSessionStore.getState().planModeEnabled) {
-					toast({ variant: "info", message: translate("planPanel.statusOff") });
-					return;
-				}
-				useUiStore.getState().setPanelTab("plan");
-			},
+			run: () => useUiStore.getState().setPanelTab("plan"),
 		},
 	});
 	add({

@@ -3,7 +3,12 @@ import type { ToolEntry } from "../stores/tools";
 
 /** Core's synthetic execution prompt carries both the durable path and the approved Markdown. */
 export function approvedPlanInMessage(message: AgentMessage): { path: string; markdown: string } | null {
-	if (message.role !== "user" || message.synthetic !== true) return null;
+	if (
+		message.synthetic !== true ||
+		(message.role !== "user" && !(message.role === "developer" && message.attribution === "agent"))
+	) {
+		return null;
+	}
 	const text =
 		typeof message.content === "string"
 			? message.content
@@ -59,15 +64,22 @@ function streamedString(json: string, field: "path" | "content"): string | null 
 	return null;
 }
 
-/** `propose` is a write pseudo-path; session-local plan drafts use the artifact convention. */
+/** `propose` is a legacy write pseudo-path; named drafts use the session artifact convention. */
+export function isPlanWritePath(path: unknown, planPath: string | null = null): path is string {
+	return (
+		typeof path === "string" &&
+		!!path &&
+		(path === "propose" || path === planPath || /^local:\/+[^/\\]*plan\.md$/i.test(path))
+	);
+}
+
 function planWrite(entries: Map<string, ToolEntry>, planPath: string | null) {
 	let latest: { path: string; entry: ToolEntry } | null = null;
 	for (const entry of entries.values()) {
 		if (entry.status !== "pending" && entry.status !== "running") continue;
 		if (entry.toolName && entry.toolName !== "write") continue;
 		const path = typeof entry.args.path === "string" ? entry.args.path : streamedString(entry.streamingArgs, "path");
-		if (path && (path === "propose" || path === planPath || /^local:\/+[^/\\]*plan\.md$/i.test(path)))
-			latest = { path, entry };
+		if (isPlanWritePath(path, planPath)) latest = { path, entry };
 	}
 	return latest;
 }

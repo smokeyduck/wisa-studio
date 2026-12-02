@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { livePlanWritePath } from "../lib/plan-tool";
+import { isPlanWritePath, livePlanWritePath } from "../lib/plan-tool";
 import { usePlanApprovalStore } from "../stores/plan-approval";
 import { useSessionStore } from "../stores/session";
 import { useSessionRuntime } from "../stores/session-runtime-context";
@@ -7,7 +7,7 @@ import { useTabsStore } from "../stores/tabs";
 import { useToolsStore } from "../stores/tools";
 import { useUiStore } from "../stores/ui";
 
-/** Reveal transitions, not tokens: closing wins until the next planning turn or proposal. */
+/** A plan write or proposal reveals the inspector; arming plan mode never does. */
 export function usePlanSidebar(): void {
 	const tabId = useTabsStore(state => state.activeTabId);
 	const runtime = useSessionRuntime();
@@ -17,22 +17,42 @@ export function usePlanSidebar(): void {
 	const switching = useSessionStore(state => state.switchPending);
 	const proposal = usePlanApprovalStore(state => state.pending);
 	const writing = useToolsStore(state => livePlanWritePath(state.activeTools, null) !== null);
-	const seen = useRef<Map<string, { scope: string; running: boolean; proposal: typeof proposal }> | null>(null);
+	const seen = useRef<{ tabId: string; scope: string; writing: boolean; revealedWrite: boolean } | null>(null);
+	const seenProposals = useRef(new WeakSet<NonNullable<typeof proposal>>());
 	useEffect(() => {
 		if (!tabId || switching || (runtime && runtime.tabId !== tabId)) return;
-		const states = (seen.current ??= new Map());
-		const liveTabs = useTabsStore.getState().tabs;
-		for (const id of states.keys()) {
-			if (id !== tabId && !liveTabs.some(tab => tab.id === id)) states.delete(id);
-		}
-		const previous = states.get(tabId);
-		const before = previous?.scope === scope ? previous : undefined;
-		// Tool deltas can arrive through a parked tab's light stream before the
-		// renderer observes agent_start. Either edge is the same planning run.
-		const running = streaming || writing;
-		if ((enabled && running && !before?.running) || (proposal && before?.proposal !== proposal)) {
+		const before = seen.current;
+		const sameSession = before?.tabId === tabId && before.scope === scope;
+		let revealedWrite = sameSession && before.revealedWrite && (streaming || writing);
+		if (
+			(enabled && writing && sameSession && !before.writing && !revealedWrite) ||
+			(proposal && !seenProposals.current.has(proposal))
+		) {
 			useUiStore.getState().setPanelTab("plan");
+			revealedWrite ||= writing;
 		}
-		states.set(tabId, { scope, running, proposal });
+		if (proposal) seenProposals.current.add(proposal);
+		seen.current = { tabId, scope, writing, revealedWrite };
 	}, [tabId, scope, enabled, proposal, runtime, streaming, switching, writing]);
+
+	useEffect(() => {
+		if (!enabled || !tabId || switching || (runtime && runtime.tabId !== tabId)) return;
+		return window.omp?.events?.onTabBatch?.((events, owner) => {
+			if (owner !== tabId || useTabsStore.getState().activeTabId !== tabId) return;
+			const current = seen.current;
+			if (!current || current.tabId !== tabId || current.scope !== scope || current.revealedWrite) return;
+			// A fast write can start and finish inside one renderer batch, with no live tool state to observe.
+			if (
+				events.some(
+					event =>
+						event.type === "tool_execution_start" &&
+						event.toolName === "write" &&
+						isPlanWritePath(event.args.path),
+				)
+			) {
+				current.revealedWrite = true;
+				useUiStore.getState().setPanelTab("plan");
+			}
+		});
+	}, [enabled, runtime, scope, switching, tabId]);
 }

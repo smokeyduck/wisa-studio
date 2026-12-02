@@ -9,6 +9,7 @@ import type {
 	RpcVibeModeState,
 } from "../../../shared/rpc-types";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
+import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { describeError } from "../../lib/errors";
 import { formatDuration, formatTokens } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -738,6 +739,24 @@ export function ModesPanel({ open, onClose, initialTab = "goal", split = false }
 	useEffect(() => {
 		if (open) closeRef.current?.focus();
 	}, [open]);
+	useEffect(() => {
+		if (!open) return;
+		const dismissOutside = (event: MouseEvent) => {
+			const target = event.target;
+			if (
+				!(target instanceof Element) ||
+				panelRef.current?.contains(target) ||
+				target.closest("[data-session-controls-trigger]") ||
+				isDevOverlayEvent(event)
+			) {
+				return;
+			}
+			// Dismiss on click, not pointerdown: undocking must not move the clicked control mid-gesture.
+			onClose();
+		};
+		document.addEventListener("click", dismissOutside, true);
+		return () => document.removeEventListener("click", dismissOutside, true);
+	}, [open, onClose]);
 	const close = () => {
 		const host = panelRef.current?.parentElement;
 		onClose();

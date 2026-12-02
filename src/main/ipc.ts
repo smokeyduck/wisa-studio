@@ -116,7 +116,7 @@ import { runtimeLogPath, writeRuntimeLog } from "./runtime-log";
 import type { SchedulerHost } from "./scheduler/host";
 import type { RunnerDeps } from "./scheduler/runner";
 import type { SessionIndex } from "./session-index";
-import { resolveSessionOutputPath } from "./session-output-paths";
+import { readSessionPlan, resolveSessionOutputPath } from "./session-output-paths";
 import { resolveEditorCommand } from "./shell-env";
 import { applyWindowToggle, updateKeyboardLayout, windowToggleStatus } from "./shortcuts";
 import type { SidecarManager } from "./sidecar";
@@ -391,41 +391,6 @@ async function loadIgnoreRules(rootAbs: string, defaults = FS_IGNORED_DEFAULTS):
 		// No readable root .gitignore — defaults only.
 	}
 	return rules;
-}
-
-/** `abs` when it exists and is a regular file, else null. */
-async function statFile(abs: string): Promise<string | null> {
-	try {
-		return (await fsp.stat(abs)).isFile() ? abs : null;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Newest top-level `*plan.md` (case-insensitive) in `dirAbs`, mirroring the
- * agent-side `listPlanFiles` fallback (the agent names its own
- * `local://<slug>-plan.md`, so the configured path alone often misses it).
- */
-async function newestPlanFile(dirAbs: string): Promise<string | null> {
-	let dirents: Dirent[];
-	try {
-		dirents = await fsp.readdir(dirAbs, { withFileTypes: true });
-	} catch {
-		return null;
-	}
-	let best: { abs: string; mtimeMs: number } | null = null;
-	for (const dirent of dirents) {
-		if (!dirent.isFile() || !/plan\.md$/i.test(dirent.name)) continue;
-		const abs = path.join(dirAbs, dirent.name);
-		try {
-			const { mtimeMs } = await fsp.stat(abs);
-			if (!best || mtimeMs > best.mtimeMs) best = { abs, mtimeMs };
-		} catch {
-			// Vanished between readdir and stat — skip.
-		}
-	}
-	return best?.abs ?? null;
 }
 
 function clampInt(value: number | undefined, min: number, max: number, fallback: number): number {
@@ -1901,33 +1866,34 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	// main module and every window shows the same catalogue.
 	onCatalogUpdate(update => broadcast(windowManager, IPC_EVENTS.SKILLS_COMMUNITY_CATALOG_UPDATE, update));
 
-	// Plan-mode document read — deliberately OFF the RPC bus: reading via the
-	// bash RPC injected the plan into the model context and appended
-	// bashExecution entries to the transcript on every poll. Reads the
-	// configured path, else the newest `*plan.md` in the session-local root.
-	// Confined to the workspace and the sessions dir (plan artifacts live there).
+	// Read from the bound Core session without appending tool output to the transcript.
 	ipcMain.handle(
 		IPC_COMMANDS.FS_READ_PLAN,
 		async (event, payload: IpcFsReadPlanPayload): Promise<IpcFsReadPlanResult> => {
 			const fail = (error: string): IpcFsReadPlanResult => ({ ok: false, path: null, content: null, error });
-			if (typeof payload?.fsPath !== "string" || payload.fsPath.length === 0) {
-				return fail("Invalid path");
+			if (typeof payload?.path !== "string" || !payload.path.trim() || !payload.sessionId || !payload.tabId) {
+				return fail("Invalid plan request");
 			}
-			const cwd = cwdFor(deps, event, payload.tabId);
-			if (!cwd) return fail("No workspace");
-			const withinAllowedRoots = (value: string): string | null =>
-				resolveWithin(cwd, value) ?? resolveWithin(sessionIndex.sessionsDir, value);
-			const target = withinAllowedRoots(payload.fsPath);
-			if (!target) return fail("Path escapes allowed roots");
-			let localRoot: string | null = null;
-			if (typeof payload.localRoot === "string" && payload.localRoot.length > 0) {
-				localRoot = withinAllowedRoots(payload.localRoot);
-				if (!localRoot) return fail("Path escapes allowed roots");
-			}
+			const win = BrowserWindow.fromWebContents(event.sender);
+			if (!win || event.senderFrame !== event.sender.mainFrame) return fail("No workspace");
+			const client = sidecarPool.sidecarForTab(win, payload.tabId)?.rpcClient;
+			if (!client) return fail("Session is not connected");
 			try {
-				const picked = (await statFile(target)) ?? (localRoot ? await newestPlanFile(localRoot) : null);
-				if (!picked) return { ok: true, path: null, content: null };
-				return { ok: true, path: picked, content: await fsp.readFile(picked, "utf8") };
+				const response = await client.command({ type: "get_state" });
+				if (!response.success) return fail(response.error);
+				const state = response.data as RpcSessionState;
+				if (
+					state.sessionId !== payload.sessionId ||
+					sidecarPool.sidecarForTab(win, payload.tabId)?.rpcClient !== client
+				) {
+					return fail("Session changed");
+				}
+				const plan = await readSessionPlan(
+					payload.path,
+					{ cwd: state.cwd, sessionId: state.sessionId, sessionFile: state.sessionFile ?? null },
+					payload.findDraft === true && state.planModeEnabled,
+				);
+				return { ok: true, path: plan?.path ?? null, content: plan?.content ?? null };
 			} catch (err) {
 				return fail(err instanceof Error ? err.message : String(err));
 			}

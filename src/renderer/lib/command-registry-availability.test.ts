@@ -135,7 +135,7 @@ describe("native rows vs sidecar-advertised duplicates", () => {
 
 	it("keeps /plan-review an explicit way to open the plan inspector", async () => {
 		seedTab("agent");
-		useSessionStore.setState({ planModeEnabled: true });
+		useSessionStore.setState({ planModeEnabled: false });
 		const review = menuItem("plan-review").affordance;
 		if (review.kind !== "action") throw new Error("plan-review is not executable");
 		try {
@@ -143,7 +143,6 @@ describe("native rows vs sidecar-advertised duplicates", () => {
 			expect(useUiStore.getState()).toMatchObject({ panelTab: "plan", panelVisible: true });
 		} finally {
 			useUiStore.getState().closePanel();
-			useSessionStore.setState({ planModeEnabled: false });
 		}
 	});
 

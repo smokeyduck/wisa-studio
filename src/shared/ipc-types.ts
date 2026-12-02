@@ -944,12 +944,12 @@ export interface IpcResolvedPath {
 }
 
 export interface IpcFsReadPlanPayload {
-	/** Visible tab whose workspace is an allowed root. */
-	tabId?: string;
-	/** Absolute path of the configured plan file. */
-	fsPath: string;
-	/** Session-local artifacts root for the newest-`*plan.md` fallback (plan under `local://`); null disables the fallback. */
-	localRoot: string | null;
+	/** Tab owned by the calling window and the session whose plan was requested. */
+	tabId: string;
+	sessionId: string;
+	/** Core plan reference, not an absolute path synthesized by the renderer. */
+	path: string;
+	findDraft: boolean;
 }
 
 export interface IpcFsReadImagePayload {
@@ -1000,7 +1000,7 @@ export type IpcPluginInspection =
 
 export interface IpcFsReadPlanResult {
 	ok: boolean;
-	/** The file actually read (fsPath or the fallback pick); null when no plan file exists. */
+	/** Logical plan reference actually read, including the named draft when discovered. */
 	path: string | null;
 	/** File content ("" for an empty file); null when no plan file exists. */
 	content: string | null;

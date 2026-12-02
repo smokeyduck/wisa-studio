@@ -1,10 +1,10 @@
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { _electron as electron } from "playwright";
+import { type ElectronApplication, _electron as electron } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
 
@@ -16,6 +16,10 @@ const prompts = {
 	reviewer: "Read the handoff from the writer.",
 };
 
+const planRequest = "Write and propose the release proof plan.";
+const planPath = "local://release-proof-plan.md";
+const planMarkdown = "# Release proof\n\n- Verify the preserved plan.\n";
+
 test("split layout stays usable and agents exchange a handoff through Core", async () => {
 	test.setTimeout(90_000);
 	const profile = await mkdtemp(join(tmpdir(), "wisa-split-proof-"));
@@ -23,7 +27,10 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 	const { agentDir: agent, userData } = appProfilePaths(profile, false);
 	const failures: string[] = [];
 	const turns: string[] = [];
-	let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
+	let app: ElectronApplication | undefined;
+	const writerStarted = Promise.withResolvers<void>();
+	const releaseWriter = Promise.withResolvers<void>();
+	const releaseProposal = Promise.withResolvers<void>();
 	const server = createServer(async (req, res) => {
 		if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
 			res.writeHead(404).end();
@@ -36,32 +43,65 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 				messages: { role: string; content: unknown }[];
 				tools?: { function?: { name?: string } }[];
 			};
-			const user = JSON.stringify(request.messages.findLast(message => message.role === "user")?.content) ?? "";
-			const role = user.includes(prompts.writer) ? "writer" : "reviewer";
-			expect(user).toContain(prompts[role]);
-			const output = request.messages.filter(message => message.role === "tool");
-			turns.push(`${role}:${output.length}`);
-			let args: object | undefined;
-			if (output.length === 0) {
-				expect(request.tools?.some(tool => tool.function?.name === "workspace_peer")).toBe(true);
-				args = { action: role === "writer" ? "status" : "receive" };
-			} else if (role === "writer" && output.length === 1) {
-				expect(JSON.stringify(output[0]?.content)).toContain("Reviewer proof");
-				args = { action: "send", message: handoff };
+			const lastUser = request.messages.findLastIndex(message => message.role === "user");
+			const user = JSON.stringify(request.messages[lastUser]?.content) ?? "";
+			const output = request.messages.slice(lastUser + 1).filter(message => message.role === "tool");
+			let tool: { name: string; args: object } | undefined;
+			let text: string | undefined;
+			if (user.includes(planRequest)) {
+				if (output.length === 0) {
+					tool = { name: "write", args: { path: planPath, content: planMarkdown } };
+				} else {
+					expect(output).toHaveLength(1);
+					await releaseProposal.promise;
+					tool = request.tools?.some(entry => entry.function?.name === "propose")
+						? { name: "propose", args: { title: "release-proof" } }
+						: { name: "bash", args: { command: "propose release-proof" } };
+				}
 			} else {
-				expect(output).toHaveLength(role === "writer" ? 2 : 1);
-				expect(JSON.stringify(output.at(-1)?.content)).toContain(role === "writer" ? "no turn was started" : handoff);
+				const role = user.includes(prompts.writer) ? "writer" : "reviewer";
+				expect(user).toContain(prompts[role]);
+				turns.push(`${role}:${output.length}`);
+				if (output.length === 0) {
+					if (role === "writer") {
+						writerStarted.resolve();
+						await releaseWriter.promise;
+					}
+					expect(request.tools?.some(entry => entry.function?.name === "workspace_peer")).toBe(true);
+					tool = { name: "workspace_peer", args: { action: role === "writer" ? "status" : "receive" } };
+				} else if (role === "writer" && output.length === 1) {
+					expect(JSON.stringify(output[0]?.content)).toContain("Reviewer proof");
+					tool = { name: "workspace_peer", args: { action: "send", message: handoff } };
+				} else {
+					expect(output).toHaveLength(role === "writer" ? 2 : 1);
+					expect(JSON.stringify(output.at(-1)?.content)).toContain(
+						role === "writer" ? "no turn was started" : handoff,
+					);
+					text = `${role} proof complete`;
+				}
 			}
-			const id = `peer_${turns.length}`;
-			const delta = args
+			const id = `peer_${lastUser}_${output.length}`;
+			const delta = tool
 				? {
 						role: "assistant",
-						tool_calls: [{ index: 0, id, type: "function", function: { name: "workspace_peer", arguments: JSON.stringify(args) } }],
+						tool_calls: [
+							{
+								index: 0,
+								id,
+								type: "function",
+								function: { name: tool.name, arguments: JSON.stringify(tool.args) },
+							},
+						],
 					}
-				: { role: "assistant", content: `${role} proof complete` };
+				: { role: "assistant", content: text };
 			res.writeHead(200, { "Content-Type": "text/event-stream" });
-			for (const [item, finish] of [[delta, null], [{}, args ? "tool_calls" : "stop"]]) {
-				res.write(`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta: item, finish_reason: finish }] })}\n\n`);
+			for (const [item, finish] of [
+				[delta, null],
+				[{}, tool ? "tool_calls" : "stop"],
+			]) {
+				res.write(
+					`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta: item, finish_reason: finish }] })}\n\n`,
+				);
 			}
 			res.end("data: [DONE]\n\n");
 		} catch (error) {
@@ -76,12 +116,29 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		if (!address || typeof address === "string") throw new Error("Fixture server did not bind a port");
 		await Promise.all([mkdir(project), mkdir(agent, { recursive: true }), mkdir(userData, { recursive: true })]);
 		await Promise.all([
-			writeFile(join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true, proxyDirect: true })),
+			writeFile(
+				join(userData, "prefs.json"),
+				JSON.stringify({ language: "en", firstRunComplete: true, proxyDirect: true }),
+			),
 			writeFile(join(agent, "config.yml"), "stt:\n  enabled: false\nmodels:\n  offline: true\n"),
-			writeFile(join(agent, "models.yml"), `providers:\n  proof:\n    baseUrl: http://127.0.0.1:${address.port}/v1\n    api: openai-completions\n    apiKey: proof-local-only\n    models:\n      - id: ${model}\n        contextWindow: 65536\n        maxTokens: 4096\n`),
+			writeFile(
+				join(agent, "models.yml"),
+				`providers:\n  proof:\n    baseUrl: http://127.0.0.1:${address.port}/v1\n    api: openai-completions\n    apiKey: proof-local-only\n    models:\n      - id: ${model}\n        contextWindow: 65536\n        maxTokens: 4096\n`,
+			),
 		]);
 		const env: Record<string, string> = { WISA_PROFILE_ROOT: profile };
-		for (const key of ["PATH", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "DISPLAY", "XAUTHORITY", "LANG", "TEMP", "TMP"]) {
+		for (const key of [
+			"PATH",
+			"SystemRoot",
+			"WINDIR",
+			"COMSPEC",
+			"PATHEXT",
+			"DISPLAY",
+			"XAUTHORITY",
+			"LANG",
+			"TEMP",
+			"TMP",
+		]) {
 			const value = process.env[key];
 			if (value !== undefined) env[key] = value;
 		}
@@ -91,10 +148,12 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		const command = (tabId: string, rpc: RpcCommand) =>
 			page.evaluate(({ tabId, rpc }) => window.omp.rpc.commandForTab(tabId, rpc), { tabId, rpc });
 		const setupTab = async (tabId: string, name: string) => {
-			await expect.poll(async () => {
-				const { data } = await command(tabId, { type: "get_active_tools" });
-				return (data as RpcActiveToolsResult | undefined)?.tools.map(tool => tool.name);
-			}).toContain("workspace_peer");
+			await expect
+				.poll(async () => {
+					const { data } = await command(tabId, { type: "get_active_tools" });
+					return (data as RpcActiveToolsResult | undefined)?.tools.map(tool => tool.name);
+				})
+				.toContain("workspace_peer");
 			expect((await command(tabId, { type: "set_session_name", name })).success).toBe(true);
 			expect((await command(tabId, { type: "set_model", modelId: model, provider: "proof" })).success).toBe(true);
 			const { data } = await command(tabId, { type: "get_state" });
@@ -143,20 +202,33 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		await review.click();
 		const composer = writerPane.locator("textarea").first();
 		await composer.press("Shift+Tab");
-		await expect.poll(async () => {
-			const { data } = await command(writer, { type: "get_state" });
-			return (data as RpcSessionState | undefined)?.planModeEnabled;
-		}).toBe(true);
+		await expect
+			.poll(async () => {
+				const { data } = await command(writer, { type: "get_state" });
+				return (data as RpcSessionState | undefined)?.planModeEnabled;
+			})
+			.toBe(true);
 		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveText("Plan");
 		await expect(reviewerPane.locator("[data-composer-plan-mode]")).toHaveCount(0);
 		await expect(inspector).toHaveCount(0);
 		await composer.press("Shift+Tab");
-		await expect.poll(async () => {
-			const { data } = await command(writer, { type: "get_state" });
-			return (data as RpcSessionState | undefined)?.planModeEnabled;
-		}).toBe(false);
+		await expect
+			.poll(async () => {
+				const { data } = await command(writer, { type: "get_state" });
+				return (data as RpcSessionState | undefined)?.planModeEnabled;
+			})
+			.toBe(false);
 
-		expect((await command(writer, { type: "prompt", message: prompts.writer })).success).toBe(true);
+		const writerTurn = command(writer, { type: "prompt", message: prompts.writer });
+		await writerStarted.promise;
+		await composer.press("Shift+Tab");
+		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveText("Plan");
+		await expect(reviewerPane.locator("[data-composer-plan-mode]")).toHaveCount(0);
+		await expect(inspector).toHaveCount(0);
+		await composer.press("Shift+Tab");
+		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveCount(0);
+		releaseWriter.resolve();
+		expect((await writerTurn).success).toBe(true);
 		await expect(page.getByText("writer proof complete", { exact: true })).toBeVisible();
 		expect(failures).toEqual([]);
 		expect(turns).toEqual(["writer:0", "writer:1", "writer:2"]);
@@ -165,18 +237,45 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		expect(failures).toEqual([]);
 		expect(turns).toEqual(["writer:0", "writer:1", "writer:2", "reviewer:0", "reviewer:1"]);
 		await expect.poll(async () => (await tabs()).map(tab => tab.status)).toEqual(["ready", "ready"]);
+
+		await composer.press("Shift+Tab");
+		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveText("Plan");
+		expect((await command(writer, { type: "prompt", message: planRequest })).success).toBe(true);
+		const readPlan = (tabId: string) =>
+			page.evaluate(
+				({ tabId, path, sessionId }) => window.omp.fs.readPlan({ tabId, path, sessionId, findDraft: false }),
+				{
+					tabId,
+					path: planPath,
+					sessionId: writerSession,
+				},
+			);
+		await expect.poll(() => readPlan(writer)).toMatchObject({ ok: true, path: planPath, content: planMarkdown });
+		expect(await readPlan(reviewer)).toMatchObject({ ok: false, content: null });
+		await expect(inspector.getByRole("heading", { name: "Release proof", exact: true })).toBeVisible();
+		await expect(inspector.getByRole("button", { name: "Refresh plan" })).toBeEnabled();
+
+		const saved = join(project, "saved-plan.md");
+		await app.evaluate(({ dialog }, filePath) => {
+			dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+		}, saved);
+		releaseProposal.resolve();
+		await inspector.getByRole("button", { name: /^Save plan\b/ }).click();
+		await expect.poll(() => readFile(saved, "utf8").catch(() => null)).toBe(planMarkdown);
+		await expect
+			.poll(async () => {
+				const response = await command(writer, { type: "get_state" });
+				const state = response.success ? (response.data as RpcSessionState) : undefined;
+				return Boolean(state?.sessionId && state.sessionId !== writerSession && !state.planModeEnabled);
+			})
+			.toBe(true);
+		expect(failures).toEqual([]);
 	} finally {
+		releaseWriter.resolve();
+		releaseProposal.resolve();
 		try {
 			if (app) {
-				const page = app.windows().find(window => !window.isClosed());
-				if (page) {
-					await Promise.all([
-						app.waitForEvent("close", { timeout: 10_000 }),
-						page.evaluate(() => window.omp.app.quit()),
-					]);
-				} else {
-					await app.close();
-				}
+				await Promise.all([app.waitForEvent("close", { timeout: 10_000 }), app.evaluate(({ app }) => app.exit(0))]);
 			}
 		} finally {
 			server.closeAllConnections();

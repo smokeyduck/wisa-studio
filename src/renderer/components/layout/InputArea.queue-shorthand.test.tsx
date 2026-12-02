@@ -190,21 +190,42 @@ describe("InputArea Tab contract", () => {
 		expect(findTextarea().value).toBe("hello");
 	});
 
-	it.each([false, true])("Shift+Tab toggles plan mode without changing the inspector (open: %s)", async panelVisible => {
-		await mount();
-		useUiStore.setState({ panelTab: "diff", panelVisible });
+	it.each([false, true])(
+		"Shift+Tab toggles plan mode without changing the inspector (open: %s)",
+		async panelVisible => {
+			await mount();
+			useUiStore.setState({ panelTab: "diff", panelVisible });
+			await pressTab(findTextarea(), true);
+			await flush();
+			expect(setPlanMode).toHaveBeenCalledWith(true);
+			expect(useUiStore.getState()).toMatchObject({ panelTab: "diff", panelVisible });
+			const indicator = document.querySelector("[data-composer-plan-mode]");
+			expect(indicator?.textContent).toBe(translate("input.plan.label"));
+			expect(indicator?.getAttribute("title")).toBe(translate("titlebar.planMode"));
+			await pressTab(findTextarea(), true);
+			await flush();
+			expect(setPlanMode).toHaveBeenLastCalledWith(false);
+			expect(document.querySelector("[data-composer-plan-mode]")).toBeNull();
+			expect(useUiStore.getState()).toMatchObject({ panelTab: "diff", panelVisible });
+		},
+	);
+
+	it("keeps Shift+Tab and its acknowledgement on the composer pane when another pane is focused", async () => {
+		await mount(true);
+		createTabRuntime("t1");
+		await act(async () => {
+			useTabsStore.setState({ activeTabId: "t1" });
+			setFocusedSessionRuntime("t1");
+			useSessionStore.setState({ status: "ready", sessionId: "other-pane" });
+		});
+		const result = Promise.withResolvers<RpcResponse>();
+		const rpc = vi.mocked(window.omp.rpc.commandForTab);
+		rpc.mockImplementation(async (_tabId, command) => (command.type === "set_plan_mode" ? result.promise : ok()));
 		await pressTab(findTextarea(), true);
-		await flush();
-		expect(setPlanMode).toHaveBeenCalledWith(true);
-		expect(useUiStore.getState()).toMatchObject({ panelTab: "diff", panelVisible });
-		const indicator = document.querySelector("[data-composer-plan-mode]");
-		expect(indicator?.textContent).toBe(translate("input.plan.label"));
-		expect(indicator?.getAttribute("title")).toBe(translate("titlebar.planMode"));
-		await pressTab(findTextarea(), true);
-		await flush();
-		expect(setPlanMode).toHaveBeenLastCalledWith(false);
-		expect(document.querySelector("[data-composer-plan-mode]")).toBeNull();
-		expect(useUiStore.getState()).toMatchObject({ panelTab: "diff", panelVisible });
+		expect(rpc).toHaveBeenCalledWith("t0", { type: "set_plan_mode", enabled: true }, undefined);
+		await act(async () => result.resolve(ok({ enabled: true })));
+		expect(document.querySelector("[data-composer-plan-mode]")?.textContent).toBe(translate("input.plan.label"));
+		expect(useSessionStore.getState().planModeEnabled).toBe(false);
 	});
 });
 async function click(element: TestElement): Promise<void> {

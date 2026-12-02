@@ -20,8 +20,6 @@ import { useToolsStore } from "../../stores/tools";
 import { Button, Spinner, Tabs } from "../common";
 import { PlanFeedback, usePlanFeedbackEditor } from "./PlanFeedback";
 
-const POLL_STREAMING_MS = 400;
-
 interface LoadOptions {
 	quiet?: boolean;
 	refreshMode?: boolean;
@@ -32,31 +30,6 @@ interface LoadRun {
 }
 
 const EMPTY_COMMENTS: PlanComment[] = [];
-interface ResolvedPlanPath {
-	fsPath: string;
-	/** Session-local root (`<artifacts>/local`) when the plan lives under `local://`. */
-	localRoot: string | null;
-}
-
-/**
- * Mirror of the agent-side `readPlanFile` resolution: `local://` URLs land in
- * `<sessionFile minus .jsonl>/local/`, absolute paths pass through, anything
- * else resolves against the session cwd. Returns null when a `local://` path
- * cannot be resolved because the session has no file on disk yet.
- */
-function resolvePlanFsPath(planFilePath: string, sessionFile: string | null, cwd: string): ResolvedPlanPath | null {
-	if (planFilePath.startsWith("local:")) {
-		if (!sessionFile?.endsWith(".jsonl")) return null;
-		const name = planFilePath.replace(/^local:\/+/, "");
-		if (!name) return null;
-		const localRoot = `${sessionFile.slice(0, -".jsonl".length)}/local`;
-		return { fsPath: `${localRoot}/${name}`, localRoot };
-	}
-	if (/^(?:[/\\]|[a-z]:[/\\])/i.test(planFilePath)) return { fsPath: planFilePath, localRoot: null };
-	if (!cwd) return null;
-	return { fsPath: `${cwd.replace(/[/\\]+$/, "")}/${planFilePath}`, localRoot: null };
-}
-
 interface PlanStep {
 	index: number;
 	text: string;
@@ -141,7 +114,7 @@ export function PlanPanel() {
 				state.cwd === cwd
 			);
 		};
-		return current() ? { current, sessionFile, cwd } : null;
+		return current() && sessionId ? { current, sessionId } : null;
 	}, [tabId, sessionStore, runtime]);
 	const planModeEnabled = useSessionStore(s => s.planModeEnabled);
 	const isStreaming = useSessionStore(s => s.isStreaming);
@@ -160,7 +133,6 @@ export function PlanPanel() {
 	const loadRun = useRef<LoadRun | null>(null);
 	const [planFilePath, setPlanFilePath] = useState<string | null>(null);
 	const [planFile, setPlanFile] = useState<string | null>(null);
-	const [localRoot, setLocalRoot] = useState<string | null>(null);
 	const [content, setContent] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [loaded, setLoaded] = useState(false);
@@ -176,7 +148,7 @@ export function PlanPanel() {
 	const streamedContent = useToolsStore(state =>
 		planModeEnabled ? streamingPlanContent(state.activeTools, planFilePath) : null,
 	);
-	const visibleContent = streamedContent ?? content ?? (approvedPlan?.markdown || null);
+	const visibleContent = streamedContent ?? approvedPlan?.markdown ?? content;
 	const writing = writePath !== null;
 	const planning = (isStreaming && planModeEnabled) || writing;
 	const knownPath = useRef<string | null>(null);
@@ -203,6 +175,10 @@ export function PlanPanel() {
 					run.pending = null;
 					const origin = capture();
 					if (!origin) break;
+					if (approvedPlan) {
+						setError(null);
+						continue;
+					}
 					const isCurrent = () => loadRun.current === run && origin.current();
 					if (!request.quiet) {
 						setLoading(true);
@@ -218,25 +194,21 @@ export function PlanPanel() {
 								continue;
 							}
 							const modeState = mode.data as PlanModeState | undefined;
-							path = modeState?.planFilePath ?? (modeState?.enabled ? null : (approvedPlan?.path ?? null));
+							path = modeState?.planFilePath ?? null;
 							if (path !== knownPath.current) {
 								knownPath.current = path;
 								setPlanFilePath(path);
 								setPlanFile(null);
 								setContent(null);
-								setLocalRoot(null);
 							}
 						}
-						if (!path) {
-							setError(null);
-							continue;
-						}
-						const resolved = resolvePlanFsPath(path, origin.sessionFile, origin.cwd);
-						if (!resolved) {
-							setError(t("planPanel.noFsPath"));
-							continue;
-						}
-						const response = await window.omp.fs.readPlan({ ...resolved, tabId: tabId ?? undefined });
+						if (!path || !tabId) continue;
+						const response = await window.omp.fs.readPlan({
+							path,
+							tabId,
+							sessionId: origin.sessionId,
+							findDraft: planModeEnabled,
+						});
 						if (!isCurrent()) break;
 						if ((run.pending as LoadOptions | null)?.refreshMode) continue;
 						if (!response.ok) {
@@ -244,7 +216,6 @@ export function PlanPanel() {
 							continue;
 						}
 						setError(null);
-						setLocalRoot(resolved.localRoot);
 						setPlanFile(response.path);
 						setContent(response.content);
 					} catch (cause) {
@@ -260,7 +231,7 @@ export function PlanPanel() {
 				if (loadRun.current === run) loadRun.current = null;
 			}
 		},
-		[approvedPlan, capture, rpc, t, tabId],
+		[approvedPlan, capture, planModeEnabled, rpc, tabId],
 	);
 	useLayoutEffect(() => {
 		// Follow new content only while the user has not scrolled away.
@@ -284,14 +255,14 @@ export function PlanPanel() {
 		return window.omp.events.onTabBatch?.(refresh);
 	}, [load, tabId, planModeEnabled, ready]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: Reload when the session gains a file or plan mode changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Reload when the session gains a file.
 	useEffect(() => {
 		if (switching || !ready) return;
 		void load();
 		return () => {
 			loadRun.current = null;
 		};
-	}, [load, sessionFile, switching, ready, planModeEnabled]);
+	}, [load, sessionFile, switching, ready]);
 
 	const wasPlanning = useRef(planning);
 	useEffect(() => {
@@ -299,13 +270,6 @@ export function PlanPanel() {
 		wasPlanning.current = planning;
 		if (finished && ready && planModeEnabled) void load({ quiet: true, refreshMode: true });
 	}, [planning, planModeEnabled, ready, load]);
-
-	// …and poll quietly while the planning turn streams so edits surface live.
-	useEffect(() => {
-		if (!ready || switching || !isStreaming || !planModeEnabled) return;
-		const timer = setInterval(() => void load({ quiet: true }), POLL_STREAMING_MS);
-		return () => clearInterval(timer);
-	}, [ready, switching, isStreaming, planModeEnabled, load]);
 
 	const togglePlanMode = useCallback(async () => {
 		const next = !sessionStore.getState().planModeEnabled;
@@ -330,15 +294,7 @@ export function PlanPanel() {
 		}
 	}, [capture, rpc, t, sessionStore]);
 
-	/** `local://<name>` when the file lives in the session-local root (how the agent refers to it). */
-	const displayPath = useMemo(() => {
-		const normalized = planFile?.replace(/\\/g, "/");
-		const root = localRoot?.replace(/\\/g, "/");
-		if (normalized && root && normalized.startsWith(`${root}/`)) {
-			return `local://${normalized.slice(root.length + 1)}`;
-		}
-		return planFile ?? planFilePath;
-	}, [planFile, localRoot, planFilePath]);
+	const displayPath = approvedPlan?.path ?? planFile ?? planFilePath;
 
 	const feedbackEditor = usePlanFeedbackEditor(displayPath);
 	const activeDraft = draft?.planPath === displayPath ? draft : null;
