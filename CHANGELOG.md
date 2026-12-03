@@ -18,6 +18,9 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Cut duplicate session-list scans when several workspace views are open.
 - Pause video wallpapers and subagent transcript polling when the conversation is covered. Skip loading the portable Notch window when Notch is off, and open the conversation search database only when used.
 - Reduce typing latency in the message composer, including on Windows and Linux.
+- Keep Agent questions silent unless read-aloud is enabled in Settings.
+- Keep the last audio when finishing dictation and tell the user when the microphone sends no sound. Read replies as prose rather than Markdown or code. On macOS, use an installed Vietnamese voice immediately in Automatic mode.
+- Keep provider sign-in available after switching tabs or leaving the Providers page. Show failures on the affected provider, offer a copyable sign-in link if the browser cannot open, and allow adding an API key without signing out first.
 
 ## [1.1.16] - 2026-12-03
 
