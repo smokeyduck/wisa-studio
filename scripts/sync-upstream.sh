@@ -9,7 +9,7 @@
 #   1. fetch upstream, show what's incoming
 #   2. merge upstream/main (stop on conflict for manual resolution)
 #   3. bun install (lockfile may have moved)
-#   4. if the omp version bumped, re-provision pi_natives for the new version
+#   4. build the host addon from the merged Core source
 #   5. gen:stats (re-embed the stats dashboard client bundle)
 #   6. build:omp (rebuild the bundled sidecar with upstream + local changes)
 #   7. build the GUI renderer + typecheck + tests
@@ -63,35 +63,10 @@ fi
 say "3/7 bun install"
 bun install
 
-new_version="$(node -p "require('./packages/natives/package.json').version")"
 host="$(node -p '`${process.platform}-${process.arch}`')"
-addon="pi_natives.$host.node"
-say "4/7 pi_natives for v$new_version ($host)"
-native_dir="$PI_NATIVES_DIR/$new_version"
-workspace_addon="packages/natives/native/$addon"
-valid_addon() {
-	[ -f "$1" ] && bun -e '
-		const { containsVersionStamp, containsLegacyVersionSentinel } = require("./packages/natives/native/version-sentinel.js");
-		const [file, version] = process.argv.slice(1);
-		const bytes = await Bun.file(file).bytes();
-		process.exit(containsVersionStamp(bytes, version) || containsLegacyVersionSentinel(bytes, version) ? 0 : 1);
-	' "$1" "$new_version"
-}
-if ! valid_addon "$workspace_addon"; then
-	if ! valid_addon "$native_dir/$addon"; then
-		tmp="$(mktemp -d)"
-		trap 'rm -rf -- "$tmp"' EXIT
-		leaf="@oh-my-pi/pi-natives-$host"
-		(cd "$tmp" && bun add --no-cache --registry=https://registry.npmjs.org "$leaf@$new_version")
-		mkdir -p "$native_dir"
-		cp "$tmp/node_modules/$leaf/$addon" "$native_dir/$addon"
-		valid_addon "$native_dir/$addon"
-	fi
-	cp "$native_dir/$addon" "$workspace_addon"
-	echo "workspace addon refreshed to v$new_version"
-else
-	echo "workspace addon already matches v$new_version"
-fi
+say "4/7 build the host native addon from Core ($host)"
+# Core main can add native APIs without changing the published package version.
+bun --cwd=packages/natives run build
 
 say "5/7 gen:stats (embed stats dashboard)"
 bun --cwd=packages/stats run gen:stats

@@ -81,7 +81,7 @@ The GUI runs the agent as a **bundled sidecar** (`resources/omp`, a compiled `Bu
 
 - `resources/omp` and `resources/omp.*` are **gitignored build artifacts** (~120 MB each). Never commit them; never hand-edit them.
 - Build the arm64 sidecar with `bun run build:omp`; cross-build Intel with `bun run build:omp:x64` (outputs `resources/omp.x64`). The script auto-stages the matching `pi_natives` addon — including replacing stale addons whose version sentinel doesn't match — downloads it from npm when missing, and restores the natives directory afterwards. It requires the monorepo neighbors and fails with setup instructions when they're absent.
-- The sidecar embeds the `pi_natives` native addon. After syncing the monorepo with upstream (version bump), re-provision natives **before** `build:omp` — `scripts/sync-upstream.sh` automates this.
+- The sidecar embeds the `pi_natives` native addon. After syncing Core, build the host addon from that checkout before `build:omp` — `scripts/sync-upstream.sh` does this. The npm addon may have the same version but lack APIs added after the stable release.
 - Packaging reads the sidecar via `extraResources` (`electron-builder.yml` → `resources/omp` for arm64, `electron-builder.x64.yml` → `resources/omp.x64` for Intel). Building x64 from the default config ships the wrong-arch sidecar — always package Intel with `bun run package:mac:x64` (the x64 config), never plain `package:mac`.
 - A packaged GUI never consults a system-installed `omp`. `src/main/index.ts` (`resolveBundledOmp`) only accepts the bundled binary; missing binary = actionable error, not a fallback.
 - Dev isolation lives in `src/main/dev-profile.ts`: `~/.wisa/dev/desktop` userData and `~/.wisa/dev/agent` agent profile, separate from `~/.wisa/studio`. Inherited `PI_SESSION_*` and profile variables are dropped.
@@ -106,7 +106,7 @@ Conventions, fixed for every release:
 
 ```bash
 bash packages/gui/scripts/sync-upstream.sh        # upstream/main integration
-# To ship the published Core (and its matching npm native addons), sync the official
+# To ship the published Core, sync the official
 # stable tag in a clean release checkout based on the fork before any post-tag commits:
 # UPSTREAM_TAG=vX.Y.Z bash packages/gui/scripts/sync-upstream.sh
 # From a standalone GUI main, set WISA_CORE_ROOT to the absolute Core path and run bash scripts/sync-upstream.sh.
@@ -148,7 +148,7 @@ bun scripts/smoke-sidecar.mjs resources/omp     # + .x64 on an Intel host, .exe 
 
 Cross-compilation is not runtime verification — smoke-test each binary on a compatible host.
 
-Core 19.4.1 and later use one native addon per platform and architecture. The Linux and Windows release workflows build and verify that exact addon from the pinned Core source before packaging.
+Core 19.4.1 and later use one native addon per platform and architecture. All release workflows build and verify that exact addon from the pinned Core source before packaging.
 
 ### Phase 5 — Installers
 

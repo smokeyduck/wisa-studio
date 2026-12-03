@@ -123,7 +123,11 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	},
 	"statusLine.showHookStatus": { label: "显示钩子状态", description: "在状态栏下方显示钩子状态消息" },
 	"terminal.showImages": { label: "显示内联图片", description: "在终端中内联渲染图片" },
-	"images.autoResize": { label: "自动缩放图片", description: "将大图缩放至最大 2000x2000，以获得更好的模型兼容性" },
+	"images.noAutoResize": {
+		label: "保留图片原始尺寸",
+		description:
+			"不将附件和 @file 图片缩小到 1568 像素以内。提供商可能拒绝尺寸过大的图片。before_agent_start 和自定义消息中的图片仍受尺寸限制。上下文钩子添加的图片不会缩小；不兼容的 WebP 图片会按原始尺寸重新编码。",
+	},
 	"images.blockImages": { label: "屏蔽图片", description: "阻止图片发送给 LLM 提供商" },
 	"terminal.showProgress": {
 		label: "原生运行进度",
@@ -1109,6 +1113,10 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	"providers.imageOrder": {
 		label: "图片生成提供商顺序",
 		description: "图片生成的优先提供商排序；未列出的提供商跟随当前会话提供商及内置顺序",
+	},
+	"providers.openaiExternalWebAccess": {
+		label: "OpenAI 实时网页搜索",
+		description: "允许 OpenAI API 的网页搜索获取实时页面。关闭后只搜索 OpenAI 的缓存索引；医疗模型只搜索其临床索引。",
 	},
 	"providers.fireworksTier": { label: "Fireworks 等级", description: "默认服务路径（不带 service_tier）" },
 	"live.voice": { label: "实时语音音色", description: "Codex 支持的实时语音会话所用的音色" },

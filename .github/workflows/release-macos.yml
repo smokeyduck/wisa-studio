@@ -162,35 +162,13 @@ jobs:
         working-directory: oh-my-pi
         run: bun install
 
-      - name: Provision natives addons (source build when the npm leaf lags)
+      # Core main can change its native API without changing the npm leaf version.
+      - name: Build and verify the native addon from the pinned Core source
         working-directory: oh-my-pi
-        shell: bash
-        # build:omp downloads @oh-my-pi/pi-natives-<platform>@<ver> from npm,
-        # but upstream's publish can lag the monorepo version bump — when the
-        # leaf is absent, compile the addons from crates/pi-natives instead
-        # (rust-toolchain.toml pins the toolchain; rustup installs it on first
-        # cargo invocation). Both architectures are built here so the arm64
-        # sidecar and the Intel cross-build each find their own addon.
-        run: |
-          VER=$(jq -r .version packages/natives/package.json)
-          missing=0
-          for leaf in darwin-arm64 darwin-x64; do
-            if npm view "@oh-my-pi/pi-natives-$leaf@$VER" version >/dev/null 2>&1; then
-              echo "npm leaf @oh-my-pi/pi-natives-$leaf@$VER published — build:omp will download it"
-            else
-              echo "@oh-my-pi/pi-natives-$leaf@$VER not on npm — building addons from source"
-              missing=1
-            fi
-          done
-          if [ "$missing" = 1 ]; then
-            # Explicit darwin targets build through Bazel, which no stock macOS
-            # runner image carries (the monorepo's own CI runs on a custom image
-            # that has bazelisk baked in).
-            if ! command -v bazelisk >/dev/null 2>&1; then
-              brew install bazelisk
-            fi
-            bun scripts/bazel-natives.ts darwin-all --dest packages/natives/native
-          fi
+        env:
+          OMP_NATIVE_CARGO_PROFILE: ci
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: bun --cwd=packages/natives run build
 
       - name: Build and smoke-test the matching sidecar
         working-directory: oh-my-pi/packages/gui

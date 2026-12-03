@@ -190,9 +190,10 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Afficher les images intégrées",
 		description: "Afficher les images directement dans le terminal",
 	},
-	"images.autoResize": {
-		label: "Redimensionnement automatique des images",
-		description: "Réduire les grandes images à 2000x2000 maximum pour une meilleure compatibilité avec les modèles",
+	"images.noAutoResize": {
+		label: "Conserver la taille d’origine des images",
+		description:
+			"Ne pas réduire à 1568 px les images jointes ou référencées par @file. Le fournisseur peut refuser les grandes images. La limite s’applique toujours aux images de before_agent_start et des messages personnalisés. Les hooks de contexte ne réduisent pas les images ; les WebP incompatibles sont réencodées à leur taille d’origine.",
 	},
 	"images.blockImages": {
 		label: "Bloquer les images",
@@ -749,6 +750,11 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Mode des points de terminaison Antigravity",
 		description:
 			"Stratégie d’acheminement des requêtes vers les points de terminaison du fournisseur google-antigravity (conversation, recherche, images, découverte)",
+	},
+	"providers.openaiExternalWebAccess": {
+		label: "Recherche Web en direct avec OpenAI",
+		description:
+			"Autorise la recherche Web de l’API OpenAI à récupérer les pages en direct. Sinon, seul l’index en cache d’OpenAI est consulté ; les modèles de santé n’interrogent que leur index clinique.",
 	},
 	"providers.fireworksTier": {
 		label: "Niveau Fireworks",

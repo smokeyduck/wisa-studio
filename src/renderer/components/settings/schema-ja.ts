@@ -187,9 +187,10 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "インライン画像を表示",
 		description: "ターミナル内に画像を直接表示します",
 	},
-	"images.autoResize": {
-		label: "画像を自動リサイズ",
-		description: "モデルとの互換性を高めるため、大きな画像を最大2000x2000に縮小します",
+	"images.noAutoResize": {
+		label: "画像の元のサイズを維持",
+		description:
+			"添付画像と @file の画像を 1568 px 以下に縮小しません。大きな画像はプロバイダーに拒否される場合があります。before_agent_start とカスタムメッセージの画像には引き続き上限が適用されます。コンテキストフックの画像は縮小せず、対応していない WebP は元のサイズで再エンコードします。",
 	},
 	"images.blockImages": {
 		label: "画像をブロック",
@@ -724,6 +725,11 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Antigravityのエンドポイントモード",
 		description:
 			"google-antigravityプロバイダーの各エンドポイント（チャット、検索、画像、検出）へのリクエストのルーティング方式",
+	},
+	"providers.openaiExternalWebAccess": {
+		label: "OpenAI のライブウェブ検索",
+		description:
+			"OpenAI API のウェブ検索がライブページを取得できるようにします。無効にすると OpenAI のキャッシュ済みインデックスのみを検索し、医療モデルは臨床インデックスのみを検索します。",
 	},
 	"providers.fireworksTier": {
 		label: "Fireworksのティア",

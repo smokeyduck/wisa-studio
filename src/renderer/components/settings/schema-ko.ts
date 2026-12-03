@@ -187,9 +187,10 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "인라인 이미지 표시",
 		description: "터미널 내에 이미지를 직접 표시",
 	},
-	"images.autoResize": {
-		label: "이미지 크기 자동 조정",
-		description: "모델과의 호환성을 높이기 위해 큰 이미지를 최대 2000x2000으로 축소",
+	"images.noAutoResize": {
+		label: "이미지 원본 크기 유지",
+		description:
+			"첨부 이미지와 @file 이미지를 1568 px로 축소하지 않습니다. 제공자가 큰 이미지를 거부할 수 있습니다. before_agent_start와 사용자 지정 메시지의 이미지에는 계속 제한이 적용됩니다. 컨텍스트 훅의 이미지는 축소하지 않으며, 호환되지 않는 WebP는 원본 크기로 다시 인코딩합니다.",
 	},
 	"images.blockImages": {
 		label: "이미지 차단",
@@ -718,6 +719,11 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 	"providers.antigravityEndpoint": {
 		label: "Antigravity 엔드포인트 모드",
 		description: "google-antigravity 제공업체 엔드포인트로 요청을 라우팅하는 전략(채팅, 검색, 이미지, 탐색)",
+	},
+	"providers.openaiExternalWebAccess": {
+		label: "OpenAI 실시간 웹 검색",
+		description:
+			"OpenAI API의 웹 검색이 실시간으로 페이지를 가져올 수 있게 합니다. 끄면 OpenAI의 캐시된 색인만 검색하며, 의료 모델은 임상 색인만 검색합니다.",
 	},
 	"providers.fireworksTier": {
 		label: "Fireworks 등급",

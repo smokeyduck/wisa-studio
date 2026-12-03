@@ -7,6 +7,10 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+## [1.1.17] - 2026-12-03
+
+Core source: `smokeyduck/oh-my-pi@4beadcc47507019aee71997f95082a436ea4cd9d` (Core 19.4.1 with Wisa patches and post-release upstream changes).
+
 - Clicking Resume Agent after a BrowserOS handoff continues the same Agent turn without another chat message.
 - Select 20% by default in Studio’s context strategy. Auto follows Core’s adaptive threshold. Percentage choices apply to the current conversation even after the provider session changes.
 - Place mascots above session tabs, including split tabs, so they no longer cover the tab frame.
@@ -21,6 +25,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Keep Agent questions silent unless read-aloud is enabled in Settings.
 - Keep the last audio when finishing dictation and tell the user when the microphone sends no sound. Read replies as prose rather than Markdown or code. On macOS, use an installed Vietnamese voice immediately in Automatic mode.
 - Keep provider sign-in available after switching tabs or leaving the Providers page. Show failures on the affected provider, offer a copyable sign-in link if the browser cannot open, and allow adding an API key without signing out first.
+- Run independent Agent tool calls in parallel. Large attachments are resized for model compatibility unless you enable **Keep Original Image Size**. The old auto-resize setting is no longer used.
 
 ## [1.1.16] - 2026-12-03
 

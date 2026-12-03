@@ -190,9 +190,10 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Eingebettete Bilder anzeigen",
 		description: "Bilder direkt im Terminal anzeigen",
 	},
-	"images.autoResize": {
-		label: "Bildgröße automatisch anpassen",
-		description: "Große Bilder für eine bessere Modellkompatibilität auf maximal 2000x2000 verkleinern",
+	"images.noAutoResize": {
+		label: "Originalgröße von Bildern beibehalten",
+		description:
+			"Anhänge und @file-Bilder nicht auf 1568 px verkleinern. Anbieter können große Bilder ablehnen. Bilder aus before_agent_start-Erweiterungen und benutzerdefinierten Nachrichten bleiben begrenzt. Kontext-Hooks verkleinern keine Bilder; inkompatible WebP-Bilder werden in Originalgröße neu codiert.",
 	},
 	"images.blockImages": {
 		label: "Bilder blockieren",
@@ -747,6 +748,11 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Antigravity-Endpunktmodus",
 		description:
 			"Strategie zur Weiterleitung von Anfragen an die Endpunkte des Anbieters google-antigravity (Chat, Suche, Bilder, Erkennung).",
+	},
+	"providers.openaiExternalWebAccess": {
+		label: "OpenAI-Websuche auf Live-Seiten",
+		description:
+			"Erlaubt der Websuche der OpenAI API, aktuelle Webseiten abzurufen. Ist die Option aus, wird nur der gespeicherte OpenAI-Index durchsucht; Gesundheitsmodelle nutzen nur ihren klinischen Index.",
 	},
 	"providers.fireworksTier": {
 		label: "Fireworks-Dienstklasse",

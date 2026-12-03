@@ -189,9 +189,10 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Hiển thị ảnh nội tuyến",
 		description: "Hiển thị ảnh ngay trong terminal",
 	},
-	"images.autoResize": {
-		label: "Tự động đổi kích thước ảnh",
-		description: "Thu nhỏ ảnh lớn xuống tối đa 2000x2000 để tương thích tốt hơn với các mô hình",
+	"images.noAutoResize": {
+		label: "Giữ nguyên kích thước ảnh",
+		description:
+			"Không thu nhỏ ảnh đính kèm và ảnh từ @file xuống 1568 px. Nhà cung cấp có thể từ chối ảnh quá lớn. Giới hạn vẫn áp dụng cho ảnh từ before_agent_start và tin nhắn tùy chỉnh. Không thu nhỏ ảnh do hook ngữ cảnh thêm; ảnh WebP không tương thích được mã hóa lại ở kích thước gốc.",
 	},
 	"images.blockImages": {
 		label: "Chặn ảnh",
@@ -729,6 +730,11 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		label: "Chế độ điểm cuối Antigravity",
 		description:
 			"Chiến lược định tuyến yêu cầu đến các điểm cuối của nhà cung cấp google-antigravity (chat, tìm kiếm, hình ảnh, khám phá)",
+	},
+	"providers.openaiExternalWebAccess": {
+		label: "Tìm kiếm web trực tiếp qua OpenAI",
+		description:
+			"Cho phép API tìm kiếm web của OpenAI truy cập trang đang hoạt động. Khi tắt, chỉ tìm trong chỉ mục đã lưu của OpenAI; mô hình y tế chỉ tìm trong chỉ mục lâm sàng.",
 	},
 	"providers.fireworksTier": {
 		label: "Bậc Fireworks",
