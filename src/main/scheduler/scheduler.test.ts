@@ -482,6 +482,7 @@ describe("housekeeping", () => {
 		expect(deletedSessions).toEqual(["/s/old.jsonl"]);
 		expect(store.getRun("old-pending")).not.toBeNull();
 		expect(store.getRun("old-latest")).not.toBeNull();
+		expect(scheduler.runSessionPaths()).toEqual(new Set(["/s/p.jsonl", "/s/l.jsonl"]));
 	});
 
 	it("removes a worktree left unreviewed for two weeks but keeps its branch", async () => {

@@ -262,9 +262,9 @@ export const createToolsStore = () => {
 					}
 					case "message_end": {
 						if (event.message.role !== "assistant" || !Array.isArray(event.message.content)) break;
-						const map = writable();
 						for (const [contentIndex, block] of event.message.content.entries()) {
 							if (block.type !== "toolCall") continue;
+							const map = writable();
 							const key = nameStreamEntry(contentIndex, block, map);
 							queueExecutionKey(block.id, key);
 							const existing = map.get(key);
@@ -284,7 +284,7 @@ export const createToolsStore = () => {
 								});
 							}
 						}
-						dropUnnamedStreamEntries(map);
+						if (unnamedStreamKeys.size > 0) dropUnnamedStreamEntries(writable());
 						streamEntryKeysByIndex.clear();
 						break;
 					}

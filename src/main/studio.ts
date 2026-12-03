@@ -161,7 +161,7 @@ let statsClient: StatsClient;
 let logWatcher: LogWatcher;
 let memoryWatcher: MemoryWatcher | undefined;
 let customThemesWatcher: CustomThemesWatcher | undefined;
-let conversationIndex: ConversationIndex | null = null;
+let conversationIndex: ConversationIndex | null | undefined;
 let schedulerHost: SchedulerHost | null = null;
 let collabPhone: CollabPhoneHost | null = null;
 let phoneHub: PhoneHub | null = null;
@@ -470,11 +470,6 @@ app.whenReady().then(() => {
 	logWatcher = new LogWatcher();
 	memoryWatcher = new MemoryWatcher();
 	customThemesWatcher = new CustomThemesWatcher();
-	conversationIndex = openConversationIndex(
-		join(app.getPath("userData"), "conversation-index.db"),
-		sessionIndex.sessionsDir,
-		error => writeRuntimeLog({ source: "conversation-index", ...errorMessage(error) }),
-	);
 
 	// Register all handlers and sidecar listeners before loading the renderer.
 	registerIpcHandlers({
@@ -485,7 +480,16 @@ app.whenReady().then(() => {
 		logWatcher,
 		memoryWatcher,
 		customThemesWatcher,
-		conversationIndex,
+		getConversationIndex: () => {
+			if (conversationIndex === undefined) {
+				conversationIndex = openConversationIndex(
+					join(app.getPath("userData"), "conversation-index.db"),
+					sessionIndex.sessionsDir,
+					error => writeRuntimeLog({ source: "conversation-index", ...errorMessage(error) }),
+				);
+			}
+			return conversationIndex;
+		},
 		windowManager,
 		benchmarkBinaryPath: bundledOmp,
 		benchmarkEnv: async () =>

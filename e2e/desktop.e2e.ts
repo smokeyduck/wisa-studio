@@ -68,6 +68,27 @@ test.afterAll(async () => {
 	if (profile) await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
+test("conversation search opens its database only when first used", async () => {
+	const { userData, agentDir } = appProfilePaths(profile, false);
+	const database = path.join(userData, "conversation-index.db");
+	await expect(fs.stat(database)).rejects.toMatchObject({ code: "ENOENT" });
+	const project = path.join(profile, "project");
+	const directory = path.join(agentDir, "sessions", "search-fixture");
+	await fs.mkdir(directory, { recursive: true });
+	const sessionPath = path.join(directory, "search.jsonl");
+	const timestamp = new Date().toISOString();
+	const header = { type: "session", version: 3, id: "search-fixture", cwd: project, timestamp };
+	const message = { type: "message", id: "u1", timestamp, message: { role: "user", content: "sample quartz" } };
+	await fs.writeFile(sessionPath, `${JSON.stringify(header)}\n${JSON.stringify(message)}\n`);
+	try {
+		await expect
+			.poll(() => page.evaluate(() => window.omp.sessions.searchConversations("sample quartz")))
+			.toMatchObject({ results: [{ path: sessionPath }] });
+	} finally {
+		await fs.rm(sessionPath, { force: true });
+	}
+});
+
 test("missing-model setup opens the picker and stale startup warnings stay hidden after selection and reload", async () => {
 	try {
 		await page.evaluate(() => window.omp.rpc.setSetting("fixture.missingModel", true));

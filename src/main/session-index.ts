@@ -33,6 +33,22 @@ const SEARCH_READ_BYTES = 8 * 1024 * 1024;
 const SEARCH_CACHE_BYTES = 64 * 1024 * 1024;
 /** Files read concurrently during a content search (bounds FD pressure). */
 const SEARCH_BATCH = 16;
+const LIST_CONCURRENCY = 16;
+
+interface SessionFile {
+	path: string;
+	parentFile?: string;
+}
+
+/** Bound concurrent directory and file reads, retaining the input's ordering. */
+async function mapSessionFiles<Input, Output>(inputs: readonly Input[], read: (input: Input) => Promise<Output>) {
+	const results: Output[] = [];
+	for (let i = 0; i < inputs.length; i += LIST_CONCURRENCY) {
+		const batch = await Promise.all(inputs.slice(i, i + LIST_CONCURRENCY).map(read));
+		results.push(...batch);
+	}
+	return results;
+}
 
 type SessionStatus = SessionInfo["status"];
 
@@ -103,17 +119,12 @@ export class SessionIndex {
 	 */
 	async list(scope: "local" | "global", cwd?: string): Promise<SessionInfo[]> {
 		const entries = await this.#scanDir();
-		const parsed = await Promise.all(
-			entries.map(async entry => {
-				const info = await this.#parseSessionFile(entry.path);
-				// A transcript inside a session's artifact directory belongs to that
-				// session even when its header omitted parentSession or named it by
-				// an id. The on-disk parent is what the sidebar nests under, and it
-				// is still there after a restart.
-				if (!info || !entry.parentFile) return info;
-				return { ...info, parentSessionPath: entry.parentFile, subagent: true };
-			}),
-		);
+		const parsed = await mapSessionFiles(entries, async entry => {
+			const info = await this.#parseSessionFile(entry.path);
+			// Subagent transcripts belong to the on-disk parent even if their header omits it.
+			if (!info || !entry.parentFile) return info;
+			return { ...info, parentSessionPath: entry.parentFile, subagent: true };
+		});
 		const localCwd = cwd !== undefined ? resolve(cwd) : this.#cwd;
 		const infos = parsed.filter((info): info is SessionInfo => {
 			if (!info) return false;
@@ -138,7 +149,10 @@ export class SessionIndex {
 		// included, and the copies get fresh mtimes. Of two copies of a
 		// transcript the older one is the original, so the subagents stay under
 		// the session that ran them.
-		const transcripts = new Set(entries.flatMap(entry => (entry.parentFile ? [entry.path] : [])));
+		const transcripts = new Set<string>();
+		for (const entry of entries) {
+			if (entry.parentFile) transcripts.add(entry.path);
+		}
 		const kept = new Map<string, SessionInfo>();
 		for (const info of infos) {
 			if (!info.id) continue;
@@ -224,29 +238,38 @@ export class SessionIndex {
 		}
 	}
 
-	async #scanDir(): Promise<{ path: string; parentFile?: string }[]> {
+	async #scanDir(): Promise<SessionFile[]> {
 		try {
 			const projectDirs = (await readdir(this.#sessionsDir, { withFileTypes: true })).filter(entry =>
 				entry.isDirectory(),
 			);
-			const projectFiles = await Promise.all(
-				projectDirs.map(async projectDir => {
-					const projectPath = join(this.#sessionsDir, projectDir.name);
-					const entries = await readdir(projectPath, { withFileTypes: true });
-					return entries
-						.filter(entry => entry.isFile() && entry.name.endsWith(".jsonl"))
-						.map(entry => ({ path: join(projectPath, entry.name) }));
-				}),
-			);
-			const sessions = projectFiles.flat();
-			// Subagent transcripts sit beside the session file (`<name>.jsonl` →
-			// `<name>/<agentId>.jsonl`, and the same again for a nested spawn).
-			// They are real sessions with their own first message, which is why a
-			// flat listing showed them as peers of the main session. Read them
-			// here; the watcher still ignores the artifact tree (thousands of
-			// tool files) and a parent append refreshes the list.
-			const children = await Promise.all(sessions.map(session => this.#subagentFiles(session.path)));
-			return [...sessions, ...children.flat()];
+			const projects = await mapSessionFiles(projectDirs, async projectDir => {
+				const projectPath = join(this.#sessionsDir, projectDir.name);
+				const entries = await readdir(projectPath, { withFileTypes: true });
+				const artifactDirs = new Set<string>();
+				for (const entry of entries) {
+					if (entry.isDirectory() || entry.isSymbolicLink()) artifactDirs.add(entry.name.toLowerCase());
+				}
+				const sessions: SessionFile[] = [];
+				const withArtifacts: string[] = [];
+				for (const entry of entries) {
+					if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+					const path = join(projectPath, entry.name);
+					sessions.push({ path });
+					if (artifactDirs.has(entry.name.slice(0, -".jsonl".length).toLowerCase())) withArtifacts.push(path);
+				}
+				return { sessions, withArtifacts };
+			});
+			const sessions: SessionFile[] = [];
+			const withArtifacts: string[] = [];
+			for (const project of projects) {
+				for (const entry of project.sessions) sessions.push(entry);
+				for (const file of project.withArtifacts) withArtifacts.push(file);
+			}
+			// Use the project listing to avoid probing an artifact directory for every session.
+			const children = await mapSessionFiles(withArtifacts, file => this.#subagentFiles(file));
+			for (const group of children) for (const child of group) sessions.push(child);
+			return sessions;
 		} catch {
 			return [];
 		}
@@ -356,8 +379,8 @@ export class SessionIndex {
 
 			// Read tail 32KB for status derivation
 			const tailStart = Math.max(0, size - TAIL_BYTES);
-			const tailBuf = Buffer.alloc(size - tailStart);
-			await fh.read(tailBuf, 0, tailBuf.length, tailStart);
+			const tailBuf = tailStart === 0 ? headBuf : Buffer.alloc(size - tailStart);
+			if (tailStart !== 0) await fh.read(tailBuf, 0, tailBuf.length, tailStart);
 			const { status, messageCount } = this.#parseTail(tailBuf.toString("utf-8"));
 			const firstMessage = this.#parseFirstMessage(headBuf.toString("utf-8"));
 

@@ -104,6 +104,13 @@ function alreadyCommitted(message: AgentMessage, committed: AgentMessage[]): boo
 function restoreStrippedReplies(committed: AgentMessage[], delivered: readonly AgentMessage[]): AgentMessage[] {
 	let next = committed;
 	for (const message of delivered) {
+		if (
+			message.role !== "assistant" ||
+			!Array.isArray(message.content) ||
+			!message.content.some(block => block.type === "toolCall")
+		) {
+			continue;
+		}
 		const index = next.findIndex(entry => entry.entryId !== undefined && isStrippedCopyOf(entry, message));
 		const entry = next[index];
 		if (!entry) continue;
@@ -250,17 +257,25 @@ export function mergeFetchedTranscript(
 	current: AgentMessage[],
 ): AgentMessage[] {
 	const prefixIntact =
-		current.length >= before.length &&
-		before.every((message, index) => {
-			const currentMessage = current[index];
-			if (!currentMessage) return false;
-			return message.entryId || currentMessage.entryId
-				? message.entryId !== undefined && message.entryId === currentMessage.entryId
-				: message === currentMessage;
-		});
-	if (!prefixIntact) return restoreCommandOutput(fetched, current);
-	const fetchedIds = new Set(fetched.flatMap(message => (message.entryId ? [message.entryId] : [])));
-	const tail = current.slice(before.length).filter(message => message.entryId && !fetchedIds.has(message.entryId));
+		current === before ||
+		(current.length >= before.length &&
+			before.every((message, index) => {
+				const currentMessage = current[index];
+				if (!currentMessage) return false;
+				return message.entryId || currentMessage.entryId
+					? message.entryId !== undefined && message.entryId === currentMessage.entryId
+					: message === currentMessage;
+			}));
+	if (!prefixIntact || current.length === before.length) return restoreCommandOutput(fetched, current);
+	const fetchedIds = new Set<string>();
+	for (const message of fetched) {
+		if (message.entryId) fetchedIds.add(message.entryId);
+	}
+	const tail: AgentMessage[] = [];
+	for (let index = before.length; index < current.length; index++) {
+		const message = current[index];
+		if (message?.entryId && !fetchedIds.has(message.entryId)) tail.push(message);
+	}
 	return restoreCommandOutput(tail.length === 0 ? fetched : [...fetched, ...tail], current);
 }
 
@@ -338,7 +353,7 @@ export const createMessagesStore = () =>
 			)
 				return;
 			// Preserve wire order above; publish only once per presentation frame.
-			const appended = messages.slice(state.messages.length);
+			const appended = messages.length > state.messages.length ? messages.slice(state.messages.length) : undefined;
 			set({
 				messages,
 				liveMessages,
@@ -347,7 +362,7 @@ export const createMessagesStore = () =>
 				streamingThinking,
 				needsTranscriptSync,
 				...(messages !== state.messages ? { totalMessages: messages.length } : {}),
-				...(appended.length > 0 ? { lastAppended: appended } : {}),
+				...(appended ? { lastAppended: appended } : {}),
 			});
 		},
 		loadPage: page =>
@@ -384,33 +399,39 @@ export const createMessagesStore = () =>
 		reconcileFetched: transcript => {
 			const state = get();
 			const fetched = restoreStrippedReplies(transcript, state.liveMessages);
-			const committedByIdentity = new Map<string, AgentMessage[]>();
-			for (const message of fetched) {
-				const identity = messageIdentity(message);
-				if (!message.entryId || !identity) continue;
-				const matches = committedByIdentity.get(identity);
-				if (matches) matches.push(message);
-				else committedByIdentity.set(identity, [message]);
-			}
-			const liveMessages = state.liveMessages.filter(message => {
-				const identity = messageIdentity(message);
-				const matches = identity ? committedByIdentity.get(identity) : undefined;
-				const index = matches?.findIndex(entry => sameMessageContent(message, entry)) ?? -1;
-				if (index >= 0) {
-					matches?.splice(index, 1);
-					return false;
+			let liveMessages = state.liveMessages;
+			if (liveMessages.length > 0) {
+				const liveIdentities = new Set(liveMessages.map(messageIdentity));
+				const committedByIdentity = new Map<string, AgentMessage[]>();
+				for (const message of fetched) {
+					if (!message.entryId) continue;
+					const identity = messageIdentity(message);
+					if (!identity || !liveIdentities.has(identity)) continue;
+					const matches = committedByIdentity.get(identity);
+					if (matches) matches.push(message);
+					else committedByIdentity.set(identity, [message]);
 				}
-				return !optimisticUserWasCommitted(message, fetched);
-			});
+				const remaining = liveMessages.filter(message => {
+					const identity = messageIdentity(message);
+					const matches = identity ? committedByIdentity.get(identity) : undefined;
+					const index = matches?.findIndex(entry => sameMessageContent(message, entry)) ?? -1;
+					if (index >= 0) {
+						matches?.splice(index, 1);
+						return false;
+					}
+					return !optimisticUserWasCommitted(message, fetched);
+				});
+				if (remaining.length !== liveMessages.length) liveMessages = remaining;
+			}
 			const messagesUnchanged =
-				fetched.length === state.messages.length &&
-				fetched.every((message, index) => message === state.messages[index]);
-			if (messagesUnchanged && liveMessages.length === state.liveMessages.length && !state.needsTranscriptSync)
-				return;
+				fetched === state.messages ||
+				(fetched.length === state.messages.length &&
+					fetched.every((message, index) => message === state.messages[index]));
+			if (messagesUnchanged && liveMessages === state.liveMessages && !state.needsTranscriptSync) return;
 			set({
 				messages: fetched,
 				needsTranscriptSync: false,
-				liveMessages: liveMessages.length === state.liveMessages.length ? state.liveMessages : liveMessages,
+				liveMessages,
 				totalMessages: fetched.length,
 			});
 		},

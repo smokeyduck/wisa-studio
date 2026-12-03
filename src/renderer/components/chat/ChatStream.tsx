@@ -489,6 +489,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	);
 	const awaitingTranscript = status === "starting" && (tabHasHistory || readOnly !== null);
 	const activeTabId = useTabsStore(state => state.activeTabId);
+	// TanStack invalidates all row measurements when this callback changes.
+	const getItemKey = useCallback((index: number) => rowKeys[index] ?? index, [rowKeys]);
 
 	const virtualizer = useVirtualizer({
 		count: rows.length,
@@ -499,7 +501,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		// settle the actual tail. Restored reading positions still win.
 		initialOffset: () => restoreView?.scrollOffset ?? rows.reduce((size, row) => size + estimateRowSize(row), 0),
 		initialMeasurementsCache: restoreView?.measurements,
-		getItemKey: index => rowKeys[index] ?? index,
+		getItemKey,
 		// Prepend and restore have one explicit pixel-anchor owner below.
 		anchorTo: "start",
 		// Appends are followed by the explicit `pinned` effect below. Keeping the

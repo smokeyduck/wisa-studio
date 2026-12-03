@@ -199,13 +199,10 @@ CREATE INDEX IF NOT EXISTS runs_by_time ON runs (created_at DESC);`);
 
 	/** Every session file a run wrote, for keeping run sessions out of the sidebar. */
 	runSessionPaths(): Set<string> {
-		const paths = new Set<string>();
-		const rows = this.#db.prepare("SELECT data FROM runs").all() as { data: string }[];
-		for (const row of rows) {
-			const run = JSON.parse(row.data) as TaskRun;
-			if (run.sessionPath) paths.add(run.sessionPath);
-		}
-		return paths;
+		const rows = this.#db
+			.prepare("SELECT DISTINCT json_extract(data, '$.sessionPath') AS path FROM runs WHERE path <> ''")
+			.all() as { path: string }[];
+		return new Set(rows.map(row => row.path));
 	}
 }
 

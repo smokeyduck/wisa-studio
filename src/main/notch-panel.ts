@@ -138,7 +138,11 @@ export function createNotchPanel(options: {
 	}
 	function reconcile(): void {
 		if (disposed) return;
-		const displays = settings.displays === "primary" ? [screen.getPrimaryDisplay()] : screen.getAllDisplays();
+		const displays = !settings.enabled
+			? []
+			: settings.displays === "primary"
+				? [screen.getPrimaryDisplay()]
+				: screen.getAllDisplays();
 		for (const [id, entry] of windows)
 			if (!displays.some(display => display.id === id)) {
 				windows.delete(id);

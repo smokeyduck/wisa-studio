@@ -44,30 +44,35 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
 	const segment = useMemo(createStreamingMarkdownSegmenter, []);
 	const segments = useMemo(() => segment(text), [segment, text]);
 	const tail = useMemo(() => presentStreamingTail(segments.tail), [segments.tail]);
+	const blocks = useMemo(
+		() =>
+			segments.blocks.map(block => (
+				<div className="omp-streaming-block" key={block.end}>
+					<MarkdownRenderer content={block.content} />
+				</div>
+			)),
+		[segments.blocks],
+	);
 	const rootRef = useRef<HTMLDivElement>(null);
+	const caretRef = useRef<Element | null>(null);
 
 	// The caret rides the end of the last rendered line, inside whatever block
 	// (paragraph, list item, table cell, code) is growing.
 	useLayoutEffect(() => {
 		tailLength.current = segments.tail.length;
 		const root = rootRef.current;
-		if (!root) return;
-		const target = lastTextElement(root);
-		for (const marked of root.querySelectorAll("[data-omp-caret]")) {
-			if (marked !== target) marked.removeAttribute("data-omp-caret");
-		}
+		const target = root ? lastTextElement(root) : null;
+		if (target === caretRef.current) return;
+		caretRef.current?.removeAttribute("data-omp-caret");
 		target?.setAttribute("data-omp-caret", "");
-	});
+		caretRef.current = target;
+	}, [segments]);
 
 	if (!content) return null;
 
 	return (
 		<div className="omp-streaming" ref={rootRef}>
-			{segments.blocks.map(block => (
-				<div className="omp-streaming-block" key={block.end}>
-					<MarkdownRenderer content={block.content} />
-				</div>
-			))}
+			{blocks}
 			<div className="omp-streaming-tail">
 				{tail.markdown && <MarkdownRenderer content={tail.markdown} streaming />}
 				{tail.plain && <div className="omp-streaming-plain">{tail.plain}</div>}

@@ -159,8 +159,8 @@ export interface IpcDeps {
 	logWatcher: LogWatcher;
 	memoryWatcher: MemoryWatcher;
 	customThemesWatcher: CustomThemesWatcher;
-	/** Message-level session search; null when its database could not be opened. */
-	conversationIndex: ConversationIndex | null;
+	/** Open message-level search on first use, not on the startup path. */
+	getConversationIndex: () => ConversationIndex | null;
 	windowManager: WindowManager;
 	benchmarkBinaryPath: string | null;
 	benchmarkEnv: () => Promise<NodeJS.ProcessEnv>;
@@ -768,7 +768,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		broadcast(windowManager, IPC_EVENTS.SESSIONS_CHANGED, undefined);
 	};
 
-	// Log lines (batched by LogWatcher)
 	memoryWatcher.onChange = change => {
 		broadcast(windowManager, IPC_EVENTS.MEMORY_CHANGED, change);
 	};
@@ -812,8 +811,8 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		},
 	);
 
-	logWatcher.onLines = lines => {
-		broadcast(windowManager, IPC_EVENTS.LOG_LINE, { lines, nextSequence: logWatcher.getSnapshot().nextSequence });
+	logWatcher.onLines = (lines, nextSequence) => {
+		broadcast(windowManager, IPC_EVENTS.LOG_LINE, { lines, nextSequence });
 	};
 
 	// ========================================================================
@@ -1183,7 +1182,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	ipcMain.handle(
 		IPC_COMMANDS.CONVERSATIONS_SEARCH,
 		async (_event, payload: IpcConversationSearchPayload): Promise<ConversationSearchResponse> => {
-			const index = deps.conversationIndex;
+			const index = deps.getConversationIndex();
 			if (!index) return { results: [], indexed: 0, indexing: null, unavailable: true };
 			const query = typeof payload?.query === "string" ? payload.query.slice(0, 200) : "";
 			const cwd = typeof payload?.cwd === "string" && payload.cwd ? payload.cwd : null;

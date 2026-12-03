@@ -134,6 +134,37 @@ describe("useSessionList silent refresh", () => {
 		expect(probeText('[data-testid="count"]')).toBe("2");
 	});
 
+	it("serves both views with one read per update and keeps the remaining view live", async () => {
+		listResult = [session("/s/one.jsonl")];
+		const omp = installMockOmp();
+		container = document.createElement("div") as never;
+		document.body.appendChild(container as never);
+		root = createRoot(container as unknown as Element);
+		await act(async () => {
+			root.render(
+				<div>
+					<Probe />
+					<Probe key="second" />
+				</div>,
+			);
+		});
+		expect(omp.sessions.list).toHaveBeenCalledTimes(1);
+		expect([...document.querySelectorAll('[data-testid="count"]')].map(node => node.textContent)).toEqual(["1", "1"]);
+
+		await act(async () => {
+			root.render(
+				<div>
+					<Probe />
+				</div>,
+			);
+		});
+		listResult = [...listResult, session("/s/two.jsonl")];
+		onSessionsChanged?.();
+		await flush(400);
+		expect(omp.sessions.list).toHaveBeenCalledTimes(2);
+		expect(probeText('[data-testid="count"]')).toBe("2");
+	});
+
 	it("reports a failed read as an error, not as an empty session list", async () => {
 		listResult = [session("/s/one.jsonl")];
 		const omp = installMockOmp();

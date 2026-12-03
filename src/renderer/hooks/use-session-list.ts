@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useSyncExternalStore } from "react";
 import type { SessionInfo } from "../../shared/ipc-types";
 import { describeError } from "../lib/errors";
 
@@ -12,89 +12,86 @@ interface SessionListResult {
 	renameSession: (path: string, name: string) => Promise<void>;
 }
 
-/**
- * Fetches and subscribes to session list changes.
- *
- * Layering that keeps the sidebar calm (the "twitch/ghosting" fix):
- * - The loading state shows ONLY on the initial load.
- * - SessionIndex watcher events fire per session-file append (constantly
- *   while agents stream), so event-driven refreshes are DEBOUNCED (trailing
- *   350ms) and update silently — NO animation on background churn. Animating
- *   every append was what stacked old/new snapshots into ghost text.
- * - User-initiated deletion removes the row locally before the debounced
- *   background refresh reconciles authoritatively.
- * - Only the newest read may land. A read of many sessions can take longer than
- *   the one started after it; letting it land last put an older list back, so
- *   sessions created in between stayed missing until something refreshed again.
- */
-export function useSessionList(scope: "local" | "global" = "local"): SessionListResult {
-	const [sessions, setSessions] = useState<SessionInfo[]>([]);
-	const [isLoading, setIsLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
-	const firstLoadDone = useRef(false);
-	const debounceTimer = useRef<number | undefined>(undefined);
-	const latestRead = useRef(0);
+type SessionListSnapshot = Pick<SessionListResult, "sessions" | "isLoading" | "error">;
+const emptySnapshot: SessionListSnapshot = { sessions: [], isLoading: true, error: null };
 
-	const refresh = useCallback(
-		(showSpinner = false) => {
-			if (showSpinner && !firstLoadDone.current) setIsLoading(true);
-			setError(null);
-			const read = ++latestRead.current;
-			window.omp.sessions
-				.list(scope)
-				.then(list => {
-					if (read !== latestRead.current) return;
-					firstLoadDone.current = true;
-					setIsLoading(false);
-					// Silent swap: stable React keys keep rows in place; only content
-					// (titles, timestamps, counts) updates — no snapshot animation.
-					setSessions(list);
-				})
-				.catch(cause => {
-					if (read !== latestRead.current) return;
-					// A read that never answered is not a read that found nothing — the
-					// sidebar would otherwise claim "no sessions yet" for a failure.
-					setError(describeError(cause));
-					setIsLoading(false);
+/** One scan and one watcher subscription per scope in each renderer, not per consumer. */
+function createSessionList(scope: "local" | "global") {
+	let snapshot = emptySnapshot;
+	let firstLoadDone = false;
+	let latestRead = 0;
+	let debounceTimer: number | undefined;
+	let unsubscribe: (() => void) | undefined;
+	const listeners = new Set<() => void>();
+	const publish = (next: SessionListSnapshot) => {
+		snapshot = next;
+		for (const listener of listeners) listener();
+	};
+	const refresh = (showSpinner = false) => {
+		window.clearTimeout(debounceTimer);
+		const isLoading = snapshot.isLoading || (showSpinner && !firstLoadDone);
+		if (snapshot.error !== null || isLoading !== snapshot.isLoading) {
+			publish({ ...snapshot, error: null, isLoading });
+		}
+		const read = ++latestRead;
+		void window.omp.sessions.list(scope).then(
+			sessions => {
+				if (read !== latestRead) return;
+				firstLoadDone = true;
+				publish({ sessions, isLoading: false, error: null });
+			},
+			cause => {
+				if (read !== latestRead) return;
+				// An unreadable list is not an empty list.
+				publish({ ...snapshot, isLoading: false, error: describeError(cause) });
+			},
+		);
+	};
+	return {
+		getSnapshot: () => snapshot,
+		subscribe(listener: () => void) {
+			listeners.add(listener);
+			if (listeners.size === 1) {
+				unsubscribe = window.omp.events.onSessionsChanged(() => {
+					window.clearTimeout(debounceTimer);
+					debounceTimer = window.setTimeout(refresh, 350);
 				});
+				refresh(true);
+			}
+			return () => {
+				listeners.delete(listener);
+				if (listeners.size !== 0) return;
+				unsubscribe?.();
+				unsubscribe = undefined;
+				window.clearTimeout(debounceTimer);
+				latestRead++;
+				firstLoadDone = false;
+				snapshot = emptySnapshot;
+			};
 		},
-		[scope],
-	);
-
-	useEffect(() => {
-		refresh(true);
-		const unsubscribe = window.omp.events.onSessionsChanged(() => {
-			// Coalesce the per-append storm: trailing debounce, one refresh max
-			// every 350ms while sessions stream.
-			window.clearTimeout(debounceTimer.current);
-			debounceTimer.current = window.setTimeout(() => refresh(), 350);
-		});
-		return () => {
-			window.clearTimeout(debounceTimer.current);
-			unsubscribe();
-		};
-	}, [refresh]);
-
-	const deleteSession = useCallback(
-		async (path: string) => {
+		refresh,
+		async deleteSession(path: string) {
 			await window.omp.sessions.delete(path);
-			// Remove the row immediately, then let the debounced background refresh
-			// reconcile authoritatively.
-			setSessions(current => current.filter(session => session.path !== path));
+			if (listeners.size === 0) return;
+			publish({ ...snapshot, sessions: snapshot.sessions.filter(session => session.path !== path) });
 			refresh();
 		},
-		[refresh],
-	);
-	const renameSession = useCallback(
-		async (path: string, name: string) => {
+		async renameSession(path: string, name: string) {
 			await window.omp.sessions.rename(path, name);
-			setSessions(current =>
-				current.map(session => (session.path === path ? { ...session, title: name } : session)),
+			if (listeners.size === 0) return;
+			const sessions = snapshot.sessions.map(session =>
+				session.path === path ? { ...session, title: name } : session,
 			);
+			publish({ ...snapshot, sessions });
 			refresh();
 		},
-		[refresh],
-	);
+	};
+}
 
-	return { sessions, isLoading, error, refresh, deleteSession, renameSession };
+const sessionLists = { local: createSessionList("local"), global: createSessionList("global") };
+
+export function useSessionList(scope: "local" | "global" = "local"): SessionListResult {
+	const { subscribe, getSnapshot, refresh, deleteSession, renameSession } = sessionLists[scope];
+	const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+	return { ...snapshot, refresh, deleteSession, renameSession };
 }

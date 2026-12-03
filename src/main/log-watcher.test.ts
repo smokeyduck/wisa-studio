@@ -10,8 +10,8 @@ test("opening logs later replays complete lines once, including split appends", 
 	const file = path.join(directory, "omp.test.log");
 	await fs.writeFile(file, "previous run\n");
 	const watcher = new LogWatcher(directory);
-	const batches: string[] = [];
-	watcher.onLines = lines => batches.push(...lines);
+	const batches: ReturnType<LogWatcher["getSnapshot"]>[] = [];
+	watcher.onLines = (lines, nextSequence) => batches.push({ lines, nextSequence });
 	try {
 		await watcher.start();
 		await fs.appendFile(file, "[info] split");
@@ -19,8 +19,8 @@ test("opening logs later replays complete lines once, including split appends", 
 		expect(watcher.getBuffer()).toEqual([]);
 		await fs.appendFile(file, " message\n[error] failed\n");
 		await expect.poll(() => watcher.getBuffer()).toEqual(["[info] split message", "[error] failed"]);
-		await expect.poll(() => batches).toEqual(watcher.getBuffer());
-		expect(watcher.getSnapshot()).toEqual({ lines: batches, nextSequence: 2 });
+		await expect.poll(() => batches).toEqual([watcher.getSnapshot()]);
+		expect(watcher.getSnapshot()).toEqual({ lines: ["[info] split message", "[error] failed"], nextSequence: 2 });
 	} finally {
 		watcher.stop();
 		await fs.rm(directory, { recursive: true, force: true });

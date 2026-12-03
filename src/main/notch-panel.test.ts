@@ -7,6 +7,8 @@ import { createNotchPanel } from "./notch-panel";
 const mocks = vi.hoisted(() => ({
 	listeners: new Map<string, (...args: unknown[]) => void>(),
 	send: vi.fn(),
+	destroy: vi.fn(),
+	loadFile: vi.fn().mockResolvedValue(undefined),
 	frame: {},
 }));
 vi.mock("electron", () => ({
@@ -21,8 +23,8 @@ vi.mock("electron", () => ({
 		isDestroyed = () => false;
 		showInactive = vi.fn();
 		hide = vi.fn();
-		destroy = vi.fn();
-		loadFile = vi.fn().mockResolvedValue(undefined);
+		destroy = mocks.destroy;
+		loadFile = mocks.loadFile;
 	},
 	ipcMain: {
 		on: (name: string, callback: (...args: unknown[]) => void) => mocks.listeners.set(name, callback),
@@ -42,9 +44,9 @@ afterEach(() => {
 	panel = undefined;
 	vi.clearAllMocks();
 });
-function setup() {
+function setup(enabled = true) {
 	panel = createNotchPanel({
-		settings: { ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled: true, sounds: false },
+		settings: { ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled, sounds: false },
 		labels: {},
 		onOpen: vi.fn(),
 		onDisable: vi.fn(),
@@ -59,6 +61,20 @@ function snapshot(session: string, status: string, fields: Record<string, unknow
 }
 
 describe("portable Notch session lifecycle", () => {
+	it("does not load a renderer while disabled and restores the panel when enabled again", () => {
+		const runtime = setup(false);
+		expect(mocks.loadFile).not.toHaveBeenCalled();
+		runtime.configure({ ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled: true });
+		snapshot("running", "working");
+		expect(mocks.loadFile).toHaveBeenCalledTimes(1);
+		expect(state().sessions.map(session => session.id)).toEqual(["running"]);
+		runtime.configure({ ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled: false });
+		expect(mocks.destroy).toHaveBeenCalledTimes(1);
+		runtime.configure({ ...DEFAULT_AGENT_NOTCH_SETTINGS, enabled: true });
+		expect(mocks.loadFile).toHaveBeenCalledTimes(2);
+		expect(state().sessions).toEqual([]);
+	});
+
 	it("distinguishes idle, completed and failed, with attention before running sessions", () => {
 		setup();
 		snapshot("idle", "idle");

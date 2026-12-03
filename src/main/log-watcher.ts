@@ -44,7 +44,7 @@ export class LogWatcher {
 	#dirWatcher: FSWatcher | null = null;
 	#running = false;
 
-	onLines: ((lines: string[]) => void) | null = null;
+	onLines: ((lines: string[], nextSequence: number) => void) | null = null;
 
 	constructor(logsDir?: string) {
 		this.#logsDir = logsDir ?? join(agentDir(), "..", "logs");
@@ -235,6 +235,6 @@ export class LogWatcher {
 		if (this.#pending.length === 0) return;
 		const batch = this.#pending;
 		this.#pending = [];
-		this.onLines?.(batch);
+		this.onLines?.(batch, this.#sequence);
 	}
 }
