@@ -73,6 +73,25 @@ describe("live speech queue", () => {
 		expect(synthesizeSpeech).not.toHaveBeenCalled();
 	});
 
+	it("reads Vietnamese prose and link labels without spelling out Markdown, code, or URLs", async () => {
+		dictated("en");
+		message("```ts\nthrow new Error('Secret');\n```");
+		message("## Đã kiểm tra\n\n- **Mọi thứ ổn.** Xem [kết quả](https://example.test/path).\n\n`a/b.ts`");
+		await vi.waitFor(() =>
+			expect(speak).toHaveBeenCalledExactlyOnceWith("Đã kiểm tra. Mọi thứ ổn. Xem kết quả.", "vi", "auto"),
+		);
+		expect(synthesizeSpeech).not.toHaveBeenCalled();
+	});
+
+	it("uses a Japanese voice for a Japanese reply even when the user dictated in English", async () => {
+		dictated("en");
+		message("**アプリケーションの準備ができました。**");
+		await vi.waitFor(() =>
+			expect(speak).toHaveBeenCalledExactlyOnceWith("アプリケーションの準備ができました。", "ja", undefined),
+		);
+		expect(synthesizeSpeech).not.toHaveBeenCalled();
+	});
+
 	it("preserves assistant and tool result order while local playback is busy", async () => {
 		useSettingsStore.setState({ speechMode: "all" });
 		const first = Promise.withResolvers<{ ok: boolean }>();

@@ -4144,7 +4144,7 @@ export const ko: Record<string, string> = {
 	"voice.viVoice.label": "베트남어 읽어주기 음성",
 	"voice.viVoice.description":
 		"이 기기에서 재생됩니다. VAIS-1000은 처음 사용할 때 모델을 다운로드해야 할 수 있습니다.",
-	"voice.viVoice.auto": "자동(VAIS-1000 우선)",
+	"voice.viVoice.auto": "자동",
 	"voice.viVoice.vais1000": "북부 베트남어(VAIS-1000)",
 	"voice.viVoice.system": "설치된 시스템 음성",
 	"voice.viVoice.preview": "음성 미리 듣기",

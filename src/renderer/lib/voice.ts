@@ -13,6 +13,7 @@ import { useTabsStore } from "../stores/tabs";
 import { toast } from "../stores/toast";
 import { translate } from "./i18n";
 import { messageText } from "./messages";
+import { speechProse } from "./speech-prose";
 import { focusedTabRpc, type TabRpc } from "./tab-rpc";
 
 interface Utterance {
@@ -74,12 +75,7 @@ async function drain(active: Playback): Promise<void> {
 		const next = active.queue.shift();
 		if (!next) break;
 		const { text, rpc } = next;
-		const language =
-			next.voice !== undefined
-				? "vi"
-				: next.dictationLanguage && next.dictationLanguage !== "en" && next.dictationLanguage !== "vi"
-					? next.dictationLanguage
-					: detectSpeechLanguage(text);
+		const language = next.voice !== undefined ? "vi" : detectSpeechLanguage(text, next.dictationLanguage);
 		try {
 			if (language === "en" && rpc && (await speakLocally(rpc, text, next.speed ?? 1, signal))) continue;
 			if (signal.aborted) break;
@@ -191,10 +187,11 @@ export function handleVoiceEvent(tabId: string, event: AgentSessionEvent): void 
 			return;
 		}
 		if (!speechEnabled || run.muted || (message.role !== "assistant" && message.role !== "toolResult")) return;
-		const text = messageText(message);
+		if (message.role === "toolResult" && run.mode !== "all") return;
+		const text = speechProse(messageText(message));
 		if (!text) return;
-		if (run.mode === "yield" && message.role === "assistant") run.last = text;
-		if (run.mode === "all" || (run.mode === "assistant" && message.role === "assistant")) {
+		if (run.mode === "yield") run.last = text;
+		else {
 			enqueue(tabId, { text, rpc: focusedTabRpc(), speed: speechSpeed, dictationLanguage: run.language });
 		}
 	} else if (event.type === "agent_end" && event.isTerminal !== false) {

@@ -1,19 +1,9 @@
-/**
- * Which language a spoken reply is in — the sidecar's local TTS (Phonon 31M) is
- * English-only, so anything else has to go through the OS voice instead.
- *
- * Detection reads the TEXT, never the UI language: a Vietnamese-language app is
- * often answered in English, and reading English with Vietnamese phonetics is
- * worse than the other way round. Look for Vietnamese characters, short phrases, or
- * several unaccented Vietnamese words.
- *
- * - letters only Vietnamese uses (ă â đ ơ ư and the toned vowels), which survive
- *   copy/paste from any source;
- * - several unaccented Vietnamese function words, for replies typed or generated
- *   without diacritics — the way many Vietnamese users write.
- */
+import type { Language } from "./languages";
+
+/** Vietnamese evidence in Latin-script text. Interface language is not evidence. */
 const VIETNAMESE_ONLY = /[ăâđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/u;
 const VIETNAMESE_PHRASE = /(?:^|[^\p{L}])(?:xin ch[aà]o|ch[aà]o b[aạ]n)(?!\p{L})/u;
+const VIETNAMESE_TONED_WORD = /(?:^|[^\p{L}])(?:có|còn|gì|làm|lời|nói|rồi|vào)(?!\p{L})/u;
 
 export type VietnameseVoice = "auto" | "vais1000" | "system";
 export const VIETNAMESE_VOICE_PREF = "vietnameseVoice";
@@ -53,7 +43,13 @@ const VIETNAMESE_WORD_MIN = 2;
 /** Whether `text` reads as Vietnamese. */
 export function looksVietnamese(text: string): boolean {
 	const normalized = text.normalize("NFC").toLowerCase();
-	if (VIETNAMESE_ONLY.test(normalized) || VIETNAMESE_PHRASE.test(normalized)) return true;
+	if (
+		VIETNAMESE_ONLY.test(normalized) ||
+		VIETNAMESE_PHRASE.test(normalized) ||
+		VIETNAMESE_TONED_WORD.test(normalized)
+	) {
+		return true;
+	}
 	let hits = 0;
 	for (const word of normalized.split(/[^a-z]+/)) {
 		if (VIETNAMESE_WORDS[word] !== true) continue;
@@ -63,7 +59,13 @@ export function looksVietnamese(text: string): boolean {
 	return false;
 }
 
-/** Select a voice from the message, not from the interface locale. */
-export function detectSpeechLanguage(text: string): "en" | "vi" {
-	return looksVietnamese(text) ? "vi" : "en";
+/** Detect distinctive scripts; for ambiguous Latin text retain the dictated Latin language. */
+export function detectSpeechLanguage(text: string, dictated: Language = "en"): Language {
+	if (/\p{Script=Hiragana}|\p{Script=Katakana}/u.test(text)) return "ja";
+	if (/\p{Script=Hangul}/u.test(text)) return "ko";
+	if (/\p{Script=Thai}/u.test(text)) return "th";
+	if (/\p{Script=Cyrillic}/u.test(text)) return "ru";
+	if (looksVietnamese(text)) return "vi";
+	if (/\p{Script=Han}/u.test(text)) return dictated === "ja" ? "ja" : "zh";
+	return dictated === "fr" || dictated === "de" || dictated === "es" ? dictated : "en";
 }

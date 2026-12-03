@@ -38,6 +38,15 @@ describe("detectSpeechLanguage", () => {
 		expect(detectSpeechLanguage("toi khong biet cach lam")).toBe("vi");
 		expect(detectSpeechLanguage("Xin chào")).toBe("vi");
 		expect(detectSpeechLanguage("XIN CHA\u0300O")).toBe("vi");
+		expect(detectSpeechLanguage("Làm xong.")).toBe("vi");
+		expect(detectSpeechLanguage("The build passed.", "vi")).toBe("en");
+	});
+
+	it("routes Japanese replies independently of the dictation language", () => {
+		expect(detectSpeechLanguage("テストが終わりました。", "vi")).toBe("ja");
+		expect(detectSpeechLanguage("結果確認", "ja")).toBe("ja");
+		expect(detectSpeechLanguage("The build passed.", "ja")).toBe("en");
+		expect(detectSpeechLanguage("Đã xong.", "ja")).toBe("vi");
 	});
 
 	it("treats language-free text as English", () => {

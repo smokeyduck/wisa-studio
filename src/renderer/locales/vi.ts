@@ -4142,7 +4142,7 @@ export const vi: Record<string, string> = {
 		"Máy chưa cài giọng đọc cục bộ cho {language}. Hãy cài trong cài đặt hệ thống hoặc chọn giọng tương thích.",
 	"voice.viVoice.label": "Giọng đọc tiếng Việt",
 	"voice.viVoice.description": "Phát giọng đọc ngay trên thiết bị. Có thể cần tải mô hình VAIS-1000 một lần.",
-	"voice.viVoice.auto": "Tự động (ưu tiên VAIS-1000)",
+	"voice.viVoice.auto": "Tự động",
 	"voice.viVoice.vais1000": "Giọng Bắc (VAIS-1000)",
 	"voice.viVoice.system": "Giọng đã cài trên hệ thống",
 	"voice.viVoice.preview": "Nghe thử",

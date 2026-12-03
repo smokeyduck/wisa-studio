@@ -1,5 +1,5 @@
 /** Local speech playback for languages outside the sidecar voice's coverage. */
-import { execFile, type ExecFileOptions } from "node:child_process";
+import { type ExecFileOptions, execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import path from "node:path";
@@ -21,14 +21,12 @@ const ESPEAK_VOICES: Record<string, string> = {
 
 /**
  * The macOS `say` voice for `language`, from the `say -v '?'` listing
- * (`Name  en_US  # comment`). Never substitute a voice in another language.
+ * (`Name  en_US  # comment`). Long names may leave only one space before the locale.
  */
 export function sayVoiceFor(listing: string, language: string): string | null {
 	for (const line of listing.split("\n")) {
-		const columns = line.split(/\s{2,}/);
-		const [name, locale] = columns;
-		if (!name || !locale) continue;
-		if (locale.split(/[_-]/)[0]?.toLowerCase() === language) return name.trim();
+		const match = /^\s*(.+?)\s+([a-z]{2,3})(?:[_-][a-z0-9]+)+\s+#/i.exec(line);
+		if (match?.[2].toLowerCase() === language) return match[1];
 	}
 	return null;
 }
@@ -59,6 +57,16 @@ export async function speakWithOsVoice(
 	const trimmed = text.trim();
 	if (!trimmed) return;
 	signal?.throwIfAborted();
+	const options = { timeout: 120_000, maxBuffer: 1024 * 1024, signal, windowsHide: true } as const;
+	const mac = process.platform === "darwin";
+	// An installed voice plays immediately, without preparing a second engine and model.
+	if (mac && (language !== "vi" || preference !== "vais1000")) {
+		const voice = sayVoiceFor(await listSayVoices(signal), language);
+		if (voice) {
+			await runWithStdin("say", ["-v", voice], trimmed, options);
+			return;
+		}
+	}
 	if (language === "vi" && preference !== "system") {
 		const file = path.join(app.getPath("temp"), `wisa-speech-${randomUUID()}.wav`);
 		try {
@@ -71,13 +79,7 @@ export async function speakWithOsVoice(
 		}
 		if (preference === "vais1000") throw new Error("The VAIS-1000 voice is unavailable on this device.");
 	}
-	const options = { timeout: 120_000, maxBuffer: 1024 * 1024, signal, windowsHide: true } as const;
-	if (process.platform === "darwin") {
-		const voice = sayVoiceFor(await listSayVoices(signal), language);
-		if (!voice) throw new MissingSpeechVoice(language);
-		await runWithStdin("say", ["-v", voice], trimmed, options);
-		return;
-	}
+	if (mac) throw new MissingSpeechVoice(language);
 	if (process.platform === "win32") {
 		try {
 			await runWithStdin("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", SAPI_SCRIPT], trimmed, {
@@ -136,12 +138,7 @@ async function listSayVoices(signal?: AbortSignal): Promise<string> {
 }
 
 /** Run a command that reads the utterance from stdin (never from argv). */
-function runWithStdin(
-	file: string,
-	args: string[],
-	input: string,
-	options: ExecFileOptions,
-): Promise<void> {
+function runWithStdin(file: string, args: string[], input: string, options: ExecFileOptions): Promise<void> {
 	const { promise, resolve, reject } = Promise.withResolvers<void>();
 	const child = execFile(file, args, options, error => (error ? reject(error) : resolve()));
 	child.stdin?.on("error", () => undefined);

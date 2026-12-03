@@ -4186,7 +4186,7 @@ export const ja: Record<string, string> = {
 	"voice.viVoice.label": "ベトナム語の読み上げ音声",
 	"voice.viVoice.description":
 		"音声はこのデバイスで再生されます。VAIS-1000は初回にモデルのダウンロードが必要な場合があります。",
-	"voice.viVoice.auto": "自動（VAIS-1000を優先）",
+	"voice.viVoice.auto": "自動",
 	"voice.viVoice.vais1000": "ベトナム北部の音声（VAIS-1000）",
 	"voice.viVoice.system": "インストール済みのシステム音声",
 	"voice.viVoice.preview": "音声を試聴",

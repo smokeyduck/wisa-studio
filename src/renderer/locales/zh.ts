@@ -4209,7 +4209,7 @@ export const zh: Record<string, string> = {
 	"voice.speak.missingVoice": "此设备尚未安装 {language} 的本地语音。请在系统设置中安装，或选择兼容的语音。",
 	"voice.viVoice.label": "越南语朗读语音",
 	"voice.viVoice.description": "朗读在此设备上运行。VAIS-1000 模型可能需要下载一次。",
-	"voice.viVoice.auto": "自动（优先使用 VAIS-1000）",
+	"voice.viVoice.auto": "自动",
 	"voice.viVoice.vais1000": "越南北部口音（VAIS-1000）",
 	"voice.viVoice.system": "已安装的系统语音",
 	"voice.viVoice.preview": "试听语音",

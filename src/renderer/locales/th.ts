@@ -4201,7 +4201,7 @@ export const th: Record<string, string> = {
 	"voice.speak.missingVoice": "ไม่มีเสียงท้องถิ่นสำหรับ {language} โปรดติดตั้งในหน้าการตั้งค่าระบบหรือเลือกเสียงที่รองรับ",
 	"voice.viVoice.label": "เสียงอ่านภาษาเวียดนาม",
 	"voice.viVoice.description": "อ่านออกเสียงบนอุปกรณ์นี้ โมเดล VAIS-1000 อาจต้องดาวน์โหลดครั้งแรก",
-	"voice.viVoice.auto": "อัตโนมัติ (ใช้ VAIS-1000 ก่อน)",
+	"voice.viVoice.auto": "อัตโนมัติ",
 	"voice.viVoice.vais1000": "เสียงเวียดนามสำเนียงเหนือ (VAIS-1000)",
 	"voice.viVoice.system": "เสียงระบบที่ติดตั้งไว้",
 	"voice.viVoice.preview": "ลองฟังเสียง",

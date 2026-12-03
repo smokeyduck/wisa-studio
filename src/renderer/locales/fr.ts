@@ -4287,7 +4287,7 @@ export const fr: Record<string, string> = {
 	"voice.viVoice.label": "Voix de lecture en vietnamien",
 	"voice.viVoice.description":
 		"La lecture s’effectue sur cet appareil. VAIS-1000 peut nécessiter un téléchargement initial du modèle.",
-	"voice.viVoice.auto": "Automatique (VAIS-1000 en priorité)",
+	"voice.viVoice.auto": "Automatique",
 	"voice.viVoice.vais1000": "Vietnamien du Nord (VAIS-1000)",
 	"voice.viVoice.system": "Voix système installée",
 	"voice.viVoice.preview": "Écouter un aperçu de la voix",

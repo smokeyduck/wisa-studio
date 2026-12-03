@@ -1,13 +1,9 @@
-/**
- * The engine order is the fix: `espeak-ng` is the only voice a bare Linux
- * install has, and it is the formant synthesizer that made the reply sound
- * robotic. Piper (neural) must be tried first, and the platform engine only
- * when it has nothing for the language — so the order is asserted, not the
- * presence of both.
- */
+/** Match an installed voice without using a voice for a different language. */
 import { describe, expect, it, vi } from "vitest";
 
-const synthesizeWithPiper = vi.fn(async (_text: string, _language: string, _file: string, _signal?: AbortSignal) => false);
+const synthesizeWithPiper = vi.fn(
+	async (_text: string, _language: string, _file: string, _signal?: AbortSignal) => false,
+);
 const execFile = vi.fn();
 
 vi.mock("electron", () => ({
@@ -49,13 +45,18 @@ function succeed(): void {
 }
 
 describe("speakWithOsVoice", () => {
-	it("speaks through Piper when it has a voice, without touching the platform engine", async () => {
+	it("uses Piper instead of the system voice when VAIS-1000 is selected explicitly", async () => {
 		synthesizeWithPiper.mockResolvedValueOnce(true);
 		succeed();
 
-		await speakWithOsVoice("Xin chào, tôi là trợ lý của bạn.", "vi");
+		await speakWithOsVoice("Xin chào, tôi là trợ lý của bạn.", "vi", "vais1000");
 
-		expect(synthesizeWithPiper).toHaveBeenCalledWith("Xin chào, tôi là trợ lý của bạn.", "vi", expect.stringMatching(/\.wav$/), undefined);
+		expect(synthesizeWithPiper).toHaveBeenCalledWith(
+			"Xin chào, tôi là trợ lý của bạn.",
+			"vi",
+			expect.stringMatching(/\.wav$/),
+			undefined,
+		);
 		const [, args] = execFile.mock.calls.at(-1) ?? [];
 		expect(args).not.toContain("--stdin");
 		expect(args).not.toContain("-v");
@@ -77,15 +78,20 @@ describe("speakWithOsVoice", () => {
 		}
 	});
 
-	it("falls back to say on macOS, with the language's own voice", async () => {
+	it("uses macOS's installed Vietnamese voice in Automatic mode, even with a long localized name", async () => {
 		const platform = Object.getOwnPropertyDescriptor(process, "platform");
 		Object.defineProperty(process, "platform", { value: "darwin", configurable: true });
 		try {
-			synthesizeWithPiper.mockResolvedValueOnce(false);
+			synthesizeWithPiper.mockClear();
 			execFile.mockImplementation(
 				(file: string, _args: string[], _options: unknown, callback: (e: Error | null, out?: unknown) => void) => {
 					// `say -v ?` lists voices; `say` itself just speaks.
-					callback(null, file === "say" ? "Linh                vi_VN    # Vietnamese" : undefined);
+					callback(
+						null,
+						file === "say"
+							? "Samantha            en_US    # Hello\nLinh (Tiếng Việt (Việt Nam)) vi_VN    # Xin chào!"
+							: undefined,
+					);
 					return { stdin: { on: () => undefined, end: () => undefined } };
 				},
 			);
@@ -96,7 +102,8 @@ describe("speakWithOsVoice", () => {
 			const sayCall = execFile.mock.calls.find(
 				call => call[0] === "say" && call[1]?.[0] === "-v" && call[1][1] !== "?",
 			);
-			expect(sayCall?.[1]).toEqual(["-v", "Linh"]);
+			expect(sayCall?.[1]).toEqual(["-v", "Linh (Tiếng Việt (Việt Nam))"]);
+			expect(synthesizeWithPiper).not.toHaveBeenCalled();
 		} finally {
 			if (platform) Object.defineProperty(process, "platform", platform);
 		}

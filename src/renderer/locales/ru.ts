@@ -4184,7 +4184,7 @@ export const ru: Record<string, string> = {
 	"voice.viVoice.label": "Голос для чтения на вьетнамском",
 	"voice.viVoice.description":
 		"Озвучивание работает на этом устройстве. Модель VAIS-1000 может потребовать однократной загрузки.",
-	"voice.viVoice.auto": "Автоматически (сначала VAIS-1000)",
+	"voice.viVoice.auto": "Автоматически",
 	"voice.viVoice.vais1000": "Северный вьетнамский (VAIS-1000)",
 	"voice.viVoice.system": "Установленный системный голос",
 	"voice.viVoice.preview": "Прослушать голос",

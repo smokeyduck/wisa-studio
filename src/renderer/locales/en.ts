@@ -4338,7 +4338,7 @@ export const en: Record<string, string> = {
 		"No installed local voice for {language}. Install one in your system settings or choose a compatible voice.",
 	"voice.viVoice.label": "Vietnamese read-aloud voice",
 	"voice.viVoice.description": "Playback runs on this device. VAIS-1000 may need a one-time model download.",
-	"voice.viVoice.auto": "Automatic (VAIS-1000 first)",
+	"voice.viVoice.auto": "Automatic",
 	"voice.viVoice.vais1000": "Northern Vietnamese (VAIS-1000)",
 	"voice.viVoice.system": "Installed system voice",
 	"voice.viVoice.preview": "Preview voice",
