@@ -5,7 +5,7 @@ import {
 	DictationSession,
 	type DictationView,
 	insertDictated,
-	openBrowserMic,
+	openDictationMic,
 	trimBeforeCaret,
 } from "../../lib/dictation";
 import { useLang, useT } from "../../lib/i18n";
@@ -120,7 +120,7 @@ export function useDictation(options: {
 					window.omp.events.onTabDictationFrame((frame, frameTabId) => {
 						if (frameTabId === tabId && stillOrigin()) listener(frame);
 					}),
-				openMic: openBrowserMic,
+				openMic: openDictationMic,
 				editor: {
 					commit: text => {
 						if (!text.trim()) return;
@@ -140,8 +140,12 @@ export function useDictation(options: {
 					if (next === null) sessionRef.current = null;
 				},
 				onWarning: message => toast({ variant: "error", title: t("voice.mic.failed"), message }),
-				onNothingHeard: () =>
-					toast({ variant: "info", message: t("voice.dictation.nothingHeard"), durationMs: 3000 }),
+				onNothingHeard: noSignal =>
+					toast({
+						variant: "info",
+						message: t(noSignal ? "voice.dictation.noMicSignal" : "voice.dictation.nothingHeard"),
+						durationMs: noSignal ? 6000 : 3000,
+					}),
 			});
 			sessionRef.current = session;
 			// The dialog restores trigger focus when it closes. Then go back to the

@@ -12,9 +12,16 @@ class DictationCapture extends AudioWorkletProcessor {
 		this.chunk = new Int16Array(CHUNK_FRAMES);
 		this.filled = 0;
 		this.sumSquares = 0;
+		this.finished = false;
+		this.port.onmessage = () => {
+			this.finished = true;
+			if (this.filled) this.flush();
+			this.port.postMessage(null);
+		};
 	}
 
 	process(inputs) {
+		if (this.finished) return false;
 		const channel = inputs[0]?.[0];
 		if (!channel) return true;
 		for (let i = 0; i < channel.length; i++) {
@@ -27,12 +34,12 @@ class DictationCapture extends AudioWorkletProcessor {
 	}
 
 	flush() {
-		const rms = Math.sqrt(this.sumSquares / CHUNK_FRAMES);
+		const rms = Math.sqrt(this.sumSquares / this.filled);
 		// -60 dBFS (room tone) .. 0 dBFS (clipping) mapped onto 0..1.
 		const level = rms > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(rms) + 60) / 60)) : 0;
-		const pcm = this.chunk;
+		const pcm = this.filled === CHUNK_FRAMES ? this.chunk : this.chunk.slice(0, this.filled);
 		this.port.postMessage({ pcm: pcm.buffer, level }, [pcm.buffer]);
-		this.chunk = new Int16Array(CHUNK_FRAMES);
+		if (!this.finished) this.chunk = new Int16Array(CHUNK_FRAMES);
 		this.filled = 0;
 		this.sumSquares = 0;
 	}

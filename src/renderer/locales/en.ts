@@ -4330,6 +4330,8 @@ export const en: Record<string, string> = {
 	"voice.dictation.startRecording": "Start listening",
 	"voice.dictation.changeLanguage": "Dictation language: {language}",
 	"voice.dictation.nothingHeard": "No speech detected",
+	"voice.dictation.noMicSignal":
+		"No audio from the microphone. Check the selected input and input volume in system settings.",
 	"voice.speak.failed": "Speech playback failed",
 	"voice.speak.stop": "Stop speaking",
 	"voice.speak.missingVoice":

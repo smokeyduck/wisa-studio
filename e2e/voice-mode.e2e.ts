@@ -69,13 +69,25 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 				return { ok: true };
 			});
 		}, IPC_COMMANDS.SYSTEM_SPEAK);
-		// Keep the actual Web Audio worklet/bridge; replace only the physical microphone with silence.
+		// Use a non-silent 48 kHz input; exercise the real capture worklet and PCM bridge to Core.
 		await page.evaluate(() => {
 			const root = document.documentElement;
 			root.dataset.fixtureMicRequests = "0";
 			navigator.mediaDevices.getUserMedia = async () => {
 				root.dataset.fixtureMicRequests = String(Number(root.dataset.fixtureMicRequests) + 1);
-				return new AudioContext().createMediaStreamDestination().stream;
+				const context = new AudioContext({ sampleRate: 48_000 });
+				const destination = context.createMediaStreamDestination();
+				const tone = context.createOscillator();
+				if (!root.dataset.fixtureSilentMic) tone.connect(destination);
+				tone.start();
+				const [track] = destination.stream.getAudioTracks();
+				const stop = track.stop.bind(track);
+				track.stop = () => {
+					stop();
+					tone.stop();
+					void context.close();
+				};
+				return destination.stream;
 			};
 		});
 		const readAloud = () => host.evaluate(() => Reflect.get(globalThis, "voiceFixtureCalls") as ReadAloudCall[]);
@@ -86,6 +98,15 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 				.filter(Boolean)
 				.map(line => JSON.parse(line) as RpcCommand);
 		const captures = async () => (await recorded()).filter(command => command.type === "host_dictation_start");
+		const hasAudio = async () => {
+			const commands = await recorded();
+			const start = commands.findLastIndex(command => command.type === "host_dictation_start");
+			return commands.some((command, index) => {
+				if (index <= start || command.type !== "host_dictation_audio") return false;
+				const pcm = Buffer.from(command.pcm16Base64, "base64");
+				return pcm.length === 3200 && pcm.some(byte => byte !== 0);
+			});
+		};
 		const mic = page.getByRole("button", { name: vi["voice.mic.start"], exact: true });
 		const dialog = page.getByRole("dialog", { name: vi["voice.dictation.confirmTitle"], exact: true });
 		const language = dialog.getByRole("combobox", { name: vi["voice.dictation.language"] });
@@ -108,6 +129,7 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 		await dialog.getByRole("button", { name: vi["voice.dictation.startRecording"], exact: true }).click();
 		await expect(recording).toBeVisible();
 		await expect.poll(async () => (await captures()).map(command => command.language)).toEqual(["fr"]);
+		await expect.poll(hasAudio).toBe(true);
 		await screenshot(page, "recording");
 		await composer.press("Enter");
 		await expect(composer).toHaveValue(dictated);
@@ -124,6 +146,7 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 		await expect(recording).toBeVisible();
 		await expect(dialog).toBeHidden();
 		await expect.poll(async () => (await captures()).map(command => command.language)).toEqual(["fr", "fr"]);
+		await expect.poll(hasAudio).toBe(true);
 		await composer.press("Enter");
 		await expect(composer).toHaveValue(dictated);
 		await composer.fill("A regular typed prompt");
@@ -154,6 +177,16 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 		await expect(recording).toBeVisible();
 		await expect.poll(async () => (await captures()).map(command => command.language)).toEqual(["fr", "fr", "fr"]);
 		await composer.press("Escape");
+		await expect(recording).toBeHidden();
+
+		await page.evaluate(() => {
+			document.documentElement.dataset.fixtureSilentMic = "true";
+		});
+		await mic.click();
+		await expect(recording).toBeVisible();
+		await composer.press("Enter");
+		await expect(page.getByText(vi["voice.dictation.noMicSignal"], { exact: true })).toBeVisible();
+		await expect(composer).toHaveValue("");
 		await expect(recording).toBeHidden();
 		await screenshot(page, "conversation");
 	} finally {

@@ -4203,6 +4203,7 @@ export const zh: Record<string, string> = {
 	"voice.dictation.startRecording": "开始听写",
 	"voice.dictation.changeLanguage": "语音输入语言：{language}",
 	"voice.dictation.nothingHeard": "未检测到语音",
+	"voice.dictation.noMicSignal": "麦克风没有传来声音。请在系统设置中检查所选输入设备和输入音量。",
 	"voice.speak.failed": "语音播放失败",
 	"voice.speak.stop": "停止朗读",
 	"voice.speak.missingVoice": "此设备尚未安装 {language} 的本地语音。请在系统设置中安装，或选择兼容的语音。",

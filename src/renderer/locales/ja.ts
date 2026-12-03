@@ -4177,6 +4177,8 @@ export const ja: Record<string, string> = {
 	"voice.dictation.startRecording": "聞き取りを開始",
 	"voice.dictation.changeLanguage": "音声入力の言語：{language}",
 	"voice.dictation.nothingHeard": "音声が検出されませんでした",
+	"voice.dictation.noMicSignal":
+		"マイクから音声が届いていません。システム設定で入力機器と入力音量を確認してください。",
 	"voice.speak.failed": "音声の再生に失敗しました",
 	"voice.speak.stop": "読み上げを停止",
 	"voice.speak.missingVoice":

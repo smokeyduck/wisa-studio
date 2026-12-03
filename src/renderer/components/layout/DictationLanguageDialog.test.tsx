@@ -12,11 +12,11 @@ import { useDictation } from "./use-dictation";
 
 const { stopMic, openMic } = vi.hoisted(() => {
 	const stopMic = vi.fn();
-	return { stopMic, openMic: vi.fn(async () => ({ stop: stopMic })) };
+	return { stopMic, openMic: vi.fn(async () => ({ finish: async () => undefined, stop: stopMic })) };
 });
 vi.mock("../../lib/dictation", async importOriginal => ({
 	...(await importOriginal<Record<string, unknown>>()),
-	openBrowserMic: openMic,
+	openDictationMic: openMic,
 }));
 
 const dom = parseHTML("<html><body></body></html>");

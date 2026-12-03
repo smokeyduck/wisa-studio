@@ -44,6 +44,8 @@ export interface DictationEditor {
 }
 
 export interface MicCapture {
+	/** Deliver the final, possibly short PCM chunk before ending transcription. */
+	finish(): Promise<void>;
 	stop(): void;
 }
 
@@ -68,8 +70,8 @@ export interface DictationDeps {
 	onView(view: DictationView | null): void;
 	/** Why the capture could not run. */
 	onWarning(message: string): void;
-	/** The capture ended without hearing any words. */
-	onNothingHeard(): void;
+	/** The capture ended without words; distinguish a silent input from speech the model missed. */
+	onNothingHeard(noSignal: boolean): void;
 }
 
 /** Audio held while the model loads; older audio is dropped past this. */
@@ -94,6 +96,7 @@ export class DictationSession {
 	#held: Int16Array[] = [];
 	/** The sidecar is transcribing audio; the strip says so only once the microphone is open too. */
 	#sidecarRecording = false;
+	#heardSignal = false;
 	#heardWords = false;
 	#submitPending = false;
 	readonly #unsubscribe: () => void;
@@ -129,14 +132,17 @@ export class DictationSession {
 			if (this.#view.phase !== "transcribing") this.cancel();
 			return;
 		}
-		this.#closeMic();
+		const mic = this.#mic!;
 		this.#update({ phase: "transcribing", level: 0 });
-		void this.#deps.rpc.dictationStop().then(
-			response => {
-				if (!response.success) this.#fail(response.error);
-			},
-			(error: unknown) => this.#fail(describeError(error)),
-		);
+		void mic
+			.finish()
+			.then(async () => {
+				if (this.#ended) return;
+				this.#closeMic();
+				const response = await this.#deps.rpc.dictationStop();
+				if (!response.success) this.#failCapture(response.error);
+			})
+			.catch((error: unknown) => this.#failCapture(describeError(error)));
 	}
 
 	/** Discard the capture and whatever was not yet inserted. */
@@ -220,7 +226,7 @@ export class DictationSession {
 		this.#deps
 			.openMic((pcm, level) => {
 				if (this.#ended || generation !== this.#micGeneration) return;
-				this.#update({ level });
+				if (this.#view.phase !== "transcribing") this.#update({ level });
 				if (this.#sidecarRecording) this.#send(pcm);
 				else if (this.#view.phase === "opening" || this.#view.phase === "preparing") {
 					this.#held.push(pcm);
@@ -241,8 +247,7 @@ export class DictationSession {
 				(error: unknown) => {
 					if (generation === this.#micGeneration) this.#micOpening = false;
 					if (this.#ended || generation !== this.#micGeneration) return;
-					void this.#deps.rpc.dictationCancel().catch(() => {});
-					this.#fail(describeError(error));
+					this.#failCapture(describeError(error));
 				},
 			);
 	}
@@ -255,10 +260,13 @@ export class DictationSession {
 	}
 
 	#send(pcm: Int16Array): void {
-		void this.#deps.rpc.dictationAudio(pcm16ToBase64(pcm)).catch((error: unknown) => {
-			if (this.#ended) return;
-			this.#fail(describeError(error));
-		});
+		if (!this.#heardSignal) this.#heardSignal = pcm.some(sample => sample !== 0);
+		void this.#deps.rpc.dictationAudio(pcm16ToBase64(pcm)).then(
+			response => {
+				if (!response.success) this.#failCapture(response.error);
+			},
+			(error: unknown) => this.#failCapture(describeError(error)),
+		);
 	}
 
 	#update(patch: Partial<DictationView>): void {
@@ -268,6 +276,12 @@ export class DictationSession {
 
 	#emit(): void {
 		if (!this.#ended) this.#deps.onView(this.#view);
+	}
+
+	#failCapture(message: string): void {
+		if (this.#ended) return;
+		void this.#deps.rpc.dictationCancel().catch(() => {});
+		this.#fail(message);
 	}
 
 	#fail(message: string): void {
@@ -285,17 +299,18 @@ export class DictationSession {
 		this.#unsubscribe();
 		this.#deps.onView(null);
 		if (this.#submitPending) this.#deps.editor.submit();
-		else if (!this.#heardWords) this.#deps.onNothingHeard();
+		else if (!this.#heardWords) this.#deps.onNothingHeard(!this.#heardSignal);
 	}
 }
 
-/** The browser microphone through the capture worklet in `public/dictation-worklet.js`. */
-export const openBrowserMic: OpenMic = async onChunk => {
+/** Web Audio only captures PCM; recognition runs in Core, not in Chromium. */
+export const openDictationMic: OpenMic = async onChunk => {
 	const stream = await navigator.mediaDevices.getUserMedia({
 		audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 	});
-	const context = new AudioContext({ sampleRate: 16_000, latencyHint: "interactive" });
+	let context: AudioContext | undefined;
 	try {
+		context = new AudioContext({ sampleRate: 16_000, latencyHint: "interactive" });
 		// A permission prompt can outlast the click's activation; a suspended context hears nothing.
 		if (context.state === "suspended") await context.resume();
 		await context.audioWorklet.addModule(new URL("./dictation-worklet.js", document.baseURI).href);
@@ -306,20 +321,31 @@ export const openBrowserMic: OpenMic = async onChunk => {
 			channelCount: 1,
 			channelCountMode: "explicit",
 		});
-		capture.port.onmessage = (event: MessageEvent<{ pcm: ArrayBuffer; level: number }>) =>
-			onChunk(new Int16Array(event.data.pcm), event.data.level);
+		const flushed = Promise.withResolvers<void>();
+		capture.port.onmessage = (event: MessageEvent<{ pcm: ArrayBuffer; level: number } | null>) => {
+			if (event.data === null) flushed.resolve();
+			else onChunk(new Int16Array(event.data.pcm), event.data.level);
+		};
 		source.connect(capture);
+		const audioContext = context;
+		return {
+			finish: () => {
+				if (audioContext.state !== "running") return Promise.resolve();
+				capture.port.postMessage("finish");
+				return flushed.promise;
+			},
+			stop: () => {
+				for (const track of stream.getTracks()) track.stop();
+				capture.port.close();
+				void audioContext.close();
+				flushed.resolve();
+			},
+		};
 	} catch (error) {
 		for (const track of stream.getTracks()) track.stop();
-		void context.close();
+		void context?.close();
 		throw error;
 	}
-	return {
-		stop: () => {
-			for (const track of stream.getTracks()) track.stop();
-			void context.close();
-		},
-	};
 };
 
 /** Closing punctuation hugs the word before it rather than taking a space. */

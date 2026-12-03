@@ -4175,6 +4175,8 @@ export const ru: Record<string, string> = {
 	"voice.dictation.startRecording": "Начать запись",
 	"voice.dictation.changeLanguage": "Язык диктовки: {language}",
 	"voice.dictation.nothingHeard": "Речь не обнаружена",
+	"voice.dictation.noMicSignal":
+		"С микрофона не поступает звук. Проверьте устройство ввода и уровень громкости в настройках системы.",
 	"voice.speak.failed": "Не удалось воспроизвести речь",
 	"voice.speak.stop": "Остановить озвучивание",
 	"voice.speak.missingVoice":

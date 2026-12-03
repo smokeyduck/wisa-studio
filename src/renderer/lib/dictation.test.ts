@@ -51,7 +51,14 @@ function chunk(...values: number[]): Int16Array {
 }
 
 function harness(
-	options: { micFails?: Error; startResult?: RpcResponse; stopResult?: RpcResponse; micGate?: Promise<void> } = {},
+	options: {
+		micFails?: Error;
+		startResult?: RpcResponse;
+		stopResult?: RpcResponse;
+		audioResult?: RpcResponse;
+		micGate?: Promise<void>;
+		finalChunk?: Int16Array;
+	} = {},
 ) {
 	const ok = (command: string, data?: unknown) =>
 		Promise.resolve({ type: "response", command, success: true, data } as RpcResponse);
@@ -64,7 +71,7 @@ function harness(
 		),
 		dictationAudio: vi.fn((pcm: string) => {
 			sent.push(pcm);
-			return ok("host_dictation_audio");
+			return options.audioResult ? Promise.resolve(options.audioResult) : ok("host_dictation_audio");
 		}),
 		dictationStop: vi.fn(() =>
 			options.stopResult ? Promise.resolve(options.stopResult) : ok("host_dictation_stop"),
@@ -77,7 +84,13 @@ function harness(
 	const openMic: OpenMic = async onChunk => {
 		await options.micGate;
 		if (options.micFails) throw options.micFails;
-		const mic = { feed: (pcm: Int16Array, level = 0.5) => onChunk(pcm, level), stop: vi.fn() };
+		const mic = {
+			feed: (pcm: Int16Array, level = 0.5) => onChunk(pcm, level),
+			finish: async () => {
+				if (options.finalChunk) onChunk(options.finalChunk, 0.5);
+			},
+			stop: vi.fn(),
+		};
 		mics.push(mic);
 		return mic;
 	};
@@ -148,6 +161,7 @@ describe("DictationSession", () => {
 		expect(h.views.at(-1)?.partial).toBe("");
 
 		h.session.stop();
+		await settle();
 		expect(h.rpc.dictationStop).toHaveBeenCalledTimes(1);
 		expect(h.mics[0]!.stop).toHaveBeenCalledTimes(1);
 		expect(h.phase()).toBe("transcribing");
@@ -264,6 +278,32 @@ describe("DictationSession", () => {
 		expect(h.onNothingHeard).not.toHaveBeenCalled();
 	});
 
+	it("sends the last short audio chunk before asking Core to finish", async () => {
+		const h = harness({ finalChunk: chunk(9, -9) });
+		h.session.start();
+		h.state("recording");
+		await settle();
+		h.session.stop();
+		await settle();
+		expect(h.sent).toEqual([pcm16ToBase64(chunk(9, -9))]);
+		expect(h.rpc.dictationAudio).toHaveBeenCalledBefore(h.rpc.dictationStop);
+	});
+
+	it("stops both the microphone and Core when Core rejects an audio packet", async () => {
+		const h = harness({
+			audioResult: { type: "response", command: "host_dictation_audio", success: false, error: "Audio rejected" },
+		});
+		h.session.start();
+		h.state("recording");
+		await settle();
+		h.mics[0]!.feed(chunk(1));
+		await settle();
+		expect(h.warnings).toEqual(["Audio rejected"]);
+		expect(h.rpc.dictationCancel).toHaveBeenCalledTimes(1);
+		expect(h.mics[0]!.stop).toHaveBeenCalledTimes(1);
+		expect(h.phase()).toBeNull();
+	});
+
 	it("cancelling while the last words transcribe discards them and ends at once", async () => {
 		const h = harness();
 		h.session.start();
@@ -278,13 +318,15 @@ describe("DictationSession", () => {
 		expect(h.onNothingHeard).not.toHaveBeenCalled();
 	});
 
-	it("says so when a finished capture heard nothing", async () => {
+	it.each([true, false])("distinguishes a missing audio signal (%s) from unrecognized words", async noSignal => {
 		const h = harness();
 		h.session.start();
 		h.state("recording");
 		await settle();
+		h.mics[0]!.feed(chunk(0, noSignal ? 0 : -3), 0);
 		h.session.stop();
+		await settle();
 		h.state("idle");
-		expect(h.onNothingHeard).toHaveBeenCalledTimes(1);
+		expect(h.onNothingHeard).toHaveBeenCalledExactlyOnceWith(noSignal);
 	});
 });

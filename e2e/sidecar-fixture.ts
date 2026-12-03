@@ -339,6 +339,7 @@ if (process.argv.includes("stats")) {
 		while (!fs.existsSync(`${state.sessionFile}.ready`) && Date.now() < deadline) await Bun.sleep(25);
 	}
 	write({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] });
+	let dictationHasAudio = false;
 	const lines = createInterface({ input: process.stdin });
 	lines.on("line", line => {
 		const command = JSON.parse(line) as RpcCommand | ExtensionUIResponse;
@@ -819,12 +820,18 @@ if (process.argv.includes("stats")) {
 				ok();
 				break;
 			case "host_dictation_start":
+				dictationHasAudio = false;
 				write({ type: "host_dictation_state", state: "recording" });
 				ok({ state: "recording" });
 				break;
+			case "host_dictation_audio":
+				if (!dictationHasAudio)
+					dictationHasAudio = Buffer.from(command.pcm16Base64, "base64").some(byte => byte !== 0);
+				ok();
+				break;
 			case "host_dictation_stop":
 				write({ type: "host_dictation_state", state: "transcribing" });
-				write({ type: "host_dictation_text", op: "commit", text: "Vérifie le résultat" });
+				if (dictationHasAudio) write({ type: "host_dictation_text", op: "commit", text: "Vérifie le résultat" });
 				write({ type: "host_dictation_state", state: "idle" });
 				ok();
 				break;

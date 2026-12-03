@@ -4135,6 +4135,8 @@ export const ko: Record<string, string> = {
 	"voice.dictation.startRecording": "듣기 시작",
 	"voice.dictation.changeLanguage": "음성 입력 언어: {language}",
 	"voice.dictation.nothingHeard": "감지된 음성이 없습니다",
+	"voice.dictation.noMicSignal":
+		"마이크에서 오디오가 들어오지 않습니다. 시스템 설정에서 입력 장치와 입력 음량을 확인하세요.",
 	"voice.speak.failed": "음성 재생 실패",
 	"voice.speak.stop": "음성 재생 중지",
 	"voice.speak.missingVoice":

@@ -4244,6 +4244,8 @@ export const es: Record<string, string> = {
 	"voice.dictation.startRecording": "Activar el micrófono",
 	"voice.dictation.changeLanguage": "Idioma del dictado: {language}",
 	"voice.dictation.nothingHeard": "No se detectó voz",
+	"voice.dictation.noMicSignal":
+		"No llega audio del micrófono. Comprueba el dispositivo y el volumen de entrada en los ajustes del sistema.",
 	"voice.speak.failed": "Error al reproducir la voz",
 	"voice.speak.stop": "Dejar de hablar",
 	"voice.speak.missingVoice":

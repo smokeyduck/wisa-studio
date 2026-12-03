@@ -4278,6 +4278,8 @@ export const de: Record<string, string> = {
 	"voice.dictation.startRecording": "Aufnahme starten",
 	"voice.dictation.changeLanguage": "Diktatsprache: {language}",
 	"voice.dictation.nothingHeard": "Keine Sprache erkannt",
+	"voice.dictation.noMicSignal":
+		"Das Mikrofon liefert keinen Ton. Prüfen Sie das Eingabegerät und die Eingabelautstärke in den Systemeinstellungen.",
 	"voice.speak.failed": "Sprachausgabe fehlgeschlagen",
 	"voice.speak.stop": "Vorlesen beenden",
 	"voice.speak.missingVoice":

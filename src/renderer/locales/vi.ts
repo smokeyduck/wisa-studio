@@ -4134,6 +4134,8 @@ export const vi: Record<string, string> = {
 	"voice.dictation.startRecording": "Bắt đầu nghe",
 	"voice.dictation.changeLanguage": "Ngôn ngữ đọc chính tả: {language}",
 	"voice.dictation.nothingHeard": "Không nhận diện được giọng nói",
+	"voice.dictation.noMicSignal":
+		"Micrô không gửi âm thanh. Hãy kiểm tra thiết bị đầu vào và âm lượng trong cài đặt hệ thống.",
 	"voice.speak.failed": "Phát giọng nói thất bại",
 	"voice.speak.stop": "Dừng đọc to",
 	"voice.speak.missingVoice":

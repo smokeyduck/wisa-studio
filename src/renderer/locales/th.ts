@@ -4195,6 +4195,7 @@ export const th: Record<string, string> = {
 	"voice.dictation.startRecording": "เริ่มฟัง",
 	"voice.dictation.changeLanguage": "ภาษาสำหรับพิมพ์ด้วยเสียง: {language}",
 	"voice.dictation.nothingHeard": "ไม่ตรวจพบเสียงพูด",
+	"voice.dictation.noMicSignal": "ไม่มีเสียงจากไมโครโฟน ตรวจสอบอุปกรณ์อินพุตและระดับเสียงเข้าที่เลือกในการตั้งค่าระบบ",
 	"voice.speak.failed": "เล่นเสียงพูดไม่สำเร็จ",
 	"voice.speak.stop": "หยุดอ่านออกเสียง",
 	"voice.speak.missingVoice": "ไม่มีเสียงท้องถิ่นสำหรับ {language} โปรดติดตั้งในหน้าการตั้งค่าระบบหรือเลือกเสียงที่รองรับ",
