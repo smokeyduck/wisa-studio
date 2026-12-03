@@ -8,13 +8,6 @@ import { watchSignInRequests } from "../stores/extension-ui";
 import { useSessionRuntime } from "../stores/session-runtime-context";
 import { toast } from "../stores/toast";
 
-type CredentialSession = {
-	rpc: TabRpc;
-	active: boolean;
-	busy: boolean;
-	dismissSignIn: (() => void) | null;
-};
-
 /** Shared credential flows, scoped to the tab that started them. */
 export function useProviderCredentials({
 	rpc,
@@ -29,85 +22,73 @@ export function useProviderCredentials({
 	const runtime = useSessionRuntime();
 	const [busyProvider, setBusyProvider] = useState<string | null>(null);
 	const [signIn, setSignIn] = useState<{ providerId: string; startedAt: number } | null>(null);
-	const sessionRef = useRef<CredentialSession | null>(null);
-	const rpcRef = useRef(rpc);
-	rpcRef.current = rpc;
-
+	const [loginError, setLoginError] = useState<{ providerId: string; message: string } | null>(null);
+	const busy = useRef(false);
+	const latestReload = useRef<(() => Promise<unknown>) | null>(reload);
 	useEffect(() => {
-		const session: CredentialSession = { rpc, active: true, busy: false, dismissSignIn: null };
-		sessionRef.current = session;
-		setBusyProvider(null);
-		setSignIn(null);
+		latestReload.current = reload;
 		return () => {
-			session.active = false;
-			session.dismissSignIn?.();
-			session.dismissSignIn = null;
-			if (sessionRef.current === session) sessionRef.current = null;
+			latestReload.current = null;
 		};
-	}, [rpc]);
-
-	const isCurrent = (session: CredentialSession) =>
-		session.active && sessionRef.current === session && rpcRef.current === session.rpc;
+	}, [reload]);
+	const refresh = () => latestReload.current?.() ?? Promise.resolve();
+	const reportRefreshError = (cause: unknown) => {
+		toast({ variant: "warning", title: t("providers.stale"), message: describeError(cause) });
+	};
 
 	const handleLogin = async (providerId: string): Promise<void> => {
-		const session = sessionRef.current;
-		if (!session || session.rpc !== rpc || !isCurrent(session) || session.busy) return;
-		session.busy = true;
+		if (busy.current) return;
+		busy.current = true;
 		const name = providers.find(provider => provider.id === providerId)?.name ?? providerId;
 		setBusyProvider(providerId);
 		setSignIn({ providerId, startedAt: Date.now() });
-		session.dismissSignIn = watchSignInRequests();
+		setLoginError(null);
+		const dismissSignIn = watchSignInRequests(runtime?.tabId);
+		const reportFailure = (cause: unknown) => {
+			const message = describeError(cause);
+			if (latestReload.current) setLoginError({ providerId, message });
+			toast({ variant: "error", title: `${name}: ${t("providers.loginFailed")}`, message });
+		};
 		try {
 			const connected = beginProviderConnection(providerId, providers, runtime ?? undefined);
-			const res = await rpc.login(providerId);
-			if (!isCurrent(session)) return;
+			const res = await rpc.login(providerId).finally(dismissSignIn);
 			if (!res.success) {
-				// Dismissing the sign-in page is cancellation, not an error.
-				if (res.code === "login_cancelled") return;
-				toast({ variant: "error", title: t("providers.loginFailed"), message: res.error });
+				if (res.code !== "login_cancelled") reportFailure(res.error);
 				return;
 			}
-			await connected(reload);
-			if (!isCurrent(session)) return;
+			setSignIn(null);
 			toast({ variant: "success", message: t("providers.loginSuccess", { provider: name }) });
+			await connected(refresh).catch(reportRefreshError);
 		} catch (cause) {
-			if (isCurrent(session)) {
-				toast({ variant: "error", title: t("providers.loginFailed"), message: String(cause) });
-			}
+			reportFailure(cause);
 		} finally {
-			session.dismissSignIn?.();
-			session.dismissSignIn = null;
-			session.busy = false;
-			if (isCurrent(session)) {
-				setBusyProvider(null);
-				setSignIn(null);
-			}
+			busy.current = false;
+			setBusyProvider(null);
+			setSignIn(null);
 		}
 	};
 
 	/** Failures stay in the API-key dialog rather than becoming error toasts. */
 	const handleSaveApiKey = async (providerId: string, apiKey: string): Promise<string | null> => {
-		const session = sessionRef.current;
-		if (!session || session.rpc !== rpc || !isCurrent(session) || session.busy) return null;
-		session.busy = true;
+		if (busy.current) return t("providers.waitingSignIn");
+		busy.current = true;
+		setLoginError(null);
 		const name = providers.find(provider => provider.id === providerId)?.name ?? providerId;
 		setBusyProvider(providerId);
 		try {
 			const connected = beginProviderConnection(providerId, providers, runtime ?? undefined);
 			const res = await rpc.setApiKey(providerId, apiKey);
-			if (!isCurrent(session)) return null;
-			if (!res.success) return res.error;
-			await connected(reload);
-			if (!isCurrent(session)) return null;
+			if (!res.success) return describeError(res.error);
 			toast({ variant: "success", message: t("providers.apiKey.saved", { provider: name }) });
+			await connected(refresh).catch(reportRefreshError);
 			return null;
 		} catch (cause) {
-			return isCurrent(session) ? describeError(cause) : null;
+			return describeError(cause);
 		} finally {
-			session.busy = false;
-			if (isCurrent(session)) setBusyProvider(null);
+			busy.current = false;
+			setBusyProvider(null);
 		}
 	};
 
-	return { busyProvider, signIn, handleLogin, handleSaveApiKey };
+	return { busyProvider, signIn, loginError, handleLogin, handleSaveApiKey };
 }

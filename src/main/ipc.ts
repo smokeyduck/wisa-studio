@@ -1383,6 +1383,13 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	ipcMain.handle(IPC_COMMANDS.SYSTEM_CLIPBOARD_READ, () => {
 		return clipboard.readText();
 	});
+	ipcMain.handle(IPC_COMMANDS.SYSTEM_CLIPBOARD_WRITE, (event, text: string) => {
+		const win = BrowserWindow.fromWebContents(event.sender);
+		if (!win || !windowManager.recordFor(win) || event.senderFrame !== event.sender.mainFrame) {
+			throw new Error("Clipboard write is restricted to the main workspace.");
+		}
+		clipboard.writeText(text);
+	});
 
 	// /record output: the path comes from the user's own save dialog.
 	ipcMain.handle(IPC_COMMANDS.RECORDER_SAVE, async (_event, payload: { path?: string; data?: ArrayBuffer }) => {

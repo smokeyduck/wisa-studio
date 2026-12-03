@@ -13,7 +13,7 @@
 
 import { json } from "@codemirror/lang-json";
 import { EditorView } from "@codemirror/view";
-import { ExternalLink, Eye, EyeOff } from "lucide-react";
+import { Copy, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { isApprovalRequest } from "../../../shared/approval-prompt";
 import type { ExtensionAskDialogResult, ExtensionUIRequest } from "../../../shared/rpc-types";
@@ -542,12 +542,29 @@ function OpenUrlDialog({
 }) {
 	const t = useT();
 	const [opened, setOpened] = useState(false);
+	const [opening, setOpening] = useState(false);
+	const [openFailed, setOpenFailed] = useState(false);
 	const [pasting, setPasting] = useState(false);
 	const [code, setCode] = useState("");
 	const [revealed, setRevealed] = useState(false);
 	// The prompt last answered; a new paste prompt after it means the agent could not use that value.
 	const [answered, setAnswered] = useState<CodePrompt | null>(null);
 	const target = request.launchUrl ?? request.url;
+	const openBrowser = async () => {
+		if (opening) return;
+		setOpening(true);
+		setOpenFailed(false);
+		try {
+			await window.omp.system.openExternal(target);
+			setOpened(true);
+		} catch {
+			// Shell errors may embed the OAuth URL, including its state or device code.
+			setOpened(false);
+			setOpenFailed(true);
+		} finally {
+			setOpening(false);
+		}
+	};
 	const checking = answered !== null && (!codePrompt || codePrompt.id === answered.id);
 	// Falls back to the answered prompt so the dialog keeps its shape while that answer is checked.
 	const prompt = codePrompt ?? answered;
@@ -569,9 +586,14 @@ function OpenUrlDialog({
 						{request.instructions}
 					</p>
 				)}
-				<div className="rounded-md border border-(--omp-border-muted) bg-(--omp-code-bg) px-2.5 py-2 font-mono text-omp-xs break-all text-(--omp-md-link)">
-					{target}
+				<div className="select-text rounded-md border border-(--omp-border-muted) bg-(--omp-code-bg) px-2.5 py-2 font-mono text-omp-xs break-all text-(--omp-md-link)">
+					{request.url}
 				</div>
+				{openFailed && (
+					<p className="text-omp-xs text-(--omp-error)" role="alert">
+						{t("extDialog.openUrl.failed")}
+					</p>
+				)}
 				{opened && !loginPrompt && (
 					<div className="flex items-center gap-2 text-omp-xs text-(--omp-muted)" role="status">
 						<Spinner size="sm" />
@@ -642,24 +664,35 @@ function OpenUrlDialog({
 							{t("extDialog.openUrl.pasteToggle")}
 						</button>
 					))}
-				<div className="flex items-center justify-end gap-2">
+				<div className="flex flex-wrap items-center justify-end gap-2">
 					<Button onClick={onCancel} size="sm" variant="ghost">
 						{t("common.cancel")}
 					</Button>
 					<Button
+						icon={<Copy size={12} />}
+						onClick={() => {
+							void window.omp.system.clipboardWrite(request.url).then(
+								() => toast({ message: t("links.copiedLink") }),
+								() => toast({ variant: "error", message: t("errors.unknown") }),
+							);
+						}}
+						size="sm"
+						variant="ghost"
+					>
+						{t("links.copyLink")}
+					</Button>
+					<Button
 						autoFocus={!loginPrompt}
 						icon={<ExternalLink size={12} />}
-						onClick={() => {
-							void window.omp.system.openExternal(target);
-							setOpened(true);
-						}}
+						loading={opening}
+						onClick={() => void openBrowser()}
 						size="sm"
 						variant={opened || loginPrompt ? "secondary" : "primary"}
 					>
 						{opened ? t("extDialog.openUrl.openAgain") : t("extDialog.openUrl.open")}
 					</Button>
 				</div>
-				{!opened && !loginPrompt && (
+				{!opened && !loginPrompt && !openFailed && (
 					<p className="text-right text-omp-xs text-(--omp-dim)">{t("extDialog.openUrl.hint")}</p>
 				)}
 			</div>

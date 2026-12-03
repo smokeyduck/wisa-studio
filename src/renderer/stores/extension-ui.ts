@@ -7,6 +7,7 @@ import {
 	focusedRuntimeTabId,
 	onFocusedSessionRuntimeChange,
 	onSessionRuntimeListChange,
+	sessionRuntimeStore,
 	useScopedStore,
 } from "./session-runtime-context";
 
@@ -189,31 +190,18 @@ function isSignInRequest(request: ExtensionUIRequest): boolean {
 	return request.method === "input" && (request.authCodeFor !== undefined || request.loginPromptFor !== undefined);
 }
 
-function pendingSignInIds(): Set<string> {
-	const stores = [defaultExtensionUiStore, ...runtimeExtensionStores().map(entry => entry.store)];
-	const ids = new Set<string>();
-	for (const store of stores) {
-		for (const request of store.getState().pendingRequests) if (isSignInRequest(request)) ids.add(request.id);
-	}
-	return ids;
-}
-
 /**
- * Safety net for a sign-in the GUI started: the agent normally closes the
- * browser step itself when the login ends, but if its close never reaches this
- * window the dialog would sit there until Cancel. Call this when the sign-in
- * starts and the returned function when it settles; it removes only the
- * sign-in dialogs that appeared in between, so a dialog that was already open
- * (an MCP re-authorization, say, which shares `open_url`) is left alone.
+ * Safety net if the agent's close frame never reaches the window. Clean up only
+ * the owning sidecar's requests when the RPC settles,
+ * not when the initiating view unmounts; the dialog is still usable elsewhere.
  */
-export function watchSignInRequests(): () => void {
-	const before = pendingSignInIds();
+export function watchSignInRequests(tabId?: string): () => void {
+	const store = tabId ? sessionRuntimeStore<ExtensionUiStore>(tabId, "extensionUi") : defaultExtensionUiStore;
+	if (!store) return () => {};
+	const before = new Set(store.getState().pendingRequests.map(request => request.id));
 	return () => {
-		const stores = [defaultExtensionUiStore, ...runtimeExtensionStores().map(entry => entry.store)];
-		for (const store of stores) {
-			for (const request of store.getState().pendingRequests) {
-				if (isSignInRequest(request) && !before.has(request.id)) store.getState().removeRequest(request.id);
-			}
+		for (const request of store.getState().pendingRequests) {
+			if (isSignInRequest(request) && !before.has(request.id)) store.getState().removeRequest(request.id);
 		}
 	};
 }

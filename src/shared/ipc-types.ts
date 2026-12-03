@@ -270,6 +270,7 @@ export const IPC_COMMANDS = {
 	SYSTEM_OPEN_DIALOG: "system:open-dialog",
 	/** Read clipboard */
 	SYSTEM_CLIPBOARD_READ: "system:clipboard-read",
+	SYSTEM_CLIPBOARD_WRITE: "system:clipboard-write",
 	/** Show notification */
 	SYSTEM_NOTIFY: "system:notify",
 	/** Speak text with the OS voice (the local TTS is English-only) */
@@ -1792,6 +1793,7 @@ export interface OmpApi {
 			options?: { directory?: boolean },
 		): Promise<string[] | null>;
 		clipboardRead(): Promise<string>;
+		clipboardWrite(text: string): Promise<void>;
 		/** Write a finished recording blob to the user-picked path. */
 		recorderSave(path: string, data: ArrayBuffer): Promise<{ ok: boolean; error?: string }>;
 		notify(title: string, body?: string): void;

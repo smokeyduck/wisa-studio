@@ -199,7 +199,7 @@ describe("ProviderRow", () => {
 		expect(html).not.toContain("providers.logout");
 	});
 
-	it("offers an API key sign-in only for a signed-out provider that accepts a key", () => {
+	it("offers an API key for providers that accept one, even when already connected", () => {
 		const render = (info: ProviderInfo) =>
 			renderToStaticMarkup(
 				<ProviderRow
@@ -218,8 +218,7 @@ describe("ProviderRow", () => {
 		expect(render(keyed)).toContain("providers.apiKey.use");
 		// A login that only works through its flow (an account sign-in) has no key to paste.
 		expect(render({ ...keyed, apiKeyLogin: false })).not.toContain("providers.apiKey.use");
-		// Once signed in there is nothing left to enter.
-		expect(render({ ...keyed, authenticated: true })).not.toContain("providers.apiKey.use");
+		expect(render({ ...keyed, authenticated: true })).toContain("providers.apiKey.use");
 	});
 
 	it("locks sidecar login actions and explains a disconnected provider list", () => {
@@ -582,18 +581,20 @@ describe("ProvidersWindow", () => {
 		const failureTitles = () =>
 			useToastStore
 				.getState()
-				.toasts.filter(entry => entry.title === translate("providers.loginFailed"))
+				.toasts.filter(entry => entry.title === `anthropic: ${translate("providers.loginFailed")}`)
 				.map(entry => entry.message);
 
 		await act(async () => {
 			loginButtons()[0]?.click();
 		});
 		expect(failureTitles()).toEqual([]);
+		expect(text()).not.toContain(translate("providers.loginFailed"));
 
 		await act(async () => {
 			loginButtons()[0]?.click();
 		});
 		expect(failureTitles()).toEqual(["Token exchange failed"]);
+		expect(text()).toContain(`${translate("providers.loginFailed")}: Token exchange failed`);
 	});
 
 	it("opens the add form directly from Add provider", async () => {

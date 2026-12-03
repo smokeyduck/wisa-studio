@@ -1612,7 +1612,7 @@ export const de: Record<string, string> = {
 	"onboarding.later": "Später",
 	"onboarding.recheck": "Verbindung prüfen",
 	"providers.title": "Anbieter",
-	"providers.authenticated": "Einsatzbereit",
+	"providers.authenticated": "Verbunden oder ohne Schlüssel",
 	"providers.loadFailed": "Die Anbieterliste konnte nicht geladen werden.",
 	"providers.stale": "Die zuletzt erfolgreich geladenen Anbieter werden angezeigt.",
 	"providers.available": "Verfügbar",
@@ -1633,7 +1633,7 @@ export const de: Record<string, string> = {
 	"providers.apiKey.label": "API-Schlüssel",
 	"providers.apiKey.placeholder": "Schlüssel einfügen",
 	"providers.apiKey.save": "Schlüssel speichern",
-	"providers.apiKey.saved": "{provider} ist einsatzbereit.",
+	"providers.apiKey.saved": "API-Schlüssel für {provider} gespeichert.",
 	"providers.login": "Anmelden",
 	"providers.logout": "Abmelden",
 	"providers.noAuth":
@@ -1666,7 +1666,7 @@ export const de: Record<string, string> = {
 	"providers.badge.oauth": "OAuth",
 	"providers.badge.apikey": "API-Schlüssel",
 	"providers.badge.env": "env",
-	"providers.badge.noAuth": "Keine Authentifizierung",
+	"providers.badge.noAuth": "Nicht verbunden",
 	"providers.badge.keyless": "Kein Schlüssel erforderlich",
 	"providers.badge.disabled": "Deaktiviert",
 	"providers.models": "Modelle: {count}",
@@ -2895,6 +2895,8 @@ export const de: Record<string, string> = {
 	"extDialog.openUrl.title": "Im Browser öffnen",
 	"extDialog.openUrl.open": "Im Browser öffnen",
 	"extDialog.openUrl.openAgain": "Erneut öffnen",
+	"extDialog.openUrl.failed":
+		"Der Browser konnte nicht geöffnet werden. Kopieren Sie den Link und öffnen Sie ihn manuell oder versuchen Sie es erneut.",
 	"extDialog.openUrl.hint":
 		"Öffnen Sie den Link, um fortzufahren. Dieses Fenster schließt sich automatisch, sobald Sie angemeldet sind.",
 	"extDialog.openUrl.waiting": "Warten auf Ihren Browser…",

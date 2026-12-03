@@ -87,7 +87,7 @@ export function JevRoutingSection({ open, roles, onRefresh }: JevRoutingSectionP
 		return () => clearInterval(timer);
 	}, [open, sidecarReady, discoveryPending, load]);
 
-	const { busyProvider, signIn, handleLogin, handleSaveApiKey } = useProviderCredentials({
+	const { busyProvider, signIn, loginError, handleLogin, handleSaveApiKey } = useProviderCredentials({
 		rpc,
 		providers,
 		reload: async () => {
@@ -161,22 +161,25 @@ export function JevRoutingSection({ open, roles, onRefresh }: JevRoutingSectionP
 			</div>
 			<p className="text-omp-sm leading-relaxed text-[var(--omp-muted)]">{t("modelRoles.jev.alternative")}</p>
 			{/* Keep sign-in reachable without expanding technical details. */}
-			<div hidden={provider?.authenticated}>
-				{provider ? (
-					<ProviderRow
-						provider={provider}
-						customConfigs={[]}
-						onLogin={handleLogin}
-						onApiKey={() => setKeyOpen(true)}
-						busy={busy}
-						signInStartedAt={signIn?.providerId === provider.id ? signIn.startedAt : undefined}
-						sidecarReady={sidecarReady}
-						t={t}
-					/>
-				) : (
-					!loading && <p className="text-omp-sm text-[var(--omp-muted)]">{t("modelRoles.jev.unavailable")}</p>
-				)}
-			</div>
+			{provider
+				? !provider.authenticated && (
+						<ProviderRow
+							provider={provider}
+							customConfigs={[]}
+							onLogin={handleLogin}
+							onApiKey={() => setKeyOpen(true)}
+							busy={busy}
+							signInStartedAt={signIn?.providerId === provider.id ? signIn.startedAt : undefined}
+							sidecarReady={sidecarReady}
+							t={t}
+						/>
+					)
+				: !loading && <p className="text-omp-sm text-[var(--omp-muted)]">{t("modelRoles.jev.unavailable")}</p>}
+			{loginError && (
+				<p role="alert" className="wrap-anywhere select-text text-omp-sm text-(--omp-error)">
+					{t("providers.loginFailed")}: {loginError.message}
+				</p>
+			)}
 			{discoveryPending && <p className="text-omp-sm text-[var(--omp-muted)]">{t("providers.refreshPending")}</p>}
 			{provider?.authenticated && !loading && !discoveryPending && candidates.length === 0 && (
 				<p className="text-omp-sm text-[var(--omp-muted)]">{t("modelRoles.jev.noModels")}</p>

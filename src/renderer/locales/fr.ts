@@ -1613,7 +1613,7 @@ export const fr: Record<string, string> = {
 	"onboarding.later": "Plus tard",
 	"onboarding.recheck": "Vérifier la connexion",
 	"providers.title": "Fournisseurs",
-	"providers.authenticated": "Prêt à l’emploi",
+	"providers.authenticated": "Connectés ou sans clé",
 	"providers.loadFailed": "Impossible de charger la liste des fournisseurs.",
 	"providers.stale": "Affichage des derniers fournisseurs chargés avec succès.",
 	"providers.available": "Disponibles",
@@ -1634,7 +1634,7 @@ export const fr: Record<string, string> = {
 	"providers.apiKey.label": "Clé API",
 	"providers.apiKey.placeholder": "Collez votre clé",
 	"providers.apiKey.save": "Enregistrer la clé",
-	"providers.apiKey.saved": "{provider} est prêt à l’emploi.",
+	"providers.apiKey.saved": "Clé API de {provider} enregistrée.",
 	"providers.login": "Se connecter",
 	"providers.logout": "Se déconnecter",
 	"providers.noAuth":
@@ -1668,7 +1668,7 @@ export const fr: Record<string, string> = {
 	"providers.badge.oauth": "OAuth",
 	"providers.badge.apikey": "Clé API",
 	"providers.badge.env": "env",
-	"providers.badge.noAuth": "sans authentification",
+	"providers.badge.noAuth": "non connecté",
 	"providers.badge.keyless": "aucune clé nécessaire",
 	"providers.badge.disabled": "désactivé",
 	"providers.models": "{count} modèle{plural}",
@@ -2895,6 +2895,8 @@ export const fr: Record<string, string> = {
 	"extDialog.openUrl.title": "Ouvrir dans le navigateur",
 	"extDialog.openUrl.open": "Ouvrir dans le navigateur",
 	"extDialog.openUrl.openAgain": "Ouvrir à nouveau",
+	"extDialog.openUrl.failed":
+		"Impossible d’ouvrir le navigateur. Copiez le lien et ouvrez-le manuellement, ou réessayez.",
 	"extDialog.openUrl.hint":
 		"Ouvrez le lien pour continuer. Cette fenêtre se ferme automatiquement une fois la connexion établie.",
 	"extDialog.openUrl.waiting": "En attente de votre navigateur…",

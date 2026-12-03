@@ -90,6 +90,7 @@ export function ProviderRow({
 	onEdit,
 	busy,
 	signInStartedAt,
+	loginError,
 	sidecarReady = true,
 	t,
 }: {
@@ -102,6 +103,7 @@ export function ProviderRow({
 	busy: boolean;
 	/** When this row's login started; set while the user signs in in the browser. */
 	signInStartedAt?: number;
+	loginError?: string;
 	sidecarReady?: boolean;
 	t: (k: string, p?: Record<string, string | number>) => string;
 }) {
@@ -152,6 +154,11 @@ export function ProviderRow({
 						startedAt={signInStartedAt}
 					/>
 				)}
+				{loginError && (
+					<div role="alert" className="mt-1 wrap-anywhere select-text text-omp-sm text-(--omp-error)">
+						{t("providers.loginFailed")}: {loginError}
+					</div>
+				)}
 			</div>
 			<div className="flex shrink-0 items-center gap-1.5">
 				{showEdit && editAction && onEdit && (
@@ -183,7 +190,7 @@ export function ProviderRow({
 						{t("providers.login")}
 					</Button>
 				)}
-				{provider.apiKeyLogin && !provider.authenticated && (
+				{provider.apiKeyLogin && (
 					<Button
 						size="sm"
 						variant="ghost"
@@ -275,6 +282,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const {
 		busyProvider: credentialBusyProvider,
 		signIn,
+		loginError,
 		handleLogin,
 		handleSaveApiKey,
 	} = useProviderCredentials({
@@ -410,7 +418,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 			}),
 	);
 	const providersInUse = new Set([
-		...authenticated.map(provider => provider.id),
+		...providers.filter(provider => provider.authenticated).map(provider => provider.id),
 		...customConfigs.filter(config => !config.builtin).map(config => config.id),
 	]);
 	const discoveryErrors = providerDiscoveryErrors(
@@ -571,7 +579,10 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 								disabled={busyProvider !== null}
 								onClick={() => {
 									const cancel = prepareWisaProviderConnection();
-									void window.omp.system.openExternal(WISA_CONNECT_PAGE_URL).catch(cancel);
+									void window.omp.system.openExternal(WISA_CONNECT_PAGE_URL).catch(cause => {
+										cancel();
+										toast({ variant: "error", title: t("wisaAuth.title"), message: describeError(cause) });
+									});
 								}}
 							>
 								{t("wisaAuth.signIn")}
@@ -594,6 +605,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 									// first one's waiting state and its result toast.
 									busy={busyProvider !== null}
 									signInStartedAt={signIn?.providerId === p.id ? signIn.startedAt : undefined}
+									loginError={loginError?.providerId === p.id ? loginError.message : undefined}
 									sidecarReady={sidecarReady}
 									t={t}
 								/>
@@ -621,6 +633,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 										// first one's waiting state and its result toast.
 										busy={busyProvider !== null}
 										signInStartedAt={signIn?.providerId === p.id ? signIn.startedAt : undefined}
+										loginError={loginError?.providerId === p.id ? loginError.message : undefined}
 										sidecarReady={sidecarReady}
 										t={t}
 									/>

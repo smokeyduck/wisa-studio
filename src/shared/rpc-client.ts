@@ -40,6 +40,8 @@ const RPC_COMMAND_TIMEOUTS: Record<string, number> = {
 	plan_approval: 660_000,
 	switch_leaf: 660_000,
 	login: 660_000,
+	// Core refreshes this provider online after the new credential has been stored.
+	set_api_key: 120_000,
 	get_transcript: 30_000,
 	get_messages: 30_000,
 	get_transcript_page: 30_000,

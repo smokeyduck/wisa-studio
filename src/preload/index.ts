@@ -482,6 +482,7 @@ const api: OmpApi = {
 		showOpenDialog: (filters?: { name: string; extensions: string[] }[], options?: { directory?: boolean }) =>
 			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_OPEN_DIALOG, filters, options),
 		clipboardRead: () => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_CLIPBOARD_READ),
+		clipboardWrite: (text: string) => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_CLIPBOARD_WRITE, text),
 		recorderSave: (path: string, data: ArrayBuffer) =>
 			ipcRenderer.invoke(IPC_COMMANDS.RECORDER_SAVE, { path, data }) as Promise<{ ok: boolean; error?: string }>,
 		notify: (title: string, body?: string) => {
