@@ -316,7 +316,6 @@ export function ContextStrategyBar() {
 								disabled={saving}
 								onChange={value => void write([{ path: CONTEXT_SETTING_PATHS.keepRecentTokens, value }])}
 							/>
-							<p className="text-omp-xs leading-snug text-(--omp-dim)">{t("contextStrategy.autoHint")}</p>
 							<Switch
 								label={t("contextStrategy.autoCompact")}
 								checked={autoCompaction}

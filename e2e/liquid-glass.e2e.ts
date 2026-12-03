@@ -304,7 +304,7 @@ for (const theme of ["dark", "light"] as const) {
 				name: "Context strategy: what happens when this model's context fills",
 				exact: true,
 			});
-			await expect(contextStrategy).toContainText("at 108.8k");
+			await expect(contextStrategy).toContainText("at 25.6k");
 			await contextStrategy.click();
 			const contextSettings = page.getByRole("dialog", {
 				name: "Context strategy: what happens when this model's context fills",
@@ -312,7 +312,7 @@ for (const theme of ["dark", "light"] as const) {
 			});
 			await expect(contextSettings).toBeVisible();
 			await expect(contextSettings.getByRole("radio", { name: "Balanced", exact: false })).toBeChecked();
-			await expect(contextSettings.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
+			await expect(contextSettings.getByRole("radio", { name: "20%", exact: true })).toBeChecked();
 			await contextSettings.getByRole("radio", { name: "80%", exact: true }).click();
 			await expect(contextStrategy).toContainText("at 102.4k");
 			await contextSettings.getByRole("radio", { name: "Auto", exact: true }).click();

@@ -5,6 +5,10 @@ build is based on, so `0.9.46` here is the first WISA STUDIO release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
+## [Unreleased]
+
+- Select 20% by default in Studio’s context strategy. Auto follows Core’s adaptive threshold. Percentage choices apply to the current conversation even after the provider session changes.
+
 ## [1.1.16] - 2026-12-03
 
 Core source: `smokeyduck/oh-my-pi@bf11b613306cba183f090b816b38b14dc16c0af0` (stable Core 19.4.1 with Wisa patches; synchronized against upstream `v19.4.1`).

@@ -37,7 +37,7 @@ await mkdir(childTmp);
 // Fixture project. Never run in the repo: an old binary would read its .omp/.claude.
 // Sentinels: legacy .omp compaction.enabled=true and thresholdPercent=75; ambient .claude showTokenUsage=true.
 // WISA project compaction.enabled=false, no threshold or display key. Expected: enabled=false
-// (WISA project loaded), thresholdPercent=-2 (Auto) and showTokenUsage=false (legacy sentinels ignored).
+// (WISA project loaded), thresholdPercent=20 and showTokenUsage=false (legacy sentinels ignored).
 const project = join(home, "project");
 await mkdir(join(project, ".omp"), { recursive: true });
 await mkdir(join(project, projectConfigDir), { recursive: true });
@@ -197,7 +197,7 @@ const initialReady = startChild();
 	const wisaProjectLoaded =
 		profile.success &&
 		profileValues["compaction.enabled"] === false &&
-		profileValues["compaction.thresholdPercent"] === -2 &&
+		profileValues["compaction.thresholdPercent"] === 20 &&
 		profileValues["display.showTokenUsage"] === false;
 	console.log(`project config loaded  ${wisaProjectLoaded ? "ok " : "ERR"}  values=${JSON.stringify(profileValues)}`);
 	const thresholdPath = "compaction.thresholdPercent";

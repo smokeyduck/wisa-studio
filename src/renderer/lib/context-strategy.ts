@@ -54,7 +54,7 @@ export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
 	methodOrder: ["remote", "snapcompact", "handoff", "shake", "soft"],
 	keepRecentTokens: 20_000,
 	notesBacked: false,
-	thresholdPercent: ADAPTIVE_THRESHOLD_PERCENT,
+	thresholdPercent: 20,
 	thresholdTokens: -1,
 	reserveTokens: undefined,
 	modelThresholds: {},

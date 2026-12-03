@@ -161,14 +161,20 @@ describe("detectStrategy", () => {
 });
 
 describe("compactionThreshold", () => {
+	it("uses 20% for a fresh Studio session on a small window", () => {
+		expect(compactionThreshold(parseCompactionConfig(undefined), { ...textOnly, windowTokens: 262_144 })).toBe(
+			52_428,
+		);
+	});
+
 	it.each([
 		[262_144, 222_823],
 		[999_999, 690_000],
 		[1_000_000, 200_000],
 		[1_048_576, 209_715],
 		[2_000_000, 400_000],
-	])("adapts the default threshold to a %i-token model window", (windowTokens, expected) => {
-		expect(compactionThreshold(config(), { ...textOnly, windowTokens })).toBe(expected);
+	])("follows Core Auto on a %i-token model window", (windowTokens, expected) => {
+		expect(compactionThreshold(config({ thresholdPercent: -2 }), { ...textOnly, windowTokens })).toBe(expected);
 	});
 
 	it("uses the fixed reserve on a small window", () => {
@@ -198,7 +204,7 @@ describe("compactionThreshold", () => {
 	it("preserves reserve-only settings and never lets Auto exceed an explicit reserve", () => {
 		const profile = { ...native, windowTokens: 1_000_000 };
 		expect(compactionThreshold(config({ thresholdPercent: -1 }), profile)).toBe(690_000);
-		expect(compactionThreshold(config({ reserveTokens: 850_000 }), profile)).toBe(150_000);
+		expect(compactionThreshold(config({ thresholdPercent: -2, reserveTokens: 850_000 }), profile)).toBe(150_000);
 	});
 
 	it("keeps default reserves usable on small windows and honors explicit reserves", () => {

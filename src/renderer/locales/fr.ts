@@ -713,8 +713,6 @@ export const fr: Record<string, string> = {
 	"contextStrategy.compactAt": "Compacter à",
 	"contextStrategy.auto": "Automatique",
 	"contextStrategy.reserve": "Selon la réserve",
-	"contextStrategy.autoHint":
-		"Le mode automatique utilise 20 % de la fenêtre du modèle à partir d’un million de jetons. En dessous, il utilise le seuil de réserve de Core.",
 	"contextStrategy.thresholdOverride":
 		"Une limite fixe de jetons ou une règle par modèle détermine ce seuil. Modifiez-la dans Tous les paramètres de compactage avant d’utiliser un pourcentage prédéfini.",
 	"contextStrategy.keepRecent": "Conserver l’historique récent",

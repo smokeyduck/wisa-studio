@@ -714,8 +714,6 @@ export const es: Record<string, string> = {
 	"contextStrategy.compactAt": "Compactar al llegar a",
 	"contextStrategy.auto": "Automático",
 	"contextStrategy.reserve": "Según reserva",
-	"contextStrategy.autoHint":
-		"El modo automático usa el 20 % de la ventana del modelo a partir de 1 millón de tokens. En ventanas menores, usa el umbral de reserva de Core.",
 	"contextStrategy.thresholdOverride":
 		"Un límite fijo de tokens o una regla por modelo controla este umbral. Cámbialo en Todos los ajustes de compactación antes de usar un porcentaje predefinido.",
 	"contextStrategy.keepRecent": "Conservar lo reciente",

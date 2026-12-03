@@ -716,8 +716,6 @@ export const de: Record<string, string> = {
 	"contextStrategy.compactAt": "Komprimieren bei",
 	"contextStrategy.auto": "Automatisch",
 	"contextStrategy.reserve": "Reservebasiert",
-	"contextStrategy.autoHint":
-		"Automatisch nutzt ab 1 Million Tokens 20 % des Modellfensters. Kleinere Modelle nutzen den reservebasierten Schwellenwert von Core.",
 	"contextStrategy.thresholdOverride":
 		"Eine feste Token-Grenze oder eine modellspezifische Regel bestimmt diesen Schwellenwert. Vor der Verwendung einer Prozentvorgabe unter „Alle Komprimierungseinstellungen“ ändern.",
 	"contextStrategy.keepRecent": "Jüngsten Verlauf beibehalten",

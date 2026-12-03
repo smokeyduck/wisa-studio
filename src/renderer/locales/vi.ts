@@ -694,8 +694,6 @@ export const vi: Record<string, string> = {
 	"contextStrategy.compactAt": "Nén tại",
 	"contextStrategy.auto": "Tự động",
 	"contextStrategy.reserve": "Theo phần dự phòng",
-	"contextStrategy.autoHint":
-		"Tự động dùng 20% cửa sổ ngữ cảnh với mô hình từ 1 triệu token. Mô hình nhỏ hơn dùng ngưỡng chừa phần dự phòng của Core.",
 	"contextStrategy.thresholdOverride":
 		"Giới hạn token cố định hoặc quy tắc riêng của model đang quyết định ngưỡng này. Sửa trong Tất cả cài đặt nén ngữ cảnh trước khi dùng mức phần trăm.",
 	"contextStrategy.keepRecent": "Giữ gần đây",

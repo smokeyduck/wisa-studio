@@ -105,10 +105,11 @@ describe("ContextStrategyBar", () => {
 		expect(row).toContain("Balanced");
 		// Core's default order chooses Snapcompact on a vision route without server compaction.
 		expect(row).toContain("Image archive");
-		expect(row).toContain("at 222.8k");
+		expect(row).toContain("at 52.4k");
 		expect(command).not.toHaveBeenCalled();
 		await openPopover();
-		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("true");
+		expect(radio("20%")?.getAttribute("aria-checked")).toBe("true");
+		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("false");
 	});
 
 	it("shows a text handoff when a Chat Completions route strips declared images", async () => {
@@ -235,6 +236,8 @@ describe("ContextStrategyBar", () => {
 		]);
 		// 80% of 262,144.
 		expect(container.textContent).toContain("at 209.7k");
+		expect(radio("80%")?.getAttribute("aria-checked")).toBe("true");
+		expect(radio("20%")?.getAttribute("aria-checked")).toBe("false");
 	});
 
 	it("says so, rather than naming a method, when nothing can run for the model", async () => {
