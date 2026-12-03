@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
 import { discoverNeoEndpoints } from "../src/main/browser-preferences";
+import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcSessionState } from "../src/shared/rpc-types";
 
@@ -179,9 +180,18 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 					expect(objects(lastTool?.content).some(value => value.isError === true)).toBe(false);
 					await expect.poll(() => visits.has(round), { timeout: 15_000 }).toBe(true);
 				}
+			} else if (mode === "pause") {
+				if (nextStep === 1) args = { action: "pause", reason: "security_check" };
+				else if (nextStep === 2) {
+					expect(output).toContain("BrowserOS reconnected");
+					args = { action: "tools" };
+				} else {
+					expect(nextStep).toBe(3);
+					const names = objects(lastTool?.content).find(value => Array.isArray(value.tools))?.tools;
+					expect(names).toEqual(expectedTools.map(tool => tool.name));
+				}
 			} else if (nextStep === 1) {
-				if (mode === "pause") args = { action: "pause", reason: "security_check" };
-				else if (mode === "invalid-pause") args = { action: "pause" };
+				if (mode === "invalid-pause") args = { action: "pause" };
 				else args = openPage(nativeTools, `${address}/blocked?round=${round}`);
 			} else {
 				expect(nextStep).toBe(2);
@@ -228,7 +238,12 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 		await Promise.all([
 			writeFile(
 				join(userData, "prefs.json"),
-				JSON.stringify({ language: "en", firstRunComplete: true, proxyDirect: true }),
+				JSON.stringify({
+					language: "en",
+					firstRunComplete: true,
+					proxyDirect: true,
+					onboarding: { tutorialCompleted: { v1: true } },
+				}),
 			),
 			writeFile(join(agent, "config.yml"), "browser:\n  enabled: true\n"),
 			writeFile(
@@ -281,11 +296,6 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				const newTab = page
 					.getByRole("tab")
 					.and(page.locator(`[id=${JSON.stringify(`omp-tab-${spawned.tabId}`)}]`));
-				const tutorial = page.getByRole("dialog", { name: "Getting started with Wisa" });
-				if (await tutorial.isVisible()) {
-					await tutorial.getByRole("button", { name: "Skip tutorial", exact: true }).click();
-					await expect(tutorial).toBeHidden();
-				}
 				await newTab.click();
 				await expect(newTab).toHaveAttribute("aria-selected", "true");
 			}
@@ -310,7 +320,15 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 					promptText,
 				);
 				if (!sent.success) throw new Error(`${sent.error}; ${failures.join("; ")}`);
-				const expectedStep = mode === "browse" ? 4 : 2;
+				if (mode === "pause") {
+					const resume = page.getByRole("button", { name: en["browser.resume"], exact: true });
+					await expect(resume).toBeVisible();
+					expect(step).toBe(1);
+					const { data } = await page.evaluate(() => window.omp.rpc.command({ type: "get_state" }));
+					expect((data as RpcSessionState).isStreaming).toBe(true);
+					await resume.click();
+				}
+				const expectedStep = mode === "browse" ? 4 : mode === "pause" ? 3 : 2;
 				await expect
 					.poll(() => failures.length > 0 || step >= expectedStep, {
 						timeout: 55_000,
@@ -344,7 +362,7 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				await prompt("invalid-pause");
 				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("connected");
 				await prompt("pause");
-				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("paused");
+				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("connected");
 			}
 			if (round === 2) {
 				await quit();

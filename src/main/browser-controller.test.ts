@@ -206,14 +206,65 @@ describe("BrowserOS native MCP host", () => {
 		});
 		expect(services.connect).toHaveBeenCalledOnce();
 
-		await expect(controller.call({ action: "pause", reason: "security_check" })).resolves.toContainEqual({
-			type: "text",
-			text: expect.stringContaining("click Resume Agent"),
-		});
+		const handoff = controller.call({ action: "pause", reason: "security_check" });
+		const completed = vi.fn();
+		void handoff.then(completed);
 		expect(controller.getState().status).toBe("paused");
 		await expect(controller.call({ action: "tools" })).rejects.toThrow("Only the user");
+		expect(completed).not.toHaveBeenCalled();
 		await expect(controller.command({ action: "resume" })).resolves.toMatchObject({ status: "connected" });
+		await expect(handoff).resolves.toContainEqual({
+			type: "text",
+			text: expect.stringContaining("BrowserOS reconnected"),
+		});
+		await expect(controller.command({ action: "resume" })).resolves.toMatchObject({ status: "connected" });
+		expect(services.connect).toHaveBeenCalledTimes(2);
+		expect(completed).toHaveBeenCalledOnce();
 		await controller.dispose();
+	});
+	it("keeps the same handoff pending when reconnect fails and until the next successful Resume", async () => {
+		const { controller, services, driver } = fixture();
+		const handoff = controller.call({ action: "pause", reason: "sign_in" });
+		const completed = vi.fn();
+		void handoff.then(completed);
+		services.discover.mockRejectedValueOnce(new Error("Native endpoint unavailable"));
+		await expect(controller.command({ action: "resume" })).resolves.toMatchObject({
+			status: "paused",
+			error: "Native endpoint unavailable",
+		});
+		expect(completed).not.toHaveBeenCalled();
+		const connection = Promise.withResolvers<typeof driver>();
+		const entered = Promise.withResolvers<void>();
+		services.connect.mockImplementationOnce(() => {
+			entered.resolve();
+			return connection.promise;
+		});
+		const resume = controller.command({ action: "resume" });
+		await entered.promise;
+		expect(completed).not.toHaveBeenCalled();
+		connection.resolve(driver);
+		await expect(resume).resolves.toMatchObject({ status: "connected", error: null });
+		await handoff;
+		expect(completed).toHaveBeenCalledOnce();
+		expect(driver.call).not.toHaveBeenCalled();
+		await controller.dispose();
+	});
+	it("cancels a handoff without resuming it when the turn aborts or the host closes", async () => {
+		for (const stop of ["abort", "dispose"]) {
+			const { controller, services } = fixture();
+			const abort = new AbortController();
+			const handoff = controller.call({ action: "pause", reason: "account_choice" }, abort.signal);
+			const cancelled = expect(handoff).rejects.toThrow("handoff cancelled");
+			if (stop === "abort") abort.abort();
+			else await controller.dispose();
+			await cancelled;
+			expect(services.connect).not.toHaveBeenCalled();
+			if (stop === "abort") {
+				await expect(controller.call({ action: "tools" })).rejects.toThrow("Only the user");
+				await expect(controller.command({ action: "resume" })).resolves.toMatchObject({ status: "connected" });
+				await controller.dispose();
+			}
+		}
 	});
 	it("disconnects only MCP on pause and resumes only from the explicit user command", async () => {
 		const { controller, driver, services } = fixture();

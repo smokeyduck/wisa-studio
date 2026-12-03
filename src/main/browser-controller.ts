@@ -84,6 +84,7 @@ export class BrowserController {
 	#driver: BrowserDriverApi | undefined;
 	#endpoint = "";
 	#paused = false;
+	#handoff: { resume: () => void; cancel: () => void } | undefined;
 	#disposed = false;
 	#epoch = 0;
 	#active: AbortController | undefined;
@@ -257,7 +258,10 @@ export class BrowserController {
 						this.#active = active;
 						try {
 							await this.#ensure(active.signal, epoch);
-							if (epoch === this.#epoch && !this.#disposed) this.#paused = false;
+							if (epoch === this.#epoch && !this.#disposed) {
+								this.#paused = false;
+								this.#handoff?.resume();
+							}
 						} finally {
 							if (this.#active === active) this.#active = undefined;
 						}
@@ -275,9 +279,33 @@ export class BrowserController {
 		this.#commands = result.catch(() => {});
 		return result;
 	}
+	async #waitForResume(signal?: AbortSignal): Promise<BrowserContent[]> {
+		signal?.throwIfAborted();
+		if (this.#disposed) throw new Error("Browser host has closed.");
+		if (this.#paused || this.#handoff)
+			throw new BrowserToolError("Browser is paused. Only the user can Resume Agent in Wisa's title bar.");
+		const { promise, resolve, reject } = Promise.withResolvers<void>();
+		const cancel = () => reject(new Error("Browser handoff cancelled."));
+		this.#handoff = { resume: resolve, cancel };
+		signal?.addEventListener("abort", cancel, { once: true });
+		try {
+			// Keep Core's original host-tool request open without blocking the browser command queue.
+			await Promise.all([this.command({ action: "pause" }), promise]);
+			signal?.throwIfAborted();
+			return [
+				{
+					type: "text",
+					text: "The user clicked Resume Agent and BrowserOS reconnected. Inspect the current tabs and a fresh snapshot, then continue the original task. This is not approval to submit or take another consequential action.",
+				},
+			];
+		} finally {
+			signal?.removeEventListener("abort", cancel);
+			this.#handoff = undefined;
+		}
+	}
+
 	async call(args: Record<string, unknown>, signal?: AbortSignal): Promise<BrowserContent[]> {
 		if (args.action === "pause") {
-			signal?.throwIfAborted();
 			if (
 				!BROWSER_HANDOFF_REASONS.some(reason => reason === args.reason) ||
 				!Object.keys(args).every(key => key === "action" || key === "reason")
@@ -286,13 +314,7 @@ export class BrowserController {
 					"Pausing requires a specific human handoff reason. Keep working without pausing for routine errors, slow pages, or between steps.",
 				);
 			}
-			await this.command({ action: "pause" });
-			return [
-				{
-					type: "text",
-					text: "Browser paused. Continue in BrowserOS, then click Resume Agent in Wisa's title bar.",
-				},
-			];
+			return this.#waitForResume(signal);
 		}
 		if (
 			!["tools", "call"].includes(String(args.action)) ||
@@ -363,6 +385,7 @@ export class BrowserController {
 	}
 	async dispose(): Promise<void> {
 		this.#disposed = true;
+		this.#handoff?.cancel();
 		clearInterval(this.#maintenance);
 		this.#interrupt();
 		const install = this.#install;
