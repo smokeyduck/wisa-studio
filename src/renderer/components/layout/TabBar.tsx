@@ -376,7 +376,7 @@ export function TabBar({
 	const moveTab = useTabsStore(s => s.moveTab);
 	const tabWidth = useUiStore(s => s.tabWidth);
 	const tabRows = useUiStore(s => s.tabRows);
-	const liveDraft = useComposerStore(s => s.draft);
+	const liveHasDraft = useComposerStore(s => /\S/.test(s.draft));
 	const liveAttachmentCount = useComposerStore(s => s.images.length + s.files.length);
 	const liveMessageCount = useSessionStore(s => s.messageCount);
 	const liveStreaming = useSessionStore(s => s.isStreaming);
@@ -520,7 +520,7 @@ export function TabBar({
 					liveMessageCount === 0 &&
 					liveRenderedMessages === 0 &&
 					liveQueuedMessages === 0 &&
-					liveDraft.trim().length === 0 &&
+					!liveHasDraft &&
 					liveAttachmentCount === 0
 				);
 			}
@@ -552,7 +552,7 @@ export function TabBar({
 		activeTabId,
 		closeTab,
 		liveCompacting,
-		liveDraft,
+		liveHasDraft,
 		liveAttachmentCount,
 		liveMessageCount,
 		liveQueuedMessages,

@@ -423,35 +423,6 @@ export function InputArea() {
 		};
 	}, [status, sessionId, runtimeTabId, rpc]);
 
-	// Grow wrapped drafts and placeholders with the pane, capped at 40% of its height.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: An empty textarea's scrollHeight depends on its rendered placeholder.
-	useLayoutEffect(() => {
-		const el = textareaRef.current;
-		if (!el) return;
-		const pane = el.closest<HTMLElement>(".omp-session-pane");
-		let width = -1;
-		let height = -1;
-		const resize = () => {
-			const nextWidth = el.clientWidth;
-			const nextHeight = pane?.clientHeight ?? window.innerHeight;
-			if (width === nextWidth && height === nextHeight) return;
-			width = nextWidth;
-			height = nextHeight;
-			el.style.height = "0px";
-			el.style.height = `${Math.min(el.scrollHeight, height * 0.4)}px`;
-			el.style.overflowY = text.length === 0 ? "hidden" : "";
-		};
-		resize();
-		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
-		observer?.observe(el);
-		if (pane) observer?.observe(pane);
-		if (!observer) window.addEventListener("resize", resize);
-		return () => {
-			observer?.disconnect();
-			if (!observer) window.removeEventListener("resize", resize);
-		};
-	}, [text, placeholder]);
-
 	useCompletionMenu({
 		text,
 		filePaths,
@@ -1148,7 +1119,7 @@ export function InputArea() {
 								rows={2}
 								wrap="soft"
 								placeholder={placeholder}
-								className="omp-composer-input max-h-[40vh] min-h-[44px] w-full resize-none bg-transparent text-omp-xl leading-[1.5] text-[var(--omp-text)] outline-none placeholder:text-[var(--omp-dim)]"
+								className="omp-composer-input min-h-[44px] w-full resize-none bg-transparent text-omp-xl leading-[1.5] text-[var(--omp-text)] outline-none placeholder:text-[var(--omp-dim)]"
 							/>
 						</div>
 

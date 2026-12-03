@@ -2486,6 +2486,16 @@
 	}
 }
 
+/* Let Chromium size the draft during layout, without resetting and measuring it on every edit. */
+.omp-composer-input {
+	field-sizing: content;
+	max-block-size: 40cqh;
+}
+
+.omp-composer-input:placeholder-shown {
+	overflow-y: hidden;
+}
+
 .omp-composer-input,
 .omp-composer-input::placeholder {
 	white-space: pre-wrap;

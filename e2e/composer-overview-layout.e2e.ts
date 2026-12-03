@@ -113,8 +113,25 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		await composer.fill("verylongtoken".repeat(40));
 		await expect.poll(() => composer.evaluate(node => node.clientHeight)).toBeGreaterThan(44);
 		await expect.poll(() => composer.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+		const longDraft = "Một dòng có dấu.\n".repeat(40);
+		await composer.fill(longDraft);
+		const metrics = () =>
+			composer.evaluate(node => ({
+				height: node.clientHeight,
+				contentHeight: node.scrollHeight,
+				paneHeight: node.closest(".omp-session-pane")!.clientHeight,
+			}));
+		const tall = await metrics();
+		expect(tall.contentHeight).toBeGreaterThan(tall.height);
+		expect(tall.height).toBeLessThanOrEqual(tall.paneHeight * 0.4 + 1);
+		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(600, 560));
+		await expect.poll(async () => (await metrics()).height).toBeLessThan(tall.height);
+		await expect(composer).toHaveValue(longDraft);
 		await composer.fill("First line\nSecond line");
-		await expect(composer).toHaveValue("First line\nSecond line");
+		await composer.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(6, 6));
+		await page.keyboard.insertText("ô ");
+		await expect(composer).toHaveValue("First ô line\nSecond line");
+		await expect.poll(async () => (await metrics()).height).toBeLessThan(tall.height / 2);
 		expect(errors).toEqual([]);
 	} finally {
 		const exited = once(app.process(), "exit");

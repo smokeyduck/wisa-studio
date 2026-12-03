@@ -224,7 +224,11 @@ for (const theme of ["dark", "light"] as const) {
 
 			const composer = page.locator(".omp-composer-box");
 			await expect(composer).toBeVisible();
-			await expect(composer).not.toHaveCSS("backdrop-filter", "none");
+			if (process.platform === "win32" || process.platform === "linux") {
+				await expect(composer).toHaveCSS("backdrop-filter", "none");
+			} else {
+				await expect(composer).not.toHaveCSS("backdrop-filter", "none");
+			}
 			await expect(composer.locator('[aria-label^="Workspace:"]')).toHaveCount(0);
 			await expect(composer.locator(".omp-composer-model svg[data-brand]")).toBeVisible();
 			const reasoning = composer.getByTitle("Thinking: Medium - click to change", { exact: true });

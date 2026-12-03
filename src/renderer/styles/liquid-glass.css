@@ -626,9 +626,10 @@ optgroup {
 	}
 }
 
-/* Large blur layers are deliberately excluded on platforms with the known
-   4K compositor regression. Small floating surfaces keep the same material. */
-:root:is([data-platform="win32"], [data-platform="linux"]) :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector) {
+/* Avoid large blur layers and backdrop recompositing behind the live draft on
+   platforms with the 4K compositor regression. Floating menus keep their material. */
+:root:is([data-platform="win32"], [data-platform="linux"])
+	:is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-composer-box) {
 	background-color: color-mix(in srgb, var(--omp-bg-elevated) 92%, transparent);
 	backdrop-filter: none;
 }
