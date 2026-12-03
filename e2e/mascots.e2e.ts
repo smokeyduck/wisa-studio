@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { type ElectronApplication, _electron as electron, type Page } from "playwright";
+import { type ElectronApplication, _electron as electron, type Locator, type Page } from "playwright";
 import { en } from "../src/renderer/locales/en";
 import { OFFICE_THEME_FILE_LIMIT } from "../src/shared/office-theme-file";
 import { appProfilePaths } from "../src/shared/profile-paths";
@@ -36,6 +36,21 @@ async function disposeOfficeApp(profile: string, app?: ElectronApplication) {
 		await exited;
 	}
 	await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+async function expectMascotAboveTab(mascot: Locator) {
+	await expect(mascot).toBeInViewport({ ratio: 1 });
+	await expect
+		.poll(() =>
+			mascot.evaluate(node => {
+				const rect = node.getBoundingClientRect();
+				const frame = node.closest("[data-tab-pair]") ?? node.closest('[role="tab"]')!;
+				const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + 2);
+				const gap = frame.getBoundingClientRect().top - rect.bottom;
+				return gap >= 0 && gap <= 1 && !!hit && node.contains(hit);
+			}),
+		)
+		.toBe(true);
 }
 
 test("the offline agent company shares chat, activity and per-session mascots without WebGL", async () => {
@@ -79,15 +94,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 			await expect(settings).toHaveCount(0);
 		};
 		const tabBar = page.locator('[data-tour="tabs"]');
-		const tabGeometry = () =>
-			tabBar.evaluate(bar => {
-				const rect = bar.getBoundingClientRect();
-				return {
-					height: rect.height,
-					chipTop: bar.querySelector('[role="tab"]')!.getBoundingClientRect().top - rect.top,
-					inspectorTop: bar.querySelector("[data-inspector-trigger]")?.getBoundingClientRect().top,
-				};
-			});
+		const tabBarHeight = () => tabBar.evaluate(bar => bar.getBoundingClientRect().height);
 		await expect(first).toBeVisible();
 		await expect(firstMascot).toHaveCount(0);
 		await expect(page.locator(".omp-tab-mascot-perch")).toHaveCount(0);
@@ -99,14 +106,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(visibility).toHaveAttribute("aria-checked", "true");
 		await closeSettings();
 		await expect(firstCharacter).toHaveCSS("animation-name", "wisa-mascot-rest");
-		const overlap = await firstMascot.evaluate(node => {
-			const mascot = node.getBoundingClientRect();
-			const chip = node.closest('[role="tab"]')!.getBoundingClientRect();
-			const bar = node.closest('[data-tour="tabs"]')!.getBoundingClientRect();
-			const hit = document.elementFromPoint(mascot.x + mascot.width / 2, mascot.y + 2);
-			return mascot.y < bar.y && mascot.bottom > chip.y && !!hit && node.contains(hit);
-		});
-		expect(overlap).toBe(true);
+		await expectMascotAboveTab(firstMascot);
 		const command = page.locator("textarea").first();
 		await command.fill("fixture running");
 		await page.getByRole("button", { name: "Send (Enter)", exact: true }).click();
@@ -362,6 +362,9 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		const pair = page.locator("[data-tab-pair]");
 		await expect(pair.getByRole("tab")).toHaveCount(2);
 		await expect(pair.locator(".omp-tab-mascot")).toHaveCount(2);
+		await expectMascotAboveTab(firstMascot);
+		await expectMascotAboveTab(secondMascot);
+		await tabBar.screenshot({ path: info.outputPath("split-tab-mascots.png") });
 		await firstMascot.click();
 		await mainDesk.click();
 		await expect(chatInput.filter({ visible: true })).toHaveCount(1);
@@ -381,7 +384,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await page.reload();
 		await expect(tabs).toHaveCount(2);
 		await expect(firstCharacter.locator("img")).toBeVisible();
-		const beforeHiding = await tabGeometry();
+		const beforeHiding = await tabBarHeight();
 		await firstMascot.click();
 		await expect(room).toHaveAttribute("data-room-lighting", "day");
 		await expect(mainDesk.locator(".wisa-mascot")).toHaveAttribute("data-animation", "bounce");
@@ -470,7 +473,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await closeSettings();
 		await expect(firstMascot).toHaveCount(0);
 		await expect(office).toHaveCount(0);
-		await expect.poll(tabGeometry).toEqual(beforeHiding);
+		await expect.poll(tabBarHeight).toBeLessThan(beforeHiding);
 		await expect(page.locator(".omp-tab-mascot-perch")).toHaveCount(0);
 		await page.reload();
 		await expect(tabs).toHaveCount(2);
@@ -485,6 +488,52 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(firstMascot).toBeVisible();
 		await expect(office).toHaveCount(0);
 		expect(errors).toEqual([]);
+	} finally {
+		await disposeOfficeApp(profile, app);
+	}
+});
+
+test("wrapped rows leave room for mascots without covering the preceding tabs", async () => {
+	const profile = await fs.mkdtemp(join(tmpdir(), "wisa-mascot-rows-"));
+	const project = join(profile, "project");
+	const { userData } = appProfilePaths(profile, false);
+	let app: ElectronApplication | undefined;
+	try {
+		await Promise.all([fs.mkdir(project), fs.mkdir(userData, { recursive: true })]);
+		await fs.writeFile(
+			join(userData, "prefs.json"),
+			JSON.stringify({
+				language: "en",
+				firstRunComplete: true,
+				tabRows: "multi",
+				tabWidth: "wide",
+				mascots: { visible: true, motion: false },
+			}),
+		);
+		app = await launchOfficeApp(profile, project);
+		const page = await app.firstWindow();
+		await page.setViewportSize({ width: 600, height: 760 });
+		const strip = page.getByRole("tablist", { name: en["tabs.strip"] });
+		const mascots = strip.locator(".omp-tab-mascot");
+		await expect(mascots).toHaveCount(1);
+		for (let i = 0; i < 2; i++) {
+			await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
+		}
+		await expect(mascots).toHaveCount(3);
+		await expect
+			.poll(() =>
+				strip.getByRole("tab").evaluateAll(tabs => {
+					const frames = tabs.map(tab => tab.getBoundingClientRect());
+					const gaps = frames.slice(1).flatMap((frame, i) => {
+						if (frame.top === frames[i].top) return [];
+						const mascot = tabs[i + 1].querySelector(".omp-tab-mascot")!.getBoundingClientRect();
+						return [mascot.top - frames[i].bottom];
+					});
+					return gaps.length > 0 ? Math.min(...gaps) : -Infinity;
+				}),
+			)
+			.toBeGreaterThanOrEqual(0);
+		for (const mascot of await mascots.all()) await expectMascotAboveTab(mascot);
 	} finally {
 		await disposeOfficeApp(profile, app);
 	}

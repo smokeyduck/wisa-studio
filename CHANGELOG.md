@@ -8,6 +8,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 ## [Unreleased]
 
 - Select 20% by default in Studio’s context strategy. Auto follows Core’s adaptive threshold. Percentage choices apply to the current conversation even after the provider session changes.
+- Place mascots above session tabs, including split tabs, so they no longer cover the tab frame.
 
 ## [1.1.16] - 2026-12-03
 

@@ -51,26 +51,32 @@
 .wisa-mascot-brand svg { width: 70%; height: 70%; }
 
 .omp-tab-scroller[data-mascots] {
-	/* Extend the scrollport up for paint and hit-testing, without moving the chips or growing the bar. */
-	--omp-tab-mascot-rise: .625rem;
-	z-index: 1;
-	margin-block-start: calc(-1 * var(--omp-tab-mascot-rise));
-	padding-block-start: calc(.125rem + var(--omp-tab-mascot-rise));
+	--omp-tab-mascot-height: 1.125rem;
+	/* Keep the first perch inside the scrollport and out of the window controls. */
+	padding-block-start: calc(.125rem + var(--omp-tab-mascot-height));
 }
 
 .omp-tab-scroller[data-mascots][data-rows="multi"] {
-	max-height: calc(8.25rem + var(--omp-tab-mascot-rise));
+	/* One perch per row; keep the same three-row limit before scrolling. */
+	row-gap: calc(.25rem + var(--omp-tab-mascot-height));
+	max-height: calc(8.25rem + 3 * var(--omp-tab-mascot-height));
+	scroll-padding-block-start: calc(.125rem + var(--omp-tab-mascot-height));
 }
 
 .omp-tab-mascot-perch {
 	--omp-tab-mascot-slot: 1.25rem;
 	position: absolute;
-	inset-block-start: calc(-1 * var(--omp-tab-mascot-rise));
+	inset-block-end: calc(100% + 1px); /* Clear the tab's own border. */
 	inset-inline: .25rem;
 	z-index: 1;
 	display: flex;
 	justify-content: center;
 	pointer-events: none;
+}
+
+.omp-tab-pair .omp-tab-mascot-perch {
+	/* The centered 2.25rem tab sits .125rem below its 2.5rem split frame. */
+	margin-block-end: .125rem;
 }
 
 .omp-tab-mascot-perch > button {
@@ -79,7 +85,7 @@
 	place-items: center;
 	flex: none;
 	width: var(--omp-tab-mascot-slot);
-	height: 1.125rem;
+	height: var(--omp-tab-mascot-height);
 	border-radius: .25rem;
 	cursor: pointer;
 	pointer-events: auto;
@@ -87,7 +93,7 @@
 
 .omp-tab-mascot-perch > button:hover { background: var(--omp-selected-bg); }
 .omp-tab-mascot-perch > button:focus-visible { outline: 2px solid var(--omp-accent); outline-offset: -1px; }
-.omp-tab-mascot .wisa-mascot { width: 1.125rem; height: 1.125rem; }
+.omp-tab-mascot .wisa-mascot { width: var(--omp-tab-mascot-height); height: var(--omp-tab-mascot-height); }
 .omp-tab-subagent .wisa-mascot { width: 1rem; height: 1rem; align-self: end; }
 
 .omp-tab-subagent::after {
