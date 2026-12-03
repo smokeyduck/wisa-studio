@@ -1,4 +1,4 @@
-/** The live todo list at the top of its owning session pane. */
+/** The editable task list shared by the session ribbon and Agent Office. */
 
 import {
 	closestCenter,
@@ -124,6 +124,7 @@ const SortableTaskRow = memo(function SortableTaskRow({ task, phaseId, onPatch, 
 			className={`group flex min-h-7 items-start gap-1.5 rounded-md px-1 py-0.5 text-omp-sm leading-6 transition-colors ${
 				isDragging ? "z-10 bg-(--omp-selected-bg) shadow-md shadow-black/30" : "hover:bg-(--omp-bg-tertiary)"
 			}`}
+			data-todo-dragging={isDragging || undefined}
 			ref={setNodeRef}
 			style={{
 				transform: transform
@@ -309,13 +310,13 @@ function PhaseSection({
 	);
 }
 
-export function TodoRibbon({ active = true }: { active?: boolean }) {
+export function TodoRibbon({ active = true, embedded = false }: { active?: boolean; embedded?: boolean }) {
 	const tabId = useRuntimeTabId();
 	const sessionId = useSessionStore(state => state.sessionId);
-	return <SessionTodoRibbon active={active} key={`${tabId ?? ""}:${sessionId ?? ""}`} />;
+	return <SessionTodoRibbon active={active} embedded={embedded} key={`${tabId ?? ""}:${sessionId ?? ""}`} />;
 }
 
-function SessionTodoRibbon({ active }: { active: boolean }) {
+function SessionTodoRibbon({ active, embedded }: { active: boolean; embedded: boolean }) {
 	const rpc = useTabRpc();
 	const tabId = useRuntimeTabId();
 	const todoStore = sessionRuntimeStore<TodoStore>(tabId, "todo") ?? useTodoStore;
@@ -337,10 +338,10 @@ function SessionTodoRibbon({ active }: { active: boolean }) {
 	useEffect(() => {
 		if (seenRequest.current === ribbonRequest) return;
 		seenRequest.current = ribbonRequest;
-		if (!active) return;
+		if (!active || embedded) return;
 		trigger.current?.focus();
 		setOpen(true);
-	}, [active, ribbonRequest]);
+	}, [active, embedded, ribbonRequest]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -498,16 +499,17 @@ function SessionTodoRibbon({ active }: { active: boolean }) {
 					? `${taskSummary} · ${abandoned}`
 					: taskSummary;
 	if (phases.length === 0 && !reminderVisible) return null;
+	const preview = (!open && taskCounts.current) || summary;
 
 	return (
 		<section
-			aria-label={t("dock.todo")}
-			className="relative z-30 mx-auto w-[calc(100%-1.5rem)] max-w-xl shrink-0 pt-2 pb-1.5"
-			data-todo-ribbon
+			aria-label={embedded ? t("mascot.sessionAgent") : t("dock.todo")}
+			className={embedded ? "space-y-2" : "relative z-30 mx-auto w-[calc(100%-1.5rem)] max-w-xl shrink-0 pt-1"}
+			data-todo-ribbon={embedded ? undefined : ""}
 			data-state={ribbonState}
 			onBlur={event => {
 				const next = event.relatedTarget;
-				if (!event.currentTarget.contains(next) && !next?.closest('[role="menu"]')) setOpen(false);
+				if (open && !event.currentTarget.contains(next) && !next?.closest('[role="menu"]')) setOpen(false);
 			}}
 			onKeyDown={event => {
 				if (!open || dragging.current || event.defaultPrevented) return;
@@ -516,67 +518,63 @@ function SessionTodoRibbon({ active }: { active: boolean }) {
 					setOpen(false);
 				});
 			}}
-			onMouseEnter={() => setOpen(true)}
-			onMouseLeave={event => {
-				const active = document.activeElement;
-				if (!event.currentTarget.contains(active) && !active?.closest('[role="menu"]')) setOpen(false);
-			}}
 			ref={root}
 		>
-			<button
-				aria-controls={open ? listId : undefined}
-				aria-expanded={open}
-				className="omp-pressable flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-(--omp-border-muted) bg-(--omp-bg-secondary) px-2 py-1 text-left text-omp-xs text-(--omp-muted) transition-colors hover:border-(--omp-border) hover:bg-(--omp-bg-elevated) aria-expanded:border-(--omp-border) aria-expanded:bg-(--omp-bg-elevated)"
-				onClick={() => setOpen(true)}
-				onFocus={() => setOpen(true)}
-				ref={trigger}
-				type="button"
-			>
-				<span
-					className={cx(
-						"grid size-5 shrink-0 place-items-center rounded-md bg-current/10",
-						ribbonState === "running"
-							? "text-(--omp-link)"
-							: ribbonState === "failed"
-								? "text-(--omp-error)"
-								: ribbonState === "complete"
-									? "text-(--omp-success)"
-									: "text-(--omp-muted)",
-					)}
+			{embedded ? (
+				<h4 className="font-semibold">{t("mascot.sessionAgent")}</h4>
+			) : (
+				<button
+					aria-controls={open ? listId : undefined}
+					aria-expanded={open}
+					className="omp-pressable flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-omp-xs text-(--omp-muted) transition-colors hover:bg-(--omp-selected-bg) aria-expanded:bg-(--omp-selected-bg)"
+					onClick={() => setOpen(value => !value)}
+					ref={trigger}
+					type="button"
 				>
-					{ribbonState === "running" ? (
-						<span aria-hidden="true" className="omp-working-dot omp-working-dot--sm" />
-					) : ribbonState === "failed" ? (
-						<AlertCircle aria-hidden="true" size={12} />
-					) : ribbonState === "complete" ? (
-						<CheckCircle2 aria-hidden="true" size={12} />
-					) : (
-						<ListTodo aria-hidden="true" size={12} />
-					)}
-				</span>
-				<span className="shrink-0 font-semibold text-(--omp-text)">{t("dock.todo")}</span>
-				<span aria-hidden="true" className="h-3 w-px shrink-0 bg-(--omp-border)" />
-				<span aria-live="polite" className="min-w-0 flex-1 truncate" title={taskCounts.current || summary}>
-					{taskCounts.current || summary}
-				</span>
-				{taskCounts.current && <span className="sr-only">{summary}</span>}
-				{taskCounts.total > 0 && (
-					<span className="shrink-0 rounded-md bg-(--omp-bg-tertiary) px-1.5 py-0.5 tabular-nums text-(--omp-muted)">
-						{taskCounts.completed}/{taskCounts.total}
+					<span
+						className={cx(
+							"grid size-4 shrink-0 place-items-center",
+							ribbonState === "failed" && "text-(--omp-error)",
+							ribbonState === "complete" && "text-(--omp-success)",
+						)}
+					>
+						{ribbonState === "running" ? (
+							<span aria-hidden="true" className="omp-working-dot omp-working-dot--sm" />
+						) : ribbonState === "failed" ? (
+							<AlertCircle aria-hidden="true" size={12} />
+						) : ribbonState === "complete" ? (
+							<CheckCircle2 aria-hidden="true" size={12} />
+						) : (
+							<ListTodo aria-hidden="true" size={12} />
+						)}
 					</span>
-				)}
-				{reminderVisible && (
-					<AlertTriangle aria-hidden="true" className="shrink-0 text-(--omp-warning)" size={12} />
-				)}
-				<ChevronRight
-					aria-hidden="true"
-					className={cx("omp-disclosure-chevron shrink-0", open && "rotate-90")}
-					size={12}
-				/>
-			</button>
-			{open && (
+					<span className="shrink-0 font-medium text-(--omp-text)">{t("dock.todo")}</span>
+					<span aria-live="polite" className="min-w-0 flex-1 truncate" title={preview}>
+						{preview}
+					</span>
+					{!open && taskCounts.current && <span className="sr-only">{summary}</span>}
+					{taskCounts.total > 0 && (
+						<span className="shrink-0 tabular-nums">
+							{taskCounts.completed}/{taskCounts.total}
+						</span>
+					)}
+					{reminderVisible && (
+						<AlertTriangle aria-hidden="true" className="shrink-0 text-(--omp-warning)" size={12} />
+					)}
+					<ChevronRight
+						aria-hidden="true"
+						className={cx("omp-disclosure-chevron shrink-0", open && "rotate-90")}
+						size={12}
+					/>
+				</button>
+			)}
+			{(open || embedded) && (
 				<div
-					className="absolute inset-x-0 top-full max-h-[min(24rem,max(2rem,calc(100cqh-5rem)))] space-y-2 overflow-y-auto overscroll-contain rounded-xl border border-(--omp-border) bg-(--omp-bg-elevated) p-3 shadow-lg"
+					className={cx(
+						"space-y-2",
+						!embedded &&
+							"absolute inset-x-0 top-full max-h-[min(24rem,max(2rem,calc(100cqh-5rem)))] overflow-y-auto overscroll-contain rounded-lg border border-(--omp-border) bg-(--omp-bg-elevated) p-2 shadow-lg",
+					)}
 					id={listId}
 				>
 					{taskCounts.total > 0 && (
@@ -594,9 +592,11 @@ function SessionTodoRibbon({ active }: { active: boolean }) {
 									style={{ width: `${(taskCounts.completed / taskCounts.total) * 100}%` }}
 								/>
 							</div>
-							<span className="shrink-0 text-omp-xs tabular-nums text-(--omp-muted)">
-								{taskCounts.completed}/{taskCounts.total}
-							</span>
+							{embedded && (
+								<span className="shrink-0 text-omp-xs tabular-nums text-(--omp-muted)">
+									{taskCounts.completed}/{taskCounts.total}
+								</span>
+							)}
 						</div>
 					)}
 					{reminderVisible && (

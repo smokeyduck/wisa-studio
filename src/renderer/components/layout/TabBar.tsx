@@ -202,7 +202,7 @@ function TabChip({
 			className={cx(
 				"omp-tab-chip no-drag relative flex shrink cursor-pointer items-center gap-2 select-none",
 				CHIP_WIDTH[width],
-				paired ? "h-9 rounded-sm ps-2" : "omp-tab-unit h-10 rounded-md ps-3",
+				paired ? "rounded-sm ps-2" : "omp-tab-unit rounded-md ps-3",
 				width === "compact" ? "text-omp-md" : "text-omp-lg",
 				closable ? "pe-1.5" : "pe-3",
 				needsReply && "omp-tab-attention",
@@ -253,7 +253,7 @@ function TabChip({
 					{t("tabs.confirmClose")}
 				</span>
 			) : (
-				<span className="min-w-0 flex-1 leading-tight">
+				<span className="min-w-0 flex-1 leading-[1.2]">
 					<span className="omp-tab-title block truncate" data-tab-title>
 						{label}
 					</span>
@@ -340,7 +340,7 @@ function PairChip({
 			data-tab-pair=""
 			data-visible={onScreen || undefined}
 			{...dropProps}
-			className="omp-tab-unit omp-tab-pair no-drag relative flex h-10 shrink items-center gap-0.5 rounded-md px-px"
+			className="omp-tab-unit omp-tab-pair no-drag relative flex shrink items-center gap-0.5 rounded-md px-px"
 		>
 			<PairIcon aria-label={t("tabs.pair")} size={13} className="mx-1.5 shrink-0 text-(--omp-text-secondary)" />
 			{children}
@@ -699,7 +699,7 @@ export function TabBar({
 					data-fade-end={overflow.end || undefined}
 					className={cx(
 						"omp-tab-scroller flex min-w-0 items-center gap-1 p-0.5",
-						multiRow ? "max-h-33 flex-wrap overflow-y-auto" : "overflow-x-auto",
+						multiRow ? "flex-wrap overflow-y-auto" : "overflow-x-auto",
 					)}
 					onWheel={multiRow ? undefined : scrollStripOnWheel}
 					onScroll={measure}

@@ -19,6 +19,7 @@ import { useT } from "../../lib/i18n";
 import { parseComposerMode } from "../../lib/input-modes";
 import { clearSessionContext } from "../../lib/messages";
 import { minifyInput } from "../../lib/minify-input";
+import { isOfficeDesignCommand } from "../../lib/office-design-request";
 import { dropReferencedPastes, expandPasteMarkers } from "../../lib/paste-blobs";
 import { parseQueueShorthand, splitQueuedMessages } from "../../lib/queue-input";
 import { useTabRpc } from "../../lib/tab-rpc";
@@ -163,9 +164,9 @@ export function useComposerSubmit({
 			// History records the raw typed text (markers included), matching the TUI.
 			// Emoticon expansion also runs at submit time over the whole message
 			// (input-controller.ts:617 — Enter without a trailing space after `:)`).
-			const expandedMessage = emojiAutocomplete
-				? expandEmoticons(expandPasteMarkers(message))
-				: expandPasteMarkers(message);
+			const officeDesign = isOfficeDesignCommand(message);
+			const expandedPaste = expandPasteMarkers(message);
+			const expandedMessage = emojiAutocomplete && !officeDesign ? expandEmoticons(expandedPaste) : expandedPaste;
 
 			// ↑ history is a record of what the model received, so it is written only
 			// once delivery is confirmed. Recording up front left every failed or
@@ -369,7 +370,9 @@ export function useComposerSubmit({
 			// while streaming), session-replacing commands are blocked while
 			// busy, and local-only resolutions rehydrate the transcript.
 			const payload = images.map(image => image.content);
-			const wireMessage = withFileMentions(minifyInput(expandedMessage), files, originCwd);
+			const wireMessage = officeDesign
+				? expandedMessage
+				: withFileMentions(minifyInput(expandedMessage), files, originCwd);
 			const submit = planComposerSubmit({
 				message: expandedMessage,
 				wireMessage,

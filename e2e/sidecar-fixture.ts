@@ -292,6 +292,7 @@ if (process.argv.includes("stats")) {
 	let holdSettings = false;
 	let releaseSettings: (() => void) | undefined;
 	let settleFixtureRouting: (() => void) | undefined;
+	const officeTodos: AgentMessage[] = [];
 	let configWarnings: string[] = [];
 	const jevFixture = process.env.OMP_GUI_TEST_JEV === "1";
 	const browserOnboardingMarker = process.env.OMP_GUI_TEST_BROWSER_MODEL_MARKER;
@@ -333,6 +334,10 @@ if (process.argv.includes("stats")) {
 				]
 			: [],
 	};
+	if (state.sessionFile && state.sessionFile === process.env.OMP_GUI_TEST_HOLD_SESSION) {
+		const deadline = Date.now() + 15_000;
+		while (!fs.existsSync(`${state.sessionFile}.ready`) && Date.now() < deadline) await Bun.sleep(25);
+	}
 	write({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] });
 	const lines = createInterface({ input: process.stdin });
 	lines.on("line", line => {
@@ -344,6 +349,10 @@ if (process.argv.includes("stats")) {
 		switch (command.type) {
 			case "get_state":
 				ok(state);
+				break;
+			case "set_todos":
+				state.todoPhases = command.phases;
+				ok();
 				break;
 			case "set_thinking_level":
 				state.thinkingConfigured = command.level;
@@ -367,6 +376,11 @@ if (process.argv.includes("stats")) {
 				ok({ subagents });
 				break;
 			case "get_subagent_messages":
+				if (command.subagentId === "office-worker-0" && officeTodos.length > 0) {
+					const cursor = command.fromByte ?? 0;
+					ok({ messages: officeTodos.slice(cursor), nextByte: officeTodos.length });
+					break;
+				}
 				ok({
 					messages: command.fromByte
 						? []
@@ -601,7 +615,14 @@ if (process.argv.includes("stats")) {
 							cost: 0,
 							durationMs: 0,
 						} satisfies SubagentProgressFrame["payload"]["progress"];
-						const payload = { index, agent, agentSource: progress.agentSource, task, progress };
+						const payload = {
+							index,
+							agent,
+							agentSource: progress.agentSource,
+							task,
+							progress,
+							...(index === 0 && { sessionFile: "fixture-office-worker-0.jsonl" }),
+						};
 						subagents[slot === -1 ? subagents.length : slot] = {
 							...payload,
 							id,
@@ -611,6 +632,25 @@ if (process.argv.includes("stats")) {
 						};
 						write({ type: "subagent_progress", payload } satisfies SubagentProgressFrame);
 					}
+					officeTodos.push({
+						role: "toolResult",
+						toolCallId: `builder-todo-${officeTodos.length}`,
+						toolName: "todo",
+						isError: false,
+						timestamp: Date.now(),
+						content: [],
+						details: {
+							op: reused ? "update" : "init",
+							phases: [
+								{
+									name: "Checks",
+									tasks: [
+										{ content: "Check the package manifest", status: reused ? "completed" : "in_progress" },
+									],
+								},
+							],
+						},
+					});
 					state.todoPhases = [{ name: "Build", tasks: [{ content: "Review the build", status: "in_progress" }] }];
 					write({
 						type: "tool_execution_end",

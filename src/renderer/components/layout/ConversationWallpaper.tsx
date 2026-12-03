@@ -15,12 +15,16 @@ export function ConversationWallpaper({ active = true }: { active?: boolean } = 
 		const video = videoRef.current;
 		const layer = layerRef.current;
 		if (!video || !layer || !wallpaper || failed) return;
+		if (!active || videoPaused) {
+			video.pause();
+			return;
+		}
 		let disposed = false;
 		let visible = true;
 		let playback = 0;
 		const syncPlayback = () => {
 			const request = ++playback;
-			if (!active || videoPaused || document.hidden || !visible) {
+			if (document.hidden || !visible) {
 				video.pause();
 				return;
 			}

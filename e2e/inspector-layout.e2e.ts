@@ -4,22 +4,32 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
 
 // Geometry is checked in Electron: DOM-only tests cannot prove chat is not covered.
 test("right sidebar docks in a wide single chat and overlays narrow or split panes", async () => {
-	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-inspector-layout-"));
+	const profile = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "wisa-inspector-layout-")));
 	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
+	const loadingSession = path.join(project, "reopened-session.jsonl");
 	await fs.mkdir(userData, { recursive: true });
 	await fs.mkdir(project);
 	await fs.writeFile(path.join(project, "inspector-project.txt"), "Active project files\n");
-	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));
+	await fs.writeFile(
+		path.join(userData, "prefs.json"),
+		JSON.stringify({ language: "en", firstRunComplete: true, onboarding: { tutorialCompleted: { v1: true } } }),
+	);
+	await fs.writeFile(
+		loadingSession,
+		`${JSON.stringify({ type: "session", version: 3, id: "reopened", timestamp: new Date().toISOString(), cwd: project })}\n`,
+	);
 	const env = {
 		...process.env,
 		WISA_PROFILE_ROOT: profile,
 		OMP_SIDECAR: "source",
 		OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
+		OMP_GUI_TEST_HOLD_SESSION: loadingSession,
 		OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
@@ -95,7 +105,11 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		const expectTodoBounds = async () => {
 			await expect(conversation.locator("[data-todo-ribbon]")).toHaveCount(1);
 			const trigger = todo.locator(":scope > button");
+			// An overlay inspector deliberately covers the right side of the conversation.
+			await trigger.hover({ position: { x: 10, y: 12 } });
 			await trigger.focus();
+			await expect(trigger).toHaveAttribute("aria-expanded", "false");
+			await trigger.press("Enter");
 			await expect(trigger).toHaveAttribute("aria-expanded", "true");
 			await expect
 				.poll(() =>
@@ -226,6 +240,47 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			else node.setAttribute("data-platform", value);
 		}, platform);
 		await page.screenshot({ path: "test-results/inspector-split.png", animations: "disabled" });
+		await mainWindow.evaluate(window => window.setContentSize(1536, 1088));
+		await page.evaluate(() => document.documentElement.style.setProperty("--gui-font-size", "20px"));
+		const selectedPairTab = page.locator('[data-tab-pair] [role="tab"][aria-selected="true"]');
+		await expect(selectedPairTab.locator("[data-tab-workspace]:not(.sr-only)")).toHaveText("project");
+		await expect
+			.poll(() =>
+				selectedPairTab.evaluate(node => {
+					const frame = node.getBoundingClientRect();
+					const title = node.querySelector("[data-tab-title]")!.getBoundingClientRect();
+					const workspace = node.querySelector("[data-tab-workspace]")!.getBoundingClientRect();
+					return (
+						title.top >= frame.top + 2 && workspace.top >= title.bottom && workspace.bottom <= frame.bottom - 2
+					);
+				}),
+			)
+			.toBe(true);
+		await page.locator(".omp-tab-scroller").screenshot({
+			path: "test-results/workspace-split-tabs.png",
+			animations: "disabled",
+		});
+		const reopening = await page.evaluate(({ cwd, sessionPath }) => window.omp.tabs.spawn({ cwd, sessionPath }), {
+			cwd: project,
+			sessionPath: loadingSession,
+		});
+		if (!reopening?.tabId) throw new Error("Could not open the loading fixture tab");
+		await page.locator(`[id="omp-tab-${reopening.tabId}"]`).click();
+		const loading = conversation.getByRole("status").filter({ hasText: en["chat.loading.label"] });
+		await expect(loading).toBeVisible();
+		const labelBounds = await loading.boundingBox();
+		const indicator = await loading.locator("../..").locator(".omp-working-dot").boundingBox();
+		const composer = await conversation.locator(".omp-composer-box").boundingBox();
+		expect(
+			indicator &&
+				labelBounds &&
+				composer &&
+				indicator.x + indicator.width < labelBounds.x &&
+				labelBounds.y + labelBounds.height < composer.y,
+		).toBe(true);
+		await conversation.screenshot({ path: "test-results/workspace-loading.png", animations: "disabled" });
+		await fs.writeFile(`${loadingSession}.ready`, "");
+		await expect(loading).toHaveCount(0);
 		expect(errors).toEqual([]);
 	} finally {
 		const exited = once(app.process(), "exit");

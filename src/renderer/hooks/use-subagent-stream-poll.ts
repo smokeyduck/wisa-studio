@@ -10,19 +10,17 @@ const STREAM_POLL_MS = 3000;
  * Stream-time polling of get_subagents. Lifecycle/progress frames keep the
  * subagents store fresh while agents run, but parked/idle transitions ride the
  * AgentRegistry and emit NO wire frame — without polling, a watchdog-parked
- * agent would show "running" until the next session hydration. The workspace
- * dock owns it rather than the Agents card: the card hides whenever no agent
- * is working or `display.pinnedAgents` is off, and the sidebar and drawer
- * still read this roster.
+ * agent would show "running" until the next session hydration. Own one poll
+ * per visible pane, even if its conversation is showing an agent page instead.
  */
-export function useSubagentStreamPoll(pollMs = STREAM_POLL_MS): void {
+export function useSubagentStreamPoll(visible: boolean, pollMs = STREAM_POLL_MS): void {
 	const { capture, isActive } = useTabGuard();
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const hasAgents = useSubagentsStore(state => state.subagents.size > 0);
 	const refresh = useSubagentsStore(state => state.refresh);
 
 	useEffect(() => {
-		if (!isStreaming || !hasAgents) return;
+		if (!visible || !isStreaming || !hasAgents) return;
 		let timer: number | undefined;
 		const poll = () => {
 			if (document.hidden) return;
@@ -46,5 +44,5 @@ export function useSubagentStreamPoll(pollMs = STREAM_POLL_MS): void {
 			window.clearInterval(timer);
 			document.removeEventListener("visibilitychange", syncVisibility);
 		};
-	}, [capture, hasAgents, isActive, isStreaming, pollMs, refresh]);
+	}, [capture, hasAgents, isActive, isStreaming, pollMs, refresh, visible]);
 }

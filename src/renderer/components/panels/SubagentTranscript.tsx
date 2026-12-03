@@ -174,7 +174,9 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 				<ReadOnlyTranscriptContext.Provider value={{ authorLabel: t("subagent.messageSent") }}>
 					{rows}
 				</ReadOnlyTranscriptContext.Provider>
-			) : rows}
+			) : (
+				rows
+			)}
 			{state.hasMore && (
 				<button
 					className={cx(

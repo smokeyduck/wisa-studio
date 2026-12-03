@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { DeepLinkPayload, MenuAction, MenuActionPayload, RunProgressState } from "../shared/ipc-types";
 import { nextLanguage } from "../shared/languages";
-import type { RpcVibeModeState } from "../shared/rpc-types";
+import type { RpcVibeModeState, SubagentSnapshot } from "../shared/rpc-types";
 import { AgentHoverCardLayer } from "./components/agents/AgentHoverCard";
 import { PanelErrorBoundary, Spinner, ToastStack } from "./components/common";
 import { LinkMenuHost } from "./components/common/LinkMenu";
@@ -35,6 +35,7 @@ import { SplitWorkspace } from "./components/layout/SplitWorkspace";
 import { TabBar } from "./components/layout/TabBar";
 import { TitleBar } from "./components/layout/TitleBar";
 import { UpdateBanner } from "./components/layout/UpdateBanner";
+import { useMascotSessionKey } from "./components/mascots/SessionMascot";
 import { PluginCatalogProvider } from "./components/panels/plugins/use-plugin-catalog";
 import { AppPluginBootstrap, AppPluginSlot, AppPluginWorkspace } from "./components/plugins/AppPluginHost";
 import { useAwaitingConfirmation } from "./hooks/use-awaiting-confirmation";
@@ -117,6 +118,9 @@ const ProjectAuditPage = lazy(() =>
 );
 const MascotOffice = lazy(() =>
 	import("./components/mascots/MascotWorkspace").then(m => ({ default: m.MascotOffice })),
+);
+const OfficeAgentTranscript = lazy(() =>
+	import("./components/mascots/MascotWorkspace").then(m => ({ default: m.OfficeAgentTranscript })),
 );
 const StatsDashboard = lazy(() =>
 	import("./components/stats/StatsDashboard").then(m => ({ default: m.StatsDashboard })),
@@ -277,11 +281,16 @@ export function App() {
 	const sidebarVisible = useUiStore(s => s.sidebarVisible);
 	const workspacePage = useUiStore(activeWorkspacePage);
 	const [mascotOfficeOpen, setMascotOfficeOpen] = useState(false);
-	const [officeChat, setOfficeChat] = useState<SessionRuntime | null>(null);
+	const [officeChat, setOfficeChat] = useState<{
+		runtime: SessionRuntime;
+		sessionId?: string;
+		agent?: SubagentSnapshot;
+	} | null>(null);
 	const [officeChatPending, setOfficeChatPending] = useState<SessionRuntime | null>(null);
 	const officeChatRequest = useRef<object | null>(null);
 	const officeVibeDefaults = useRef(new WeakSet<SessionRuntime>());
 	const officeChatRef = useRef<HTMLDivElement>(null);
+	const officeChatReturnFocus = useRef<HTMLElement | null>(null);
 	const mascotsVisible = useMascotStore(state => state.prefs.visible);
 	useEffect(() => {
 		if (mascotsVisible) return;
@@ -321,7 +330,9 @@ export function App() {
 	const providerConfigEdit = useUiStore(s => s.providerConfigEdit);
 	const closeProviderConfig = useUiStore(s => s.closeProviderConfig);
 	const activeTabId = useTabsStore(s => s.activeTabId);
-	const activeTabStatus = useTabsStore(s => s.tabs.find(tab => tab.id === s.activeTabId)?.status);
+	const activeTab = useTabsStore(s => s.tabs.find(tab => tab.id === s.activeTabId));
+	const activeTabStatus = activeTab?.status;
+	const officeSessionId = useMascotSessionKey(mascotOfficeOpen ? activeTab : undefined);
 	const themeSidecarReady = activeTabStatus === "ready" || activeTabStatus === "running";
 	const { lang, setLang } = useLang();
 	const t = useT();
@@ -938,13 +949,22 @@ export function App() {
 
 	const focusedRuntime = useTabRuntime(activeTabId);
 	const officeVisible = !!activeTabId && !workspacePage && mascotOfficeOpen && mascotsVisible;
-	const officeChatVisible = officeVisible && !!focusedRuntime && officeChat === focusedRuntime;
+	const officeChatOpen =
+		officeVisible &&
+		officeChat !== null &&
+		officeChat.runtime === focusedRuntime &&
+		officeChat.sessionId === officeSessionId;
+	const officeChatAgent = officeChatOpen ? officeChat.agent : undefined;
+	const officeChatVisible = officeChatOpen && !officeChatAgent;
+	const officeChatLabel = officeChatAgent ? t("mascot.agentChat", { name: officeChatAgent.agent }) : t("mascot.chat");
 	useEffect(() => {
-		if (!officeChatVisible) return;
+		if (!officeChatOpen || !officeChat) return;
 		const box = officeChatRef.current;
-		const input = box?.querySelector<HTMLElement>('.omp-session-pane[data-active="true"] .omp-composer-box textarea');
+		const input = officeChat.agent
+			? undefined
+			: box?.querySelector<HTMLElement>('.omp-session-pane[data-active="true"] .omp-composer-box textarea');
 		(input ?? box?.querySelector<HTMLElement>(".wisa-office-chat-heading button"))?.focus({ preventScroll: true });
-	}, [officeChatVisible]);
+	}, [officeChatOpen, officeChat]);
 	const showOfficeChat = async () => {
 		const runtime = focusedRuntime;
 		if (!runtime || officeChatVisible || officeChatPending === runtime) return;
@@ -982,17 +1002,33 @@ export function App() {
 		if (
 			officeChatRequest.current === request &&
 			sessionRuntime(tabId) === runtime &&
-			useTabsStore.getState().activeTabId === tabId
+			useTabsStore.getState().activeTabId === tabId &&
+			(store?.getState().sessionId || tab?.sessionId) === officeSessionId
 		) {
-			setOfficeChat(runtime);
+			officeChatReturnFocus.current = null;
+			setOfficeChat({ runtime, sessionId: officeSessionId });
 		}
+	};
+	const showOfficeAgentChat = (agent: SubagentSnapshot) => {
+		if (!focusedRuntime || officeChatAgent?.id === agent.id) return;
+		officeChatRequest.current = null;
+		setOfficeChatPending(null);
+		const source = document.activeElement;
+		officeChatReturnFocus.current =
+			source instanceof HTMLElement && source.closest("#wisa-mascot-office") ? source : null;
+		setOfficeChat({ runtime: focusedRuntime, sessionId: officeSessionId, agent });
 	};
 	const closeOfficeChat = () => {
 		setOfficeChat(null);
-		document.querySelector<HTMLElement>("[data-office-chat-trigger]")?.focus({ preventScroll: true });
+		const source = officeChatReturnFocus.current;
+		officeChatReturnFocus.current = null;
+		(source?.isConnected ? source : document.querySelector<HTMLElement>("[data-office-chat-trigger]"))?.focus({
+			preventScroll: true,
+		});
 	};
 	const closeOffice = () => {
 		officeChatRequest.current = null;
+		officeChatReturnFocus.current = null;
 		setOfficeChatPending(null);
 		setOfficeChat(null);
 		setMascotOfficeOpen(false);
@@ -1050,18 +1086,21 @@ export function App() {
 					</div>
 					<AppPluginWorkspace>
 						<AppPluginSlot slot="workspace.header" />
-						<div className="relative flex min-h-0 flex-1">
+						<div
+							className="relative flex min-h-0 flex-1"
+							data-office-layout={officeChatOpen ? "chat" : officeVisible ? "scene" : undefined}
+						>
 							<div
 								className="flex min-h-0 min-w-0 flex-1 flex-col"
-								data-office-chat={officeChatVisible ? "open" : undefined}
-								id={officeChatVisible ? "wisa-office-chat" : undefined}
-								role={officeChatVisible ? "region" : undefined}
-								aria-label={officeChatVisible ? t("mascot.chat") : undefined}
-								inert={officeVisible && !officeChatVisible}
+								data-office-chat={officeChatOpen ? "open" : undefined}
+								id={officeChatOpen ? "wisa-office-chat" : undefined}
+								role={officeChatOpen ? "region" : undefined}
+								aria-label={officeChatOpen ? officeChatLabel : undefined}
+								inert={officeVisible && !officeChatOpen}
 								ref={officeChatRef}
 								onKeyDown={event => {
 									if (
-										!officeChatVisible ||
+										!officeChatOpen ||
 										event.key !== "Escape" ||
 										event.defaultPrevented ||
 										isImeKeyEvent(event)
@@ -1072,9 +1111,9 @@ export function App() {
 									closeOfficeChat();
 								}}
 							>
-								{officeChatVisible && (
+								{officeChatOpen && (
 									<header className="wisa-office-chat-heading">
-										<h3>{t("mascot.chat")}</h3>
+										<h3>{officeChatLabel}</h3>
 										<button
 											type="button"
 											aria-label={t("mascot.closeChat")}
@@ -1085,7 +1124,22 @@ export function App() {
 										</button>
 									</header>
 								)}
-								<SplitWorkspace />
+								<div className={officeChatAgent ? "hidden" : "contents"}>
+									<SplitWorkspace
+										showTodos={!officeVisible}
+										visible={!workspace && (!officeVisible || (officeChatOpen && !officeChatAgent))}
+										focusedOnly={officeChatOpen}
+									/>
+								</div>
+								{officeChatAgent && (
+									<PanelErrorBoundary>
+										<Suspense
+											fallback={<Spinner size="sm" label={t("common.loading")} className="px-4 py-3" />}
+										>
+											<OfficeAgentTranscript key={officeChatAgent.id} agent={officeChatAgent} />
+										</Suspense>
+									</PanelErrorBoundary>
+								)}
 							</div>
 							{officeVisible && (
 								<PanelErrorBoundary>
@@ -1093,6 +1147,8 @@ export function App() {
 										<MascotOffice
 											onClose={closeOffice}
 											onOpenChat={showOfficeChat}
+											onOpenAgent={showOfficeAgentChat}
+											chatAgentId={officeChatAgent?.id}
 											chatOpen={officeChatVisible}
 											chatPending={!!focusedRuntime && officeChatPending === focusedRuntime}
 										/>

@@ -1,5 +1,4 @@
 /** Queue and goal indicators at the end of the transcript's scroll area. */
-import { useSubagentStreamPoll } from "../../../hooks/use-subagent-stream-poll";
 import { useQueuedMessages } from "../../../stores/queue";
 import { useSessionStore } from "../../../stores/session";
 import { useRuntimeTabId } from "../../../stores/session-runtime-context";
@@ -30,11 +29,11 @@ function WorkspaceDockContent() {
 	);
 }
 
-/** `pollMs`: get_subagents cadence while a turn streams (tests shorten it). */
-export function WorkspaceDock({ pollMs }: { pollMs?: number }) {
-	useSubagentStreamPoll(pollMs);
+export function WorkspaceDock() {
 	const tabId = useRuntimeTabId();
-	const isChat = useTabsStore(state => state.tabs.find(tab => tab.id === (tabId ?? state.activeTabId))?.kind === "chat");
+	const isChat = useTabsStore(
+		state => state.tabs.find(tab => tab.id === (tabId ?? state.activeTabId))?.kind === "chat",
+	);
 	if (isChat) return null;
 	return <WorkspaceDockContent />;
 }

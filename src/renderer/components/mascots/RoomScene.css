@@ -1,12 +1,10 @@
 .wisa-office {
 	position: absolute;
 	inset: 0;
-	z-index: 1;
 	display: grid;
-	grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(220px, 26%, 304px);
-	gap: 12px;
-	padding: 16px 20px 20px;
-	container: wisa-office / inline-size;
+	grid-template: var(--wisa-office-heading-height) minmax(0, 1fr) / minmax(0, 1fr) clamp(220px, 26%, 304px);
+	gap: var(--wisa-office-gap);
+	padding: var(--wisa-office-top) 20px var(--wisa-office-bottom);
 	background: var(--omp-bg-primary);
 	color: var(--omp-text);
 	outline: none;
@@ -14,11 +12,11 @@
 
 .wisa-office-heading {
 	grid-column: 1 / -1;
-	display: flex;
+	z-index: 3;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(max-content, 1fr);
 	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-	min-height: 48px;
+	gap: 12px;
 	padding-inline: 4px;
 }
 
@@ -32,6 +30,7 @@
 	line-height: 28px;
 }
 
+.wisa-office-heading h2,
 .wisa-office-heading p,
 .wisa-office-person-copy > span {
 	overflow: hidden;
@@ -48,6 +47,7 @@
 .wisa-office-actions {
 	display: flex;
 	align-items: center;
+	justify-self: end;
 	gap: 8px;
 }
 
@@ -69,51 +69,22 @@
 
 .wisa-office-floor {
 	display: flex;
-	flex-direction: column;
-	gap: 8px;
 	min-width: 0;
 	min-height: 0;
 }
 
-.wisa-office-rooms {
-	display: flex;
-	flex: none;
-	align-items: center;
-	gap: 4px;
-	min-width: 0;
-	overflow: auto;
-	padding: 4px;
-	border: 1px solid var(--wisa-glass-edge);
-	border-radius: 12px;
-	background: var(--wisa-glass-regular-background);
+@container wisa-office-workspace (min-width: 1000px) {
+	[data-office-layout="chat"] .wisa-office {
+		grid-template-columns: minmax(0, 1fr) clamp(200px, 22%, 260px) calc(var(--wisa-office-chat-width) - 20px);
+	}
 }
 
-.wisa-office-rooms button {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: 8px;
-	min-height: 32px;
-	padding-inline: 12px;
-	border: 1px solid transparent;
-	border-radius: 8px;
-	color: var(--omp-text-secondary);
-	font-size: 12px;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.wisa-office-rooms button span {
-	color: var(--omp-muted);
-	font-variant-numeric: tabular-nums;
-}
-
-.wisa-office :is(.wisa-office-button, .wisa-office-rooms button, .wisa-office-person):is(:hover, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled) {
+.wisa-office :is(.wisa-office-button, .wisa-office-person):is(:hover, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled) {
 	background-color: var(--omp-selected-bg);
 	color: var(--omp-text);
 }
 
-.wisa-office :is(.wisa-office-rooms button, .wisa-office-person)[aria-pressed="true"] {
+.wisa-office .wisa-office-person[aria-pressed="true"] {
 	border-color: var(--wisa-glass-edge);
 	box-shadow: inset 0 1px 0 var(--wisa-glass-rim);
 }
@@ -438,8 +409,7 @@ button.wisa-office-station {
 	padding: 8px;
 }
 
-.wisa-office-people,
-.wisa-office-todos ul {
+.wisa-office-people {
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -482,8 +452,7 @@ button.wisa-office-station {
 	color: var(--omp-muted);
 }
 
-.wisa-office-person-state::before,
-.wisa-office-todos li::before {
+.wisa-office-person-state::before {
 	content: "";
 	display: inline-block;
 	width: 6px;
@@ -494,66 +463,14 @@ button.wisa-office-station {
 	vertical-align: 1px;
 }
 
-.wisa-office-todos {
-	margin-bottom: 4px;
-	padding: 8px;
-	border-bottom: 1px solid var(--wisa-glass-edge);
-}
-
-.wisa-office-todos h4 {
-	margin-bottom: 4px;
-	font-size: 12px;
-	font-weight: 500;
-}
-.wisa-office-todos > div + div {
-	margin-top: 8px;
-}
-
-.wisa-office-todos h5,
-.wisa-office-todos p {
-	color: var(--omp-muted);
-	font-size: 12px;
-	line-height: 16px;
-}
-
-.wisa-office-todos h5 {
-	margin-top: 4px;
-	font-weight: 500;
-}
-
-.wisa-office-todos li {
-	display: grid;
-	grid-template-columns: 6px minmax(0, 1fr);
-	column-gap: 8px;
-	padding-block: 4px;
-	color: var(--omp-text-secondary);
-	font-size: 12px;
-	line-height: 16px;
-	overflow-wrap: anywhere;
-}
-
-.wisa-office-todos li::before {
-	margin: 5px 0 0;
-}
-
-.wisa-office-todos li > span:last-child {
-	grid-column: 2;
-	color: var(--omp-muted);
-}
-
-.wisa-office-todos li[data-status="abandoned"] > span:first-child {
-	text-decoration: line-through;
-}
-
 .wisa-office button:focus-visible {
 	outline: 2px solid var(--office-focus, var(--omp-accent));
 	outline-offset: -2px;
 }
 
-@container wisa-office (max-width: 700px) {
-	.wisa-office-floor,
-	.wisa-office-roster {
-		grid-column: 1 / -1;
+@container wisa-office-workspace (max-width: 740px) {
+	.wisa-office {
+		grid-template: var(--wisa-office-heading-height) minmax(0, 1fr) auto / minmax(0, 1fr);
 	}
 
 	.wisa-office-roster {

@@ -1,5 +1,6 @@
 import { MessageCircle, Settings2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { SubagentSnapshot } from "../../../shared/rpc-types";
 import { useAwaitingConfirmation } from "../../hooks/use-awaiting-confirmation";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
@@ -11,14 +12,15 @@ import { useMessagesStore } from "../../stores/messages";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { useSubagentsStore } from "../../stores/subagents";
-import { useTodoStore } from "../../stores/todo";
 import { type ToolEntry, useToolsStore } from "../../stores/tools";
 import { useUiStore } from "../../stores/ui";
 import { agentNowLine } from "../agents/agent-activity";
+import { SubagentTranscript } from "../panels/SubagentTranscript";
 import { statusMeta } from "../panels/subagent-graph";
 import { OFFICE_TAB_ID } from "../settings/settings-window-model";
 import { MascotSprite } from "./MascotSprite";
-import { DESKS, roomAtPlot } from "./office-floor";
+import { OfficeTaskBoard } from "./OfficeTaskBoard";
+import { DESKS } from "./office-floor";
 import { type OfficeActor, type OfficeRoom, RoomScene } from "./RoomScene";
 import { useCurrentRoomSession } from "./SessionMascot";
 import { subagentMascot, subagentPose } from "./subagent-mascots";
@@ -34,13 +36,6 @@ const SUMMARY_LABELS = {
 	stopped: "agents.activity.stopped",
 } as const satisfies Record<OfficeActor["pose"], string>;
 const SUMMARY_POSES = Object.keys(SUMMARY_LABELS) as OfficeActor["pose"][];
-
-const TODO_STATUS = {
-	pending: "todoPanel.status.pending",
-	in_progress: "todoPanel.status.inProgress",
-	completed: "todoPanel.status.completed",
-	abandoned: "todoPanel.status.abandoned",
-} as const;
 
 function makerOf(id: string) {
 	return manufacturerLabel({ id: id.slice(id.lastIndexOf("/") + 1) }) || manufacturerLabel({ id });
@@ -94,38 +89,27 @@ function OfficeSummary({ main, roster }: { main: OfficeActor; roster: readonly O
 	);
 }
 
-function OfficeTodos() {
-	const t = useT();
-	const phases = useTodoStore(state => state.phases);
+export function OfficeAgentTranscript({ agent }: { agent: SubagentSnapshot }) {
+	const current = useSubagentsStore(state => state.subagents.get(agent.id)) ?? agent;
 	return (
-		<section className="wisa-office-todos" aria-label={t("cmd.todo")}>
-			<h4>{t("cmd.todo")}</h4>
-			{phases.length === 0 && <p>{t("todoPanel.empty")}</p>}
-			{phases.map(phase => (
-				<div key={phase.id}>
-					{phase.name && <h5>{phase.name}</h5>}
-					<ul>
-						{phase.tasks.map(task => (
-							<li key={task.id} data-status={task.status}>
-								<span>{task.content}</span>
-								<span>{t(TODO_STATUS[task.status])}</span>
-							</li>
-						))}
-					</ul>
-				</div>
-			))}
-		</section>
+		<div className="wisa-office-agent-transcript omp-transcript-editorial">
+			<SubagentTranscript agent={current} conversationOnly />
+		</div>
 	);
 }
 
 export function MascotOffice({
 	onClose,
 	onOpenChat,
+	onOpenAgent,
+	chatAgentId,
 	chatOpen,
 	chatPending,
 }: {
 	onClose: () => void;
 	onOpenChat: () => void;
+	onOpenAgent: (agent: SubagentSnapshot) => void;
+	chatAgentId?: string;
 	chatOpen: boolean;
 	chatPending: boolean;
 }) {
@@ -255,12 +239,12 @@ export function MascotOffice({
 		})),
 	];
 	const leadRoom = waiting ? 2 : main.pose === "idle" || main.pose === "done" ? 1 : 0;
-	const roomId = current?.room ?? rooms[leadRoom].id;
-	const focused = current?.actor ?? (chatOpen ? MAIN_ID : undefined);
+	const roomId = waiting && !chatAgentId ? REVIEW_ID : (current?.room ?? rooms[leadRoom].id);
+	const focused = chatAgentId ? `agent:${chatAgentId}` : chatOpen ? MAIN_ID : current?.actor;
 	const scrollToRoom = (index: number) => {
 		region.current?.querySelector(`[data-office-room="${index}"]`)?.scrollIntoView({ block: "nearest" });
 	};
-	const locate = (index: number, actor?: string) => {
+	const locate = (index: number, actor: string) => {
 		setSelection({ session, room: rooms[index].id, actor });
 		scrollToRoom(index);
 	};
@@ -271,8 +255,11 @@ export function MascotOffice({
 			onOpenChat();
 			return;
 		}
+		const agent = subagents.get(id.slice("agent:".length));
+		if (!agent) return;
 		const index = rooms.findIndex(room => room.actors.some(actor => actor.id === id));
 		if (index >= 0) locate(index, id);
+		onOpenAgent(agent);
 	};
 
 	return (
@@ -292,9 +279,10 @@ export function MascotOffice({
 		>
 			<header className="wisa-office-heading">
 				<div className="wisa-office-heading-copy">
-					<h2>{t("mascot.office")}</h2>
+					<h2>{prefs.theme.name || t("mascot.office")}</h2>
 					{title && <p title={title}>{title}</p>}
 				</div>
+				<OfficeTaskBoard key={session} agents={subagents} />
 				<div className="wisa-office-actions">
 					<button
 						type="button"
@@ -330,22 +318,6 @@ export function MascotOffice({
 				</div>
 			</header>
 			<div className="wisa-office-floor">
-				<nav className="wisa-office-rooms" aria-label={t("mascot.rooms")}>
-					{rooms.map((_, plot) => {
-						const index = roomAtPlot(plot, prefs.theme.layout);
-						const room = rooms[index];
-						return (
-							<button
-								key={room.id}
-								type="button"
-								aria-pressed={roomId === room.id}
-								onClick={() => locate(index)}
-							>
-								{room.name} {room.actors.length > 0 && <span>{room.actors.length}</span>}
-							</button>
-						);
-					})}
-				</nav>
 				<RoomScene
 					key={session}
 					rooms={rooms}
@@ -370,7 +342,6 @@ export function MascotOffice({
 					</p>
 				)}
 				<div className="wisa-office-activity">
-					<OfficeTodos />
 					<ul className="wisa-office-people">
 						{[main, ...roster].map(actor => (
 							<li key={actor.id}>

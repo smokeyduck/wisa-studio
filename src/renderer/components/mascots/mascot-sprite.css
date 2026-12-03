@@ -59,7 +59,7 @@
 .omp-tab-scroller[data-mascots][data-rows="multi"] {
 	/* One perch per row; keep the same three-row limit before scrolling. */
 	row-gap: calc(.25rem + var(--omp-tab-mascot-height));
-	max-height: calc(8.25rem + 3 * var(--omp-tab-mascot-height));
+	max-height: calc(3 * (var(--omp-tab-row-height) + var(--omp-tab-mascot-height)) + .75rem);
 	scroll-padding-block-start: calc(.125rem + var(--omp-tab-mascot-height));
 }
 
@@ -75,7 +75,7 @@
 }
 
 .omp-tab-pair .omp-tab-mascot-perch {
-	/* The centered 2.25rem tab sits .125rem below its 2.5rem split frame. */
+	/* Clear the split frame, 2px above the centered tab. */
 	margin-block-end: .125rem;
 }
 

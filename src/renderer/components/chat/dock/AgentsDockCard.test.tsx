@@ -4,6 +4,7 @@ import { act, type ReactElement, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { AgentProgress, RpcCommand, RpcResponse, SubagentSnapshot } from "../../../../shared/rpc-types";
+import { useSubagentStreamPoll } from "../../../hooks/use-subagent-stream-poll";
 import { I18nProvider } from "../../../lib/i18n";
 import { resetTabRoute } from "../../../lib/tab-routing";
 import { type SessionStore, useSessionStore } from "../../../stores/session";
@@ -33,6 +34,11 @@ globals.requestAnimationFrame = (callback: () => void) => setTimeout(callback, 0
 const { createRoot } = await import("react-dom/client");
 const { SubagentHistoryCard, SubagentHistoryDialog } = await import("./AgentsDockCard");
 const { WorkspaceDock } = await import("./WorkspaceDock");
+
+function PollingWorkspaceDock() {
+	useSubagentStreamPoll(true, 25);
+	return <WorkspaceDock />;
+}
 
 const getSubagents: Mock = vi.fn(async () => ({
 	type: "response",
@@ -298,7 +304,7 @@ describe("subagent history card", () => {
 		await act(async () => {
 			root.render(
 				<I18nProvider>
-					<WorkspaceDock pollMs={25} />
+					<PollingWorkspaceDock />
 				</I18nProvider>,
 			);
 		});

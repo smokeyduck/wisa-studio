@@ -135,7 +135,7 @@ export interface AgentTranscriptState {
 export function useAgentTranscript(
 	runtime: SessionRuntime,
 	agent: SubagentSnapshot | undefined,
-	pollMs = AGENT_PAGE_POLL_MS,
+	{ visible, pollMs = AGENT_PAGE_POLL_MS }: { visible: boolean; pollMs?: number },
 ): AgentTranscriptState {
 	const agentId = agent?.id;
 	const sessionFile = agent?.sessionFile;
@@ -180,6 +180,7 @@ export function useAgentTranscript(
 				storeOf<SessionStore>(runtime, "session").setState({ status: "ready" });
 				setError(null);
 				setLoaded(true);
+				return incoming.length > 0 || fresh;
 			} catch (cause) {
 				if (version === generation.current) setError(describeError(cause));
 			} finally {
@@ -189,47 +190,38 @@ export function useAgentTranscript(
 		[agentId, runtime, sessionFile],
 	);
 
-	// The first read takes the whole file in one response; a page shown again
-	// reads only what arrived while its conversation was on screen.
 	useEffect(() => {
-		generation.current++;
-		inFlight.current = false;
-		void read(readCursors.get(runtime) ?? 0);
-		return () => {
+		if (!visible || !agentId) return;
+		let timer: number | undefined;
+		const stop = () => {
+			window.clearInterval(timer);
 			generation.current++;
 			inFlight.current = false;
 		};
-	}, [read, runtime]);
-
-	useEffect(() => {
-		if (!working) {
-			// The terminal frame: one last read, then settle any running cards.
+		const syncVisibility = () => {
+			stop();
+			if (document.hidden) return;
 			const version = generation.current;
-			void read(readCursors.get(runtime) ?? 0).then(() => {
-				if (version !== generation.current) return;
-				const { messages } = storeOf<MessagesStore>(runtime, "messages").getState();
-				storeOf<ToolsStore>(runtime, "tools").getState().hydrateMessages(messages, { turnIsLive: false });
-			});
-			return;
-		}
-		let timer: number | null = null;
-		const start = () => {
-			if (timer === null && document.visibilityState !== "hidden") {
-				timer = window.setInterval(() => void read(readCursors.get(runtime) ?? 0), pollMs);
+			const catchUp = () => read(readCursors.get(runtime) ?? 0);
+			if (working) {
+				void catchUp();
+				timer = window.setInterval(() => void catchUp(), pollMs);
+			} else {
+				// A terminal state may have arrived while the pane was hidden.
+				void catchUp().then(hydrated => {
+					if (hydrated || version !== generation.current) return;
+					const { messages } = storeOf<MessagesStore>(runtime, "messages").getState();
+					storeOf<ToolsStore>(runtime, "tools").getState().hydrateMessages(messages, { turnIsLive: false });
+				});
 			}
 		};
-		const stop = () => {
-			if (timer !== null) window.clearInterval(timer);
-			timer = null;
-		};
-		const onVisibility = () => (document.visibilityState === "hidden" ? stop() : start());
-		start();
-		document.addEventListener("visibilitychange", onVisibility);
+		syncVisibility();
+		document.addEventListener("visibilitychange", syncVisibility);
 		return () => {
 			stop();
-			document.removeEventListener("visibilitychange", onVisibility);
+			document.removeEventListener("visibilitychange", syncVisibility);
 		};
-	}, [pollMs, read, runtime, working]);
+	}, [agentId, pollMs, read, runtime, visible, working]);
 
 	const retry = useCallback(() => {
 		readCursors.delete(runtime);

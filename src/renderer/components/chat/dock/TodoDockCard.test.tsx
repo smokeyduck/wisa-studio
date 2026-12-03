@@ -86,7 +86,7 @@ afterEach(async () => {
 });
 
 describe("TodoRibbon", () => {
-	it("shows the current task on the closed ribbon and the remaining tasks on hover", async () => {
+	it("previews the current task without opening on hover and shows the full list on click", async () => {
 		useTodoStore.getState().setPhases([
 			{
 				name: "Implementation",
@@ -104,10 +104,15 @@ describe("TodoRibbon", () => {
 		expect(container.textContent).not.toContain("Run visual QA");
 		expect(ribbonTrigger().getAttribute("aria-expanded")).toBe("false");
 		await act(async () => ribbonTrigger().dispatchEvent(new Event("mouseover", { bubbles: true })));
+		expect(ribbonTrigger().getAttribute("aria-expanded")).toBe("false");
+		await openRibbon();
 		expect(ribbonTrigger().getAttribute("aria-expanded")).toBe("true");
 		expect(container.textContent).toContain("Refine compact renderer");
 		expect(container.textContent).toContain("Run visual QA");
 		expect(container.textContent).not.toContain("Implementation");
+		await openRibbon();
+		expect(ribbonTrigger().getAttribute("aria-expanded")).toBe("false");
+		expect(container.textContent).not.toContain("Run visual QA");
 	});
 
 	it("shows abandoned work as failed even if some tasks are complete", async () => {
@@ -131,12 +136,16 @@ describe("TodoRibbon", () => {
 		expect(ribbonTrigger().textContent).toContain("1 complete");
 	});
 
-	it("opens from keyboard focus and closes when focus leaves", async () => {
-		useTodoStore.getState().setPhases([
-			{ name: "Compatibility", tasks: [{ content: "Update model compatibility", status: "completed" }] },
-		]);
+	it("leaves the list closed on focus and closes it when focus leaves after activation", async () => {
+		useTodoStore
+			.getState()
+			.setPhases([
+				{ name: "Compatibility", tasks: [{ content: "Update model compatibility", status: "completed" }] },
+			]);
 		await mount();
 		await act(async () => ribbonTrigger().dispatchEvent(new Event("focusin", { bubbles: true })));
+		expect(container.textContent).not.toContain("Update model compatibility");
+		await openRibbon();
 		expect(container.textContent).toContain("Update model compatibility");
 		await act(async () => ribbonTrigger().dispatchEvent(new Event("focusout", { bubbles: true })));
 		expect(container.textContent).not.toContain("Update model compatibility");

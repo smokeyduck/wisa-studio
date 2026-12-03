@@ -1,9 +1,13 @@
+import { Eye } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { useMascotStore } from "../../stores/mascots";
-import { Button, Tabs } from "../common";
+import { Button, Modal, Tabs } from "../common";
 import { MascotGallery } from "../mascots/MascotGallery";
+import { useOfficeDesignRequest } from "../mascots/OfficeDesignPanel";
 import { OfficeThemeEditor } from "../mascots/OfficeThemeEditor";
+import { OfficeThemePreview } from "../mascots/OfficeThemePreview";
+import type { OfficeTheme } from "../mascots/office-theme";
 import { useCurrentRoomSession } from "../mascots/SessionMascot";
 import { Toggle } from "./editors/Toggle";
 
@@ -14,6 +18,9 @@ export function OfficeSettingsPage() {
 	const loadState = useMascotStore(state => state.loadState);
 	const store = useMascotStore.getState();
 	const [page, setPage] = useState("design");
+	const [draft, setDraft] = useState<OfficeTheme>();
+	const [previewOpen, setPreviewOpen] = useState(false);
+	const requestId = useOfficeDesignRequest()?.id;
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string>();
 
@@ -21,7 +28,12 @@ export function OfficeSettingsPage() {
 		void useMascotStore.getState().hydrate();
 	}, []);
 
+	useEffect(() => {
+		if (requestId !== undefined) setPage("design");
+	}, [requestId]);
+
 	const disabled = loadState !== "ready";
+	const previewTheme = draft ?? prefs.theme;
 	async function saveAppearance(patch: { visible?: boolean; motion?: boolean }) {
 		setSaving(true);
 		try {
@@ -72,23 +84,63 @@ export function OfficeSettingsPage() {
 					{t(error)}
 				</p>
 			)}
-			<Tabs
-				activeId={page}
-				ariaLabel={t("settings.tabs.office")}
-				onChange={setPage}
-				tabs={[
-					{ id: "design", label: t("mascot.design") },
-					{ id: "mascots", label: t("mascot.gallery") },
-				]}
-			/>
+			<div className="flex items-center gap-3">
+				<Tabs
+					activeId={page}
+					ariaLabel={t("settings.tabs.office")}
+					className="flex-1"
+					onChange={setPage}
+					tabs={[
+						{ id: "design", label: t("mascot.design") },
+						{ id: "mascots", label: t("mascot.gallery") },
+					]}
+				/>
+				<Button
+					aria-haspopup="dialog"
+					data-testid="office-theme-open-preview"
+					disabled={disabled}
+					icon={<Eye size={16} strokeWidth={1.5} />}
+					onClick={() => setPreviewOpen(true)}
+					size="sm"
+				>
+					{t("mascot.themeOpenPreview")}
+				</Button>
+			</div>
 			{/* Keep the editor mounted when browsing the mascot library so an unapplied plan is not lost. */}
 			<section hidden={page !== "design"} role="tabpanel" aria-label={t("mascot.design")}>
-				<OfficeThemeEditor theme={prefs.theme} disabled={disabled} onSave={store.setTheme} />
+				<OfficeThemeEditor
+					theme={prefs.theme}
+					draft={draft}
+					onDraftChange={setDraft}
+					disabled={disabled}
+					onSave={store.setTheme}
+				/>
 			</section>
 			{page === "mascots" && (
 				<section role="tabpanel" aria-label={t("mascot.gallery")}>
 					<MascotGallery sessionKey={sessionKey} sessionTitle={title} />
 				</section>
+			)}
+			{previewOpen && (
+				<Modal
+					bodyClassName="office-theme-preview-dialog-body px-4 py-3"
+					onClose={() => setPreviewOpen(false)}
+					open
+					size="full"
+					title={
+						<>
+							{t("mascot.themePreview")}
+							{previewTheme.name && (
+								<>
+									{" "}
+									— <bdi>{previewTheme.name}</bdi>
+								</>
+							)}
+						</>
+					}
+				>
+					<OfficeThemePreview theme={previewTheme} expanded />
+				</Modal>
 			)}
 		</div>
 	);

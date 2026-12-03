@@ -28,6 +28,16 @@
 	border-radius: 12px;
 }
 
+.office-theme-preview-dialog-body {
+	display: grid;
+	place-items: center;
+	container-type: size;
+}
+
+.office-theme-preview-expanded {
+	width: min(100%, 1440px, calc((100cqh - 2px) * var(--office-preview-ratio) + 2px));
+}
+
 .office-theme-board p,
 .office-theme-artwork-hint {
 	color: var(--omp-muted);

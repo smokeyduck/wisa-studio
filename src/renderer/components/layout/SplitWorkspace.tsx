@@ -1,4 +1,4 @@
-import { Columns2, PanelRight, Rows2, X } from "lucide-react";
+import { PanelRight, X } from "lucide-react";
 import {
 	type CSSProperties,
 	type DragEvent,
@@ -11,6 +11,7 @@ import {
 	useState,
 } from "react";
 import { useSessionList } from "../../hooks/use-session-list";
+import { useSubagentStreamPoll } from "../../hooks/use-subagent-stream-poll";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useAgentPagesStore } from "../../stores/agent-pages";
@@ -99,7 +100,21 @@ function PaneDropOverlay({ axis, ratio, firstPane }: { axis: SplitAxis; ratio: n
 	);
 }
 
-function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; label: string }) {
+function SessionPane({
+	tabId,
+	split,
+	label,
+	showTodos,
+	visible,
+	focusedOnly,
+}: {
+	tabId: string;
+	split: boolean;
+	label: string;
+	showTodos: boolean;
+	visible: boolean;
+	focusedOnly: boolean;
+}) {
 	const t = useT();
 	const runtime = ensureTabRuntime(tabId);
 	const tab = useTabsStore(state => state.tabs.find(entry => entry.id === tabId));
@@ -150,22 +165,22 @@ function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; l
 				)}
 			>
 				{split && (
-					<header className="relative flex h-9 shrink-0 items-center gap-2 border-b border-[var(--omp-border-muted)] pr-2 pl-5 text-omp-sm">
+					<header className="flex min-h-8 shrink-0 items-center gap-2 border-b border-(--omp-border-muted) pe-1 ps-3 text-omp-sm">
 						<span
 							aria-hidden
-							className={cx("omp-signal-light omp-tab-signal", signalActive && "omp-signal-light--active")}
-							style={{ color: signalColor, left: "0.5rem" }}
+							className={cx("omp-signal-light", signalActive && "omp-signal-light--active")}
+							style={{ color: signalColor }}
 						/>
-						<span className="min-w-0 flex-1 truncate font-medium text-[var(--omp-text)]" title={label}>
+						<span
+							className="min-w-0 flex-1 truncate font-medium text-(--omp-text)"
+							title={`${label} · ${tab.cwd}`}
+						>
 							{label}
-						</span>
-						<span className="omp-session-pane-cwd max-w-[35%] truncate text-[var(--omp-dim)]" title={tab.cwd}>
-							{tab.cwd}
 						</span>
 						<button
 							aria-label={t("titlebar.togglePanel")}
 							aria-pressed={active && panelVisible}
-							className="omp-pressable flex size-8 shrink-0 items-center justify-center rounded-md text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:bg-(--omp-accent-dim)"
+							className="omp-pressable flex size-7 shrink-0 items-center justify-center rounded-md text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:bg-(--omp-accent-dim)"
 							data-inspector-trigger
 							data-pane-review
 							onClick={() => void openReview()}
@@ -180,7 +195,7 @@ function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; l
 							onClick={() => void unsplit(otherPane ?? tabId)}
 							aria-label={t("split.removePane")}
 							title={t("split.removePane")}
-							className="omp-pressable flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
+							className="omp-pressable flex size-7 shrink-0 items-center justify-center rounded-md text-(--omp-dim) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
 						>
 							<X size={13} />
 						</button>
@@ -189,7 +204,13 @@ function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; l
 				<div className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
 					<div className="relative flex min-w-0 flex-1 overflow-hidden">
 						<div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-							<SessionPaneBody active={active} label={label} tabId={tabId} />
+							<SessionPaneBody
+								active={active}
+								label={label}
+								showTodos={showTodos}
+								tabId={tabId}
+								visible={visible && (!focusedOnly || active)}
+							/>
 						</div>
 						{active && <ModesPanel open={modesOpen} onClose={closeModes} initialTab={modesTab} split={split} />}
 					</div>
@@ -205,18 +226,31 @@ function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; l
  * page beside it (plan/24 §7). The conversation unmounts while a page is
  * shown; its saved transcript view and draft bring it back as it was.
  */
-function SessionPaneBody({ tabId, label, active }: { tabId: string; label: string; active: boolean }) {
+function SessionPaneBody({
+	tabId,
+	label,
+	active,
+	showTodos,
+	visible,
+}: {
+	tabId: string;
+	label: string;
+	active: boolean;
+	showTodos: boolean;
+	visible: boolean;
+}) {
 	const shownPage = useAgentPagesStore(state => state.shown[tabId] ?? null);
 	const besidePage = useAgentPagesStore(state => state.beside[tabId] ?? null);
 	const sessionId = useSessionStore(state => state.sessionId);
+	useSubagentStreamPoll(visible);
 	// Pages belong to a session: a new session in this tab closes them.
 	useEffect(() => {
 		const recorded = useAgentPagesStore.getState().sessions[tabId];
 		if (recorded && sessionId && recorded !== sessionId) useAgentPagesStore.getState().drop(tabId);
 	}, [sessionId, tabId]);
 
-	if (shownPage) return <AgentPage agentId={shownPage} key={shownPage} tabId={tabId} />;
-	const conversation = <SessionConversation active={active} />;
+	if (shownPage) return <AgentPage agentId={shownPage} key={shownPage} tabId={tabId} visible={visible} />;
+	const conversation = <SessionConversation active={active} showTodos={showTodos} visible={visible} />;
 	if (!besidePage) return conversation;
 	return (
 		<AgentBeside
@@ -228,12 +262,20 @@ function SessionPaneBody({ tabId, label, active }: { tabId: string; label: strin
 					{conversation}
 				</>
 			}
-			page={<AgentPage agentId={besidePage} beside key={besidePage} tabId={tabId} />}
+			page={<AgentPage agentId={besidePage} beside key={besidePage} tabId={tabId} visible={visible} />}
 		/>
 	);
 }
 
-function SessionConversation({ active }: { active: boolean }) {
+function SessionConversation({
+	active,
+	showTodos,
+	visible,
+}: {
+	active: boolean;
+	showTodos: boolean;
+	visible: boolean;
+}) {
 	const { attachFiles, readOnly } = useComposerFiles();
 	const [draggingFiles, setDraggingFiles] = useState(false);
 	const [chatHost, setChatHost] = useState<HTMLDivElement | null>(null);
@@ -268,8 +310,8 @@ function SessionConversation({ active }: { active: boolean }) {
 				requestAnimationFrame(() => composer?.focus());
 			}}
 		>
-			<ConversationWallpaper />
-			<TodoRibbon active={active} />
+			<ConversationWallpaper active={visible} />
+			{showTodos && <TodoRibbon active={active} />}
 			<div ref={setChatHost} className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
 				<ChatStream footer={<WorkspaceDock />} subagentDialogHost={chatHost} />
 			</div>
@@ -287,7 +329,15 @@ function splitGrid(axis: SplitAxis, ratio: number): CSSProperties {
 		: { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: tracks };
 }
 
-export function SplitWorkspace() {
+export function SplitWorkspace({
+	showTodos,
+	visible,
+	focusedOnly,
+}: {
+	showTodos: boolean;
+	visible: boolean;
+	focusedOnly: boolean;
+}) {
 	const t = useT();
 	useDefaultWorkspace();
 	const { sessions } = useSessionList("global");
@@ -332,7 +382,17 @@ export function SplitWorkspace() {
 		const first = split?.firstTabId === tabId;
 		const other = split && tabs.find(entry => entry.id === (first ? split.secondTabId : split.firstTabId));
 		const label = other && titleOf(other) === title ? title + (first ? " #1" : " #2") : title;
-		return <SessionPane key={tabId} tabId={tabId} split={isSplit} label={label} />;
+		return (
+			<SessionPane
+				key={tabId}
+				tabId={tabId}
+				split={isSplit}
+				label={label}
+				showTodos={showTodos}
+				visible={visible}
+				focusedOnly={focusedOnly}
+			/>
+		);
 	};
 
 	useEffect(
@@ -474,14 +534,10 @@ export function SplitWorkspace() {
 				onPointerUp={finishDrag}
 				onPointerCancel={finishDrag}
 				className={cx(
-					"omp-split-divider group relative z-20 touch-none bg-[var(--omp-border-muted)] focus-visible:bg-[var(--omp-accent)]",
+					"omp-split-divider relative touch-none bg-(--omp-border-muted) transition-colors hover:bg-(--omp-border-strong) focus-visible:bg-(--omp-accent)",
 					axis === "columns" ? "cursor-col-resize" : "cursor-row-resize",
 				)}
-			>
-				<span className="pointer-events-none absolute inset-0 m-auto flex h-5 w-5 items-center justify-center rounded-full bg-[var(--omp-bg-elevated)] text-[var(--omp-dim)] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-					{axis === "columns" ? <Columns2 size={12} /> : <Rows2 size={12} />}
-				</span>
-			</div>
+			/>
 			{pane(split.secondTabId, true)}
 			{showDrop && dropPane && (
 				<PaneDropOverlay axis={axis} ratio={renderedRatio} firstPane={dropPane === split.firstTabId} />

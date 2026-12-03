@@ -10,6 +10,14 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Clicking Resume Agent after a BrowserOS handoff continues the same Agent turn without another chat message.
 - Select 20% by default in Studio’s context strategy. Auto follows Core’s adaptive threshold. Percentage choices apply to the current conversation even after the provider session changes.
 - Place mascots above session tabs, including split tabs, so they no longer cover the tab frame.
+- In Agent Office, align chat with the top of the floor and dock it to the right. Click an agent in the room or roster to read that agent’s conversation.
+- Replace department navigation with a shared To-Do bar showing current work and the task lists for each agent.
+- Keep project names clear in split tabs. Open conversation tasks only on click or keyboard activation, edit the main agent’s tasks in the shared Office To-Do list, and keep loading indicators separate from text.
+- Open an expanded preview of unsaved Office designs from Settings. Use `/customize-office` to draft or import custom floor drawings, room names, colors, and layouts before applying them.
+- Reduce work when scrolling long conversations, streaming replies, and reopening session history.
+- Cut duplicate session-list scans when several workspace views are open.
+- Pause video wallpapers and subagent transcript polling when the conversation is covered. Skip loading the portable Notch window when Notch is off, and open the conversation search database only when used.
+- Reduce typing latency in the message composer, including on Windows and Linux.
 
 ## [1.1.16] - 2026-12-03
 

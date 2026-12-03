@@ -781,13 +781,6 @@ kbd,
 	}
 }
 
-/* Too short for the placeholder transcript: the mark and its label say enough. */
-@media (max-height: 600px) {
-	.omp-loading-skeleton {
-		display: none;
-	}
-}
-
 .omp-inspector {
 	background: var(--omp-bg-primary);
 	-webkit-app-region: no-drag;

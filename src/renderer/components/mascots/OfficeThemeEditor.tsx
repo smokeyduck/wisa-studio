@@ -3,6 +3,8 @@ import { useId, useRef, useState } from "react";
 import { OFFICE_THEME_FILE_LIMIT } from "../../../shared/office-theme-file";
 import { useT } from "../../lib/i18n";
 import { Button } from "../common/Button";
+import { OfficeDesignPanel } from "./OfficeDesignPanel";
+import { OFFICE_ROOM_LABELS, OfficeThemePreview } from "./OfficeThemePreview";
 import {
 	DEFAULT_OFFICE_THEME,
 	isOfficeArtwork,
@@ -16,16 +18,10 @@ import {
 	sameOfficeTheme,
 	writeOfficeThemeFile,
 } from "./office-theme";
-import { type OfficeActor, type OfficeRoom, RoomScene } from "./RoomScene";
 import "./OfficeThemeEditor.css";
 
-const ROOM_LABELS = {
-	coordination: "mascot.mainRoom",
-	garden: "mascot.courtyard",
-	review: "mascot.reviewRoom",
-} as const;
 const SURFACE_LABELS = {
-	...ROOM_LABELS,
+	...OFFICE_ROOM_LABELS,
 	ground: "mascot.themeGround",
 	corridor: "mascot.themeCorridor",
 	team: "mascot.themeTeam",
@@ -56,15 +52,18 @@ function readArtwork(file: File): Promise<FileReader["result"]> {
 
 export function OfficeThemeEditor({
 	theme,
+	draft,
+	onDraftChange,
 	disabled,
 	onSave,
 }: {
 	theme: OfficeTheme;
+	draft: OfficeTheme | undefined;
+	onDraftChange(theme: OfficeTheme | undefined): void;
 	disabled?: boolean;
 	onSave(theme: OfficeTheme): Promise<string | undefined>;
 }) {
 	const t = useT();
-	const [draft, setDraft] = useState<OfficeTheme>();
 	const [error, setError] = useState<string>();
 	const [pending, setPending] = useState<"import" | "artwork" | "save" | "export">();
 	const importInput = useRef<HTMLInputElement>(null);
@@ -76,35 +75,9 @@ export function OfficeThemeEditor({
 	const locked = disabled || !!pending;
 	const palette = OFFICE_PALETTES[current.lighting];
 
-	const lead: OfficeActor = {
-		id: "lead",
-		name: t("mascot.sessionAgent"),
-		mascotId: "wisa",
-		pose: "idle",
-		statusKey: "mascot.sessionAgent",
-	};
-	const rooms: OfficeRoom[] = [
-		{ id: "coordination", name: t(ROOM_LABELS.coordination), actors: [] },
-		{ id: "garden", name: t(ROOM_LABELS.garden), actors: [] },
-		{ id: "review", name: t(ROOM_LABELS.review), actors: [] },
-		{
-			id: "team",
-			name: t("mascot.themePreviewTeam"),
-			actors: [
-				{
-					id: "team-agent",
-					name: "Claude",
-					mascotId: "anthropic",
-					pose: "working",
-					statusKey: "mascot.sessionAgent",
-				},
-			],
-		},
-	];
-
 	function update(next: OfficeTheme) {
 		setError(undefined);
-		setDraft(next);
+		onDraftChange(next);
 	}
 
 	function moveRoom(index: number, shift: -1 | 1) {
@@ -149,7 +122,9 @@ export function OfficeThemeEditor({
 				setError("mascot.themeInvalidArtwork");
 				return;
 			}
-			update({ ...current, artwork });
+			const next = { ...current, artwork };
+			delete next.drawing;
+			update(next);
 		} catch {
 			setError("mascot.themeInvalidArtwork");
 		} finally {
@@ -175,7 +150,7 @@ export function OfficeThemeEditor({
 		try {
 			const issue = await onSave(current);
 			if (issue) setError(issue);
-			else setDraft(undefined);
+			else onDraftChange(undefined);
 		} catch {
 			setError("mascot.saveError");
 		} finally {
@@ -187,10 +162,16 @@ export function OfficeThemeEditor({
 		<div className="office-theme-editor">
 			<div className="office-theme-workbench">
 				<section className="office-theme-board" aria-labelledby={previewHeading}>
-					<h3 id={previewHeading}>{t("mascot.themePreview")}</h3>
-					<div className="office-theme-preview" data-testid="office-theme-preview">
-						<RoomScene rooms={rooms} main={lead} theme={current} motion={false} />
-					</div>
+					<h3 id={previewHeading}>
+						{t("mascot.themePreview")}
+						{current.name && (
+							<>
+								{" "}
+								— <bdi>{current.name}</bdi>
+							</>
+						)}
+					</h3>
+					<OfficeThemePreview theme={current} />
 					<p>{t("mascot.themeDraft")}</p>
 					<div className="office-theme-actions">
 						<Button
@@ -255,6 +236,7 @@ export function OfficeThemeEditor({
 					)}
 				</section>
 				<div className="office-theme-controls">
+					<OfficeDesignPanel theme={current} disabled={locked} onPreview={update} />
 					<fieldset disabled={locked}>
 						<legend>{t("mascot.themeLayout")}</legend>
 						<label className="office-theme-row">
@@ -290,7 +272,7 @@ export function OfficeThemeEditor({
 						<p className="office-theme-order-label">{t("mascot.themeRoomOrder")}</p>
 						<ol data-testid="office-theme-room-order" aria-label={t("mascot.themeRoomOrder")}>
 							{current.layout.rooms.map((room, index) => {
-								const name = t(ROOM_LABELS[room]);
+								const name = current.roomNames?.[room] ?? t(OFFICE_ROOM_LABELS[room]);
 								const earlier = t("mascot.themeMoveEarlier", { name });
 								const later = t("mascot.themeMoveLater", { name });
 								return (
@@ -374,13 +356,14 @@ export function OfficeThemeEditor({
 									if (file) void importArtwork(file);
 								}}
 							/>
-							{current.artwork && (
+							{(current.artwork || current.drawing) && (
 								<Button
 									size="sm"
 									variant="ghost"
 									onClick={() => {
 										const next = { ...current };
 										delete next.artwork;
+										delete next.drawing;
 										update(next);
 									}}
 								>

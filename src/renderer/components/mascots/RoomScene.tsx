@@ -1,5 +1,5 @@
 import { ClipboardCheck, FileText, FolderClosed } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { type MascotPose, MascotSprite } from "./MascotSprite";
 import { OfficeIllustration } from "./OfficeIllustration";
@@ -18,7 +18,14 @@ import {
 	roomOrigin,
 	walkBetween,
 } from "./office-floor";
-import { OFFICE_PALETTES, OFFICE_SURFACES, type OfficeLayout, type OfficeTheme } from "./office-theme";
+import {
+	OFFICE_DRAWING_SIZE,
+	OFFICE_PALETTES,
+	OFFICE_SURFACES,
+	type OfficeLayout,
+	type OfficeShape,
+	type OfficeTheme,
+} from "./office-theme";
 import "./RoomScene.css";
 
 export interface OfficeActor {
@@ -239,6 +246,41 @@ function OfficeTraveller({
 	);
 }
 
+const OfficeDrawing = memo(function OfficeDrawing({ drawing }: { drawing: readonly OfficeShape[] }) {
+	return (
+		<svg
+			className="wisa-office-model"
+			aria-hidden="true"
+			data-office-drawing
+			viewBox={`0 0 ${OFFICE_DRAWING_SIZE} ${OFFICE_DRAWING_SIZE}`}
+			preserveAspectRatio="none"
+		>
+			{drawing.map((shape, index) => {
+				const { fill, stroke, strokeWidth, opacity } = shape;
+				const paint = { fill, stroke, strokeWidth, opacity };
+				// This is a static paint stack. Layers have no identity beyond their order.
+				if (shape.kind === "rect") {
+					return (
+						<rect
+							key={index}
+							x={shape.x}
+							y={shape.y}
+							width={shape.width}
+							height={shape.height}
+							rx={shape.rx}
+							{...paint}
+						/>
+					);
+				}
+				if (shape.kind === "ellipse") {
+					return <ellipse key={index} cx={shape.cx} cy={shape.cy} rx={shape.rx} ry={shape.ry} {...paint} />;
+				}
+				return <path key={index} d={shape.d} {...paint} />;
+			})}
+		</svg>
+	);
+});
+
 export function RoomScene({
 	rooms,
 	main,
@@ -262,7 +304,7 @@ export function RoomScene({
 }) {
 	const t = useT();
 	const [openedAt] = useState(Date.now);
-	const { artwork, colors, layout, lighting } = theme;
+	const { artwork, colors, drawing, layout, lighting, name, roomNames } = theme;
 	const width = officeWidth(layout.columns);
 	const height = floorHeight(rooms.length, layout.columns);
 	const style = useMemo(() => {
@@ -274,7 +316,7 @@ export function RoomScene({
 		return variables as CSSProperties;
 	}, [colors, lighting]);
 	const lead = mainPlace(main, tool);
-	const desks: number[] | undefined = artwork ? undefined : [];
+	const desks: number[] | undefined = artwork || drawing ? undefined : [];
 	if (desks && lead.room === 0 && main.pose === "working" && tool !== "task") desks.push(tool ? 1 : 0);
 	const agents = rooms.flatMap((room, index) =>
 		room.actors.map((actor, slot) => {
@@ -290,7 +332,7 @@ export function RoomScene({
 			style={style}
 			data-motion={motion}
 			role="group"
-			aria-label={t("mascot.office")}
+			aria-label={name ?? t("mascot.office")}
 		>
 			<div
 				className="wisa-office-stage"
@@ -300,6 +342,8 @@ export function RoomScene({
 			>
 				{artwork ? (
 					<img className="wisa-office-model wisa-office-artwork" src={artwork} alt="" draggable={false} />
+				) : drawing ? (
+					<OfficeDrawing drawing={drawing} />
 				) : (
 					<OfficeIllustration
 						count={rooms.length}
@@ -314,6 +358,8 @@ export function RoomScene({
 					const room = rooms[index];
 					const [x, y] = roomOrigin(index, layout);
 					const kind = roomKind(index);
+					const customName = roomNames?.[kind];
+					const roomName = !customName ? room.name : kind === "team" ? `${customName} · ${room.name}` : customName;
 					return (
 						<div
 							key={room.id}
@@ -328,8 +374,8 @@ export function RoomScene({
 								height: `${(ROOM_DEPTH / height) * 100}%`,
 							}}
 						>
-							<span className="wisa-office-room-sign" title={room.name}>
-								{room.name}
+							<span className="wisa-office-room-sign" title={roomName}>
+								{roomName}
 							</span>
 						</div>
 					);

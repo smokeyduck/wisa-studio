@@ -92,8 +92,16 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function Reader({ runtime, agent }: { runtime: SessionRuntime; agent: SubagentSnapshot }) {
-	useAgentTranscript(runtime, agent, POLL_MS);
+function Reader({
+	runtime,
+	agent,
+	visible = true,
+}: {
+	runtime: SessionRuntime;
+	agent: SubagentSnapshot;
+	visible?: boolean;
+}) {
+	useAgentTranscript(runtime, agent, { visible, pollMs: POLL_MS });
 	return null;
 }
 
@@ -143,5 +151,23 @@ describe("agent page runtime", () => {
 		expect([...stateOf<ToolsStore>(page, "tools").activeTools.keys()].sort()).toEqual(["t1", "t2"]);
 		// The conversation's own tool cards are untouched.
 		expect(stateOf<ToolsStore>(parent, "tools").activeTools.size).toBe(0);
+	});
+
+	it("stops reading a covered pane and catches up from its cursor even if the agent finished", async () => {
+		const page = createAgentPageRuntime(parent, "a1");
+		await act(async () => root.render(<Reader agent={snapshot("running")} runtime={page} />));
+		await tick(POLL_MS);
+		expect(fromBytes()).toEqual([0, 100]);
+
+		await act(async () => root.render(<Reader agent={snapshot("running")} runtime={page} visible={false} />));
+		await tick(3 * POLL_MS);
+		await act(async () => root.render(<Reader agent={snapshot("completed")} runtime={page} visible={false} />));
+		await tick(POLL_MS);
+		expect(fromBytes()).toEqual([0, 100]);
+
+		await act(async () => root.render(<Reader agent={snapshot("completed")} runtime={page} />));
+		await tick(3 * POLL_MS);
+		expect(fromBytes()).toEqual([0, 100, 200]);
+		expect(stateOf<ToolsStore>(page, "tools").activeTools.get("t2")?.status).toBe("done");
 	});
 });

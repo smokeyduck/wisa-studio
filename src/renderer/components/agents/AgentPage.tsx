@@ -32,9 +32,6 @@ import { formatElapsed, subagentElapsedMs, subagentPrimaryLabel } from "../panel
 import { agentNowLine, type SubagentActivity, subagentActivity } from "./agent-activity";
 import { agentPageRuntime, useAgentTranscript } from "./agent-page-runtime";
 
-/** Same cadence as the dock card: parked and idle transitions emit no frame. */
-const ROSTER_POLL_MS = 3000;
-
 export const ACTIVITY_TONE: Record<SubagentActivity, string> = {
 	working: "var(--omp-accent)",
 	waiting: "var(--omp-dim)",
@@ -103,7 +100,17 @@ function transcriptText(messages: readonly AgentMessage[]): string {
 	return parts.join("\n\n");
 }
 
-export function AgentPage({ tabId, agentId, beside = false }: { tabId: string; agentId: string; beside?: boolean }) {
+export function AgentPage({
+	tabId,
+	agentId,
+	beside = false,
+	visible,
+}: {
+	tabId: string;
+	agentId: string;
+	beside?: boolean;
+	visible: boolean;
+}) {
 	const t = useT();
 	const parent = ensureTabRuntime(tabId);
 	const runtime = agentPageRuntime(parent, agentId);
@@ -115,21 +122,13 @@ export function AgentPage({ tabId, agentId, beside = false }: { tabId: string; a
 	const gone = live === undefined;
 	const parentAgent = useParentAgent(agent);
 	const parentLabel = parentAgent ? subagentPrimaryLabel(parentAgent) : null;
-	const transcript = useAgentTranscript(runtime, gone ? undefined : agent);
+	const transcript = useAgentTranscript(runtime, gone ? undefined : agent, { visible });
 	const readOnly = useMemo(
 		() => ({
 			authorLabel: parentLabel ? t("agents.page.from", { parent: parentLabel }) : t("agents.page.fromConversation"),
 		}),
 		[parentLabel, t],
 	);
-
-	const parentStreaming = useSessionStore(state => state.isStreaming);
-	const refresh = useSubagentsStore(state => state.refresh);
-	useEffect(() => {
-		if (!parentStreaming) return;
-		const timer = window.setInterval(() => void refresh(), ROSTER_POLL_MS);
-		return () => window.clearInterval(timer);
-	}, [parentStreaming, refresh]);
 
 	if (!agent) {
 		return (

@@ -18,7 +18,7 @@ function launchOfficeApp(profile: string, project: string) {
 		OMP_GUI_TEST_MODEL_NAME: "Fixture Sonnet",
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-	return electron.launch({ args: [resolve("out/main/index.js"), "--disable-gpu", "--disable-webgl", project], env });
+	return electron.launch({ args: [resolve("."), "--disable-gpu", "--disable-webgl", project], env });
 }
 
 async function openOfficeSettings(page: Page) {
@@ -64,7 +64,13 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		const prefsFile = join(userData, "prefs.json");
 		await fs.writeFile(
 			prefsFile,
-			JSON.stringify({ language: "en", firstRunComplete: true, theme: "light", themeName: "light" }),
+			JSON.stringify({
+				language: "en",
+				firstRunComplete: true,
+				onboarding: { tutorialCompleted: { v1: true } },
+				theme: "light",
+				themeName: "light",
+			}),
 		);
 		app = await launchOfficeApp(profile, project);
 		const page = await app.firstWindow();
@@ -116,18 +122,19 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await page.getByRole("button", { name: "Abort", exact: true }).click();
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await expect(firstCharacter).toHaveCSS("animation-name", "wisa-mascot-rest");
+		await page.evaluate(() => window.omp.wallpaper.selectCommunity("indigo-drop"));
+		const wallpaper = page.locator("video.omp-wallpaper-media");
+		await expect(wallpaper).toHaveJSProperty("paused", false);
 
 		await firstMascot.click();
-		await page.emulateMedia({ reducedMotion: "reduce" });
 		const office = page.getByRole("complementary", { name: en["mascot.office"] });
 		await expect(office).toHaveCSS("background-color", /^rgb\(/);
+		await expect(wallpaper).toHaveJSProperty("paused", true);
 		const room = office.locator(".wisa-room-scene");
 		const mainDesk = room.getByRole("button", { name: new RegExp(en["mascot.sessionAgent"]) });
 		const roster = office.getByRole("region", { name: en["agentHub.title"] });
 		const rosterRows = roster.locator(".wisa-office-people > li");
 		const sessionAgent = roster.getByRole("button", { name: new RegExp(en["mascot.sessionAgent"]) });
-		const departments = office.getByRole("navigation", { name: en["mascot.rooms"] });
-		const coordination = departments.getByRole("button", { name: en["mascot.mainRoom"], exact: true });
 		const floorRoom = (name: string) => room.locator("[data-office-room]").filter({ hasText: name });
 		const yard = floorRoom(en["mascot.courtyard"]);
 		const review = floorRoom(en["mascot.reviewRoom"]);
@@ -141,6 +148,18 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		const chat = page.getByRole("region", { name: en["mascot.chat"] });
 		const chatInput = chat.locator(".omp-composer-box textarea");
 		const closeChat = chat.getByRole("button", { name: en["mascot.closeChat"], exact: true });
+		const expectChatPlacement = async (pane: Locator) => {
+			await expect
+				.poll(() =>
+					pane.evaluate(node => {
+						const panel = node.getBoundingClientRect();
+						const scene = document.querySelector("#wisa-mascot-office .wisa-room-scene")!.getBoundingClientRect();
+						const office = document.querySelector("#wisa-mascot-office")!.getBoundingClientRect();
+						return { top: Math.abs(panel.top - scene.top), right: Math.abs(panel.right - office.right) };
+					}),
+				)
+				.toEqual({ top: 0, right: 0 });
+		};
 		await expect(mainDesk).toHaveAccessibleName(/Fixture Sonnet.*Anthropic/);
 		await expect(mainDesk.locator(".wisa-office-nameplate")).toContainText("Fixture Sonnet");
 		await expect(sessionAgent).toContainText("Anthropic");
@@ -151,6 +170,11 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect.poll(() => containsAgent(yard)).toBe(true);
 		await mainDesk.press("Enter");
 		await expect(chatInput).toBeFocused();
+		await expectChatPlacement(chat);
+		await expect(wallpaper).toHaveJSProperty("paused", false);
+		await page.evaluate(() => window.omp.wallpaper.clear());
+		await expect(wallpaper).toHaveCount(0);
+		await page.emulateMedia({ reducedMotion: "reduce" });
 		const vibeState = () => page.evaluate(() => window.omp.rpc.command({ type: "get_vibe_mode" }));
 		expect(await vibeState()).toMatchObject({ success: true, data: { enabled: true } });
 		await chatInput.fill("fixture normal reply");
@@ -197,12 +221,25 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await page.screenshot({ path: info.outputPath("workspace.png") });
 		await pendingScout.click();
 		await expect(pendingScout).toHaveAttribute("aria-pressed", "true");
-		await expect(departments.getByRole("button", { name: /^scout/ })).toHaveAttribute("aria-pressed", "true");
+		const agentChat = page.getByRole("region", {
+			name: en["mascot.agentChat"].replace("{name}", "scout"),
+			exact: true,
+		});
+		await expect(agentChat.getByText("The first review is complete.", { exact: true })).toBeVisible();
+		await expect(agentChat.getByText("Private fixture reasoning.")).toHaveCount(0);
+		await expect(agentChat.locator("textarea").filter({ visible: true })).toHaveCount(0);
+		await expectChatPlacement(agentChat);
+		await page.keyboard.press("Escape");
+		await expect(agentChat).toHaveCount(0);
+		await expect(pendingScout).toBeFocused();
 		await expect(room.getByRole("button")).toHaveCount(4);
 		await expect(room.getByRole("button", { pressed: true })).toHaveAccessibleName(
 			new RegExp(en["subagent.status.pending"]),
 		);
 		await page.screenshot({ path: info.outputPath("robot.png") });
+		await scoutOnFloor.click();
+		await expect(agentChat.getByText("The first review is complete.", { exact: true })).toBeVisible();
+		await agentChat.getByRole("button", { name: en["mascot.closeChat"], exact: true }).click();
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await page.evaluate(() =>
 			window.omp.rpc.command({ type: "set_setting", path: "fixture.settleRouting", value: true }),
@@ -218,7 +255,6 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(deskCharacter).toHaveCSS("animation-name", "wisa-office-step");
 		await expect.poll(() => containsAgent(review)).toBe(true);
 		await expect(deskCharacter).not.toHaveCSS("animation-name", "wisa-office-step");
-		await departments.getByRole("button", { name: en["mascot.reviewRoom"], exact: true }).click();
 		await expect(review).toHaveAttribute("data-highlight", "true");
 		await page.screenshot({ path: info.outputPath("approval.png") });
 		await mainDesk.locator(".wisa-office-paper").click();
@@ -235,9 +271,30 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 			);
 		await team("seed");
 		await expect(rosterRows).toHaveCount(12);
-		const todo = roster.getByRole("region", { name: en["cmd.todo"] });
-		await expect(todo.getByRole("listitem")).toContainText("Review the build");
-		await expect(todo.getByRole("listitem")).toContainText(en["todoPanel.status.inProgress"]);
+		await expect(office.locator(".wisa-office-rooms")).toHaveCount(0);
+		const board = office.locator(".wisa-office-heading [data-office-task-board]");
+		const taskToggle = board.getByRole("button", { name: en["cmd.todo"], exact: true });
+		await expect(taskToggle).toContainText("Review the build");
+		await mainDesk.click();
+		await expect(chatInput).toBeVisible();
+		await expect(chat.locator("[data-todo-ribbon]")).toHaveCount(0);
+		await taskToggle.hover();
+		await expect(taskToggle).toHaveAttribute("aria-expanded", "false");
+		await taskToggle.click();
+		const todo = page.getByRole("region", { name: en["cmd.todo"], exact: true });
+		await expect(todo.getByText("Review the build", { exact: true })).toHaveCount(1);
+		const primaryTodos = todo.getByRole("region", { name: en["mascot.sessionAgent"], exact: true });
+		await primaryTodos.getByRole("button", { name: /^Status:/ }).click();
+		await expect
+			.poll(async () => (await page.evaluate(() => window.omp.rpc.getState())).data)
+			.toMatchObject({
+				todoPhases: [{ name: "Build", tasks: [{ content: "Review the build", status: "completed" }] }],
+			});
+		const workerTodo = todo.getByRole("listitem").filter({ hasText: "Check the package manifest" });
+		await expect(workerTodo).toContainText(en["todoPanel.status.inProgress"]);
+		await page.screenshot({ path: info.outputPath("shared-todos.png"), animations: "disabled" });
+		await taskToggle.click();
+		await closeChat.click();
 		await expect(first.locator(".omp-tab-subagent-overflow")).toBeVisible();
 		await first.locator(".omp-tab-subagent-overflow").click();
 		await expect(rosterRows).toHaveCount(12);
@@ -247,19 +304,27 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(builder1).toBeInViewport();
 		await expect(builder2).toBeInViewport();
 		await expect(auditor).toBeInViewport();
-		await departments.getByRole("button", { name: /^builder · 2/ }).click();
+		await roster.getByRole("button", { name: /Team assignment 7/ }).click();
+		const builderChat = page.getByRole("region", {
+			name: en["mascot.agentChat"].replace("{name}", "builder"),
+			exact: true,
+		});
+		await builderChat.getByRole("button", { name: en["mascot.closeChat"], exact: true }).click();
 		await expect(builder2).toHaveAttribute("data-highlight", "true");
 		await expect(room.getByRole("button", { name: /Team assignment 8/ })).toBeVisible();
 		await expect(room.getByRole("button")).toHaveCount(12);
 		await team("reuse");
 		await expect(rosterRows).toHaveCount(12);
+		await taskToggle.click();
+		await expect(workerTodo).toContainText(en["todoPanel.status.completed"]);
+		await taskToggle.click();
 		const reassigned = roster.getByRole("button", { name: /Recheck the build/ });
 		await reassigned.click();
 		const reassignedActor = room.getByRole("button", { name: /Recheck the build/ });
 		await expect(reassignedActor).toHaveAttribute("aria-pressed", "true");
 		await expect(reassignedActor.locator(".wisa-mascot-character")).toHaveCSS("animation-name", "wisa-office-step");
 		await expect(room.getByRole("button")).toHaveCount(12);
-		await coordination.click();
+		await builderChat.getByRole("button", { name: en["mascot.closeChat"], exact: true }).click();
 		await office.getByRole("button", { name: en["mascot.customize"] }).click();
 		await libraryTab.click();
 		await expect(gallery.getByRole("heading", { name: en["mascot.gallery"] })).toBeVisible();
@@ -328,7 +393,20 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await closeChat.click();
 		await page.screenshot({ path: info.outputPath("day.png") });
 		await page.setViewportSize({ width: 900, height: 760 });
-		await departments.getByRole("button", { name: /^builder · 1/ }).click();
+		await sessionAgent.click();
+		await expectChatPlacement(chat);
+		await taskToggle.click();
+		await expect
+			.poll(() =>
+				workerTodo.evaluate(node => {
+					const { x, y, width, height } = node.getBoundingClientRect();
+					return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+				}),
+			)
+			.toBe(true);
+		await taskToggle.click();
+		await closeChat.click();
+		await builder1.scrollIntoViewIfNeeded();
 		await expect(builder1).toBeInViewport({ ratio: 0.9 });
 		await expect(builder2).toBeInViewport({ ratio: 0.9 });
 		await expect(roster).toBeVisible();
@@ -439,7 +517,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		});
 		await apply.click();
 		await expect(room).toHaveAttribute("data-office-columns", "2");
-		await expect(departments.getByRole("button").first()).toHaveText(en["mascot.courtyard"]);
+		await expect(room.locator("[data-office-room]").first()).toContainText(en["mascot.courtyard"]);
 		await expect(room.locator(".wisa-office-artwork")).toHaveJSProperty("naturalWidth", 64);
 		await reset.click();
 		await expect(preview).toHaveAttribute("data-room-lighting", "night");
@@ -597,5 +675,97 @@ test("turning off the Office hides mascots in both windows and survives later ed
 		await expect(perches(peer)).toHaveCount(0);
 	} finally {
 		await disposeOfficeApp(profile, running);
+	}
+});
+
+test("slash customization previews a full draft from both Office settings tabs before saving", async () => {
+	const profile = await fs.mkdtemp(join(tmpdir(), "wisa-office-design-"));
+	const project = join(profile, "project");
+	const { userData } = appProfilePaths(profile, false);
+	let app: ElectronApplication | undefined;
+	try {
+		await Promise.all([fs.mkdir(project), fs.mkdir(userData, { recursive: true })]);
+		await fs.writeFile(
+			join(userData, "prefs.json"),
+			JSON.stringify({ language: "en", firstRunComplete: true, mascots: { visible: true, motion: false } }),
+		);
+		app = await launchOfficeApp(profile, project);
+		const page = await app.firstWindow();
+		await page.setViewportSize({ width: 1536, height: 1088 });
+		const command = page.locator(".omp-composer-box textarea");
+		const settings = page.locator("[data-office-settings]");
+		const jsonInput = settings.getByTestId("office-design-json");
+		const previewButton = settings.getByTestId("office-theme-open-preview");
+		const inline = settings.getByTestId("office-theme-preview");
+		const expanded = page.getByTestId("office-theme-preview-expanded");
+		const apply = settings.getByTestId("office-theme-save");
+		const submit = async (text: string) => {
+			await command.fill(text);
+			await command.press("Enter");
+		};
+		await submit("/customize-office");
+		await expect(command).toHaveValue("/customize-office ");
+		await command.press("Enter");
+		await expect(jsonInput).toBeVisible();
+		const previewJson = settings.getByTestId("office-design-preview");
+		await jsonInput.fill('{"drawing":[{"kind":"image","href":"https://example.invalid"}]}');
+		await previewJson.click();
+		await expect(settings.getByRole("alert")).toHaveText(en["mascot.designInvalidJson"]);
+		await expect(apply).toBeDisabled();
+		await page.keyboard.press("Escape");
+		await expect(settings).toHaveCount(0);
+		const design = {
+			lighting: "day",
+			layout: { columns: 2, rooms: ["garden", "review", "coordination"] },
+			colors: { ground: "#a09869" },
+			name: "Atelier",
+			roomNames: { garden: "Palm Court" },
+			drawing: [
+				{ kind: "rect", x: 0, y: 0, width: 1000, height: 1000, fill: "#113344" },
+				{ kind: "path", d: "M10 10 L900 40 L400 800 Z", fill: "#faa440" },
+			],
+		};
+		await submit(`/customize-office ${JSON.stringify(design)}`);
+		await expect(jsonInput).toHaveValue(/Atelier/);
+		await previewJson.click();
+		await expect(inline.locator("[data-office-drawing]")).toBeVisible();
+		await expect(inline.getByText("Palm Court", { exact: true })).toBeVisible();
+		await previewButton.click();
+		await expect(
+			page.getByRole("dialog", { name: `${en["mascot.themePreview"]} — Atelier`, exact: true }),
+		).toBeVisible();
+		await expect(expanded.locator("[data-office-drawing] path")).toBeVisible();
+		await page.screenshot({ path: test.info().outputPath("office-preview.png") });
+		await page.keyboard.press("Escape");
+		await expect(expanded).toHaveCount(0);
+		await expect(previewButton).toBeFocused();
+		await settings.getByRole("tab", { name: en["mascot.gallery"], exact: true }).click();
+		await previewButton.click();
+		await expect(expanded.getByText("Palm Court", { exact: true })).toBeVisible();
+		await page.keyboard.press("Escape");
+		const savedBefore = JSON.parse(await fs.readFile(join(userData, "prefs.json"), "utf8"));
+		expect(savedBefore.mascots?.theme?.drawing).toBeUndefined();
+		await settings.getByRole("tab", { name: en["mascot.design"], exact: true }).click();
+		await apply.click();
+		await expect(apply).toBeDisabled();
+		await expect
+			.poll(async () => JSON.parse(await fs.readFile(join(userData, "prefs.json"), "utf8")).mascots?.theme?.drawing)
+			.toEqual(design.drawing);
+		await page.keyboard.press("Escape");
+		await expect(settings).toHaveCount(0);
+		await page.locator(".omp-tab-mascot").click();
+		const office = page.getByRole("complementary", { name: en["mascot.office"] });
+		await expect(office.getByRole("heading", { name: "Atelier" })).toBeVisible();
+		await expect(office.getByText("Palm Court", { exact: true })).toBeVisible();
+		await expect(office.locator("[data-office-drawing] path")).toBeVisible();
+		await office.getByRole("button", { name: en["mascot.closeRoom"] }).click();
+		await submit("/customize-office Add a crescent-shaped pond");
+		await expect(settings.getByRole("textbox", { name: en["mascot.designDescription"] })).toHaveValue(
+			"Add a crescent-shaped pond",
+		);
+		const response = await page.evaluate(() => window.omp.rpc.command({ type: "get_transcript" }));
+		expect(JSON.stringify(response.data)).not.toContain("/customize-office");
+	} finally {
+		await disposeOfficeApp(profile, app);
 	}
 });

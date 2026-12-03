@@ -429,16 +429,6 @@
 	animation: omp-fade-in var(--omp-motion-fast) var(--omp-ease) both;
 }
 
-.omp-split-divider::before {
-	content: "";
-	position: absolute;
-	inset: 0 -4px;
-}
-
-.omp-split-divider[aria-orientation="horizontal"]::before {
-	inset: -4px 0;
-}
-
 .omp-workspace-main,
 .settings-main-canvas {
 	--omp-column-pad: clamp(16px, 3vw, 40px);
@@ -587,14 +577,23 @@
 	--omp-editorial-edge: var(--omp-column-pad);
 }
 
+[data-office-layout] {
+	--wisa-office-top: 16px;
+	--wisa-office-bottom: 20px;
+	--wisa-office-gap: 12px;
+	--wisa-office-heading-height: 48px;
+	--wisa-office-chat-width: clamp(22rem, 36cqi, 38rem);
+	container: wisa-office-workspace / inline-size;
+	isolation: isolate;
+}
+
 /* A second presentation of the mounted session pane, not another transcript or draft. */
 [data-office-chat="open"] {
 	position: absolute;
 	z-index: 2;
-	inset-block-end: 20px;
-	inset-inline-start: 20px;
-	width: min(38rem, calc(100% - clamp(220px, 26%, 304px) - 56px));
-	height: min(42rem, calc(100% - 148px));
+	inset-block: calc(var(--wisa-office-top) + var(--wisa-office-heading-height) + var(--wisa-office-gap)) var(--wisa-office-bottom);
+	inset-inline-end: 0;
+	width: var(--wisa-office-chat-width);
 	overflow: hidden;
 	border: 1px solid var(--wisa-glass-edge);
 	border-radius: 24px;
@@ -628,6 +627,13 @@
 	color: var(--omp-text);
 }
 
+.wisa-office-agent-transcript {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
 [data-office-chat="open"] .omp-split-workspace {
 	display: flex;
 	flex-direction: column;
@@ -656,10 +662,9 @@
 	background: var(--omp-bg-elevated);
 }
 
-@media (max-width: 1000px) {
+@container wisa-office-workspace (width < 1000px) {
 	[data-office-chat="open"] {
-		inset-inline: 12px;
-		width: auto;
+		width: min(calc(100% - 12px), 32rem);
 	}
 }
 
@@ -1418,46 +1423,6 @@
    a hard-edged drop reads as a halo around the ribbon's inner curves. */
 :root[data-theme="light"] .omp-brand-mark {
 	filter: drop-shadow(0 0 0.5px rgb(15 18 24 / 0.35)) drop-shadow(0 1px 2px rgb(15 18 24 / 0.18));
-}
-
-/* The mark brings its own plate (the brand artwork), so this box only sizes it
-   and anchors the orbit ring; a border or fill here would stack two tiles. */
-.omp-loading-mark {
-	position: relative;
-	display: flex;
-	width: 72px;
-	height: 72px;
-	align-items: center;
-	justify-content: center;
-}
-
-.omp-loading-mark::after {
-	content: "";
-	position: absolute;
-	inset: -7px;
-	padding: 2.5px;
-	border-radius: 28px;
-	background: conic-gradient(
-		from var(--omp-loading-angle),
-		transparent 0 62%,
-		color-mix(in srgb, var(--omp-accent) 55%, transparent) 88%,
-		var(--omp-accent)
-	);
-	-webkit-mask:
-		linear-gradient(#000 0 0) content-box,
-		linear-gradient(#000 0 0);
-	-webkit-mask-composite: xor;
-	mask-composite: exclude;
-	animation: omp-loading-orbit 1.8s linear infinite; /* motion-ok: agent starting */
-}
-
-.omp-transcript-loading {
-	animation: omp-fade-in var(--omp-motion-med) var(--omp-ease-enter) both;
-}
-
-/* The transcript it stands in for, fading out toward the composer. */
-.omp-loading-skeleton {
-	mask-image: linear-gradient(to bottom, #000 30%, transparent);
 }
 
 /* Slow work this window asked for (a manual compaction or handoff). */
@@ -2601,12 +2566,6 @@
 	}
 }
 
-@container omp-workspace (max-width: 680px) {
-	.omp-session-pane-cwd {
-		display: none;
-	}
-}
-
 @media (max-width: 640px) {
 	.omp-dialog-overlay {
 		padding: 0.5rem;
@@ -2841,8 +2800,14 @@
    without a scrollbar track eating the bar; the wheel handler (and, for
    session tabs, active-tab scrollIntoView) do the moving. */
 .omp-tab-scroller {
+	/* Two lines at the configured GUI size plus clearance for the paired frame. */
+	--omp-tab-row-height: max(2.5rem, calc((var(--text-omp-lg) + var(--text-omp-xxs)) * 1.2 + 0.5rem));
 	scrollbar-width: none;
 }
+.omp-tab-scroller[data-rows="multi"] {
+	max-height: calc(3 * var(--omp-tab-row-height) + 0.75rem);
+}
+
 .omp-tab-scroller::-webkit-scrollbar {
 	display: none;
 }
@@ -2888,11 +2853,18 @@
 	color: var(--omp-text);
 }
 
+.omp-tab-chip,
+.omp-tab-pair {
+	height: var(--omp-tab-row-height);
+}
+
+.omp-tab-pair .omp-tab-chip {
+	height: calc(var(--omp-tab-row-height) - 0.25rem);
+}
+
 .omp-tab-chip[aria-selected="true"] {
 	background-color: var(--omp-bg-elevated);
 	border-color: var(--omp-border-accent);
-	border-bottom-color: var(--omp-accent);
-	box-shadow: inset 0 -1px var(--omp-accent);
 }
 
 .omp-tab-title {
@@ -2905,12 +2877,12 @@
 
 .omp-tab-chip:focus-visible {
 	outline: 2px solid var(--omp-accent);
-	outline-offset: -3px;
+	outline-offset: -2px;
 }
 
 @media (forced-colors: active) {
 	.omp-tab-chip[aria-selected="true"] {
-		border-bottom-color: Highlight;
+		border-color: Highlight;
 	}
 }
 
