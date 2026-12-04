@@ -11,6 +11,11 @@ export interface BrowserDriverApi {
 	close(): Promise<void>;
 }
 
+/** BrowserOS neo's logical task handle on stateless MCP transports. */
+export interface BrowserTaskSession {
+	handle?: string;
+}
+
 /** The native session answered; only the requested tool operation failed. */
 export class BrowserToolError extends Error {}
 
@@ -36,8 +41,14 @@ export class BrowserDriver implements BrowserDriverApi {
 	get version(): string | null {
 		return this.#client.getServerVersion()?.version ?? null;
 	}
-	static async connect(endpoint: string, signal: AbortSignal, onClosed: () => void): Promise<BrowserDriver> {
-		const driver = new BrowserDriver();
+	constructor(private readonly task: BrowserTaskSession = {}) {}
+	static async connect(
+		endpoint: string,
+		signal: AbortSignal,
+		onClosed: () => void,
+		task?: BrowserTaskSession,
+	): Promise<BrowserDriver> {
+		const driver = new BrowserDriver(task);
 		const address = browserEndpoint(endpoint);
 		const transport = new StreamableHTTPClientTransport(new URL(address), {
 			fetch: (input, init) => {
@@ -97,11 +108,21 @@ export class BrowserDriver implements BrowserDriverApi {
 		return tools;
 	}
 	async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<BrowserContent[]> {
-		if (!(await this.tools(signal)).some(tool => tool.name === name))
-			throw new BrowserToolError("Unknown BrowserOS tool. Read action=tools first.");
+		const tool = (await this.tools(signal)).find(entry => entry.name === name);
+		if (!tool) throw new BrowserToolError("Unknown BrowserOS tool. Read action=tools first.");
+		if (tool.inputSchema.properties && Object.hasOwn(tool.inputSchema.properties, "session")) {
+			const handle = this.task.handle;
+			if (args.session !== undefined && args.session !== handle)
+				throw new BrowserToolError(
+					"This BrowserOS task belongs to a different connection. Inspect this Agent's tabs.",
+				);
+			if (handle && args.session === undefined) args = { ...args, session: handle };
+		}
 		const result = CallToolResultSchema.parse(
 			await this.#client.callTool({ name, arguments: args }, CallToolResultSchema, { signal, timeout: 60_000 }),
 		);
+		const handle = result._meta?.["com.browseros.neo/session"] ?? result.structuredContent?.session;
+		if (typeof handle === "string" && handle) this.task.handle = handle;
 		const content: BrowserContent[] = [];
 		for (const item of result.content) {
 			if (item.type === "text") content.push({ type: "text", text: item.text });

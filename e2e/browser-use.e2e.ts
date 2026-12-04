@@ -10,7 +10,7 @@ import { type ElectronApplication, _electron as electron } from "playwright";
 import { discoverNeoEndpoints } from "../src/main/browser-preferences";
 import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
-import type { RpcActiveToolsResult, RpcSessionState } from "../src/shared/rpc-types";
+import type { RpcActiveToolsResult, RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
 
 const model = "browseros-native-proof";
 type NativeTool = { name: string; inputSchema: Record<string, unknown> };
@@ -31,6 +31,22 @@ function objects(value: unknown): Record<string, unknown>[] {
 	if (!value || typeof value !== "object") return [];
 	const record = value as Record<string, unknown>;
 	return [record, ...Object.values(record).flatMap(objects)];
+}
+
+function nativeListing(value: unknown): string {
+	if (typeof value === "string" && value.startsWith("Your tabs:")) return value;
+	for (const entry of objects(value)) {
+		if (typeof entry.text === "string" && entry.text.startsWith("Your tabs:")) return entry.text;
+	}
+	return "";
+}
+
+function listedPage(listing: string, section: string, url: string): number | undefined {
+	const block = listing.split("\n\n").find(text => text.startsWith(`${section}:\n`));
+	for (const line of block?.split("\n") ?? []) {
+		const match = /^\[(\d+)\] (\S+)/.exec(line);
+		if (match?.[2] === url) return Number(match[1]);
+	}
 }
 
 function openPage(tools: NativeTool[], url: string) {
@@ -101,7 +117,20 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 	};
 	let nativeTools: NativeTool[] = [];
 	let blockedRequests = 0;
+	const parallel = new Map<string, { index: number; listing?: string }>();
+	const parallelRequests = new Set<number>();
+	const releaseFirstPage = Promise.withResolvers<void>();
 	const server = createServer(async (req, res) => {
+		const parallelPage = /^\/parallel\/([01])$/.exec(req.url ?? "");
+		if (parallelPage) {
+			const index = Number(parallelPage[1]);
+			parallelRequests.add(index);
+			if (index === 0) await releaseFirstPage.promise;
+			res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(
+				`<title>Parallel Agent ${index}</title><h1>Parallel Agent ${index}</h1>`,
+			);
+			return;
+		}
 		if (req.url?.startsWith("/blocked?")) {
 			blockedRequests++;
 			res.writeHead(200).end("This page must never be opened while paused.");
@@ -139,7 +168,9 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 			const request = JSON.parse(raw) as { messages: { role: string; content: unknown }[] };
 			// Only drive tools on the explicit test turn, never on Core's auxiliary model requests.
 			const userIndex = request.messages.findLastIndex(message => message.role === "user");
-			if (!promptText || !JSON.stringify(request.messages[userIndex]?.content)?.includes(promptText)) {
+			const user = JSON.stringify(request.messages[userIndex]?.content);
+			const concurrent = [...parallel].find(([message]) => user?.includes(message))?.[1];
+			if (!concurrent && (!promptText || !user?.includes(promptText))) {
 				res.writeHead(200, { "Content-Type": "text/event-stream" });
 				res.end(
 					`data: ${JSON.stringify({ id: "native-title", object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: "Native BrowserOS proof" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
@@ -152,7 +183,17 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 			step = Math.max(step, nextStep);
 			const output = JSON.stringify(lastTool?.content);
 			let args: object | undefined;
-			if (mode === "browse") {
+			const reply = concurrent ? `Parallel Agent ${concurrent.index} done.` : answer;
+			if (concurrent) {
+				if (nextStep === 1) args = openPage(nativeTools, `${address}/parallel/${concurrent.index}`);
+				else if (nextStep === 2) {
+					expect(objects(lastTool?.content).some(value => value.isError === true)).toBe(false);
+					args = { action: "call", tool: "tabs", arguments: { action: "list" } };
+				} else {
+					expect(nextStep).toBe(3);
+					concurrent.listing = nativeListing(lastTool?.content);
+				}
+			} else if (mode === "browse") {
 				if (nextStep === 1) args = { action: "tools" };
 				else if (nextStep === 2) {
 					const names = objects(lastTool?.content).find(value => Array.isArray(value.tools))?.tools;
@@ -202,7 +243,9 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				? [
 						{
 							index: 0,
-							id: `native_${mode}_${round}_${nextStep}`,
+							id: concurrent
+								? `parallel_${concurrent.index}_${nextStep}`
+								: `native_${mode}_${round}_${nextStep}`,
 							type: "function",
 							function: { name: "browser_use", arguments: JSON.stringify(args) },
 						},
@@ -210,11 +253,11 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				: undefined;
 			res.writeHead(200, { "Content-Type": "text/event-stream" });
 			for (const [delta, finish] of [
-				[{ role: "assistant", ...(toolCalls ? { tool_calls: toolCalls } : { content: answer }) }, null],
+				[{ role: "assistant", ...(toolCalls ? { tool_calls: toolCalls } : { content: reply }) }, null],
 				[{}, toolCalls ? "tool_calls" : "stop"],
 			]) {
 				res.write(
-					`data: ${JSON.stringify({ id: `native-${mode}-${round}-${nextStep}`, object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
+					`data: ${JSON.stringify({ id: concurrent ? `parallel-${concurrent.index}-${nextStep}` : `native-${mode}-${round}-${nextStep}`, object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
 				);
 			}
 			res.end("data: [DONE]\n\n");
@@ -307,7 +350,7 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				.toContain("browser_use");
 			if (round === 1 || round === 2) {
 				const resumed = await page.evaluate(() => window.omp.browser.command({ action: "resume" }));
-				expect(resumed.status).toBe("connected");
+				expect(resumed.status).not.toBe("paused");
 			}
 			expect((await page.evaluate(id => window.omp.rpc.setModel("proof", id), model)).success).toBe(true);
 			const prompt = async (nextMode: ProofMode) => {
@@ -371,9 +414,71 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				app = await launch();
 			}
 		}
+		const page = mainPage();
+		if (!page) throw new Error("Wisa main window closed before the parallel Agent proof");
+		await page.evaluate(() => window.omp.browser.command({ action: "resume" }));
+		const promptAgent = async (index: number) => {
+			const spawned = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
+			if (!spawned?.tabId) throw new Error(`Agent ${index} tab was not created`);
+			const { tabId } = spawned;
+			const command = (rpc: RpcCommand) =>
+				page.evaluate(({ tabId, rpc }) => window.omp.rpc.commandForTab(tabId, rpc), { tabId, rpc });
+			await expect.poll(async () => (await command({ type: "get_state" })).success).toBe(true);
+			expect((await command({ type: "set_session_name", name: `Parallel Agent ${index}` })).success).toBe(true);
+			expect((await command({ type: "set_model", provider: "proof", modelId: model })).success).toBe(true);
+			const message = `Run native concurrent local Agent proof ${index}.`;
+			parallel.set(message, { index });
+			expect((await command({ type: "prompt", message })).success).toBe(true);
+			return command;
+		};
+		const firstCommand = await promptAgent(0);
+		await expect
+			.poll(() => parallelRequests.has(0), { message: "First Agent did not start loading its page" })
+			.toBe(true);
+		const secondCommand = await promptAgent(1);
+		try {
+			await expect
+				.poll(() => parallelRequests.has(1) || failures.length > 0, {
+					message: "Second Agent waited for the first Agent's blocked navigation",
+				})
+				.toBe(true);
+			expect(failures).toEqual([]);
+			expect(parallelRequests.has(1)).toBe(true);
+		} finally {
+			releaseFirstPage.resolve();
+		}
+		await expect
+			.poll(() => [...parallel.values()].every(proof => proof.listing !== undefined) || failures.length > 0)
+			.toBe(true);
+		expect(failures).toEqual([]);
+		const [first, second] = parallel.values();
+		if (!first?.listing || !second?.listing) throw new Error("Missing native listings from parallel Agents");
+		const firstUrl = `${address}/parallel/0`;
+		const secondUrl = `${address}/parallel/1`;
+		const firstPage = listedPage(first.listing, "Your tabs", firstUrl);
+		const secondPage = listedPage(second.listing, "Your tabs", secondUrl);
+		expect(firstPage).toEqual(expect.any(Number));
+		expect(secondPage).toEqual(expect.any(Number));
+		expect(firstPage).not.toBe(secondPage);
+		expect(listedPage(first.listing, "Other agents' tabs", secondUrl)).toBe(secondPage);
+		expect(listedPage(second.listing, "Your tabs", firstUrl)).toBeUndefined();
+		await Promise.all(
+			[firstCommand, secondCommand].map(command =>
+				expect
+					.poll(async () => {
+						const state = await command({ type: "get_state" });
+						const data = state.data as RpcSessionState | undefined;
+						return (
+							state.success && data?.isStreaming === false && !data.isCompacting && !data.hasPendingAsyncWork
+						);
+					})
+					.toBe(true),
+			),
+		);
 		await quit();
 		expect((await client.listTools()).tools.length).toBeGreaterThan(0);
 	} finally {
+		releaseFirstPage.resolve();
 		// Terminate only this disposable Wisa instance; never external BrowserOS.
 		if (app) {
 			await app.evaluate(({ app }) => app.exit(0));

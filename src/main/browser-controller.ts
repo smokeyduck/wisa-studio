@@ -1,13 +1,14 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { shell } from "electron";
+import { type BrowserCommand, type BrowserContent, type BrowserState, isBrowserHandoff } from "../shared/browser";
 import {
-	BROWSER_HANDOFF_REASONS,
-	type BrowserCommand,
-	type BrowserContent,
-	type BrowserState,
-} from "../shared/browser";
-import { BrowserDriver, type BrowserDriverApi, BrowserHandshakeError, BrowserToolError } from "./browser-driver";
+	BrowserDriver,
+	type BrowserDriverApi,
+	BrowserHandshakeError,
+	type BrowserTaskSession,
+	BrowserToolError,
+} from "./browser-driver";
 import { discoverNeoEndpoints } from "./browser-preferences";
 import { detectNeoBrowser, provisionNeoBrowser } from "./browser-provision";
 
@@ -15,7 +16,12 @@ export interface BrowserControllerServices {
 	detect(data: string, managedLinux: boolean): string | null;
 	provision(data: string, signal: AbortSignal, updateOnly: boolean): Promise<string>;
 	discover(): Promise<string[]>;
-	connect(endpoint: string, signal: AbortSignal, onClosed: () => void): Promise<BrowserDriverApi>;
+	connect(
+		endpoint: string,
+		signal: AbortSignal,
+		onClosed: () => void,
+		task: BrowserTaskSession,
+	): Promise<BrowserDriverApi>;
 	open(executable: string): Promise<void>;
 }
 const productionServices: BrowserControllerServices = {
@@ -80,9 +86,15 @@ const INSTALL_REQUIRED = "BrowserOS neo is not installed. Ask the user to instal
 const MCP_HANDSHAKE_MS = 12_000;
 const BROWSER_STARTUP_MS = 35_000;
 
+interface BrowserLaunchState {
+	opening?: Promise<void>;
+	waitUntil?: number;
+}
+
 export class BrowserController {
 	#driver: BrowserDriverApi | undefined;
 	#endpoint = "";
+	#task: BrowserTaskSession = {};
 	#paused = false;
 	#handoff: { resume: () => void; cancel: () => void } | undefined;
 	#disposed = false;
@@ -99,7 +111,27 @@ export class BrowserController {
 		private readonly onChanged?: (state: BrowserState) => void,
 		private readonly services: BrowserControllerServices = productionServices,
 		private readonly provisionEnabled = false,
+		private readonly launch: BrowserLaunchState = {},
 	) {}
+	createSession(onChanged: (state: BrowserState) => void): BrowserController {
+		return new BrowserController(this.data, onChanged, this.services, this.provisionEnabled, this.launch);
+	}
+
+	#open(executable: string, explicit = false): Promise<void> {
+		if (this.launch.opening) return this.launch.opening;
+		// Native launch can return before BrowserOS publishes MCP. Other Agents
+		// poll for their own connection without launching the same app again.
+		if (!explicit && performance.now() < (this.launch.waitUntil ?? 0)) return Promise.resolve();
+		this.launch.opening = this.services
+			.open(executable)
+			.then(() => {
+				this.launch.waitUntil = performance.now() + BROWSER_STARTUP_MS;
+			})
+			.finally(() => {
+				this.launch.opening = undefined;
+			});
+		return this.launch.opening;
+	}
 	getState(): BrowserState {
 		const status = this.#install?.firstInstall
 			? "installing"
@@ -177,14 +209,19 @@ export class BrowserController {
 	async #connect(endpoint: string, signal: AbortSignal, epoch: number): Promise<BrowserDriverApi> {
 		let closed = false;
 		let driver: BrowserDriverApi | undefined;
-		driver = await this.services.connect(endpoint, signal, () => {
-			closed = true;
-			if (!driver || this.#driver !== driver) return;
-			this.#driver = undefined;
-			this.#endpoint = "";
-			this.#status = "ready";
-			this.#publish();
-		});
+		driver = await this.services.connect(
+			endpoint,
+			signal,
+			() => {
+				closed = true;
+				if (!driver || this.#driver !== driver) return;
+				this.#driver = undefined;
+				this.#endpoint = "";
+				this.#status = "ready";
+				this.#publish();
+			},
+			this.#task,
+		);
 		if (closed || signal.aborted || epoch !== this.#epoch || this.#disposed) {
 			await driver.close();
 			throw new Error("Browser connection cancelled or closed.");
@@ -219,7 +256,7 @@ export class BrowserController {
 			const running = await connectPublished();
 			if (running) return running;
 			deadline.throwIfAborted();
-			await this.services.open(this.#executable());
+			await this.#open(this.#executable());
 			while (!deadline.aborted) {
 				const driver = await connectPublished();
 				if (driver) return driver;
@@ -245,7 +282,7 @@ export class BrowserController {
 						break;
 					case "open": {
 						const executable = this.#executable();
-						if (!this.#disposed) await this.services.open(executable);
+						if (!this.#disposed) await this.#open(executable, true);
 						if (this.#status === "error") this.#status = "ready";
 						break;
 					}
@@ -306,10 +343,7 @@ export class BrowserController {
 
 	async call(args: Record<string, unknown>, signal?: AbortSignal): Promise<BrowserContent[]> {
 		if (args.action === "pause") {
-			if (
-				!BROWSER_HANDOFF_REASONS.some(reason => reason === args.reason) ||
-				!Object.keys(args).every(key => key === "action" || key === "reason")
-			) {
+			if (!isBrowserHandoff(args)) {
 				throw new BrowserToolError(
 					"Pausing requires a specific human handoff reason. Keep working without pausing for routine errors, slow pages, or between steps.",
 				);

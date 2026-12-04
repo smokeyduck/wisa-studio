@@ -116,7 +116,12 @@ describe("BrowserOS native MCP host", () => {
 		writeFileSync(join(directory, "shard-token"), "encrypted-old-token");
 		writeFileSync(join(directory, "chrome-profile", "Cookies"), "preserved");
 		await controller.call({ action: "tools" });
-		expect(services.connect).toHaveBeenCalledWith(endpoint, expect.any(AbortSignal), expect.any(Function));
+		expect(services.connect).toHaveBeenCalledExactlyOnceWith(
+			endpoint,
+			expect.any(AbortSignal),
+			expect.any(Function),
+			{},
+		);
 		expect(readFileSync(join(directory, "preferences.json"), "utf8")).toBe(old);
 		expect(readFileSync(join(directory, "shard-token"), "utf8")).toBe("encrypted-old-token");
 		expect(readFileSync(join(directory, "chrome-profile", "Cookies"), "utf8")).toBe("preserved");
@@ -146,6 +151,24 @@ describe("BrowserOS native MCP host", () => {
 		expect(services.open).toHaveBeenCalledExactlyOnceWith(executable);
 		expect(controller.getState()).toMatchObject({ status: "connected", endpoint });
 		await controller.dispose();
+	});
+	it("opens BrowserOS only once when two independent Agents start before MCP is published", async () => {
+		const { controller, services } = fixture({ running: false });
+		const first = controller.createSession(() => {});
+		const second = controller.createSession(() => {});
+		const open = Promise.withResolvers<void>();
+		services.open.mockReturnValue(open.promise);
+		const calls = Promise.all([first.call({ action: "tools" }), second.call({ action: "tools" })]);
+		try {
+			await vi.waitFor(() => expect(services.discover).toHaveBeenCalledTimes(2));
+			services.discover.mockResolvedValue([endpoint]);
+			open.resolve();
+			await expect(calls).resolves.toEqual([0, 1].map(() => [{ type: "text", text: '{"tools":["snapshot"]}' }]));
+			expect(services.open).toHaveBeenCalledExactlyOnceWith(executable);
+		} finally {
+			open.resolve();
+			await Promise.all([first.dispose(), second.dispose(), controller.dispose()]);
+		}
 	});
 	it("recovers a stale endpoint after launch and waits for a slow native MCP handshake", async () => {
 		const { controller, services, driver } = fixture();

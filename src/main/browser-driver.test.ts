@@ -30,12 +30,16 @@ async function fixture({
 	redirect,
 	name = "browseros-neo",
 	rejectTools = false,
+	logicalTasks = false,
 }: {
 	redirect?: string;
 	name?: string;
 	rejectTools?: boolean;
+	logicalTasks?: boolean;
 } = {}) {
 	let selectedPage = 1;
+	const taskPages = new Map<string, number>();
+	const sessionProperty = logicalTasks ? { session: { type: "string" } } : {};
 	const calls: string[] = [];
 	const http = createServer(async (request, response) => {
 		if (redirect) {
@@ -61,12 +65,16 @@ async function fixture({
 				{
 					name: "tabs",
 					description: "Select an existing page",
-					inputSchema: { type: "object", properties: { page: { type: "number" } }, required: ["page"] },
+					inputSchema: {
+						type: "object",
+						properties: { page: { type: "number" }, ...sessionProperty },
+						required: ["page"],
+					},
 				},
 				{
 					name: "snapshot",
 					description: "Read the selected page",
-					inputSchema: { type: "object", properties: {} },
+					inputSchema: { type: "object", properties: { ...sessionProperty } },
 				},
 			],
 		}));
@@ -77,14 +85,24 @@ async function fixture({
 				if (page !== 1 && page !== 2)
 					return { isError: true, content: [{ type: "text", text: "Page is closed; inspect tabs again." }] };
 				selectedPage = page;
+				if (logicalTasks) {
+					const session = `task-${taskPages.size + 1}`;
+					taskPages.set(session, page);
+					return {
+						_meta: { "com.browseros.neo/session": session },
+						content: [{ type: "text", text: "Selected" }],
+					};
+				}
 				return { content: [{ type: "text", text: "Selected" }] };
 			}
+			const session = request.params.arguments?.session;
+			const page = logicalTasks ? taskPages.get(String(session)) : selectedPage;
 			return {
 				content: [
-					{ type: "text", text: selectedPage === 1 ? "[ref=e1] heading Orders" : "[ref=e2] heading Billing" },
+					{ type: "text", text: page === 1 ? "[ref=e1] heading Orders" : "[ref=e2] heading Billing" },
 					{ type: "image", data: "cG5n", mimeType: "image/png" },
 				],
-				structuredContent: { page: selectedPage },
+				structuredContent: { page },
 			};
 		});
 		const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -118,6 +136,26 @@ describe("native Streamable HTTP MCP client (protocol fixture, not BrowserOS run
 			{ type: "text", text: '{"page":2}' },
 		]);
 		await expect(client.call("tabs", { page: 99 })).rejects.toThrow("Page is closed");
+	});
+	it("keeps two stateless native tasks independent and restores the same task across reconnect", async () => {
+		const { endpoint, calls } = await fixture({ logicalTasks: true });
+		const task = {};
+		const connect = (session?: Parameters<typeof BrowserDriver.connect>[3]) =>
+			BrowserDriver.connect(endpoint, new AbortController().signal, () => {}, session);
+		const [orders, billing] = await Promise.all([connect(task), connect()]);
+		clients.push(orders, billing);
+		await Promise.all([orders.call("tabs", { page: 1 }), billing.call("tabs", { page: 2 })]);
+		await expect(orders.call("snapshot", {})).resolves.toContainEqual({ type: "text", text: '{"page":1}' });
+		await expect(billing.call("snapshot", {})).resolves.toContainEqual({ type: "text", text: '{"page":2}' });
+		await orders.close();
+		const reconnected = await connect(task);
+		clients.push(reconnected);
+		await expect(reconnected.call("snapshot", {})).resolves.toContainEqual({ type: "text", text: '{"page":1}' });
+		const count = calls.length;
+		await expect(reconnected.call("snapshot", { session: "an-unowned-task" })).rejects.toThrow(
+			"different connection",
+		);
+		expect(calls).toHaveLength(count);
 	});
 	it("uses the published Windows endpoint without HOME for Agent tool discovery and execution", async () => {
 		const { endpoint } = await fixture();

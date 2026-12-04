@@ -267,17 +267,19 @@ app.whenReady().then(() => {
 	const sourceCli = resolveSourceCli();
 	const resources = app.isPackaged ? process.resourcesPath : join(import.meta.dirname, "..", "..", "resources");
 	const studioConfig = join(resources, "studio-agent.yml");
+	const publishBrowserState = () => {
+		const state = browserHost.getState();
+		for (const win of windowManager.getAllWindows()) {
+			if (!win.isDestroyed()) win.webContents.send(BROWSER_CHANNELS.changed, state);
+		}
+	};
 	const browserRuntime = new BrowserController(
 		app.getPath("userData"),
-		state => {
-			for (const win of windowManager.getAllWindows()) {
-				if (!win.isDestroyed()) win.webContents.send(BROWSER_CHANNELS.changed, state);
-			}
-		},
+		publishBrowserState,
 		undefined,
 		!process.env.WISA_PROFILE_ROOT,
 	);
-	const browserHost = new BrowserUseHost(browserRuntime);
+	const browserHost = new BrowserUseHost(browserRuntime, publishBrowserState);
 	browserUse = browserHost;
 	const apps = new NotchApps({
 		directory: join(app.getPath("userData"), "notch-apps"),

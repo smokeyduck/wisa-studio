@@ -18,6 +18,14 @@ export type BrowserCommand = { action: "install" | "open" | "pause" | "resume" }
 
 export const BROWSER_HANDOFF_REASONS = ["sign_in", "account_choice", "security_check", "user_requested"] as const;
 
+export function isBrowserHandoff(args: Record<string, unknown>): boolean {
+	return (
+		args.action === "pause" &&
+		BROWSER_HANDOFF_REASONS.some(reason => reason === args.reason) &&
+		Object.keys(args).every(key => key === "action" || key === "reason")
+	);
+}
+
 export interface BrowserApi {
 	getState(): Promise<BrowserState>;
 	command(command: BrowserCommand): Promise<BrowserState>;

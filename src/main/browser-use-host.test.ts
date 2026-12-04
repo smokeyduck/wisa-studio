@@ -29,8 +29,7 @@ function fixture() {
 		allowsInteractiveHostTools: true,
 		sendSideChannel,
 	}) as unknown as SidecarManager;
-	const browser = {
-		getState: () => state,
+	const createSession = () => ({
 		command: vi.fn(async () => state),
 		call: vi.fn(
 			async (_args: Record<string, unknown>, _signal?: AbortSignal): Promise<BrowserContent[]> => [
@@ -38,9 +37,20 @@ function fixture() {
 			],
 		),
 		dispose: vi.fn(async () => {}),
-	};
-	const host = new BrowserUseHost(browser);
-	return { host, browser, sidecar, sendSideChannel, emitter };
+	});
+	const browser = createSession();
+	const sessions: ReturnType<typeof createSession>[] = [];
+	const host = new BrowserUseHost({
+		getState: () => state,
+		command: browser.command,
+		dispose: browser.dispose,
+		createSession: () => {
+			const session = sessions.length === 0 ? browser : createSession();
+			sessions.push(session);
+			return session;
+		},
+	});
+	return { host, browser, sessions, sidecar, sendSideChannel, emitter };
 }
 
 // Resolve the host's asynchronous result callbacks without timing-dependent polling.
@@ -80,20 +90,33 @@ describe("built-in browser host authorization", () => {
 		expect(browser.dispose).toHaveBeenCalledTimes(1);
 	});
 
-	it("serializes browser mutations across Agent tabs rather than only within one tab", async () => {
-		const { host, browser, sidecar, sendSideChannel } = fixture();
+	it("runs distinct Agents concurrently, deduplicates delivery and rejects overlap only within one Agent", async () => {
+		const { host, browser, sidecar, sendSideChannel, sessions } = fixture();
 		const other = fixture();
 		const result = Promise.withResolvers<BrowserContent[]>();
 		browser.call.mockReturnValueOnce(result.promise);
 		host.register("a", sidecar);
 		host.register("b", other.sidecar);
 		host.handleToolCall(sidecar, request);
-		host.handleToolCall(other.sidecar, { ...request, id: "concurrent" });
+		host.handleToolCall(sidecar, request);
+		host.handleToolCall(other.sidecar, request);
+		await settled();
 		expect(browser.call).toHaveBeenCalledTimes(1);
-		expect(other.sendSideChannel).toHaveBeenCalledWith(expect.objectContaining({ id: "concurrent", isError: true }));
+		expect(sessions[1].call).toHaveBeenCalledOnce();
+		expect(other.sendSideChannel).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ id: request.id, isError: false }),
+		);
+		expect(sendSideChannel).not.toHaveBeenCalled();
+		host.handleToolCall(sidecar, { ...request, id: "overlap" });
+		expect(sendSideChannel).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ id: "overlap", isError: true }),
+		);
 		result.resolve([{ type: "text", text: "Done" }]);
 		await settled();
-		expect(sendSideChannel).toHaveBeenCalledWith(expect.objectContaining({ id: request.id, isError: false }));
+		host.handleToolCall(sidecar, request);
+		expect(browser.call).toHaveBeenCalledTimes(1);
+		expect(sendSideChannel).toHaveBeenCalledTimes(2);
+		expect(sendSideChannel).toHaveBeenLastCalledWith(expect.objectContaining({ id: request.id, isError: false }));
 	});
 
 	it("accepts the next browser action as soon as the preceding result is delivered", async () => {
@@ -118,6 +141,8 @@ describe("built-in browser host authorization", () => {
 			const signal = browser.call.mock.calls[0][1];
 			host[action]("a");
 			expect(signal?.aborted).toBe(true);
+			expect(host.getState().status).toBe("paused");
+			await expect(host.command({ action: "resume" })).resolves.toMatchObject({ status: "ready" });
 			result.resolve([{ type: "text", text: "Private old session" }]);
 			await settled();
 			expect(sendSideChannel).not.toHaveBeenCalled();
@@ -133,9 +158,8 @@ describe("built-in browser host authorization", () => {
 		});
 		host.register("a", sidecar);
 		host.handleToolCall(sidecar, request);
-		await host.command({ action: "pause" });
+		await expect(host.command({ action: "pause" })).resolves.toMatchObject({ status: "paused" });
 		await settled();
-		expect(browser.command).toHaveBeenCalledWith({ action: "pause" });
 		expect(sendSideChannel).toHaveBeenCalledWith(
 			expect.objectContaining({
 				isError: true,
