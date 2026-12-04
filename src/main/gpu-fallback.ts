@@ -14,45 +14,49 @@ import { app } from "electron";
 import { writeRuntimeLog } from "./runtime-log";
 
 const MARKER_FILENAME = "gpu-fallback.json";
+let fallbackActive = false;
+let relaunchedForGpu = false;
 
 function markerPath(): string {
 	return join(app.getPath("userData"), MARKER_FILENAME);
 }
 
 /**
- * Call before `app.whenReady()`: disables GPU compositing when a previous GPU
- * crash tripped the fallback, or when the user passed --disable-gpu /
- * --enable-gpu explicitly (the latter clears a stale marker).
+ * Stay in software mode after a crash on this build. A different Studio or
+ * Electron version gets to try hardware again without erasing the diagnostic.
  */
 export function applyGpuFallbackIfNeeded(): boolean {
-	let disabled = false;
-	if (app.commandLine.hasSwitch("enable-gpu")) {
+	const forcedSoftware = app.commandLine.hasSwitch("disable-gpu");
+	fallbackActive = forcedSoftware;
+	if (!forcedSoftware && app.commandLine.hasSwitch("enable-gpu")) {
 		try {
 			rmSync(markerPath(), { force: true });
 		} catch {
 			// Marker is advisory; failing to clear it must not block startup.
 		}
-	} else if (app.commandLine.hasSwitch("disable-gpu")) {
-		disabled = true;
-	} else {
+	} else if (!forcedSoftware) {
 		try {
-			readFileSync(markerPath(), "utf8");
-			disabled = true;
+			const marker: unknown = JSON.parse(readFileSync(markerPath(), "utf8"));
+			fallbackActive =
+				!!marker &&
+				typeof marker === "object" &&
+				"studioVersion" in marker &&
+				"electronVersion" in marker &&
+				marker.studioVersion === app.getVersion() &&
+				marker.electronVersion === process.versions.electron;
 		} catch {
-			// No marker → normal hardware-accelerated path.
+			// Missing, unreadable or legacy marker: try Chromium's normal hardware path.
 		}
 	}
-	if (disabled) {
+	if (fallbackActive) {
 		app.disableHardwareAcceleration();
 		writeRuntimeLog({
 			source: "gpu-fallback",
 			message: "Hardware acceleration disabled (crash marker or --disable-gpu)",
 		});
 	}
-	return disabled;
+	return fallbackActive;
 }
-
-let relaunchedForGpu = false;
 
 /** GPU-process exits that mean compositing is dead — clean-exit is lifecycle. */
 export function isGpuProcessCrash(details: { type: string; reason: string }): boolean {
@@ -65,21 +69,34 @@ export function isGpuProcessCrash(details: { type: string; reason: string }): bo
  * user gets a usable window back instead of a black screen.
  */
 export function handleGpuProcessGone(details: { type: string; reason: string; exitCode: number | undefined }): void {
-	if (!isGpuProcessCrash(details) || relaunchedForGpu) return;
+	if (!isGpuProcessCrash(details) || fallbackActive || relaunchedForGpu) return;
 	relaunchedForGpu = true;
+	let saved = false;
 	try {
 		writeFileSync(
 			markerPath(),
-			JSON.stringify({ at: new Date().toISOString(), reason: details.reason, exitCode: details.exitCode ?? null }),
+			JSON.stringify({
+				at: new Date().toISOString(),
+				reason: details.reason,
+				exitCode: details.exitCode ?? null,
+				studioVersion: app.getVersion(),
+				electronVersion: process.versions.electron,
+			}),
 		);
+		saved = true;
 	} catch {
-		// Without the marker the relaunch just retries hardware acceleration.
+		// A read-only profile still needs a recovery launch.
 	}
 	writeRuntimeLog({
 		source: "gpu-fallback",
 		message: `GPU process exited (${details.reason}) - relaunching with software rendering`,
 		details: { reason: details.reason, exitCode: details.exitCode ?? null },
 	});
-	app.relaunch();
+	if (!saved || app.commandLine.hasSwitch("enable-gpu")) {
+		const args = process.argv.slice(1).filter(arg => !/^--enable-gpu(?:=|$)/.test(arg));
+		app.relaunch({ args: [...args, "--disable-gpu"] });
+	} else {
+		app.relaunch();
+	}
 	app.exit(0);
 }
