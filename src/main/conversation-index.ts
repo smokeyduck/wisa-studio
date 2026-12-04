@@ -7,8 +7,8 @@
  * kept in the app's data folder and safe to delete. Session files are
  * append-only past their title slot, so a grown file is read only from where
  * the last pass stopped; a shrunk or replaced one is read again in full.
- * Reads are chunked and yield between chunks so a large session never stalls
- * the main process.
+ * Bounded reads yield between chunks so progress queries do not have to wait
+ * for an entire file to be indexed.
  */
 import { rmSync } from "node:fs";
 import { type FileHandle, open, readdir, stat } from "node:fs/promises";
@@ -25,7 +25,7 @@ import type {
 const SCHEMA_VERSION = "1";
 /** Bytes before the read offset that must still match for an append-only read. */
 const TAIL_CHECK_BYTES = 64;
-/** Bytes read per chunk; the main process yields between chunks. */
+/** Bytes read per chunk before yielding to pending searches. */
 const CHUNK_BYTES = 2 * 1024 * 1024;
 /** Head bytes holding the title slot and session header. */
 const HEAD_BYTES = 8 * 1024;

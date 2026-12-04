@@ -89,7 +89,7 @@ import { quitRisk, requestRestart } from "./app-quit";
 import { BenchmarkRunner } from "./benchmark-runner";
 import type { BrowserUseHost } from "./browser-use-host";
 import type { CollabPhoneHost } from "./collab-phone";
-import type { ConversationIndex } from "./conversation-index";
+import type { ConversationSearch } from "./conversation-search";
 import { type CustomThemesWatcher, deleteCustomTheme, readCustomThemes, saveCustomTheme } from "./custom-themes";
 import { ensureDefaultWorkspace } from "./default-workspace";
 import { readDocumentPreview } from "./document-preview";
@@ -160,7 +160,7 @@ export interface IpcDeps {
 	memoryWatcher: MemoryWatcher;
 	customThemesWatcher: CustomThemesWatcher;
 	/** Open message-level search on first use, not on the startup path. */
-	getConversationIndex: () => ConversationIndex | null;
+	getConversationSearch: () => ConversationSearch;
 	windowManager: WindowManager;
 	benchmarkBinaryPath: string | null;
 	benchmarkEnv: () => Promise<NodeJS.ProcessEnv>;
@@ -1182,11 +1182,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	ipcMain.handle(
 		IPC_COMMANDS.CONVERSATIONS_SEARCH,
 		async (_event, payload: IpcConversationSearchPayload): Promise<ConversationSearchResponse> => {
-			const index = deps.getConversationIndex();
-			if (!index) return { results: [], indexed: 0, indexing: null, unavailable: true };
 			const query = typeof payload?.query === "string" ? payload.query.slice(0, 200) : "";
 			const cwd = typeof payload?.cwd === "string" && payload.cwd ? payload.cwd : null;
-			return index.searchFresh(query, { cwd });
+			return deps.getConversationSearch().search(query, cwd);
 		},
 	);
 

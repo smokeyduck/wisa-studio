@@ -68,7 +68,7 @@ test.afterAll(async () => {
 	if (profile) await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-test("conversation search opens its database only when first used", async () => {
+test("conversation search opens its database on demand and keeps concurrent results in scope", async () => {
 	const { userData, agentDir } = appProfilePaths(profile, false);
 	const database = path.join(userData, "conversation-index.db");
 	await expect(fs.stat(database)).rejects.toMatchObject({ code: "ENOENT" });
@@ -82,8 +82,23 @@ test("conversation search opens its database only when first used", async () => 
 	await fs.writeFile(sessionPath, `${JSON.stringify(header)}\n${JSON.stringify(message)}\n`);
 	try {
 		await expect
-			.poll(() => page.evaluate(() => window.omp.sessions.searchConversations("sample quartz")))
-			.toMatchObject({ results: [{ path: sessionPath }] });
+			.poll(() =>
+				page.evaluate(
+					({ project, other }) =>
+						Promise.all([
+							window.omp.sessions.searchConversations("sample quartz", project),
+							window.omp.sessions.searchConversations("sample quartz", other),
+							window.omp.sessions.searchConversations("absent phrase"),
+						]),
+					{ project, other: path.join(profile, "other") },
+				),
+			)
+			.toMatchObject([
+				{ results: [{ path: sessionPath }], indexed: 1 },
+				{ results: [], indexed: 1 },
+				{ results: [], indexed: 1 },
+			]);
+		await expect(fs.stat(database)).resolves.toBeDefined();
 	} finally {
 		await fs.rm(sessionPath, { force: true });
 	}

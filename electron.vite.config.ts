@@ -82,7 +82,10 @@ export default defineConfig({
 		plugins: [externalizeDepsPlugin({ exclude: MAIN_BUNDLED_DEPS }), staticMainCjsShim()],
 		build: {
 			rollupOptions: {
-				input: { index: resolve(__dirname, "src/main/index.ts") },
+				input: {
+					index: resolve(__dirname, "src/main/index.ts"),
+					"conversation-search-worker": resolve(__dirname, "src/main/conversation-search-worker.ts"),
+				},
 				external: ["electron"],
 				// Main chunks resolve preload and renderer assets relative to this directory.
 				output: {

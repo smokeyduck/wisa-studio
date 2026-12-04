@@ -22,7 +22,7 @@ import { BrowserController } from "./browser-controller";
 import { BROWSER_USE_TOOL, BrowserUseHost } from "./browser-use-host";
 import { resolveBundledOmp } from "./bundled-omp-path";
 import { CollabPhoneHost } from "./collab-phone";
-import { type ConversationIndex, openConversationIndex } from "./conversation-index";
+import { ConversationSearch } from "./conversation-search";
 import { CustomThemesWatcher } from "./custom-themes";
 import { handleOpenPath, setupDeepLinks, startupFolder } from "./deep-link";
 import { ensureDefaultWorkspace } from "./default-workspace";
@@ -161,7 +161,7 @@ let statsClient: StatsClient;
 let logWatcher: LogWatcher;
 let memoryWatcher: MemoryWatcher | undefined;
 let customThemesWatcher: CustomThemesWatcher | undefined;
-let conversationIndex: ConversationIndex | null | undefined;
+let conversationSearch: ConversationSearch | undefined;
 let schedulerHost: SchedulerHost | null = null;
 let collabPhone: CollabPhoneHost | null = null;
 let phoneHub: PhoneHub | null = null;
@@ -482,16 +482,11 @@ app.whenReady().then(() => {
 		logWatcher,
 		memoryWatcher,
 		customThemesWatcher,
-		getConversationIndex: () => {
-			if (conversationIndex === undefined) {
-				conversationIndex = openConversationIndex(
-					join(app.getPath("userData"), "conversation-index.db"),
-					sessionIndex.sessionsDir,
-					error => writeRuntimeLog({ source: "conversation-index", ...errorMessage(error) }),
-				);
-			}
-			return conversationIndex;
-		},
+		getConversationSearch: () =>
+			(conversationSearch ??= new ConversationSearch(
+				{ dbPath: join(app.getPath("userData"), "conversation-index.db"), sessionsDir: sessionIndex.sessionsDir },
+				error => writeRuntimeLog({ source: "conversation-index", ...errorMessage(error) }),
+			)),
 		windowManager,
 		benchmarkBinaryPath: bundledOmp,
 		benchmarkEnv: async () =>
@@ -620,7 +615,7 @@ installQuitGuard(
 		logWatcher?.stop();
 		memoryWatcher?.stop();
 		customThemesWatcher?.stop();
-		conversationIndex?.close();
+		conversationSearch?.close();
 		destroyTray();
 	},
 	() => schedulerHost?.scheduler.liveRunCount ?? 0,
