@@ -19,6 +19,8 @@ export type MainTextKey =
 	| `notch.${"title" | "open" | "allow" | "always" | "deny" | "empty" | "working" | "done" | "waiting" | "failed" | "activity" | "close" | "export" | "import" | "setup" | "idle" | "hideSession" | "mute" | "unmute" | "send" | "retrying" | "compacting" | "sessions" | "needsAttention" | "models" | "elapsed" | "source" | "provider" | "model"}`
 	| `notchApp.${"confirmTitle" | "apply" | "allow" | "cancel" | "applyMessage" | "applyDetail" | "capabilityMessage" | "capabilityDetail" | "stop" | "revert" | "preview" | "restoreError" | "loadError"}`
 	| "notchApp.storeError"
+	| "browser.handoff.title"
+	| "browser.handoff.body"
 	| "crash.body"
 	| "crash.close"
 	| "crash.title"
@@ -115,6 +117,11 @@ export type MainTextKey =
 	| "updates.unsupportedArchitecture";
 
 const TEXT: Record<MainTextKey, Record<"en" | "zh", string>> = {
+	"browser.handoff.title": { en: "BrowserOS needs your help", zh: "BrowserOS 需要您操作" },
+	"browser.handoff.body": {
+		en: "Finish the requested step in BrowserOS neo, then click Resume Agent in Wisa.",
+		zh: "请在 BrowserOS neo 中完成所需操作，然后在 Wisa 中点击「恢复 Agent」。",
+	},
 	"sidecar.restoreBlocked": {
 		en: "This session may still be open elsewhere. Close the other instance if needed, then restart the Agent.",
 		zh: "此会话可能仍在其他实例中打开。如有需要，请关闭该实例，然后重启智能体。",
@@ -277,7 +284,7 @@ const TEXT: Record<MainTextKey, Record<"en" | "zh", string>> = {
 	"menu.shareSession": { en: "Share Session", zh: "分享会话" },
 	"menu.settings": { en: "Settings…", zh: "设置…" },
 	"menu.stats": { en: "Session Stats", zh: "会话统计" },
-	"menu.togglePanel": { en: "Toggle Panel", zh: "显示或隐藏面板" },
+	"menu.togglePanel": { en: "Show Right Sidebar", zh: "显示右侧边栏" },
 	"menu.toggleSidebar": { en: "Toggle Sidebar", zh: "显示或隐藏侧边栏" },
 	"menu.tools": { en: "Tools", zh: "工具" },
 	"menu.view": { en: "View", zh: "视图" },

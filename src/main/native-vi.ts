@@ -1,6 +1,8 @@
 import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 export const VI_MAIN_TEXT: Record<MainTextKey, string> = {
+	"browser.handoff.title": "BrowserOS cần bạn thao tác",
+	"browser.handoff.body": "Làm xong bước được yêu cầu trong BrowserOS neo, rồi bấm «Tiếp tục Agent» trong Wisa.",
 	"sidecar.restoreBlocked":
 		"Phiên này có thể vẫn đang mở ở nơi khác. Nếu cần, hãy đóng phiên ở đó rồi khởi động lại Agent.",
 	"appPlugins.exportTitle": "Xuất gói mã nguồn Plugin",
@@ -132,7 +134,7 @@ export const VI_MAIN_TEXT: Record<MainTextKey, string> = {
 	"menu.shareSession": "Chia sẻ phiên",
 	"menu.settings": "Cài đặt…",
 	"menu.stats": "Thống kê phiên",
-	"menu.togglePanel": "Ẩn/hiện bảng điều khiển",
+	"menu.togglePanel": "Hiện thanh bên phải",
 	"menu.toggleSidebar": "Ẩn/hiện thanh bên",
 	"menu.tools": "Công cụ",
 	"menu.view": "Xem",

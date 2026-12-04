@@ -47,6 +47,7 @@ type BrowserRuntime = Pick<BrowserController, "getState" | "command" | "dispose"
 };
 
 interface TabBrowser {
+	tabId: string;
 	sidecar: SidecarManager;
 	client: SidecarManager["rpcClient"];
 	session?: BrowserSession;
@@ -72,6 +73,7 @@ export class BrowserUseHost {
 	constructor(
 		private readonly browser: BrowserRuntime,
 		private readonly onChanged?: () => void,
+		private readonly onHandoff?: (tabId: string, sidecar: SidecarManager) => (() => void) | undefined,
 	) {}
 
 	getState(): BrowserState {
@@ -121,7 +123,7 @@ export class BrowserUseHost {
 	register(tabId: string, sidecar: SidecarManager): boolean {
 		this.close(tabId);
 		if (this.#disposed || !sidecar.allowsInteractiveHostTools) return false;
-		const tab: TabBrowser = { sidecar, client: sidecar.rpcClient, seen: new Set() };
+		const tab: TabBrowser = { tabId, sidecar, client: sidecar.rpcClient, seen: new Set() };
 		this.#tabs.set(tabId, tab);
 		this.#sidecars.set(sidecar, tab);
 		return true;
@@ -163,13 +165,22 @@ export class BrowserUseHost {
 		}
 		const abort = new AbortController();
 		let cancelled = false;
+		let dismissNotice: (() => void) | undefined;
+		const dismiss = () => {
+			dismissNotice?.();
+			dismissNotice = undefined;
+		};
 		const onFrame = (frame: OutboundFrame) => {
 			if (frame.type === "host_tool_cancel" && frame.targetId === request.id) {
 				cancelled = true;
 				abort.abort();
+				dismiss();
 			}
 		};
-		const detach = () => sidecar.off("frame", onFrame);
+		const detach = () => {
+			sidecar.off("frame", onFrame);
+			dismiss();
+		};
 		tab.pending = { id: request.id, abort, detach };
 		const finish = () => {
 			detach();
@@ -180,7 +191,9 @@ export class BrowserUseHost {
 			}
 		};
 		sidecar.on("frame", onFrame);
-		void session.call(request.arguments, abort.signal).then(
+		const result = session.call(request.arguments, abort.signal);
+		if (handoff) dismissNotice = this.onHandoff?.(tab.tabId, sidecar);
+		void result.then(
 			content => {
 				finish();
 				if (!cancelled) reply(content);

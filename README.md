@@ -64,6 +64,8 @@ The links below are for **v1.1.17**. Download counters count asset downloads, no
 
 **The packaged app includes the agent and native MCP client. No separate Node, Bun, Python or omp CLI installation is needed.** Wisa uses [BrowserOS neo](https://www.browseros.com/download) as its optional Agent browser. Wisa downloads the verified vendor build only when you choose to install it, after connecting your first model or in Settings → Updates. The title-bar globe opens BrowserOS neo; Wisa reads the browser's published local MCP address without asking you to paste a URL. No remote debugging, CDP connector, fallback browser, or change to your system default. BrowserOS owns its profiles, saved sign-ins and tabs; quitting Wisa does not close it. Other inspector tabs still remember your selection. Git, SSH, project dependencies and third-party MCP services remain separate prerequisites when a workflow uses them.
 
+When an Agent needs you to take over in BrowserOS, Wisa sends a desktop notification according to **Settings → GUI**. Clicking it returns you to the Agent’s tab. After you finish in BrowserOS, click **Resume Agent** in Wisa to continue the same turn.
+
 BrowserOS updates automatically: through its own updater on macOS and Windows, and through Wisa's managed AppImage on Linux. Wisa does not modify the Linux system package or restart a running browser.
 
 ## Get started

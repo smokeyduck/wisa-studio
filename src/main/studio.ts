@@ -7,11 +7,11 @@ import "./app-profile-bootstrap";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { app, BrowserWindow, desktopCapturer, nativeImage, session, webContents } from "electron";
+import { app, BrowserWindow, desktopCapturer, Notification, nativeImage, session, webContents } from "electron";
 import Store from "electron-store";
 import { APP_PLUGINS_CHANNELS } from "../shared/app-plugins";
 import { BROWSER_CHANNELS } from "../shared/browser";
-import type { SessionKind } from "../shared/ipc-types";
+import { IPC_EVENTS, type SessionKind } from "../shared/ipc-types";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
 import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
 import type { ProvidersResult } from "../shared/rpc-types";
@@ -27,6 +27,7 @@ import { CustomThemesWatcher } from "./custom-themes";
 import { handleOpenPath, setupDeepLinks, startupFolder } from "./deep-link";
 import { ensureDefaultWorkspace } from "./default-workspace";
 import { applyGpuFallbackIfNeeded, handleGpuProcessGone } from "./gpu-fallback";
+import { getMainLanguage, mainT } from "./i18n";
 import { firstUsableCwd } from "./initial-cwd";
 import { registerIpcHandlers } from "./ipc";
 import { LogWatcher } from "./log-watcher";
@@ -111,6 +112,9 @@ interface MainPrefs {
 	lastProject?: string;
 	proxyUrl?: string;
 	proxyDirect?: boolean;
+	notifications?: boolean;
+	notificationsWhenFocused?: boolean;
+	notificationSound?: boolean;
 	/** Legacy snapshot, read only until the first standalone checkpoint. */
 	tabLayouts?: PersistedTabLayout[];
 	/** Pre-multi-window shape. */
@@ -279,7 +283,37 @@ app.whenReady().then(() => {
 		undefined,
 		!process.env.WISA_PROFILE_ROOT,
 	);
-	const browserHost = new BrowserUseHost(browserRuntime, publishBrowserState);
+	const browserHost = new BrowserUseHost(browserRuntime, publishBrowserState, (tabId, sidecar) => {
+		try {
+			const prefs = prefsStore();
+			if (prefs.get("notifications") === false || !Notification.isSupported()) return;
+			const findOwner = () =>
+				windowManager
+					.getAllWindows()
+					.find(win => !win.isDestroyed() && sidecarPool.sidecarForTab(win, tabId) === sidecar);
+			const owner = findOwner();
+			if (!owner || (owner.isFocused() && prefs.get("notificationsWhenFocused") !== true)) return;
+			const language = getMainLanguage();
+			const notification = new Notification({
+				title: mainT("browser.handoff.title", language),
+				body: mainT("browser.handoff.body", language),
+				silent: prefs.get("notificationSound") === false,
+			});
+			const reveal = () => {
+				const win = findOwner();
+				if (win && windowManager.focusWindowById(win.webContents.id))
+					win.webContents.send(IPC_EVENTS.WINDOW_FOCUS_TAB, { tabId });
+			};
+			notification.once("click", reveal);
+			notification.show();
+			return () => {
+				notification.off("click", reveal);
+				notification.close();
+			};
+		} catch (error) {
+			writeRuntimeLog({ source: "browser-handoff-notification", ...errorMessage(error) });
+		}
+	});
 	browserUse = browserHost;
 	const apps = new NotchApps({
 		directory: join(app.getPath("userData"), "notch-apps"),

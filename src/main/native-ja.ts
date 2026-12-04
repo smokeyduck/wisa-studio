@@ -2,6 +2,8 @@ import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 
 export const JA_MAIN_TEXT: Record<MainTextKey, string> = {
+	"browser.handoff.title": "BrowserOS での操作が必要です",
+	"browser.handoff.body": "BrowserOS neo で必要な操作を行い、Wisa で「Agent を再開」をクリックしてください。",
 	"sidecar.restoreBlocked":
 		"このセッションは別のインスタンスで開いたままの可能性があります。必要に応じてそのインスタンスを閉じ、エージェントを再起動してください。",
 	"appPlugins.exportTitle": "プラグインのソースパッケージをエクスポート",
@@ -132,7 +134,7 @@ export const JA_MAIN_TEXT: Record<MainTextKey, string> = {
 	"menu.shareSession": "セッションを共有",
 	"menu.settings": "設定…",
 	"menu.stats": "セッション統計",
-	"menu.togglePanel": "パネルの表示／非表示",
+	"menu.togglePanel": "右サイドバーを表示",
 	"menu.toggleSidebar": "サイドバーの表示／非表示",
 	"menu.tools": "ツール",
 	"menu.view": "表示",

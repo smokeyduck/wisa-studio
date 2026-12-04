@@ -24,6 +24,8 @@ const handoffRequest: HostToolCallRequest = { ...request, arguments: { action: "
 function fixture() {
 	const emitter = new EventEmitter();
 	const sendSideChannel = vi.fn();
+	const dismissNotice = vi.fn();
+	const notify = vi.fn(() => dismissNotice);
 	const sidecar = Object.assign(emitter, {
 		rpcClient: {},
 		allowsInteractiveHostTools: true,
@@ -40,17 +42,21 @@ function fixture() {
 	});
 	const browser = createSession();
 	const sessions: ReturnType<typeof createSession>[] = [];
-	const host = new BrowserUseHost({
-		getState: () => state,
-		command: browser.command,
-		dispose: browser.dispose,
-		createSession: () => {
-			const session = sessions.length === 0 ? browser : createSession();
-			sessions.push(session);
-			return session;
+	const host = new BrowserUseHost(
+		{
+			getState: () => state,
+			command: browser.command,
+			dispose: browser.dispose,
+			createSession: () => {
+				const session = sessions.length === 0 ? browser : createSession();
+				sessions.push(session);
+				return session;
+			},
 		},
-	});
-	return { host, browser, sessions, sidecar, sendSideChannel, emitter };
+		undefined,
+		notify,
+	);
+	return { host, browser, sessions, sidecar, sendSideChannel, emitter, notify, dismissNotice };
 }
 
 // Resolve the host's asynchronous result callbacks without timing-dependent polling.
@@ -133,24 +139,26 @@ describe("built-in browser host authorization", () => {
 
 	it("revokes a waiting handoff on reset/close without leaking its late result into another session", async () => {
 		for (const action of ["reset", "close"] as const) {
-			const { host, browser, sidecar, sendSideChannel } = fixture();
+			const { host, browser, sidecar, sendSideChannel, dismissNotice } = fixture();
 			const result = Promise.withResolvers<BrowserContent[]>();
 			browser.call.mockReturnValueOnce(result.promise);
 			host.register("a", sidecar);
 			host.handleToolCall(sidecar, handoffRequest);
 			const signal = browser.call.mock.calls[0][1];
 			host[action]("a");
+			expect(dismissNotice).toHaveBeenCalledOnce();
 			expect(signal?.aborted).toBe(true);
 			expect(host.getState().status).toBe("paused");
 			await expect(host.command({ action: "resume" })).resolves.toMatchObject({ status: "ready" });
 			result.resolve([{ type: "text", text: "Private old session" }]);
 			await settled();
 			expect(sendSideChannel).not.toHaveBeenCalled();
+			expect(dismissNotice).toHaveBeenCalledOnce();
 		}
 	});
 
 	it("user pause cancels execution and returns a visible error instead of leaving an Agent waiting", async () => {
-		const { host, browser, sidecar, sendSideChannel } = fixture();
+		const { host, browser, sidecar, sendSideChannel, notify } = fixture();
 		browser.call.mockImplementationOnce(async (_args, signal) => {
 			const { promise, reject } = Promise.withResolvers<BrowserContent[]>();
 			signal?.addEventListener("abort", () => reject(new Error("Browser paused by user")), { once: true });
@@ -160,6 +168,7 @@ describe("built-in browser host authorization", () => {
 		host.handleToolCall(sidecar, request);
 		await expect(host.command({ action: "pause" })).resolves.toMatchObject({ status: "paused" });
 		await settled();
+		expect(notify).not.toHaveBeenCalled();
 		expect(sendSideChannel).toHaveBeenCalledWith(
 			expect.objectContaining({
 				isError: true,
@@ -169,14 +178,18 @@ describe("built-in browser host authorization", () => {
 	});
 
 	it("keeps a handoff with its originating Agent even when another tab tries to browse", async () => {
-		const { host, browser, sidecar, sendSideChannel } = fixture();
+		const { host, browser, sidecar, sendSideChannel, notify, dismissNotice } = fixture();
 		const other = fixture();
 		const result = Promise.withResolvers<BrowserContent[]>();
 		browser.call.mockReturnValueOnce(result.promise);
 		host.register("a", sidecar);
 		host.register("b", other.sidecar);
 		host.handleToolCall(sidecar, handoffRequest);
+		host.handleToolCall(sidecar, handoffRequest);
 		host.handleToolCall(other.sidecar, { ...request, id: "other" });
+		host.handleToolCall(other.sidecar, { ...handoffRequest, id: "other-pause" });
+		expect(notify).toHaveBeenCalledExactlyOnceWith("a", sidecar);
+		expect(dismissNotice).not.toHaveBeenCalled();
 		await host.command({ action: "pause" });
 		expect(browser.call.mock.calls[0][1]?.aborted).toBe(false);
 		expect(sendSideChannel).not.toHaveBeenCalled();
@@ -187,20 +200,31 @@ describe("built-in browser host authorization", () => {
 		expect(sendSideChannel).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({ id: request.id, isError: false }),
 		);
-		expect(other.sendSideChannel).toHaveBeenCalledOnce();
+		expect(other.sendSideChannel).toHaveBeenCalledTimes(2);
+		expect(dismissNotice).toHaveBeenCalledOnce();
+	});
+
+	it("does not notify for an invalid Agent pause", async () => {
+		const { host, sidecar, notify } = fixture();
+		host.register("a", sidecar);
+		host.handleToolCall(sidecar, { ...handoffRequest, arguments: { action: "pause", reason: "loading" } });
+		await settled();
+		expect(notify).not.toHaveBeenCalled();
 	});
 
 	it("Agent cancellation aborts the request and suppresses a late reply", async () => {
-		const { host, browser, sidecar, emitter, sendSideChannel } = fixture();
+		const { host, browser, sidecar, emitter, sendSideChannel, dismissNotice } = fixture();
 		const result = Promise.withResolvers<BrowserContent[]>();
 		browser.call.mockReturnValueOnce(result.promise);
 		host.register("a", sidecar);
 		host.handleToolCall(sidecar, handoffRequest);
 		emitter.emit("frame", { type: "host_tool_cancel", id: "cancel", targetId: request.id });
+		expect(dismissNotice).toHaveBeenCalledOnce();
 		expect(browser.call.mock.calls[0][1]?.aborted).toBe(true);
 		result.resolve([{ type: "text", text: "Late" }]);
 		await settled();
 		expect(sendSideChannel).not.toHaveBeenCalled();
 		expect(emitter.listenerCount("frame")).toBe(0);
+		expect(dismissNotice).toHaveBeenCalledOnce();
 	});
 });

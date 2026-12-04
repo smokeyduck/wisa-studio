@@ -1,6 +1,8 @@
 import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 export const TH_MAIN_TEXT: Record<MainTextKey, string> = {
+	"browser.handoff.title": "BrowserOS ต้องการให้คุณดำเนินการ",
+	"browser.handoff.body": "ทำขั้นตอนที่ร้องขอใน BrowserOS neo ให้เสร็จ แล้วคลิก «ให้ Agent ทำต่อ» ใน Wisa",
 	"sidecar.restoreBlocked": "เซสชันนี้อาจยังเปิดอยู่ในอินสแตนซ์อื่น หากจำเป็น ให้ปิดอินสแตนซ์นั้นแล้วเริ่มเอเจนต์ใหม่",
 	"appPlugins.exportTitle": "ส่งออกแพ็กเกจซอร์สปลั๊กอิน",
 	"appPlugins.importTitle": "นำเข้าปลั๊กอิน Wisa",
@@ -129,7 +131,7 @@ export const TH_MAIN_TEXT: Record<MainTextKey, string> = {
 	"menu.shareSession": "แชร์เซสชัน",
 	"menu.settings": "การตั้งค่า…",
 	"menu.stats": "สถิติเซสชัน",
-	"menu.togglePanel": "สลับการแสดงแผง",
+	"menu.togglePanel": "แสดงแถบด้านขวา",
 	"menu.toggleSidebar": "สลับการแสดงแถบด้านข้าง",
 	"menu.tools": "เครื่องมือ",
 	"menu.view": "มุมมอง",

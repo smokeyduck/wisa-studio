@@ -1,6 +1,8 @@
 import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 export const RU_MAIN_TEXT: Record<MainTextKey, string> = {
+	"browser.handoff.title": "BrowserOS нужна ваша помощь",
+	"browser.handoff.body": "Выполните нужное действие в BrowserOS neo, затем нажмите «Продолжить Agent» в Wisa.",
 	"sidecar.restoreBlocked":
 		"Возможно, сеанс ещё открыт в другом экземпляре. При необходимости закройте его, затем перезапустите агента.",
 	"appPlugins.exportTitle": "Экспорт исходного пакета плагина",
@@ -133,7 +135,7 @@ export const RU_MAIN_TEXT: Record<MainTextKey, string> = {
 	"menu.shareSession": "Поделиться сессией",
 	"menu.settings": "Настройки…",
 	"menu.stats": "Статистика сессии",
-	"menu.togglePanel": "Переключить панель",
+	"menu.togglePanel": "Показать правую боковую панель",
 	"menu.toggleSidebar": "Переключить боковую панель",
 	"menu.tools": "Инструменты",
 	"menu.view": "Вид",

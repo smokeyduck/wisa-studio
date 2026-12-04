@@ -2,6 +2,9 @@ import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 
 export const FR_MAIN_TEXT: Record<MainTextKey, string> = {
+	"browser.handoff.title": "BrowserOS a besoin de votre aide",
+	"browser.handoff.body":
+		"Effectuez l’action demandée dans BrowserOS neo, puis cliquez sur « Reprendre l’Agent » dans Wisa.",
 	"sidecar.restoreBlocked":
 		"Cette session est peut-être encore ouverte dans une autre instance. Fermez-la si nécessaire, puis redémarrez l’agent.",
 	"appPlugins.exportTitle": "Exporter le paquet source du plugin",
@@ -136,7 +139,7 @@ export const FR_MAIN_TEXT: Record<MainTextKey, string> = {
 	"menu.shareSession": "Partager la session",
 	"menu.settings": "Paramètres…",
 	"menu.stats": "Statistiques de la session",
-	"menu.togglePanel": "Afficher ou masquer le panneau",
+	"menu.togglePanel": "Afficher la barre latérale droite",
 	"menu.toggleSidebar": "Afficher ou masquer la barre latérale",
 	"menu.tools": "Outils",
 	"menu.view": "Affichage",

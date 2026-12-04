@@ -2,6 +2,8 @@ import type { MainTextKey } from "./i18n";
 import type { TrayLabelKey } from "./tray-labels";
 
 export const KO_MAIN_TEXT: Record<MainTextKey, string> = {
+	"browser.handoff.title": "BrowserOS에서 사용자 조작이 필요합니다",
+	"browser.handoff.body": "BrowserOS neo에서 요청된 단계를 마친 뒤 Wisa에서 ‘Agent 재개’를 클릭하세요.",
 	"sidecar.restoreBlocked":
 		"이 세션이 다른 인스턴스에서 아직 열려 있을 수 있습니다. 필요한 경우 해당 인스턴스를 닫은 다음 에이전트를 다시 시작하세요.",
 	"appPlugins.exportTitle": "플러그인 소스 패키지 내보내기",
@@ -132,7 +134,7 @@ export const KO_MAIN_TEXT: Record<MainTextKey, string> = {
 	"menu.shareSession": "세션 공유",
 	"menu.settings": "설정…",
 	"menu.stats": "세션 통계",
-	"menu.togglePanel": "패널 표시/숨기기",
+	"menu.togglePanel": "오른쪽 사이드바 표시",
 	"menu.toggleSidebar": "사이드바 표시/숨기기",
 	"menu.tools": "도구",
 	"menu.view": "보기",
