@@ -55,4 +55,17 @@ describe("incremental history admission", () => {
 		expect(historyWindowStart(shifted)).toBe(head - 2);
 		expect(historyWindowStart(messages.slice(0, 20))).toBe(0);
 	});
+
+	it("finds one turn boundary across the committed and live history seam", () => {
+		const committed = messages.slice(0, 521);
+		const live = [
+			messages[521]!,
+			{ ...messages[522]!, steering: true },
+			...messages.slice(523),
+		];
+		expect(historyWindowStart(committed, 603, live)).toBe(520);
+		live.push(...messages.slice(0, 4));
+		expect(historyWindowStart(committed, 602, live)).toBe(520);
+		expect(historyWindowStart(committed, undefined, live)).toBe(524);
+	});
 });

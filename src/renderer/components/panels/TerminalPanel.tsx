@@ -229,18 +229,18 @@ export function TerminalPanel() {
 			view.term.open(view.host);
 			view.opened = true;
 		}
-		const fitToContainer = (): void => {
-			if (container.clientWidth === 0 || container.clientHeight === 0) return;
+		const observer = new ResizeObserver(([entry]) => {
+			if (!entry || entry.contentRect.width === 0 || entry.contentRect.height === 0) return;
 			try {
 				view.fit.fit();
 			} catch {
 				// xterm measures fonts on first paint; the next resize fits it.
 			}
-		};
-		fitToContainer();
-		view.term.focus();
-		const observer = new ResizeObserver(fitToContainer);
+		});
+		// The observer delivers an initial size before paint. FitAddon already
+		// skips its render/resize (and the Core RPC) when rows and columns match.
 		observer.observe(container);
+		view.term.focus();
 		return () => {
 			observer.disconnect();
 			view.host.remove();

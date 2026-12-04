@@ -3,13 +3,13 @@ import {
 	type CSSProperties,
 	type DragEvent,
 	type KeyboardEvent,
-	type PointerEvent,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import { usePointerResize } from "../../hooks/use-pointer-resize";
 import { useSessionList } from "../../hooks/use-session-list";
 import { useSubagentStreamPoll } from "../../hooks/use-subagent-stream-poll";
 import { cx } from "../../lib/format";
@@ -359,9 +359,43 @@ export function SplitWorkspace({
 			: 0.2;
 	const clampRatio = (ratio: number) => Math.min(1 - minRatio, Math.max(minRatio, ratio));
 	const renderedRatio = clampRatio(split?.ratio ?? 0.5);
-	const draggingRef = useRef(false);
-	const pendingRatioRef = useRef<number | null>(null);
-	const frameRef = useRef<number | null>(null);
+	const previewRatio = useRef<number | null>(null);
+	const paintedRatio = useRef(renderedRatio);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: an axis change cancels the live resize preview.
+	useLayoutEffect(() => {
+		paintedRatio.current = renderedRatio;
+		previewRatio.current = null;
+	}, [axis, renderedRatio]);
+	const resize = usePointerResize(
+		axis === "columns" ? "clientX" : "clientY",
+		(position, final) => {
+			const root = rootRef.current;
+			if (!root) return;
+			const bounds = root.getBoundingClientRect();
+			const space = (axis === "columns" ? bounds.width : bounds.height) - DIVIDER_SIZE;
+			if (space <= 0) return;
+			const along = position - (axis === "columns" ? bounds.left : bounds.top);
+			const ratio = clampRatio((along - DIVIDER_SIZE / 2) / space);
+			if (!final && ratio !== paintedRatio.current) {
+				Object.assign(root.style, splitGrid(axis, ratio));
+				paintedRatio.current = ratio;
+			}
+			previewRatio.current = ratio;
+		},
+		() => {
+			const ratio = previewRatio.current;
+			previewRatio.current = null;
+			if (ratio === null) return;
+			if (ratio !== renderedRatio) setSplitRatio(ratio);
+			// If the drag returned to the starting ratio before the next paint, React
+			// sees unchanged tracks and won't overwrite the last imperative preview.
+			else if (rootRef.current && paintedRatio.current !== renderedRatio) {
+				Object.assign(rootRef.current.style, splitGrid(axis, renderedRatio));
+				paintedRatio.current = renderedRatio;
+			}
+		},
+		Boolean(split && activeTabId),
+	);
 	const [dragTabId, setDragTabId] = useState<string | null>(null);
 	/** The drag is over this workspace (a drag along the tab strip only reorders). */
 	const [dragOver, setDragOver] = useState(false);
@@ -395,12 +429,6 @@ export function SplitWorkspace({
 		);
 	};
 
-	useEffect(
-		() => () => {
-			if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-		},
-		[],
-	);
 	useLayoutEffect(() => {
 		if (!activeTabId) return;
 		const root = rootRef.current;
@@ -473,31 +501,6 @@ export function SplitWorkspace({
 		);
 	}
 
-	const applyRatio = (ratio: number) => {
-		pendingRatioRef.current = ratio;
-		if (frameRef.current !== null) return;
-		frameRef.current = requestAnimationFrame(() => {
-			frameRef.current = null;
-			if (!rootRef.current || pendingRatioRef.current === null) return;
-			Object.assign(rootRef.current.style, splitGrid(axis, pendingRatioRef.current));
-		});
-	};
-	const ratioFromPointer = (event: PointerEvent<HTMLDivElement>) => {
-		const bounds = rootRef.current?.getBoundingClientRect();
-		if (!bounds) return renderedRatio;
-		const space = (axis === "columns" ? bounds.width : bounds.height) - DIVIDER_SIZE;
-		if (space <= 0) return renderedRatio;
-		const along = axis === "columns" ? event.clientX - bounds.left : event.clientY - bounds.top;
-		return clampRatio((along - DIVIDER_SIZE / 2) / space);
-	};
-	const finishDrag = (event: PointerEvent<HTMLDivElement>) => {
-		if (!draggingRef.current) return;
-		draggingRef.current = false;
-		event.currentTarget.releasePointerCapture(event.pointerId);
-		const ratio = pendingRatioRef.current;
-		pendingRatioRef.current = null;
-		if (ratio !== null && ratio !== renderedRatio) setSplitRatio(ratio);
-	};
 	const adjustFromKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
 		const decrement = axis === "columns" ? event.key === "ArrowLeft" : event.key === "ArrowUp";
 		const increment = axis === "columns" ? event.key === "ArrowRight" : event.key === "ArrowDown";
@@ -524,15 +527,7 @@ export function SplitWorkspace({
 				aria-valuemax={Math.round((1 - minRatio) * 100)}
 				aria-valuenow={Math.round(renderedRatio * 100)}
 				onKeyDown={adjustFromKeyboard}
-				onPointerDown={event => {
-					draggingRef.current = true;
-					event.currentTarget.setPointerCapture(event.pointerId);
-				}}
-				onPointerMove={event => {
-					if (draggingRef.current) applyRatio(ratioFromPointer(event));
-				}}
-				onPointerUp={finishDrag}
-				onPointerCancel={finishDrag}
+				{...resize}
 				className={cx(
 					"omp-split-divider relative touch-none bg-(--omp-border-muted) transition-colors hover:bg-(--omp-border-strong) focus-visible:bg-(--omp-accent)",
 					axis === "columns" ? "cursor-col-resize" : "cursor-row-resize",

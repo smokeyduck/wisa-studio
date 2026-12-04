@@ -53,6 +53,13 @@ export function animateSurface(
 	immediate = false,
 ): (() => void) | undefined {
 	const collapsed = kind === "collapse";
+	// A moving grid track forces transcript layout on every animation frame.
+	const duration =
+		immediate || (collapsed && window.omp?.platform === "win32")
+			? 0
+			: open
+				? MOTION_ENTER_SECONDS
+				: MOTION_EXIT_SECONDS;
 	const resting = "translate3d(0px, 0px, 0px) scale(1)";
 	const displaced =
 		kind === "drawer"
@@ -74,7 +81,7 @@ export function animateSurface(
 	return tweenStyle(
 		node.style,
 		open ? visible : hidden,
-		immediate ? 0 : open ? MOTION_ENTER_SECONDS : MOTION_EXIT_SECONDS,
+		duration,
 		() => {
 			node.dataset.motion = "idle";
 			if (open) {

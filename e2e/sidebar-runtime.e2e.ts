@@ -168,6 +168,6 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 		const exited = once(app.process(), "exit");
 		await app.evaluate(({ app }) => app.exit(0));
 		await exited;
-		await fs.rm(profile, { recursive: true, force: true });
+		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });

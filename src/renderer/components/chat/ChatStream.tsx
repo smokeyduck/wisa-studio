@@ -143,11 +143,9 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// flash an empty canvas in between.
 	const sessionKey = useTabsStore(state => state.tabs.find(tab => tab.id === tabId)?.sessionPath ?? null);
 	const cachedMessages = useMemo(() => cachedTranscript(sessionKey), [sessionKey]);
-	const displayMessages = useMemo(() => {
-		if (messages.length === 0 && liveMessages.length === 0 && cachedMessages) return cachedMessages;
-		return liveMessages.length === 0 ? messages : [...messages, ...liveMessages];
-	}, [messages, liveMessages, cachedMessages]);
-	const hasConversation = displayMessages.length > 0;
+	const history = messages.length === 0 && liveMessages.length === 0 && cachedMessages ? cachedMessages : messages;
+	const messageCount = history.length + liveMessages.length;
+	const hasConversation = messageCount > 0;
 	const subagentAnchors = useSubagentsStore(
 		useShallow(state => {
 			const anchors = new Map<string, number>();
@@ -198,12 +196,18 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const [historyStart, setHistoryStart] = useState<number | null>(() =>
 		restoreView ? (restoreView.historyStart ?? 0) : null,
 	);
-	const windowStart = Math.min(historyStart ?? historyWindowStart(displayMessages), displayMessages.length);
+	const windowStart = Math.min(historyStart ?? historyWindowStart(history, undefined, liveMessages), messageCount);
 	// Freeze the head after hydration: live appends must not evict what the reader opened.
 	useLayoutEffect(() => {
-		if (historyStart === null && displayMessages.length > 0) setHistoryStart(windowStart);
-	}, [historyStart, displayMessages.length, windowStart]);
-	const windowMessages = useMemo(() => displayMessages.slice(windowStart), [displayMessages, windowStart]);
+		if (historyStart === null && messageCount > 0) setHistoryStart(windowStart);
+	}, [historyStart, messageCount, windowStart]);
+	// A live append should copy at most the admitted past, never the unseen transcript.
+	const historyTail = useMemo(() => (windowStart === 0 ? history : history.slice(windowStart)), [history, windowStart]);
+	const windowMessages = useMemo(() => {
+		if (liveMessages.length === 0) return historyTail;
+		if (windowStart >= history.length) return liveMessages.slice(windowStart - history.length);
+		return historyTail.concat(liveMessages);
+	}, [history.length, historyTail, liveMessages, windowStart]);
 	const prependRef = useRef<{ key: string; offset: number; screenOffset?: number } | null>(null);
 	const settlingAnchorRef = useRef<typeof prependRef.current>(null);
 	const historyGestureRef = useRef(false);
@@ -270,9 +274,14 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			return selectedSubagent ? completions.get(selectedSubagent) : undefined;
 		// Opening a card asks for its complete results, including notices on older pages.
 		const all = new Map<string, AgentMessage[]>();
-		foldSubagentNotices(displayMessages, id => id === selectedSubagent, all, new Map());
+		foldSubagentNotices(
+			liveMessages.length > 0 ? history.concat(liveMessages) : history,
+			id => id === selectedSubagent,
+			all,
+			new Map(),
+		);
 		return all.get(selectedSubagent);
-	}, [selectedSubagent, windowStart, completions, displayMessages]);
+	}, [selectedSubagent, windowStart, completions, history, liveMessages]);
 	const [skillStart, setSkillStart] = useState<AgentMessage | null>(null);
 	const [skillDraft, setSkillDraft] = useState<SkillDraft | null>(null);
 	const [openingSkillChat, setOpeningSkillChat] = useState(false);
@@ -292,7 +301,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 				return;
 			}
 			if (!skillStart) return;
-			const result = buildSkillPrompt(displayMessages, skillStart, message);
+			const result = buildSkillPrompt(
+				liveMessages.length > 0 ? history.concat(liveMessages) : history,
+				skillStart,
+				message,
+			);
 			if ("error" in result) {
 				toast({ variant: "warning", message: t(`chat.skillRange.${result.error}`) });
 				return;
@@ -324,7 +337,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 				setOpeningSkillChat(false);
 			}
 		},
-		[displayMessages, skillStart, switchPending, t, tabId],
+		[history, liveMessages, skillStart, switchPending, t, tabId],
 	);
 	const repliedRows = useMemo(() => {
 		const result = new Set<HistoryRow>();
@@ -347,25 +360,25 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// rate mid-run, so the map is only subscribed while idle.
 	const toolsTab = useActiveTabKind() !== "chat" && readOnly === null;
 	const { lastPromptAt, endedWithoutReply } = useMemo(() => {
-		const promptIndex = displayMessages.findLastIndex(message => message.role === "user");
-		const prompt = displayMessages[promptIndex];
-		if (!prompt) return { lastPromptAt: null, endedWithoutReply: false };
-		let endedWithoutReply = false;
-		for (let i = displayMessages.length - 1; i > promptIndex; i--) {
-			const message = displayMessages[i];
-			if (message?.role !== "assistant" || message.steering) continue;
-			endedWithoutReply =
-				message.stopReason === "stop" &&
-				!message.errorMessage &&
-				!isRenderableMessageText(messageText(message)) &&
-				!(
-					Array.isArray(message.content) &&
-					message.content.some(block => block.type === "toolCall" || block.type === "image")
-				);
-			break;
+		let reply: AgentMessage | undefined;
+		for (let index = messageCount - 1; index >= 0; index--) {
+			const message = index < history.length ? history[index] : liveMessages[index - history.length];
+			if (!message) continue;
+			if (message.role === "user") {
+				const endedWithoutReply =
+					reply?.stopReason === "stop" &&
+					!reply.errorMessage &&
+					!isRenderableMessageText(messageText(reply)) &&
+					!(
+						Array.isArray(reply.content) &&
+						reply.content.some(block => block.type === "toolCall" || block.type === "image")
+					);
+				return { lastPromptAt: messageTimestampMs(message), endedWithoutReply };
+			}
+			if (!reply && message.role === "assistant" && !message.steering) reply = message;
 		}
-		return { lastPromptAt: messageTimestampMs(prompt), endedWithoutReply };
-	}, [displayMessages]);
+		return { lastPromptAt: null, endedWithoutReply: false };
+	}, [history, liveMessages, messageCount]);
 	// Main keeps the tab running through background work even when a single agent run has yielded.
 	const tabRunning = useTabsStore(state => state.tabs.some(tab => tab.id === tabId && tab.status === "running"));
 	const settledTools = useToolsStore(s => (isStreaming ? null : s.activeTools));
@@ -536,7 +549,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		const el = parentRef.current;
 		if (!el) return;
 		el.scrollTop = el.scrollHeight;
-		setAtLiveEdge(isTranscriptAtLiveEdge(el));
+		setAtLiveEdge(true);
 	}, []);
 	const viewRef = useRef({ pinned, processExpansion, historyStart: windowStart });
 	viewRef.current = { pinned, processExpansion, historyStart: windowStart };
@@ -662,8 +675,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		gestureTowardTailRef.current = false;
 		viewRef.current.pinned = false;
 		setPinned(false);
-		expandHistory(historyWindowStart(displayMessages, windowStart));
-	}, [displayMessages, windowStart, expandHistory]);
+		expandHistory(historyWindowStart(history, windowStart, liveMessages));
+	}, [history, liveMessages, windowStart, expandHistory]);
 	const maybeLoadEarlier = useCallback(() => {
 		const el = parentRef.current;
 		if (
@@ -686,22 +699,23 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		[],
 	);
 
-	// Follow appended rows and same-count tail replacements (notably the
-	// pending -> streaming transition) while the viewport sits at the live edge.
-	useEffect(() => {
-		if (rows.length === 0 || totalSize === 0) return;
-		void sessionId;
-		void tailRowKey;
-		const frame = requestAnimationFrame(() => {
+	// Both a committed row change and a ResizeObserver notification can ask to
+	// follow the same growth. Do at most one scroll write before the next paint.
+	const followFrame = useRef<number | null>(null);
+	const scheduleFollow = useCallback(() => {
+		if (followFrame.current !== null) return;
+		followFrame.current = requestAnimationFrame(() => {
+			followFrame.current = null;
 			const el = parentRef.current;
 			if (!el) return;
-			if (!followsTail(el)) return;
-			// A wheel gesture can arrive before React cleans up this queued frame.
-			if (userScrollIntentRef.current) return;
-			scrollToTail();
+			if (!userScrollIntentRef.current && followsTail(el)) scrollToTail();
+			else setAtLiveEdge(isTranscriptAtLiveEdge(el));
 		});
-		return () => cancelAnimationFrame(frame);
-	}, [scrollToTail, followsTail, rows.length, tailRowKey, sessionId, totalSize]);
+	}, [followsTail, scrollToTail]);
+	useEffect(() => {
+		void tailRowKey;
+		if (rows.length > 0 && totalSize > 0) scheduleFollow();
+	}, [rows.length, scheduleFollow, tailRowKey, totalSize]);
 
 	// Row measurements, fonts and images move the live edge after React has
 	// committed the new rows: observe the canvas sizer. The viewport moves it
@@ -712,23 +726,20 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		const el = parentRef.current;
 		const canvas = canvasRef.current;
 		if (!el || !canvas || typeof ResizeObserver === "undefined") return;
-		let frame: number | null = null;
-		const observer = new ResizeObserver(() => {
-			if (frame !== null) return;
-			frame = requestAnimationFrame(() => {
-				frame = null;
-				if (!userScrollIntentRef.current && followsTail(el)) scrollToTail();
-				else setAtLiveEdge(isTranscriptAtLiveEdge(el));
-			});
-		});
+		const observer = new ResizeObserver(scheduleFollow);
 		observer.observe(canvas);
 		observer.observe(el);
 		if (footerRef.current) observer.observe(footerRef.current);
-		return () => {
-			observer.disconnect();
-			if (frame !== null) cancelAnimationFrame(frame);
-		};
-	}, [scrollToTail, followsTail]);
+		return () => observer.disconnect();
+	}, [scheduleFollow]);
+	useEffect(
+		() => () => {
+			if (followFrame.current === null) return;
+			cancelAnimationFrame(followFrame.current);
+			followFrame.current = null;
+		},
+		[],
+	);
 
 	// Entrance motion for content that genuinely arrives. Marking is imperative and
 	// one-shot per row key so it never replays when the virtualizer recycles a row
@@ -736,6 +747,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const lastAppended = useMessagesStore(s => s.lastAppended);
 	const liveAppendRef = useRef(lastAppended);
 	const entranceRef = useRef<ReturnType<typeof createRowEntranceState> | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the committed slots change when the virtual range moves.
 	useLayoutEffect(() => {
 		const canvas = canvasRef.current;
 		if (!canvas) return;
@@ -759,7 +771,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		});
 		liveAppendRef.current = lastAppended;
 		for (const key of claims) slots.get(key)?.classList.add("omp-row-arrive");
-	});
+	}, [isStreaming, lastAppended, rowKeys, sessionId, virtualItems]);
 
 	// The row the reader is looking at, plus how far it sits from the top of the
 	// viewport. Row indices are stable while a transcript streams, so this survives
@@ -971,9 +983,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			return;
 		}
 		if (status !== "ready" || switchPending || messages.length === 0) return;
-		const targetIndex = displayMessages.findIndex(message => message.entryId === target.entryId);
+		const committedIndex = history.findIndex(message => message.entryId === target.entryId);
+		const liveIndex = committedIndex < 0 ? liveMessages.findIndex(message => message.entryId === target.entryId) : -1;
+		const targetIndex = liveIndex < 0 ? committedIndex : history.length + liveIndex;
 		if (targetIndex >= 0 && targetIndex < windowStart) {
-			expandHistory(historyWindowStart(displayMessages, targetIndex + HISTORY_PAGE_MESSAGES));
+			expandHistory(historyWindowStart(history, targetIndex + HISTORY_PAGE_MESSAGES, liveMessages));
 			return;
 		}
 		const found = locateEntryRow(rows, target.entryId);
@@ -995,7 +1009,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		status,
 		switchPending,
 		messages.length,
-		displayMessages,
+		history,
+		liveMessages,
 		windowStart,
 		expandHistory,
 		rows,

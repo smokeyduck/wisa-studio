@@ -270,6 +270,62 @@ async function reloadSidebar(): Promise<void> {
 	await mount(<Sidebar />);
 }
 
+describe("Sidebar resize", () => {
+	it("paints the latest move once per frame and persists a release before the next frame", async () => {
+		const omp = installMockOmp(LIST);
+		seedStores();
+		await useSidebarPrefs.getState().hydrate();
+		await mount(<Sidebar />);
+
+		const rail = document.querySelector('[data-tour="sidebar"]') as unknown as HTMLElement;
+		const divider = rail.querySelector<HTMLDivElement>('[role="separator"]');
+		if (!divider) throw new Error("Missing sidebar resize handle");
+		const record = divider as unknown as Record<string, unknown>;
+		const propsKey = Object.getOwnPropertyNames(record).find(key => key.startsWith("__reactProps$"));
+		if (!propsKey) throw new Error("Missing sidebar resize handlers");
+		const pointer = (prop: string, clientX: number) => {
+			const props = record[propsKey] as Record<string, (event: unknown) => void>;
+			props[prop]?.({ button: 0, clientX, clientY: 0, currentTarget: divider, pointerId: 1 });
+		};
+		divider.setPointerCapture = () => {};
+		const bounds = vi.fn(() => ({ left: 0 }) as DOMRect);
+		rail.getBoundingClientRect = bounds;
+		const frames = new Map<number, FrameRequestCallback>();
+		let frameId = 0;
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+			frames.set(++frameId, callback);
+			return frameId;
+		});
+		vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+		try {
+			await act(async () => {
+				pointer("onPointerDown", 236);
+				pointer("onPointerMove", 251);
+				pointer("onPointerMove", 278);
+			});
+			expect(rail.style.width).toBe("236px");
+			expect(bounds).not.toHaveBeenCalled();
+			await act(async () => {
+				for (const frame of frames.values()) frame(0);
+				frames.clear();
+			});
+			expect(rail.style.width).toBe("278px");
+			expect(bounds).toHaveBeenCalledTimes(1);
+			await act(async () => {
+				pointer("onPointerMove", 290);
+				pointer("onPointerUp", 312);
+				pointer("onLostPointerCapture", 312);
+			});
+			expect(rail.style.width).toBe("312px");
+			expect(bounds).toHaveBeenCalledTimes(2);
+			expect(frames.size).toBe(0);
+			expect(omp.prefs.set.mock.calls.filter(([key]) => key === "sidebarWidth")).toEqual([["sidebarWidth", 312]]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
 describe("Sidebar menus and pinned ordering", () => {
 	it("pins library shortcuts by default and keeps an explicit unpin after reload", async () => {
 		installMockOmp(LIST);

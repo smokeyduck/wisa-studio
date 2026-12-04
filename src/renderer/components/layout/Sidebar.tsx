@@ -52,7 +52,6 @@ import {
 	type DragEvent as ReactDragEvent,
 	type MouseEvent as ReactMouseEvent,
 	type ReactNode,
-	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -63,6 +62,7 @@ import {
 import { createPortal } from "react-dom";
 import type { SessionInfo } from "../../../shared/ipc-types";
 import { useAwaitingConfirmation } from "../../hooks/use-awaiting-confirmation";
+import { usePointerResize } from "../../hooks/use-pointer-resize";
 import { useSessionList } from "../../hooks/use-session-list";
 import { dropSessionNow, openSessionFromSidebar } from "../../hooks/use-session-switch";
 import { useViewportWidth } from "../../hooks/use-viewport-width";
@@ -177,6 +177,7 @@ interface SessionListPreview {
 }
 
 const SESSION_PREVIEW_LIMIT = 4;
+const EMPTY_PREVIEW: SessionListPreview = { rows: [], hidden: 0, expanded: false };
 
 /** Keep child-session guides centered under their parent's disclosure column. */
 function treeLineX(depth: number): number {
@@ -197,6 +198,74 @@ function SidebarRowTitle({ className, title }: { className?: string; title: stri
 }
 
 type DropSide = "before" | "after";
+
+const SIDEBAR_MIN = 180;
+const SIDEBAR_MAX = 420;
+
+function SidebarRail({ children }: { children: ReactNode }) {
+	const rail = useRef<HTMLElement>(null);
+	const [width, setWidth] = useState(236);
+	const widthRef = useRef(width);
+	const viewportWidth = useViewportWidth();
+	const limit = Math.round(Math.max(152, Math.min(SIDEBAR_MAX, viewportWidth * 0.27)));
+	useEffect(() => {
+		let cancelled = false;
+		void window.omp.prefs
+			.get("sidebarWidth")
+			.then(value => {
+				if (cancelled || typeof value !== "number" || !Number.isFinite(value)) return;
+				const clamped = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, value));
+				widthRef.current = clamped;
+				setWidth(clamped);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+	const resize = usePointerResize(
+		"clientX",
+		clientX => {
+			const left = rail.current?.getBoundingClientRect().left;
+			if (left === undefined) return;
+			const next = Math.min(limit, Math.max(SIDEBAR_MIN, clientX - left));
+			if (next === widthRef.current) return;
+			widthRef.current = next;
+			setWidth(next);
+		},
+		() => void window.omp.prefs.set("sidebarWidth", widthRef.current).catch(() => {}),
+	);
+	return (
+		<aside
+			ref={rail}
+			data-tour="sidebar"
+			className="omp-session-sidebar relative flex h-full shrink-0 flex-col border-r border-[var(--omp-border-muted)] bg-[var(--omp-sidebar-bg)]"
+			style={{ width: Math.min(width, limit) }}
+		>
+			{children}
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				{...resize}
+				className="absolute inset-y-0 right-0 z-10 w-1 translate-x-1/2 cursor-col-resize transition-colors hover:bg-[var(--omp-accent)]/40 active:bg-[var(--omp-accent)] max-[1000px]:hidden"
+			/>
+		</aside>
+	);
+}
+
+const sessionTrees = new WeakMap<readonly SessionInfo[], SessionNode[]>();
+function treeForSessions(sessions: readonly SessionInfo[]): SessionNode[] {
+	let tree = sessionTrees.get(sessions);
+	if (!tree) {
+		tree = buildSessionTree(sessions);
+		sessionTrees.set(sessions, tree);
+	}
+	return tree;
+}
+
+// Keep the DOM (especially the tab order, tree guides and split frames) intact.
+// Chromium can skip offscreen children and retain their last natural block size.
+const SIDEBAR_CULL = "[content-visibility:auto] [contain-intrinsic-block-size:auto_2rem] [overflow-clip-margin:1px]";
 
 export function Sidebar() {
 	const tabRpc = useTabRpc();
@@ -219,48 +288,6 @@ export function Sidebar() {
 	// same path to tell a Work session from a project one.
 	const defaultWorkspace = useDefaultWorkspace();
 	const switchPendingTo = useSessionStore(s => s.switchPending?.toId ?? null);
-	// Resizable left rail (mirrors PanelContainer's right-rail drag, but the
-	// handle sits on the right edge and dragging right grows the sidebar).
-	const SIDEBAR_MIN = 180;
-	const SIDEBAR_MAX = 420;
-	const [sidebarWidth, setSidebarWidth] = useState(236);
-	const viewportWidth = useViewportWidth();
-	const sidebarLimit = Math.round(Math.max(152, Math.min(SIDEBAR_MAX, viewportWidth * 0.27)));
-	const visibleSidebarWidth = Math.min(sidebarWidth, sidebarLimit);
-	const sidebarWidthRef = useRef(236);
-	// Layout widths persist like every other chrome pref; restored on mount.
-	useEffect(() => {
-		void window.omp.prefs
-			.get("sidebarWidth")
-			.then(value => {
-				if (typeof value !== "number" || !Number.isFinite(value)) return;
-				const clamped = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, value));
-				sidebarWidthRef.current = clamped;
-				setSidebarWidth(clamped);
-			})
-			.catch(() => {});
-	}, []);
-	const sidebarDragging = useRef(false);
-	const startSidebarDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-		sidebarDragging.current = true;
-		e.currentTarget.setPointerCapture(e.pointerId);
-	}, []);
-	const onSidebarDrag = useCallback(
-		(e: ReactPointerEvent<HTMLDivElement>) => {
-			if (!sidebarDragging.current) return;
-			const host = e.currentTarget.parentElement;
-			if (!host) return;
-			const hostRect = host.getBoundingClientRect();
-			const clamped = Math.min(sidebarLimit, Math.max(SIDEBAR_MIN, e.clientX - hostRect.left));
-			sidebarWidthRef.current = clamped;
-			setSidebarWidth(clamped);
-		},
-		[sidebarLimit],
-	);
-	const endSidebarDrag = useCallback(() => {
-		sidebarDragging.current = false;
-		void window.omp.prefs.set("sidebarWidth", sidebarWidthRef.current).catch(() => {});
-	}, []);
 	const [deleting, setDeleting] = useState(false);
 	// Bulk deletes run one file at a time; the dialog counts them off.
 	const [deleteProgress, setDeleteProgress] = useState<{ done: number; total: number } | null>(null);
@@ -288,6 +315,18 @@ export function Sidebar() {
 	const tabs = useTabsStore(s => s.tabs);
 	const activeTabId = useTabsStore(s => s.activeTabId);
 	const activeTab = tabs.find(tab => tab.id === activeTabId);
+	const activeSessionPath = activeTab?.sessionPath;
+	const tabIndex = useMemo(() => {
+		const byTabId = new Map<string, (typeof tabs)[number]>();
+		const byPath = new Map<string, number>();
+		const bySessionId = new Map<string, number>();
+		for (const [index, tab] of tabs.entries()) {
+			byTabId.set(tab.id, tab);
+			if (tab.sessionPath !== undefined && !byPath.has(tab.sessionPath)) byPath.set(tab.sessionPath, index);
+			if (tab.sessionId && !bySessionId.has(tab.sessionId)) bySessionId.set(tab.sessionId, index);
+		}
+		return { byTabId, byPath, bySessionId };
+	}, [tabs]);
 	const tabGroups = useTabsStore(s => s.groups);
 	const shownPair = useTabsStore(s => s.split);
 	// Split pairs by session file (gui#30): a pair's rows sit together like its
@@ -295,20 +334,22 @@ export function Sidebar() {
 	const sessionPairs = useMemo(() => {
 		const pairs = new Map<string, SessionPair>();
 		for (const group of tabGroups) {
-			const first = tabs.find(tab => tab.id === group.firstTabId)?.sessionPath;
-			const second = tabs.find(tab => tab.id === group.secondTabId)?.sessionPath;
+			const first = tabIndex.byTabId.get(group.firstTabId)?.sessionPath;
+			const second = tabIndex.byTabId.get(group.secondTabId)?.sessionPath;
 			if (!first || !second) continue;
 			const pair = { key: `${first}|${second}`, first, second, axis: group.axis, onScreen: group === shownPair };
 			pairs.set(first, pair);
 			pairs.set(second, pair);
 		}
 		return pairs;
-	}, [tabGroups, tabs, shownPair]);
+	}, [tabGroups, tabIndex, shownPair]);
 	const [hoveredPair, setHoveredPair] = useState<string | null>(null);
 	const lane = useSidebarPrefs(s => s.lane);
 	const registeredWorkspaces = useSidebarPrefs(s => s.registeredWorkspaces);
 	const pinnedGroups = useSidebarPrefs(s => s.pinnedGroups);
+	const pinnedGroupPaths = useMemo(() => new Set(pinnedGroups), [pinnedGroups]);
 	const pinnedSessions = useSidebarPrefs(s => s.pinnedSessions);
+	const pinnedSessionPaths = useMemo(() => new Set(pinnedSessions), [pinnedSessions]);
 	const pinnedNav = useSidebarPrefs(s => s.pinnedNav);
 	const toggleNavPin = useSidebarPrefs(s => s.toggleNavPin);
 	const archivedPaths = useSidebarPrefs(s => s.archivedSessions);
@@ -539,17 +580,17 @@ export function Sidebar() {
 		const result: WorkspaceGroup[] = [...byCwd.entries()].map(([groupCwd, groupSessions]) => ({
 			cwd: groupCwd,
 			name: groupAliases[groupCwd] ?? (basename(groupCwd) || groupCwd),
-			sessions: [...groupSessions].sort((a, b) => {
-				const aPinned = pinnedSessions.includes(a.path) ? 0 : 1;
-				const bPinned = pinnedSessions.includes(b.path) ? 0 : 1;
+			sessions: groupSessions.sort((a, b) => {
+				const aPinned = pinnedSessionPaths.has(a.path) ? 0 : 1;
+				const bPinned = pinnedSessionPaths.has(b.path) ? 0 : 1;
 				if (aPinned !== bPinned) return aPinned - bPinned;
 				return modifiedAt(b) - modifiedAt(a);
 			}),
 		}));
 		const positions = new Map(workspaceOrder.map((path, index) => [path, index]));
 		result.sort((a, b) => {
-			const aPinned = pinnedGroups.includes(a.cwd) ? 0 : 1;
-			const bPinned = pinnedGroups.includes(b.cwd) ? 0 : 1;
+			const aPinned = pinnedGroupPaths.has(a.cwd) ? 0 : 1;
+			const bPinned = pinnedGroupPaths.has(b.cwd) ? 0 : 1;
 			if (aPinned !== bPinned) return aPinned - bPinned;
 			const aPosition = positions.get(a.cwd) ?? positions.size;
 			const bPosition = positions.get(b.cwd) ?? positions.size;
@@ -560,15 +601,12 @@ export function Sidebar() {
 		defaultWorkspace,
 		familyRoot,
 		groupAliases,
-		pinnedGroups,
+		pinnedGroupPaths,
 		projectSessions,
-		pinnedSessions,
+		pinnedSessionPaths,
 		registeredWorkspaces,
 		workspaceOrder,
 	]);
-	function isCollapsedGroup(groupCwd: string): boolean {
-		return collapsed[groupCwd] ?? false;
-	}
 	// Counts name the sessions you started; subagent transcripts sit inside them.
 	const listedCount = (list: readonly SessionInfo[]) => list.filter(session => !isSubagentSession(session)).length;
 	const workCollapsed = collapsed.__work__ ?? false;
@@ -576,13 +614,24 @@ export function Sidebar() {
 	const archivedCollapsed = collapsed.__archived__ ?? true;
 	const archiveListId = `__archived__:${lane}`;
 	// A tab knows its session file from the start; the id comes later, from the sidecar.
-	const tabForSession = (session: SessionInfo) =>
-		tabs.find(tab => tab.sessionPath === session.path || (tab.sessionId && tab.sessionId === session.id)) ??
-		(session.id === sessionId ? activeTab : undefined);
-	const isOnScreen = (session: SessionInfo) =>
-		session.id === sessionId ||
-		session.path === activeTab?.sessionPath ||
-		sessionPairs.get(session.path)?.onScreen === true;
+	const tabForSession = useCallback(
+		(session: SessionInfo) => {
+			const byPath = tabIndex.byPath.get(session.path);
+			const byId = tabIndex.bySessionId.get(session.id);
+			// Preserve the first tab in strip order when the file and id match different tabs.
+			return (
+				tabs[Math.min(byPath ?? tabs.length, byId ?? tabs.length)] ?? (session.id === sessionId ? activeTab : undefined)
+			);
+		},
+		[activeTab, sessionId, tabIndex, tabs],
+	);
+	const isOnScreen = useCallback(
+		(session: SessionInfo) =>
+			session.id === sessionId ||
+			session.path === activeSessionPath ||
+			sessionPairs.get(session.path)?.onScreen === true,
+		[activeSessionPath, sessionId, sessionPairs],
+	);
 	// Child sessions nest under the parent named by parentSessionPath. Roots are
 	// ordered by the family's newest activity, so a subagent that just ran does
 	// not leave its parent behind in the list. A session open in a tab lists its
@@ -590,10 +639,10 @@ export function Sidebar() {
 	// agents shown there are not listed a second time. Its other transcripts
 	// (agents of earlier turns), forks and continuations still are, and so is a
 	// transcript open in a tab of its own.
-	const rowsOf = (list: readonly SessionInfo[], listId: string): SessionListPreview => {
+	const rowsOf = useCallback((list: readonly SessionInfo[], listId: string): SessionListPreview => {
 		const expanded = expandedLists.includes(listId);
-		const { roots, byPath, hidden } = previewSessionForest(buildSessionTree(list), {
-			pinned: session => pinnedSessions.includes(session.path),
+		const { roots, byPath, hidden } = previewSessionForest(treeForSessions(list), {
+			pinned: session => pinnedSessionPaths.has(session.path),
 			recency: modifiedAt,
 			essential: session => isOnScreen(session) || session.id === switchPendingTo,
 			partnerPath: path => {
@@ -606,6 +655,7 @@ export function Sidebar() {
 		const placed = new Set<string>();
 		const specs: SessionRowSpec[] = [];
 		const listedChildren = (node: SessionNode): SessionNode[] => {
+			if (node.children.length === 0) return node.children;
 			const tab = tabForSession(node.session);
 			if (!tab || !sessionRuntime(tab.id)) return node.children;
 			// Until the agent rows have said which transcripts they show: all of them.
@@ -617,8 +667,8 @@ export function Sidebar() {
 					(shown !== undefined && !shown.has(transcriptKey(child.session.path))),
 			);
 		};
-		const holdsActive = (node: SessionNode): boolean =>
-			listedChildren(node).some(child => isOnScreen(child.session) || holdsActive(child));
+		const holdsActive = (children: readonly SessionNode[]): boolean =>
+			children.some(child => isOnScreen(child.session) || holdsActive(listedChildren(child)));
 		const appendChildren = (
 			node: SessionNode,
 			children: readonly SessionNode[],
@@ -648,7 +698,7 @@ export function Sidebar() {
 				parentPath,
 				moreSiblings,
 				guides,
-				holdsActive: !expanded && holdsActive(node),
+				holdsActive: !expanded && holdsActive(children),
 				inPair: false,
 				frame,
 			});
@@ -680,21 +730,47 @@ export function Sidebar() {
 			appendNode(node, 0, undefined, false, []);
 		}
 		return { rows: specs, hidden, expanded };
-	};
-	const projectRows = new Map<string, SessionListPreview>();
-	if (lane === "code") {
-		for (const group of groups) {
-			if (!isCollapsedGroup(group.cwd)) projectRows.set(group.cwd, rowsOf(group.sessions, group.cwd));
+	}, [
+		agentTranscripts,
+		expandedLists,
+		isOnScreen,
+		openFamilies,
+		pinnedSessionPaths,
+		sessionPairs,
+		switchPendingTo,
+		tabForSession,
+	]);
+	const projectRows = useMemo(() => {
+		const rows = new Map<string, SessionListPreview>();
+		if (lane === "code") {
+			for (const group of groups) {
+				if (!collapsed[group.cwd]) {
+					rows.set(group.cwd, group.sessions.length ? rowsOf(group.sessions, group.cwd) : EMPTY_PREVIEW);
+				}
+			}
 		}
-	}
-	const workRows = lane === "work" && !workCollapsed ? rowsOf(workSessions, "__work__") : null;
-	const projectlessRows =
-		lane === "code" && !projectlessCollapsed ? rowsOf(projectlessSessions, "__projectless__") : null;
-	const archiveRows = !archivedCollapsed ? rowsOf(laneArchived, archiveListId) : null;
-	// Select all and shift-click use the actual preview, in the same order as the DOM.
-	const visibleSessions = [...projectRows.values(), workRows, projectlessRows, archiveRows].flatMap(
-		list => list?.rows.map(spec => spec.session) ?? [],
+		return rows;
+	}, [collapsed, groups, lane, rowsOf]);
+	const workRows = useMemo(
+		() => (lane === "work" && !workCollapsed ? rowsOf(workSessions, "__work__") : null),
+		[lane, rowsOf, workCollapsed, workSessions],
 	);
+	const projectlessRows = useMemo(
+		() => (lane === "code" && !projectlessCollapsed ? rowsOf(projectlessSessions, "__projectless__") : null),
+		[lane, projectlessCollapsed, projectlessSessions, rowsOf],
+	);
+	const archiveRows = useMemo(
+		() => (!archivedCollapsed ? rowsOf(laneArchived, archiveListId) : null),
+		[archiveListId, archivedCollapsed, laneArchived, rowsOf],
+	);
+	// Select all and shift-click use the actual preview, in the same order as the DOM.
+	const visibleSessions = useMemo(() => {
+		const visible: SessionInfo[] = [];
+		for (const list of [...projectRows.values(), workRows, projectlessRows, archiveRows]) {
+			if (list) for (const spec of list.rows) visible.push(spec.session);
+		}
+		return visible;
+	}, [archiveRows, projectRows, projectlessRows, workRows]);
 	const selectedSessions = selection ? sessions.filter(session => selection.has(session.path)) : [];
 	const bulkLabel =
 		selectedSessions.length > 0
@@ -702,9 +778,11 @@ export function Sidebar() {
 			: t("sidebar.bulk.empty");
 	const allSelectedArchived = selectedSessions.length > 0 && selectedSessions.every(isArchived);
 
-	const canMoveWorkspace = (from: string, to: string) =>
-		from !== to && pinnedGroups.includes(from) === pinnedGroups.includes(to);
-	const moveWorkspace = (from: string, to: string, side: DropSide) => {
+	const canMoveWorkspace = useCallback(
+		(from: string, to: string) => from !== to && pinnedGroupPaths.has(from) === pinnedGroupPaths.has(to),
+		[pinnedGroupPaths],
+	);
+	const moveWorkspace = useCallback((from: string, to: string, side: DropSide) => {
 		if (!canMoveWorkspace(from, to)) return;
 		const order = groups.map(group => group.cwd);
 		const source = order.indexOf(from);
@@ -720,15 +798,15 @@ export function Sidebar() {
 		const persisted = workspaceOrder.map(path => (seen.has(path) ? (visibleOrder.next().value ?? path) : path));
 		for (const path of visibleOrder) persisted.push(path);
 		void useSidebarPrefs.getState().setWorkspaceOrder(persisted);
-	};
-	const dragSide = (event: ReactDragEvent): DropSide => {
+	}, [canMoveWorkspace, groups, workspaceOrder]);
+	const dragSide = useCallback((event: ReactDragEvent): DropSide => {
 		const bounds = event.currentTarget.getBoundingClientRect();
 		return event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
-	};
-	const clearWorkspaceDrag = () => {
+	}, []);
+	const clearWorkspaceDrag = useCallback(() => {
 		draggedWorkspace.current = null;
 		setDropTarget(null);
-	};
+	}, []);
 	const sessionTabSignal = (session: SessionInfo) => {
 		const tab = tabForSession(session);
 		return tab ? tabSignalPresentation(tab, session.id === sessionId && (isStreaming || isCompacting)) : null;
@@ -765,10 +843,10 @@ export function Sidebar() {
 		useUiStore.getState().returnToConversation();
 		void openTab({ kind: "agent", work: true });
 	};
-	const startProjectSession = (projectCwd: string) => {
+	const startProjectSession = useCallback((projectCwd: string) => {
 		useUiStore.getState().returnToConversation();
 		void openTab({ cwd: projectCwd });
-	};
+	}, [openTab]);
 
 	// Explicit parallel action: open this session in a NEW window with its own
 	// sidecar, leaving the current window's running session untouched.
@@ -895,11 +973,14 @@ export function Sidebar() {
 	// row clicked; either starts selection mode.
 	const clickToSelect = (session: SessionInfo, event: { shiftKey: boolean }) => {
 		const next = new Set(selection ?? []);
-		const order = visibleSessions.map(item => item.path);
-		const from = selectionAnchor.current ? order.indexOf(selectionAnchor.current) : -1;
-		const to = order.indexOf(session.path);
-		if (event.shiftKey && from >= 0 && to >= 0) {
-			for (const path of order.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(path);
+		const anchor = event.shiftKey ? selectionAnchor.current : null;
+		const from = anchor ? visibleSessions.findIndex(item => item.path === anchor) : -1;
+		const to = from >= 0 ? visibleSessions.indexOf(session) : -1;
+		if (from >= 0 && to >= 0) {
+			for (let index = Math.min(from, to); index <= Math.max(from, to); index++) {
+				const item = visibleSessions[index];
+				if (item) next.add(item.path);
+			}
 		} else if (next.has(session.path)) {
 			next.delete(session.path);
 		} else {
@@ -970,9 +1051,11 @@ export function Sidebar() {
 			trunk: spec.expanded && spec.childCount > 0,
 		};
 		return (
-			<SessionAgentsScope key={spec.session.path} layout={layout} sessionKey={spec.session.path} tabId={tab.id}>
-				{agents => sessionRowElement(spec, agents)}
-			</SessionAgentsScope>
+			<div key={spec.session.path} className={cx("space-y-px", SIDEBAR_CULL)}>
+				<SessionAgentsScope layout={layout} sessionKey={spec.session.path} tabId={tab.id}>
+					{agents => sessionRowElement(spec, agents, true)}
+				</SessionAgentsScope>
+			</div>
 		);
 	};
 
@@ -1022,7 +1105,7 @@ export function Sidebar() {
 		);
 	};
 
-	const sessionRowElement = (spec: SessionRowSpec, agents: SidebarAgentsInfo | null) => {
+	const sessionRowElement = (spec: SessionRowSpec, agents: SidebarAgentsInfo | null, wrapped = false) => {
 		const session = spec.session;
 		const inPairFrame = spec.inPair;
 		const active = session.id === sessionId;
@@ -1048,7 +1131,7 @@ export function Sidebar() {
 		const showSignal =
 			!showTime || (signalColor !== "var(--omp-dim)" && (tabSignal !== null || session.status !== "complete"));
 		const renaming = renamingSessionPath === session.path;
-		const pinned = pinnedSessions.includes(session.path);
+		const pinned = pinnedSessionPaths.has(session.path);
 		const timestamp = showTime ? modifiedAt(session) : 0;
 		const modified = timestamp > 0 ? new Date(timestamp).toISOString() : null;
 		const selected = selection?.has(session.path) === true;
@@ -1127,7 +1210,10 @@ export function Sidebar() {
 				data-session-depth={spec.depth > 0 ? spec.depth : undefined}
 				data-session-parent={spec.parentPath}
 				style={level > 0 ? { paddingInlineStart: 8 + level * 14 } : undefined}
-				className="omp-sidebar-session-row omp-sidebar-tree-row flex h-8 cursor-pointer items-center rounded-md pe-1 ps-2 select-none"
+				className={cx(
+					"omp-sidebar-session-row omp-sidebar-tree-row flex h-8 cursor-pointer items-center rounded-md pe-1 ps-2 select-none",
+					!wrapped && SIDEBAR_CULL,
+				)}
 			>
 				{level > 0 && (
 					<>
@@ -1266,7 +1352,7 @@ export function Sidebar() {
 	};
 
 	/** One collapsible group header with optional project actions. */
-	const renderGroupHeader = ({
+	const renderGroupHeader = useCallback(({
 		id,
 		name,
 		expandable = true,
@@ -1385,7 +1471,71 @@ export function Sidebar() {
 			</button>
 			{actions}
 		</div>
-	);
+	), [canMoveWorkspace, clearWorkspaceDrag, dragSide, dropTarget, moveWorkspace, t]);
+	const openGroupMenuPath = groupMenu?.group.cwd;
+	const projectHeaders = useMemo(() => {
+		const headers = new Map<string, ReactNode>();
+		if (lane !== "code") return headers;
+		for (const group of groups) {
+			const groupCollapsed = collapsed[group.cwd] ?? false;
+			const menuOpen = openGroupMenuPath === group.cwd;
+			headers.set(group.cwd, renderGroupHeader({
+				id: group.cwd,
+				name: group.name,
+				expandable: group.sessions.length > 0,
+				icon: group.sessions.length > 0 && !groupCollapsed ? FolderOpen : Folder,
+				collapsedState: groupCollapsed,
+				onToggle: () => {
+					if (group.sessions.length > 0) void setListCollapsed(group.cwd, !groupCollapsed);
+					else startProjectSession(group.cwd);
+				},
+				pinned: pinnedGroupPaths.has(group.cwd),
+				current: group.cwd === cwd,
+				reorderable: groups.length > 1 && !selecting,
+				onContextMenu: event => setGroupMenu({ anchor: anchorFromEvent(event), group }),
+				actions: (
+					<span className="ms-1 flex shrink-0 items-center gap-0.5">
+						<button
+							type="button"
+							title={t("sidebar.menu.newAgentHere")}
+							aria-label={t("sidebar.menu.newAgentHere")}
+							className={rowActionButton}
+							onClick={() => startProjectSession(group.cwd)}
+						>
+							<Plus aria-hidden="true" size={15} strokeWidth={1.75} />
+						</button>
+						<button
+							type="button"
+							title={t("sidebar.groupMenu")}
+							aria-label={t("sidebar.groupMenu")}
+							aria-haspopup="menu"
+							aria-expanded={menuOpen}
+							className={cx(rowActionButton, "omp-sidebar-row-menu")}
+							onClick={event => {
+								const rect = event.currentTarget.getBoundingClientRect();
+								setGroupMenu(menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group });
+							}}
+						>
+							<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
+						</button>
+					</span>
+				),
+			}));
+		}
+		return headers;
+	}, [
+		collapsed,
+		cwd,
+		groups,
+		lane,
+		openGroupMenuPath,
+		pinnedGroupPaths,
+		renderGroupHeader,
+		selecting,
+		setListCollapsed,
+		startProjectSession,
+		t,
+	]);
 
 	interface NavigationItem {
 		id: string;
@@ -1632,11 +1782,7 @@ export function Sidebar() {
 		(pinnedNav.includes("scheduled-tasks") ? 0 : pendingTaskReviews);
 	return (
 		<>
-			<aside
-				data-tour="sidebar"
-				className="omp-session-sidebar relative flex h-full shrink-0 flex-col border-r border-[var(--omp-border-muted)] bg-[var(--omp-sidebar-bg)]"
-				style={{ width: visibleSidebarWidth }}
-			>
+			<SidebarRail>
 				<div aria-hidden className="omp-window-caption drag-region" />
 				{/* Primary action + navigation. */}
 				<div className="shrink-0 px-3 pt-2 pb-4" data-sidebar-navigation>
@@ -1822,55 +1968,10 @@ export function Sidebar() {
 						)}
 					{lane === "code" &&
 						groups.map(group => {
-							const groupCollapsed = isCollapsedGroup(group.cwd);
 							const preview = projectRows.get(group.cwd);
-							const menuOpen = groupMenu?.group.cwd === group.cwd;
 							return (
 								<div key={group.cwd} className="mb-0.5">
-									{renderGroupHeader({
-										id: group.cwd,
-										name: group.name,
-										expandable: group.sessions.length > 0,
-										icon: group.sessions.length > 0 && !groupCollapsed ? FolderOpen : Folder,
-										collapsedState: groupCollapsed,
-										onToggle: () => {
-											if (group.sessions.length > 0) void setListCollapsed(group.cwd, !groupCollapsed);
-											else startProjectSession(group.cwd);
-										},
-										pinned: pinnedGroups.includes(group.cwd),
-										current: group.cwd === cwd,
-										reorderable: groups.length > 1 && !selecting,
-										onContextMenu: event => setGroupMenu({ anchor: anchorFromEvent(event), group }),
-										actions: (
-											<span className="ms-1 flex shrink-0 items-center gap-0.5">
-												<button
-													type="button"
-													title={t("sidebar.menu.newAgentHere")}
-													aria-label={t("sidebar.menu.newAgentHere")}
-													className={rowActionButton}
-													onClick={() => startProjectSession(group.cwd)}
-												>
-													<Plus aria-hidden="true" size={15} strokeWidth={1.75} />
-												</button>
-												<button
-													type="button"
-													title={t("sidebar.groupMenu")}
-													aria-label={t("sidebar.groupMenu")}
-													aria-haspopup="menu"
-													aria-expanded={menuOpen}
-													className={cx(rowActionButton, "omp-sidebar-row-menu")}
-													onClick={event => {
-														const rect = event.currentTarget.getBoundingClientRect();
-														setGroupMenu(
-															menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group },
-														);
-													}}
-												>
-													<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
-												</button>
-											</span>
-										),
-									})}
+									{projectHeaders.get(group.cwd)}
 									{preview && (
 										<div className="omp-sidebar-group-content space-y-px" data-session-group={group.cwd}>
 											{renderSessionRows(preview, group.cwd)}
@@ -1935,23 +2036,17 @@ export function Sidebar() {
 						role="toolbar"
 						aria-label={t("sidebar.bulk.label")}
 						data-sidebar-bulk
-						className="flex h-10 shrink-0 items-center gap-0.5 border-t border-[var(--omp-border-muted)] px-2"
+						className="@container flex h-10 shrink-0 items-center gap-0.5 border-t border-[var(--omp-border-muted)] px-2"
 					>
 						{/* A narrow rail keeps the number and leaves the words to the tooltip. */}
-						{visibleSidebarWidth < 220 ? (
-							<span aria-live="polite" aria-label={bulkLabel} title={bulkLabel} className="min-w-0 flex-1 px-1">
-								<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-(--omp-accent-dim) px-1.5 text-omp-xs font-medium tabular-nums text-(--omp-accent)">
-									{selectedSessions.length}
-								</span>
+						<span aria-live="polite" className="min-w-0 flex-1 px-1" title={bulkLabel}>
+							<span aria-hidden className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-(--omp-accent-dim) px-1.5 text-omp-xs font-medium tabular-nums text-(--omp-accent) @min-[203px]:hidden">
+								{selectedSessions.length}
 							</span>
-						) : (
-							<span
-								aria-live="polite"
-								className="min-w-0 flex-1 truncate px-1 text-omp-sm text-[var(--omp-text-secondary)]"
-							>
+							<span className="sr-only @min-[203px]:not-sr-only @min-[203px]:block truncate text-omp-sm text-[var(--omp-text-secondary)]">
 								{bulkLabel}
 							</span>
-						)}
+						</span>
 						<button
 							type="button"
 							onClick={() => startSelection(visibleSessions.map(session => session.path))}
@@ -2033,15 +2128,7 @@ export function Sidebar() {
 					</button>
 					<LangSwitcher className="h-7 max-h-7 rounded-md px-1.5 text-omp-sm [&_svg]:size-[14px]" />
 				</div>
-				<div
-					role="separator"
-					aria-orientation="vertical"
-					onPointerDown={startSidebarDrag}
-					onPointerMove={onSidebarDrag}
-					onPointerUp={endSidebarDrag}
-					className="absolute inset-y-0 right-0 z-10 w-1 translate-x-1/2 cursor-col-resize transition-colors hover:bg-[var(--omp-accent)]/40 active:bg-[var(--omp-accent)] max-[1000px]:hidden"
-				/>
-			</aside>
+			</SidebarRail>
 			{projectSettings && (
 				<ProjectSettingsDialog
 					key={projectSettings.cwd}
@@ -2098,16 +2185,14 @@ export function Sidebar() {
 									icon: ListChecks,
 									onSelect: () => {
 										setGroupMenu(null);
-										if (isCollapsedGroup(source)) void setListCollapsed(source, false);
+										if (collapsed[source]) void setListCollapsed(source, false);
 										startSelection(groupMenu.group.sessions.map(session => session.path));
 									},
 								},
 								{
 									id: "group-pin",
-									label: pinnedGroups.includes(groupMenu.group.cwd)
-										? t("sidebar.menu.unpin")
-										: t("sidebar.menu.pin"),
-									icon: pinnedGroups.includes(groupMenu.group.cwd) ? PinOff : Pin,
+									label: pinnedGroupPaths.has(source) ? t("sidebar.menu.unpin") : t("sidebar.menu.pin"),
+									icon: pinnedGroupPaths.has(source) ? PinOff : Pin,
 									onSelect: () => {
 										useSidebarPrefs.getState().toggleGroupPin(groupMenu.group.cwd);
 										setGroupMenu(null);
@@ -2191,12 +2276,12 @@ export function Sidebar() {
 								},
 								{
 									id: "session-pin",
-									label: pinnedSessions.includes(sessionMenu.session.path)
+									label: pinnedSessionPaths.has(sessionMenu.session.path)
 										? t("sidebar.menu.unpin")
 										: t("sidebar.menu.pin"),
-									icon: pinnedSessions.includes(sessionMenu.session.path) ? PinOff : Pin,
+									icon: pinnedSessionPaths.has(sessionMenu.session.path) ? PinOff : Pin,
 									onSelect: () => {
-										const pinned = !pinnedSessions.includes(sessionMenu.session.path);
+										const pinned = !pinnedSessionPaths.has(sessionMenu.session.path);
 										useSidebarPrefs.getState().toggleSessionPin(sessionMenu.session.path);
 										setSessionMenu(null);
 										void tabRpc.setSessionPinned(sessionMenu.session.id, pinned).then(response => {

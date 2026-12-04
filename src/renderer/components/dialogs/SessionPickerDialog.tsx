@@ -7,7 +7,7 @@
  * user options. Selection calls rpc.switchSession and rehydrates the renderer
  * stores. Follows the ModelPicker overlay pattern.
  */
-
+import { type Range, useVirtualizer } from "@tanstack/react-virtual";
 import {
 	ArrowDownAZ,
 	Check,
@@ -20,7 +20,15 @@ import {
 	RotateCw,
 	Search,
 } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+	type KeyboardEvent as ReactKeyboardEvent,
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { SessionInfo } from "../../../shared/ipc-types";
 import { requestSessionSwitch, switchSessionNow } from "../../hooks/use-session-switch";
 import { describeError } from "../../lib/errors";
@@ -33,6 +41,7 @@ import { browsableSessions } from "../../lib/session-tree";
 import { useSessionStore } from "../../stores/session";
 import { useUiStore } from "../../stores/ui";
 import { Badge, Button, Kbd, Modal, Spinner } from "../common";
+import { pickerVirtualRange } from "./picker-virtual-range";
 
 type SessionScope = "local" | "global";
 
@@ -56,14 +65,18 @@ export function SessionPickerDialog() {
 	const [loading, setLoading] = useState(false);
 	const [switching, setSwitching] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [activeIndex, setActiveIndex] = useState(0);
-	const [contentPaths, setContentPaths] = useState<ReadonlySet<string>>(new Set());
+	const [highlight, setActiveIndex] = useState(0);
+	const [contentResult, setContentResult] = useState<{
+		query: string;
+		scope: SessionScope;
+		paths: ReadonlySet<string>;
+	}>();
 	const inputRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const listboxId = useId();
+	const fontSize = useUiStore(state => state.fontSize);
 	// Per-scope listings cached for the dialog's lifetime so toggling is instant.
 	const listsRef = useRef<{ local?: SessionInfo[]; global?: SessionInfo[] }>({});
-	const searchGenerationRef = useRef(0);
 
 	const effectiveShowPath = showPath ?? scope === "global";
 
@@ -82,8 +95,7 @@ export function SessionPickerDialog() {
 		setError(null);
 		setSwitching(null);
 		setActiveIndex(0);
-		setContentPaths(new Set());
-		searchGenerationRef.current++;
+		setContentResult(undefined);
 		listsRef.current = {};
 		requestAnimationFrame(() => inputRef.current?.focus());
 		let cancelled = false;
@@ -109,7 +121,7 @@ export function SessionPickerDialog() {
 		if (target === scope || loading) return;
 		setLoading(true);
 		setError(null);
-		setActiveIndex(0);
+		resetHighlight();
 		try {
 			const list = listsRef.current[target] ?? browsableSessions(await window.omp.sessions.list(target));
 			listsRef.current[target] = list;
@@ -124,43 +136,59 @@ export function SessionPickerDialog() {
 
 	// Debounced full-transcript content search (main-process grep over the
 	// session files). Best-effort: failures simply yield no content matches.
+	const trimmedQuery = query.trim();
 	useEffect(() => {
-		const q = query.trim();
-		if (q.length < CONTENT_SEARCH_MIN_QUERY) {
-			setContentPaths(new Set());
-			return;
-		}
-		const generation = ++searchGenerationRef.current;
+		if (!open || trimmedQuery.length < CONTENT_SEARCH_MIN_QUERY) return;
+		let cancelled = false;
 		const timer = setTimeout(() => {
 			window.omp.sessions
-				.search(q, scope)
+				.search(trimmedQuery, scope)
 				.then(paths => {
-					if (searchGenerationRef.current === generation) setContentPaths(new Set(paths));
+					if (!cancelled) setContentResult({ query: trimmedQuery, scope, paths: new Set(paths) });
 				})
 				.catch(() => {});
 		}, CONTENT_SEARCH_DEBOUNCE_MS);
-		return () => clearTimeout(timer);
-	}, [query, scope]);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
+	}, [open, trimmedQuery, scope]);
 
-	const { filtered, contentOnly } = useMemo(() => {
-		const ranked = rankSessions(sessions, query, sortMode);
-		const merged = mergeContentMatches(ranked, sessions, contentPaths);
-		const metaPaths = new Set(ranked.map(session => session.path));
-		const only = new Set<string>();
-		for (const session of merged) {
-			if (!metaPaths.has(session.path)) only.add(session.path);
-		}
-		return { filtered: merged, contentOnly: only };
-	}, [sessions, query, sortMode, contentPaths]);
+	const ranked = useMemo(() => rankSessions(sessions, trimmedQuery, sortMode), [sessions, trimmedQuery, sortMode]);
+	const contentPaths =
+		contentResult?.query === trimmedQuery && contentResult.scope === scope ? contentResult.paths : undefined;
+	const filtered = useMemo(
+		() => (contentPaths ? mergeContentMatches(ranked, sessions, contentPaths) : ranked),
+		[ranked, sessions, contentPaths],
+	);
 
-	// Clamp the highlight when the visible list shrinks (search, reload).
+	const showOptions = !error && !loading && filtered.length > 0;
+	const activeIndex = Math.min(highlight, filtered.length - 1);
+	const getItemKey = useCallback((index: number) => filtered[index].path, [filtered]);
+	const rangeExtractor = useCallback((range: Range) => pickerVirtualRange(range, activeIndex), [activeIndex]);
+	const virtualizer = useVirtualizer({
+		count: showOptions ? filtered.length : 0,
+		enabled: open,
+		getScrollElement: () => listRef.current,
+		getItemKey,
+		// Two text-omp-xs lines at 1.5×, plus the button's vertical padding.
+		estimateSize: () => fontSize * 2.4 + 12,
+		overscan: 4,
+		paddingStart: 6,
+		paddingEnd: 6,
+		rangeExtractor,
+		useFlushSync: false,
+	});
+	const items = virtualizer.getVirtualItems();
+	const optionId = (index: number) => `${listboxId}-option-${index}`;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: cached sizes for unmounted rows depend on font size.
 	useEffect(() => {
-		setActiveIndex(index => Math.min(index, Math.max(0, filtered.length - 1)));
-	}, [filtered.length]);
-
-	useEffect(() => {
-		listRef.current?.querySelector(`[data-option-index="${activeIndex}"]`)?.scrollIntoView({ block: "nearest" });
-	}, [activeIndex]);
+		virtualizer.measure();
+	}, [fontSize, virtualizer]);
+	const resetHighlight = () => {
+		setActiveIndex(0);
+		virtualizer.scrollToOffset(0);
+	};
 
 	const select = async (session: SessionInfo) => {
 		if (switching !== null) return;
@@ -181,36 +209,33 @@ export function SessionPickerDialog() {
 	};
 
 	const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-		if (isImeKeyEvent(event)) return;
+		if (isImeKeyEvent(event) || !showOptions) return;
+		let target = activeIndex;
 		switch (event.key) {
 			case "ArrowDown":
-				event.preventDefault();
-				setActiveIndex(index => Math.min(index + 1, filtered.length - 1));
+				target++;
 				break;
 			case "ArrowUp":
-				event.preventDefault();
-				setActiveIndex(index => Math.max(index - 1, 0));
+				target--;
 				break;
 			case "Home":
-				event.preventDefault();
-				setActiveIndex(0);
+				target = 0;
 				break;
 			case "End":
-				event.preventDefault();
-				setActiveIndex(Math.max(0, filtered.length - 1));
+				target = filtered.length - 1;
 				break;
-			case "Enter": {
+			case "Enter":
 				event.preventDefault();
-				const session = filtered[activeIndex];
-				if (session) void select(session);
-				break;
-			}
+				void select(filtered[activeIndex]);
+				return;
+			default:
+				return;
 		}
+		event.preventDefault();
+		target = Math.max(0, Math.min(target, filtered.length - 1));
+		setActiveIndex(target);
+		virtualizer.scrollToIndex(target, { align: "auto" });
 	};
-
-	// role="listbox" only when option rows actually render (loading / error /
-	// empty states are plain status blocks, not listbox children).
-	const showOptions = !error && !loading && filtered.length > 0;
 
 	const toggleButton =
 		"flex h-5 w-5 shrink-0 items-center justify-center rounded border border-(--omp-border-muted) text-(--omp-dim) transition-colors hover:text-(--omp-text)";
@@ -225,15 +250,19 @@ export function SessionPickerDialog() {
 			placement="top"
 			size="picker"
 		>
-			<div className="flex h-full flex-col">
-				<div className="flex items-center gap-2.5 border-b border-(--omp-border-muted) px-3.5 py-2.5">
+			<div className="flex h-full min-h-0 flex-col">
+				<div className="flex items-center gap-2.5 border-b border-(--omp-border-muted) px-3.5 py-2.5 focus-within:border-(--omp-border-accent)">
 					<Search className="shrink-0 text-(--omp-dim)" size={14} />
 					<input
-						aria-activedescendant={filtered.length > 0 ? `${listboxId}-option-${activeIndex}` : undefined}
-						aria-controls={listboxId}
+						aria-activedescendant={items.length > 0 ? optionId(activeIndex) : undefined}
+						aria-autocomplete="list"
+						aria-controls={showOptions ? listboxId : undefined}
 						aria-label={t("sessionPicker.searchLabel")}
 						className="min-w-0 flex-1 bg-transparent text-omp-md text-(--omp-text) placeholder:text-(--omp-dim) focus:outline-none"
-						onChange={event => setQuery(event.target.value)}
+						onChange={event => {
+							setQuery(event.target.value);
+							resetHighlight();
+						}}
 						onKeyDown={onKeyDown}
 						placeholder={t("sessionPicker.placeholder")}
 						ref={inputRef}
@@ -252,7 +281,10 @@ export function SessionPickerDialog() {
 					<button
 						aria-label={sortMode === "recent" ? t("sessionPicker.sortAlpha") : t("sessionPicker.sortRecent")}
 						className={toggleButton}
-						onClick={() => setSortMode(mode => (mode === "recent" ? "alpha" : "recent"))}
+						onClick={() => {
+							setSortMode(mode => (mode === "recent" ? "alpha" : "recent"));
+							resetHighlight();
+						}}
 						title={sortMode === "recent" ? t("sessionPicker.sortAlpha") : t("sessionPicker.sortRecent")}
 						type="button"
 					>
@@ -271,7 +303,8 @@ export function SessionPickerDialog() {
 					<Kbd>{formatKeybinding("Esc")}</Kbd>
 				</div>
 				<div
-					className="min-h-0 flex-1 overflow-y-auto p-1.5"
+					aria-label={showOptions ? t("sessionPicker.searchLabel") : undefined}
+					className="omp-command-list min-h-0 flex-1 overflow-y-auto px-1.5 [overflow-anchor:none]"
 					id={listboxId}
 					ref={listRef}
 					role={showOptions ? "listbox" : undefined}
@@ -304,55 +337,68 @@ export function SessionPickerDialog() {
 								: t("sessionPicker.noMatch", { query })}
 						</div>
 					) : (
-						filtered.map((session, index) => {
-							const isCurrent = session.id === sessionId;
-							const isActive = index === activeIndex;
-							const title = session.title ?? session.firstMessage ?? t("sessionPicker.untitled");
-							return (
-								<button
-									aria-selected={isCurrent}
-									className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors ${
-										isActive ? "bg-(--omp-selected-bg)" : "hover:bg-(--omp-bg-tertiary)"
-									}`}
-									data-option-index={index}
-									disabled={switching !== null}
-									id={`${listboxId}-option-${index}`}
-									key={session.path}
-									onClick={() => void select(session)}
-									onMouseEnter={() => setActiveIndex(index)}
-									role="option"
-									type="button"
-								>
-									<History className="shrink-0 text-(--omp-dim)" size={13} />
-									{session.kind === "chat" && (
-										<MessageCircle
-											className="shrink-0 text-(--omp-muted)"
-											size={12}
-											aria-label={t("tabs.kind.chat")}
-										/>
-									)}
-									<span className="min-w-0 flex-1">
-										<span
-											className={`block truncate text-omp-xs ${isCurrent ? "font-semibold text-(--omp-accent)" : "font-medium text-(--omp-text)"}`}
-										>
-											{title}
+						<div className="relative" role="presentation" style={{ height: virtualizer.getTotalSize() }}>
+							{items.map(item => {
+								const index = item.index;
+								const session = filtered[index];
+								const isCurrent = session.id === sessionId;
+								const isActive = index === activeIndex;
+								const title = session.title ?? session.firstMessage ?? t("sessionPicker.untitled");
+								return (
+									<button
+										aria-posinset={index + 1}
+										aria-selected={isCurrent}
+										aria-setsize={filtered.length}
+										className={`absolute inset-x-0 flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors ${
+											isActive ? "bg-(--omp-selected-bg)" : "hover:bg-(--omp-bg-tertiary)"
+										}`}
+										data-index={index}
+										disabled={switching !== null}
+										id={optionId(index)}
+										key={item.key}
+										onClick={() => {
+											setActiveIndex(index);
+											inputRef.current?.focus({ preventScroll: true });
+											void select(session);
+										}}
+										onMouseMove={() => setActiveIndex(index)}
+										ref={virtualizer.measureElement}
+										role="option"
+										style={{ top: item.start }}
+										tabIndex={-1}
+										type="button"
+									>
+										<History className="shrink-0 text-(--omp-dim)" size={13} />
+										{session.kind === "chat" && (
+											<MessageCircle
+												className="shrink-0 text-(--omp-muted)"
+												size={12}
+												aria-label={t("tabs.kind.chat")}
+											/>
+										)}
+										<span className="min-w-0 flex-1">
+											<span
+												className={`block truncate text-omp-xs ${isCurrent ? "font-semibold text-(--omp-accent)" : "font-medium text-(--omp-text)"}`}
+											>
+												{title}
+											</span>
+											<span className="block truncate text-omp-xs text-(--omp-muted)">
+												{effectiveShowPath && session.cwd ? session.cwd : basename(session.cwd)} -{" "}
+												{t("sessionPicker.messageCount", { count: session.messageCount })} -{" "}
+												{formatTimeAgo(session.modified)}
+											</span>
 										</span>
-										<span className="block truncate text-omp-xs text-(--omp-muted)">
-											{effectiveShowPath && session.cwd ? session.cwd : basename(session.cwd)} -{" "}
-											{t("sessionPicker.messageCount", { count: session.messageCount })} -{" "}
-											{formatTimeAgo(session.modified)}
-										</span>
-									</span>
-									{contentOnly.has(session.path) && (
-										<Badge className="shrink-0" variant="info">
-											{t("sessionPicker.contentMatch")}
-										</Badge>
-									)}
-									{switching === session.path && <Spinner size="sm" />}
-									{isCurrent && <Check className="shrink-0 text-(--omp-accent)" size={13} />}
-								</button>
-							);
-						})
+										{index >= ranked.length && (
+											<Badge className="shrink-0" variant="info">
+												{t("sessionPicker.contentMatch")}
+											</Badge>
+										)}
+										{switching === session.path && <Spinner size="sm" />}
+										{isCurrent && <Check className="shrink-0 text-(--omp-accent)" size={13} />}
+									</button>
+								);
+							})}
+						</div>
 					)}
 				</div>
 			</div>

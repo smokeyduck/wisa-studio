@@ -111,9 +111,18 @@ test("New session stays responsive with hundreds of projects and can open the la
 			.poll(() => page.evaluate(() => window.omp.rpc.getState()))
 			.toMatchObject({ success: true, data: { cwd: last } });
 	} finally {
-		const closed = once(app.process(), "exit");
-		await app.evaluate(({ app }) => app.exit(0));
-		await closed;
+		const child = app.process();
+		if (child.exitCode === null && child.signalCode === null) {
+			const closed = once(child, "exit");
+			// Windows can finish the IPC before the isolated Electron process exits.
+			const forceExit = setTimeout(() => child.kill(), 3_000);
+			try {
+				await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
+				await closed;
+			} finally {
+				clearTimeout(forceExit);
+			}
+		}
 		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });

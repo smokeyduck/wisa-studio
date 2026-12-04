@@ -1,15 +1,8 @@
 import { ClipboardList, Diff, FolderTree, LayoutDashboard, MessageCircleQuestion, SquareTerminal } from "lucide-react";
-import {
-	memo,
-	type PointerEvent as ReactPointerEvent,
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActiveTabRouteReady } from "../../hooks/use-active-tab-route";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
+import { usePointerResize } from "../../hooks/use-pointer-resize";
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -115,7 +108,6 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 	const { mounted, closing } = useOverlayPresence(open, panelRef, "drawer");
 	const [paneWidth, setPaneWidth] = useState(0);
 	const [width, setWidth] = useState<number | "full" | null>(null);
-	const dragging = useRef(false);
 	const minWidth = Math.min(MIN_WIDTH, paneWidth);
 	const defaultWidth = Math.min(520, Math.max(380, paneWidth * 0.42));
 	const requestedWidth = width === "full" ? paneWidth : (width ?? Math.max(MIN_WIDTH, Math.round(defaultWidth)));
@@ -186,23 +178,15 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 		return () => document.removeEventListener("click", dismissOutside, true);
 	}, [open, visiblePanelTab, closePanel]);
 
-	const startDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-		dragging.current = true;
-		e.currentTarget.setPointerCapture(e.pointerId);
-	}, []);
-
-	const onDrag = useCallback(
-		(e: ReactPointerEvent<HTMLDivElement>) => {
+	const resize = usePointerResize(
+		"clientX",
+		clientX => {
 			const bounds = panelRef.current?.parentElement?.getBoundingClientRect();
-			if (!open || !dragging.current || !bounds) return;
-			setWidth(e.clientX <= bounds.left ? "full" : Math.max(minWidth, Math.round(bounds.right - e.clientX)));
+			if (bounds) setWidth(clientX <= bounds.left ? "full" : Math.max(minWidth, Math.round(bounds.right - clientX)));
 		},
-		[minWidth, open],
+		undefined,
+		open,
 	);
-
-	const endDrag = useCallback(() => {
-		dragging.current = false;
-	}, []);
 
 	if (!mounted) return null;
 
@@ -268,10 +252,7 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 				aria-valuemax={maxWidth}
 				aria-valuenow={Math.round(panelWidth)}
 				tabIndex={0}
-				onPointerDown={startDrag}
-				onPointerMove={onDrag}
-				onPointerUp={endDrag}
-				onLostPointerCapture={endDrag}
+				{...resize}
 				onKeyDown={event => {
 					if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
 					event.preventDefault();

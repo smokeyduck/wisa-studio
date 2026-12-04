@@ -6,11 +6,16 @@ export const HISTORY_LOAD_THRESHOLD_PX = 160;
 export const HISTORY_HEADER_PX = 40;
 
 /** Prefer a nearby turn boundary without scanning an arbitrarily long tool run. */
-export function historyWindowStart(messages: readonly AgentMessage[], before = messages.length): number {
-	const start = Math.max(0, Math.min(before, messages.length) - HISTORY_PAGE_MESSAGES);
+export function historyWindowStart(
+	messages: readonly AgentMessage[],
+	before?: number,
+	liveMessages?: readonly AgentMessage[],
+): number {
+	const length = messages.length + (liveMessages?.length ?? 0);
+	const start = Math.max(0, Math.min(before ?? length, length) - HISTORY_PAGE_MESSAGES);
 	const floor = Math.max(0, start - HISTORY_PAGE_MESSAGES + 1);
 	for (let index = start; index >= floor; index--) {
-		const message = messages[index];
+		const message = index < messages.length ? messages[index] : liveMessages?.[index - messages.length];
 		if (message?.role === "user" && !message.steering) return index;
 	}
 	return start;

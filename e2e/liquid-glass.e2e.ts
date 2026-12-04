@@ -162,6 +162,9 @@ async function withGlassWorkspace(
 async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 	await page.mouse.move(10, 10);
 	const sidebar = page.locator(".omp-session-sidebar");
+	// The fixture can settle into Work on startup; the surfaces below belong to Code.
+	const codeLane = sidebar.getByRole("button", { name: "Code", exact: true });
+	if ((await codeLane.getAttribute("aria-pressed")) !== "true") await codeLane.click();
 	const workspaceRow = sidebar.locator(".omp-sidebar-workspace-row").filter({ hasText: "glass-project" });
 	const sessionRow = sidebar.locator(".omp-sidebar-session-row").filter({ hasText: "Glass sidebar session" });
 	const projectsHeader = sidebar.locator(".omp-sidebar-projects-header");
@@ -673,6 +676,10 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(worktreeDialog).toHaveCount(0);
 			await page.keyboard.press("ControlOrMeta+t");
 			await expect(strip.getByRole("tab")).toHaveCount(2);
+			// Startup legitimately adds a status light; measure hover once both tabs are idle.
+			for (const tab of await strip.getByRole("tab").all()) {
+				await expect(tab.getByRole("img", { name: "Ready", exact: true })).toHaveCount(1);
+			}
 			const closeOf = (tab: Locator) => tab.getByRole("button", { name: "Close tab", exact: true });
 			const tabBounds = () =>
 				strip.getByRole("tab").evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().toJSON()));

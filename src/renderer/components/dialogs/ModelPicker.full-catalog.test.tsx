@@ -250,7 +250,7 @@ function keyDown(key: string): Event {
 
 /** Moves the active row to `key` with Home + ArrowDown, then presses Enter. */
 async function pickWithKeyboard(key: string): Promise<void> {
-	const index = Number(rowFor(key).getAttribute("data-option-index"));
+	const index = Array.from(panel().querySelectorAll("[role='option']")).indexOf(rowFor(key));
 	const input = searchField();
 	await act(async () => {
 		input.dispatchEvent(keyDown("Home"));

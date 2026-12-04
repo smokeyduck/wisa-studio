@@ -3,7 +3,7 @@
  * (partial tool executions, live subagents) must not crash the renderer.
  */
 import { parseHTML } from "linkedom";
-import { act, type ReactElement, useState } from "react";
+import { act, Profiler, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentMessage, SubagentSnapshot } from "../../../shared/rpc-types";
@@ -11,6 +11,7 @@ import { I18nProvider } from "../../lib/i18n";
 import { useMessagesStore } from "../../stores/messages";
 import { useSubagentsStore } from "../../stores/subagents";
 import { useToolsStore } from "../../stores/tools";
+import { useUiStore } from "../../stores/ui";
 import { SubagentHistoryCard, SubagentHistoryDialog } from "../chat/dock/AgentsDockCard";
 import { DiffPanel } from "./DiffPanel";
 
@@ -68,6 +69,7 @@ afterEach(async () => {
 	useToolsStore.getState().reset();
 	useSubagentsStore.getState().reset();
 	useMessagesStore.getState().reset();
+	useUiStore.getState().setDiffScope("current");
 	getSubagentMessages.mockClear();
 	getSubagentMessages.mockResolvedValue({
 		type: "response",
@@ -126,7 +128,7 @@ describe("panels under running state", () => {
 		expect(document.body.textContent).toBeTruthy();
 	});
 
-	it("DiffPanel mounts with a completed edit carrying a details diff", async () => {
+	it("DiffPanel refreshes session edits on settlement, not tool output or Repository updates", async () => {
 		useToolsStore.setState({
 			activeTools: new Map([
 				[
@@ -148,7 +150,12 @@ describe("panels under running state", () => {
 				],
 			]) as never,
 		});
-		await mount(<DiffPanel />);
+		const onRender = vi.fn();
+		await mount(
+			<Profiler id="diff" onRender={onRender}>
+				<DiffPanel />
+			</Profiler>,
+		);
 		await act(async () => {
 			const scope = document.querySelector('button[aria-label="Choose which changes to show"]');
 			if (!scope) throw new Error("change scope picker missing");
@@ -165,6 +172,49 @@ describe("panels under running state", () => {
 		const card = document.querySelector('[aria-expanded="true"]');
 		expect(card?.getAttribute("title") ?? card?.textContent).toContain("a.ts");
 		expect(document.body.textContent).toContain("+1");
+		expect(document.body.textContent).toContain("−1");
+
+		const { applyEvents } = useToolsStore.getState();
+		const start = (toolCallId: string, toolName: string, args: Record<string, unknown>) =>
+			applyEvents([{ type: "tool_execution_start", toolCallId, toolName, args }]);
+		const finish = (toolCallId: string, toolName: string, result: unknown, isError = false) =>
+			applyEvents([{ type: "tool_execution_end", toolCallId, toolName, result, isError }]);
+		onRender.mockClear();
+		await act(async () => {
+			start("cmd", "bash", { command: "ls" });
+			applyEvents([
+				{
+					type: "tool_execution_update",
+					toolCallId: "cmd",
+					toolName: "bash",
+					args: { command: "ls" },
+					partialResult: { content: [] },
+				},
+			]);
+			start("patch", "edit", { path: "src/fail.ts" });
+			finish("cmd", "bash", { content: [{ type: "text", text: "listed" }] });
+		});
+		expect(onRender).not.toHaveBeenCalled();
+		await act(async () => {
+			finish("patch", "edit", { content: [{ type: "text", text: "permission denied" }] }, true);
+		});
+		expect(document.body.textContent).toContain("fail.ts");
+		expect(document.body.textContent).toContain("permission denied");
+
+		await act(async () => useUiStore.getState().setDiffScope("repository"));
+		await flush();
+		onRender.mockClear();
+		await act(async () => {
+			start("write", "write", { path: "src/new.ts", content: "new contents" });
+			finish("write", "write", { content: [] });
+		});
+		expect(onRender).not.toHaveBeenCalled();
+		expect(document.body.textContent).not.toContain("new.ts");
+		await act(async () => useUiStore.getState().setDiffScope("current"));
+		expect(document.body.textContent).toContain("new.ts");
+		await act(async () => useToolsStore.getState().reset());
+		expect(document.body.textContent).not.toContain("new.ts");
+		expect(document.body.textContent).not.toContain("fail.ts");
 	});
 
 	it("opens a transcript dialog for a running subagent without rendering its assignment", async () => {

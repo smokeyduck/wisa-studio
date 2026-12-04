@@ -26,16 +26,17 @@ import {
 	Rows3,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DiffView, parseDiff } from "../../lib/diff";
+import { DiffView } from "../../lib/diff";
 import { cx, formatClock, formatTimeAgo, resultDetails, resultText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { PREVIEW_TEXT_CHARS } from "../../lib/preview";
-import { type ToolEntry, useToolsStore } from "../../stores/tools";
+import { type ToolEntry, type ToolsStore, useToolsStore } from "../../stores/tools";
 import { type DiffScope, useUiStore } from "../../stores/ui";
 import { ContextMenu, type ContextMenuAnchor } from "../common/ContextMenu";
 import { Glide } from "../common/Glide";
 import { RepositoryChanges } from "./RepositoryChanges";
 import {
+	countDiffLines,
 	DiffBody,
 	DiffFileCard,
 	DiffStat,
@@ -60,6 +61,65 @@ export interface DiffCandidate {
 	isVirtual: boolean;
 }
 
+const EMPTY_EDITS: ReadonlyMap<string, ToolEntry> = new Map();
+const EMPTY_CANDIDATES: DiffCandidate[] = [];
+const NO_DIFF_COUNTS = { adds: 0, removes: 0 };
+
+function isSettledEdit(entry: ToolEntry): boolean {
+	return (entry.status === "done" || entry.status === "error") && DIFF_TOOLS.has(entry.toolName);
+}
+
+function sameEdit(previous: ToolEntry, entry: ToolEntry): boolean {
+	return (
+		previous === entry ||
+		(previous.toolName === entry.toolName &&
+			previous.args === entry.args &&
+			previous.result === entry.result &&
+			previous.isError === entry.isError &&
+			(previous.endTime ?? previous.startTime) === (entry.endTime ?? entry.startTime))
+	);
+}
+
+// Unrelated tool updates copy the store's map, but leave the ordered edit projection intact.
+function createSettledEditSelector() {
+	let lastTools: ToolsStore["activeTools"] | undefined;
+	let edits = EMPTY_EDITS;
+	return ({ activeTools }: ToolsStore): ReadonlyMap<string, ToolEntry> => {
+		if (activeTools !== lastTools) {
+			lastTools = activeTools;
+			const previous = edits.entries();
+			let changed = false;
+			for (const [id, entry] of activeTools) {
+				if (!isSettledEdit(entry)) continue;
+				const last = previous.next().value;
+				if (!last || last[0] !== id || !sameEdit(last[1], entry)) {
+					changed = true;
+					break;
+				}
+			}
+			if (changed || !previous.next().done) {
+				const next = new Map<string, ToolEntry>();
+				for (const [id, entry] of activeTools) {
+					if (isSettledEdit(entry)) next.set(id, entry);
+				}
+				edits = next.size ? next : EMPTY_EDITS;
+			}
+		}
+		return edits;
+	};
+}
+
+// Diff Panel and the turn summary can share counts without retaining old tool results.
+const countsByFileResult = new WeakMap<object, { diff: string; adds: number; removes: number }>();
+
+function getDiffCounts(fileResult: object, diff: string) {
+	const cached = countsByFileResult.get(fileResult);
+	if (cached?.diff === diff) return cached;
+	const counts = { diff, ...countDiffLines(diff) };
+	countsByFileResult.set(fileResult, counts);
+	return counts;
+}
+
 function asString(value: unknown): string | null {
 	return typeof value === "string" && value.length > 0 ? value : null;
 }
@@ -81,7 +141,7 @@ function deriveFile(args: Record<string, unknown>, diff: string, details: Record
 export function buildEditCandidates(activeTools: ReadonlyMap<string, ToolEntry>): DiffCandidate[] {
 	const out: DiffCandidate[] = [];
 	for (const [id, entry] of activeTools) {
-		if (!DIFF_TOOLS.has(entry.toolName) || (entry.status !== "done" && entry.status !== "error")) continue;
+		if (!isSettledEdit(entry)) continue;
 		const details = resultDetails(entry.result);
 		const files = Array.isArray(details?.perFileResults) ? details.perFileResults : [details ?? {}];
 		for (const [index, raw] of files.entries()) {
@@ -96,15 +156,15 @@ export function buildEditCandidates(activeTools: ReadonlyMap<string, ToolEntry>)
 				: (actualDiff ?? (entry.toolName === "write" ? asString(entry.args.content) : null));
 			if (diff === null) continue;
 			const file = asString(fileResult.path) ?? deriveFile(entry.args, diff, details);
-			const rows = isContent ? [] : parseDiff(diff);
+			const { adds, removes } = isContent ? NO_DIFF_COUNTS : getDiffCounts(fileResult, diff);
 			out.push({
 				id: `${id}:${index}`,
 				toolName: entry.toolName,
 				file,
 				diff,
 				timestamp: entry.endTime ?? entry.startTime,
-				adds: rows.filter(row => row.type === "add").length,
-				removes: rows.filter(row => row.type === "remove").length,
+				adds,
+				removes,
 				isError,
 				isContent,
 				isVirtual: /^[a-z][a-z0-9+.-]*:\/\//i.test(file) && !file.startsWith("file://"),
@@ -501,15 +561,20 @@ const MODES: { id: DiffScope; icon: LucideIcon }[] = [
 
 export function DiffPanel() {
 	const t = useT();
-	const activeTools = useToolsStore(state => state.activeTools);
 	const [split, setSplit] = useState(false);
 	// Store-owned so the transcript's "Review" link can open a specific scope.
 	const mode = useUiStore(state => state.diffScope);
 	const setMode = useUiStore(state => state.setDiffScope);
+	const showToolEdits = mode !== "repository";
+	const selectEdits = useMemo(() => (showToolEdits ? createSettledEditSelector() : () => EMPTY_EDITS), [showToolEdits]);
+	const edits = useToolsStore(selectEdits);
 	const [scopeMenu, setScopeMenu] = useState<ContextMenuAnchor | null>(null);
-	const allCandidates = useMemo(() => buildEditCandidates(activeTools), [activeTools]);
+	const allCandidates = useMemo(() => (edits.size ? buildEditCandidates(edits) : EMPTY_CANDIDATES), [edits]);
 	const candidates = useMemo(
-		() => allCandidates.filter(entry => (mode === "artifacts" ? entry.isVirtual : !entry.isVirtual)),
+		() =>
+			allCandidates.length
+				? allCandidates.filter(entry => (mode === "artifacts" ? entry.isVirtual : !entry.isVirtual))
+				: allCandidates,
 		[allCandidates, mode],
 	);
 	const current = MODES.find(entry => entry.id === mode) ?? MODES[0]!;
