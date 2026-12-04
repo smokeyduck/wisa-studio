@@ -3538,7 +3538,7 @@ export const ko: Record<string, string> = {
 	"hotkeys.row.prCenter": "PR 센터",
 	"hotkeys.row.settings": "설정",
 	"hotkeys.row.sidebar": "사이드바 표시 전환",
-	"hotkeys.row.panel": "작업 공간 패널 표시 전환",
+	"hotkeys.row.panel": "오른쪽 사이드바 표시",
 	"hotkeys.row.expandTools": "모든 도구 카드 펼치기 / 접기",
 	"hotkeys.row.hotkeys": "이 단축키 패널",
 	"hotkeys.row.modelPicker": "모델 선택기",

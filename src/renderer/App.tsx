@@ -677,7 +677,7 @@ export function App() {
 					ui.toggleSidebar();
 					return;
 				case "panel.toggle":
-					ui.togglePanel();
+					ui.openPanel();
 					return;
 				case "hotkeys":
 					// ⌘/ or ⌃/ — keyboard shortcuts panel (/hotkeys parity).
@@ -702,24 +702,16 @@ export function App() {
 				ui.branchPickerOpen ||
 				ui.hotkeysOpen;
 			if (event.key === "Escape") {
-				// Don't abort when an overlay/dropdown already consumed this Escape to
-				// dismiss itself (its handler ran first + preventDefault).
+				// Escape inside the inspector must neither close it nor stop the agent.
+				// Other overlays can consume Escape before the global abort shortcut.
 				if (
 					acceptsActiveTabEvents() &&
 					!event.defaultPrevented &&
+					!(event.target instanceof Element && event.target.closest(".omp-inspector")) &&
 					!overlayOpen &&
 					!document.querySelector('[role="dialog"]')
 				) {
-					if (
-						ui.panelVisible &&
-						ui.panelOwnerTabId === useTabsStore.getState().activeTabId &&
-						!useSessionStore.getState().isStreaming
-					) {
-						event.preventDefault();
-						ui.closePanel();
-					} else {
-						void abortActiveTurn();
-					}
+					void abortActiveTurn();
 				}
 				return;
 			}
@@ -758,7 +750,7 @@ export function App() {
 				return;
 			}
 			if (action === "toggle-panel") {
-				ui.togglePanel();
+				ui.openPanel();
 				return;
 			}
 			if (action === "toggle-language") {

@@ -175,12 +175,15 @@ Default bindings below; use **Settings → Keyboard shortcuts** to inspect, chan
 | `⇧⌘F` | Search conversations |
 | `⌘F` | Find within the conversation |
 | `⌘,` | Settings |
-| `⌘B` / `⌘J` | Toggle left / right sidebar |
+| `⌘B` | Toggle the left sidebar |
+| `⌘J` | Show the right sidebar |
 | `⌘1`–`⌘9` | Select a tab (`⌘9` selects the last) |
 | `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
 | `⌘/` | Shortcut reference |
 
 `Esc` is context-dependent: it can dismiss a focused dialog or control rather than abort the active turn.
+
+Close the right sidebar with the **×** in its header. Clicking back into the conversation leaves it open.
 
 ## FAQ and troubleshooting
 

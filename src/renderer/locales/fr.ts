@@ -3664,7 +3664,7 @@ export const fr: Record<string, string> = {
 	"hotkeys.row.prCenter": "Centre des demandes de fusion",
 	"hotkeys.row.settings": "Paramètres",
 	"hotkeys.row.sidebar": "Afficher / masquer la barre latérale",
-	"hotkeys.row.panel": "Afficher / masquer le panneau de l’espace de travail",
+	"hotkeys.row.panel": "Afficher la barre latérale droite",
 	"hotkeys.row.expandTools": "Développer / réduire toutes les fiches d’outil",
 	"hotkeys.row.hotkeys": "Ce panneau de raccourcis",
 	"hotkeys.row.modelPicker": "Sélecteur de modèle",

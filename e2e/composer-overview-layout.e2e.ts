@@ -78,7 +78,7 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		).toBeInViewport();
 		await expect.poll(() => overview.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 		await page.screenshot({ path: "test-results/overview-short.png", animations: "disabled" });
-		await page.getByRole("button", { name: vi["titlebar.togglePanel"], exact: true }).click();
+		await inspector.locator("header").getByRole("button", { name: vi["common.close"], exact: true }).click();
 
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(600, 700));
 		const composer = page.locator(".omp-composer-box textarea");

@@ -80,7 +80,7 @@ it("opens only the focused project's plan on transitions and honors close throug
 		};
 		await act(async () => tools.setState({ activeTools: new Map([["write", write]]) }));
 		expect(useUiStore.getState().panelVisible).toBe(true);
-		await act(async () => useUiStore.getState().togglePanel());
+		await act(async () => useUiStore.getState().closePanel());
 		await act(async () =>
 			tools.setState({
 				activeTools: new Map([["write", { ...write, streamingArgs: `${write.streamingArgs} continues` }]]),

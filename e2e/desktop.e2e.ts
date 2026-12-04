@@ -391,32 +391,40 @@ test("voice and side question require an explicit start", async () => {
 	await page.keyboard.press("Escape");
 });
 
-test("clicking outside Terminal closes it without stealing focus or reopening on the toggle", async () => {
-	const toggle = page.getByRole("button", { name: en["titlebar.togglePanel"], exact: true });
+test("the right sidebar stays open until its close button is activated", async () => {
+	const open = page.getByRole("button", { name: en["titlebar.togglePanel"], exact: true });
 	const inspector = page.locator(".omp-inspector");
-	const tab = (key: "terminal" | "diff") =>
-		inspector.getByRole("button", { name: en[`panel.tabs.${key}`], exact: true });
+	const close = inspector.locator("header").getByRole("button", { name: en["common.close"], exact: true });
+	const terminal = inspector.getByRole("button", { name: en["panel.tabs.terminal"], exact: true });
 	const composer = page.locator(".omp-composer-box textarea");
-	await toggle.click();
+	const jobs = page.locator("[data-workspace-page]").getByRole("region");
+	await open.click();
 	try {
-		await tab("terminal").click();
+		await terminal.click();
 		await expect(inspector.getByText(en["terminal.emptyTitle"], { exact: true })).toBeVisible();
-		await expect(toggle).toHaveAttribute("aria-pressed", "true");
-		await composer.click();
-		await expect(inspector).toHaveCount(0);
+		await composer.click({ position: { x: 8, y: 8 } });
 		await expect(composer).toBeFocused();
-
-		await toggle.click();
-		await expect(tab("terminal")).toHaveAttribute("aria-pressed", "true");
-		await toggle.click();
+		await expect(terminal).toHaveAttribute("aria-pressed", "true");
+		await open.click();
+		await expect(open).toHaveAttribute("aria-expanded", "true");
+		await page.keyboard.press("ControlOrMeta+j");
+		await expect(open).toHaveAttribute("aria-expanded", "true");
+		await terminal.press("Escape");
+		await expect(terminal).toHaveAttribute("aria-pressed", "true");
+		await command("/jobs");
+		await expect(jobs).toBeVisible();
+		await page.keyboard.press("ControlOrMeta+j");
+		await expect(jobs).toHaveCount(0);
+		await expect(terminal).toHaveAttribute("aria-pressed", "true");
+		await close.click();
 		await expect(inspector).toHaveCount(0);
-
-		await toggle.click();
-		await tab("diff").click();
-		await composer.click();
-		await expect(tab("diff")).toHaveAttribute("aria-pressed", "true");
+		await page.keyboard.press("ControlOrMeta+j");
+		await expect(terminal).toHaveAttribute("aria-pressed", "true");
+		await close.press("Enter");
+		await expect(inspector).toHaveCount(0);
 	} finally {
-		if ((await toggle.getAttribute("aria-pressed")) === "true") await toggle.click();
+		if (await jobs.isVisible()) await page.keyboard.press("Escape");
+		if ((await open.getAttribute("aria-expanded")) === "true") await close.click();
 	}
 });
 
@@ -466,7 +474,7 @@ test("side questions show read-only tool progress and keep actions with the answ
 		await expect(send).toHaveCount(0);
 		expect((await recorded("btw_inject")).slice(sentBefore)).toMatchObject([{ recordId: "btw-1" }]);
 	} finally {
-		await page.getByRole("button", title("titlebar.togglePanel")).click();
+		await inspector.locator("header").getByRole("button", title("common.close")).click();
 	}
 });
 

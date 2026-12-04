@@ -128,8 +128,7 @@ function SessionPane({
 	const openReview = async () => {
 		if (!active) await switchTab(tabId);
 		if (useTabsStore.getState().activeTabId !== tabId) return;
-		const ui = useUiStore.getState();
-		if (active || !ui.panelVisible || ui.panelOwnerTabId !== tabId) ui.togglePanel();
+		useUiStore.getState().openPanel();
 	};
 	// The pane's ✕ takes this session out of the split: the other pane stays.
 	const otherPane = useTabsStore(state =>
@@ -179,9 +178,8 @@ function SessionPane({
 						</span>
 						<button
 							aria-label={t("titlebar.togglePanel")}
-							aria-pressed={active && panelVisible}
-							className="omp-pressable flex size-7 shrink-0 items-center justify-center rounded-md text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:bg-(--omp-accent-dim)"
-							data-inspector-trigger
+							aria-expanded={active && panelVisible}
+							className="omp-pressable flex size-7 shrink-0 items-center justify-center rounded-md text-(--omp-text) hover:bg-(--omp-selected-bg) aria-expanded:bg-(--omp-accent-dim)"
 							data-pane-review
 							onClick={() => void openReview()}
 							title={t("titlebar.togglePanel")}

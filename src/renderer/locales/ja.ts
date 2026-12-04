@@ -3576,7 +3576,7 @@ export const ja: Record<string, string> = {
 	"hotkeys.row.prCenter": "PRセンター",
 	"hotkeys.row.settings": "設定",
 	"hotkeys.row.sidebar": "サイドバーを切り替え",
-	"hotkeys.row.panel": "ワークスペースパネルを切り替え",
+	"hotkeys.row.panel": "右サイドバーを表示",
 	"hotkeys.row.expandTools": "すべてのツールカードを展開 / 折りたたみ",
 	"hotkeys.row.hotkeys": "このショートカットパネル",
 	"hotkeys.row.modelPicker": "モデル選択",

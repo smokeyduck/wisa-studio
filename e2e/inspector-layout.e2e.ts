@@ -62,7 +62,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			"true",
 		);
 		await expect(initialInspector.locator('[data-tree-id="file:inspector-project.txt"]')).toBeVisible();
-		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		await initialInspector.locator("header").getByRole("button", { name: en["common.close"], exact: true }).click();
 		await page.evaluate(async () => {
 			await window.omp.prefs.set("defaultPanelTab", "diff");
 			await window.omp.prefs.set("lastPanelTab", null);
@@ -73,7 +73,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			"aria-pressed",
 			"true",
 		);
-		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		await initialInspector.locator("header").getByRole("button", { name: en["common.close"], exact: true }).click();
 		await page.evaluate(async () => {
 			await window.omp.prefs.set("defaultPanelTab", "files");
 			await window.omp.prefs.set("lastPanelTab", null);
@@ -189,8 +189,18 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect(inspector).toHaveAttribute("data-layout", "overlay");
 		await expect(inspector).toHaveCSS("backdrop-filter", "none");
 		await expect(inspector).toHaveCSS("background-color", /^rgb\(\d+, \d+, \d+\)$/);
+		const narrowComposer = conversation.locator(".omp-composer-box textarea");
+		await narrowComposer.click({ position: { x: 8, y: 8 } });
+		await expect(narrowComposer).toBeFocused();
+		await expect(inspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
 		await expectTodoBounds();
 		await page.screenshot({ path: "test-results/inspector-narrow.png", animations: "disabled" });
+		await inspector.locator("header").getByRole("button", { name: en["common.close"], exact: true }).click();
+		await expect(inspector).toHaveCount(0);
+		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
 		await mainWindow.evaluate(window => window.setContentSize(1280, 900));
 		await expect
 			.poll(async () => {
@@ -198,8 +208,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 				return bounds.chatRight <= bounds.panelLeft + 1 && Math.abs(bounds.panelWidth - Number(savedWidth)) <= 1;
 			})
 			.toBe(true);
-		await expect(inspector.locator("header").getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
-		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		await inspector.locator("header").getByRole("button", { name: en["common.close"], exact: true }).click();
 		await expect.poll(() => conversation.evaluate(node => node.getBoundingClientRect().width)).toBe(closedWidth);
 		await page.locator(`[id="omp-tab-${firstTab}"]`).click({ button: "right" });
 		await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
@@ -240,6 +249,8 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			else node.setAttribute("data-platform", value);
 		}, platform);
 		await page.screenshot({ path: "test-results/inspector-split.png", animations: "disabled" });
+		await inspector.locator("header").getByRole("button", { name: en["common.close"], exact: true }).click();
+		await expect(inspector).toHaveCount(0);
 		await mainWindow.evaluate(window => window.setContentSize(1536, 1088));
 		await page.evaluate(() => document.documentElement.style.setProperty("--gui-font-size", "20px"));
 		const selectedPairTab = page.locator('[data-tab-pair] [role="tab"][aria-selected="true"]');

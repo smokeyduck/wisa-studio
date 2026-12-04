@@ -3698,7 +3698,7 @@ export const en: Record<string, string> = {
 	"hotkeys.row.prCenter": "PR Center",
 	"hotkeys.row.settings": "Settings",
 	"hotkeys.row.sidebar": "Toggle sidebar",
-	"hotkeys.row.panel": "Toggle workspace panel",
+	"hotkeys.row.panel": "Show right sidebar",
 	"hotkeys.row.expandTools": "Expand / collapse all tool cards",
 	"hotkeys.row.hotkeys": "This shortcuts panel",
 	"hotkeys.row.modelPicker": "Model picker",

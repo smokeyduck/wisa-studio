@@ -3664,7 +3664,7 @@ export const de: Record<string, string> = {
 	"hotkeys.row.prCenter": "PR-Zentrale",
 	"hotkeys.row.settings": "Einstellungen",
 	"hotkeys.row.sidebar": "Seitenleiste ein-/ausblenden",
-	"hotkeys.row.panel": "Arbeitsbereichsleiste ein-/ausblenden",
+	"hotkeys.row.panel": "Rechte Seitenleiste anzeigen",
 	"hotkeys.row.expandTools": "Alle Werkzeugkarten auf-/zuklappen",
 	"hotkeys.row.hotkeys": "Diese Tastenkürzelübersicht",
 	"hotkeys.row.modelPicker": "Modellauswahl",

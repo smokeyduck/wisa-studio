@@ -238,7 +238,7 @@ export interface UiStore {
 	/** Expand/collapse-all signal for tool cards (⌃O); `seq` bumps per toggle so cards re-sync their local state. */
 	toolsExpandAll: { expanded: boolean; seq: number };
 	toggleSidebar: () => void;
-	togglePanel: () => void;
+	openPanel: () => void;
 	closePanel: () => void;
 	toggleToolsExpandAll: () => void;
 	setPanelTab: (tab: PanelTab) => void;
@@ -472,23 +472,22 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	collapseLargePastes: true,
 	toggleSidebar: () => set({ sidebarVisible: !get().sidebarVisible }),
 	// Reopening retains the last selection; the Settings default is only a first-open fallback.
-	togglePanel: () => {
+	openPanel: () => {
 		const state = get();
 		const owner = useTabsStore.getState().activeTabId;
+		if (state.panelVisible && state.panelOwnerTabId === owner) {
+			if (activeWorkspacePage(state)) state.returnToConversation();
+			return;
+		}
 		const selected = state.lastPanelTab ?? state.defaultPanelTab;
-		const closing = (state.panelVisible && state.panelOwnerTabId === owner) || activeWorkspacePage(state);
-		if (!closing) rememberPanelTab(selected);
+		rememberPanelTab(selected);
 		set({
 			...workspacePagePatch(null),
 			panelSelectionVersion: state.panelSelectionVersion + 1,
-			...(closing
-				? { panelVisible: false, panelOwnerTabId: null }
-				: {
-						panelVisible: true,
-						panelOwnerTabId: owner,
-						panelTab: clampPanelTab(selected),
-						lastPanelTab: selected,
-					}),
+			panelVisible: true,
+			panelOwnerTabId: owner,
+			panelTab: clampPanelTab(selected),
+			lastPanelTab: selected,
 		});
 	},
 	closePanel: () =>

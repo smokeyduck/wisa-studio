@@ -3572,7 +3572,7 @@ export const ru: Record<string, string> = {
 	"hotkeys.row.prCenter": "Центр PR",
 	"hotkeys.row.settings": "Настройки",
 	"hotkeys.row.sidebar": "Показать или скрыть боковую панель",
-	"hotkeys.row.panel": "Показать или скрыть панель рабочей области",
+	"hotkeys.row.panel": "Показать правую боковую панель",
 	"hotkeys.row.expandTools": "Развернуть / свернуть все карточки инструментов",
 	"hotkeys.row.hotkeys": "Эта панель сочетаний клавиш",
 	"hotkeys.row.modelPicker": "Выбор модели",

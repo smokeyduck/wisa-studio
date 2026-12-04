@@ -1,12 +1,18 @@
-import { ClipboardList, Diff, FolderTree, LayoutDashboard, MessageCircleQuestion, SquareTerminal } from "lucide-react";
+import {
+	ClipboardList,
+	Diff,
+	FolderTree,
+	LayoutDashboard,
+	MessageCircleQuestion,
+	SquareTerminal,
+	X,
+} from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActiveTabRouteReady } from "../../hooks/use-active-tab-route";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import { usePointerResize } from "../../hooks/use-pointer-resize";
-import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import { isImeKeyEvent } from "../../lib/ime";
 import { usePlanApprovalStore } from "../../stores/plan-approval";
 import { useSessionStore } from "../../stores/session";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
@@ -155,29 +161,6 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 		return () => window.clearTimeout(timer);
 	}, [width]);
 
-	useEffect(() => {
-		// Other inspector views stay open for reference while working in the conversation.
-		if (!open || visiblePanelTab !== "terminal") return;
-		const dismissOutside = (event: MouseEvent) => {
-			const panel = panelRef.current;
-			const target = event.target;
-			if (
-				!panel ||
-				!(target instanceof Element) ||
-				panel.contains(target) ||
-				target.closest("[data-inspector-trigger]") ||
-				document.querySelector('[role="dialog"]') ||
-				isDevOverlayEvent(event)
-			) {
-				return;
-			}
-			// Wait for click rather than pointerdown so the dock cannot move the target mid-gesture.
-			closePanel();
-		};
-		document.addEventListener("click", dismissOutside, true);
-		return () => document.removeEventListener("click", dismissOutside, true);
-	}, [open, visiblePanelTab, closePanel]);
-
 	const resize = usePointerResize(
 		"clientX",
 		clientX => {
@@ -204,26 +187,12 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 				closing && "pointer-events-none",
 			)}
 			style={{ width: paneWidth > 0 ? panelWidth : "100%" }}
-			onKeyDown={event => {
-				if (
-					!open ||
-					event.key !== "Escape" ||
-					event.defaultPrevented ||
-					isImeKeyEvent(event) ||
-					!event.currentTarget.contains(event.target as Node) ||
-					document.querySelector('[role="dialog"]')
-				) {
-					return;
-				}
-				event.preventDefault();
-				closePanel();
-			}}
 		>
-			<header className="flex h-12 shrink-0 items-center border-b border-[var(--omp-border-muted)] px-3">
+			<header className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--omp-border-muted)] px-3">
 				<h2 className="sr-only">
 					{t("panel.title")} - {t("panel.subtitle")}
 				</h2>
-				<div className="omp-segmented w-full">
+				<div className="omp-segmented min-w-0 flex-1">
 					<Glide activeKey={visiblePanelTab} selector='[aria-pressed="true"]' variant="thumb" />
 					{visibleTabs.map(({ id, labelKey, icon }) => (
 						<InspectorTab
@@ -236,6 +205,15 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 						/>
 					))}
 				</div>
+				<button
+					type="button"
+					aria-label={t("common.close")}
+					title={t("common.close")}
+					onClick={closePanel}
+					className="omp-pressable flex size-8 shrink-0 items-center justify-center rounded-md text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
+				>
+					<X aria-hidden="true" size={16} />
+				</button>
 			</header>
 			<div className="min-h-0 flex-1 overflow-hidden">
 				{routeReady && (

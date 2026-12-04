@@ -364,7 +364,7 @@ export function TabBar({
 	const activeTabId = useTabsStore(s => s.activeTabId);
 	const panelVisible = useUiStore(s => s.panelVisible && s.panelOwnerTabId === activeTabId);
 	const mascotsVisible = useMascotStore(s => s.prefs.visible) && onOpenMascotOffice != null;
-	const togglePanel = useUiStore(s => s.togglePanel);
+	const openPanel = useUiStore(s => s.openPanel);
 	const panelLabel = t("titlebar.togglePanel");
 	const groups = useTabsStore(s => s.groups);
 	const split = useTabsStore(s => s.split);
@@ -751,11 +751,10 @@ export function TabBar({
 					<button
 						type="button"
 						aria-label={panelLabel}
-						aria-pressed={panelVisible}
-						data-inspector-trigger
-						onClick={togglePanel}
+						aria-expanded={panelVisible}
+						onClick={openPanel}
 						title={panelLabel}
-						className="omp-review-toggle no-drag omp-pressable mt-1 ml-auto flex size-9 shrink-0 items-center justify-center self-start rounded-md border border-(--omp-border) text-(--omp-text) hover:bg-(--omp-selected-bg) aria-pressed:border-(--omp-border-accent) aria-pressed:bg-(--omp-accent-dim)"
+						className="omp-review-toggle no-drag omp-pressable mt-1 ml-auto flex size-9 shrink-0 items-center justify-center self-start rounded-md border border-(--omp-border) text-(--omp-text) hover:bg-(--omp-selected-bg) aria-expanded:border-(--omp-border-accent) aria-expanded:bg-(--omp-accent-dim)"
 					>
 						<PanelRight aria-hidden="true" size={17} />
 					</button>

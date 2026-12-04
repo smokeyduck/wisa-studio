@@ -285,7 +285,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		await page.mouse.move(viewportWidth - 460, handleY, { steps: 10 });
 		await page.mouse.up();
 		await expect(rightPanel).toHaveCSS("width", "460px");
-		await page.getByRole("button", { name: "Close panel" }).click();
+		await rightPanel.locator("header").getByRole("button", { name: "Close", exact: true }).click();
 
 		// Deliver a deterministic reply through the regular renderer event route.
 		await once(imageServer.listen(0, "127.0.0.1"), "listening");

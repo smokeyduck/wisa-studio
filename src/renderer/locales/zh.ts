@@ -3580,7 +3580,7 @@ export const zh: Record<string, string> = {
 	"hotkeys.row.prCenter": "PR 中心",
 	"hotkeys.row.settings": "设置",
 	"hotkeys.row.sidebar": "切换侧栏",
-	"hotkeys.row.panel": "切换工作区面板",
+	"hotkeys.row.panel": "显示右侧边栏",
 	"hotkeys.row.expandTools": "展开 / 折叠所有工具卡片",
 	"hotkeys.row.hotkeys": "本快捷键面板",
 	"hotkeys.row.modelPicker": "模型选择器",

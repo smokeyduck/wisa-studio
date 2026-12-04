@@ -3585,7 +3585,7 @@ export const th: Record<string, string> = {
 	"hotkeys.row.prCenter": "PR Center",
 	"hotkeys.row.settings": "การตั้งค่า",
 	"hotkeys.row.sidebar": "เปิด/ปิดแถบด้านข้าง",
-	"hotkeys.row.panel": "เปิด/ปิดแผงพื้นที่ทำงาน",
+	"hotkeys.row.panel": "แสดงแถบด้านขวา",
 	"hotkeys.row.expandTools": "ขยาย / ยุบการ์ดเครื่องมือทั้งหมด",
 	"hotkeys.row.hotkeys": "แผงแป้นพิมพ์ลัดนี้",
 	"hotkeys.row.modelPicker": "ตัวเลือกโมเดล",

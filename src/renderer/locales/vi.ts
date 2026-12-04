@@ -3539,7 +3539,7 @@ export const vi: Record<string, string> = {
 	"hotkeys.row.prCenter": "PR Center",
 	"hotkeys.row.settings": "Cài đặt",
 	"hotkeys.row.sidebar": "Bật/tắt thanh bên",
-	"hotkeys.row.panel": "Bật/tắt bảng không gian làm việc",
+	"hotkeys.row.panel": "Hiện thanh bên phải",
 	"hotkeys.row.expandTools": "Mở rộng / thu gọn tất cả thẻ công cụ",
 	"hotkeys.row.hotkeys": "Bảng phím tắt này",
 	"hotkeys.row.modelPicker": "Bộ chọn mô hình",

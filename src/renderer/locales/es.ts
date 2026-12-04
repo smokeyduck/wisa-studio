@@ -3634,7 +3634,7 @@ export const es: Record<string, string> = {
 	"hotkeys.row.prCenter": "Centro de solicitudes de incorporación",
 	"hotkeys.row.settings": "Ajustes",
 	"hotkeys.row.sidebar": "Mostrar u ocultar la barra lateral",
-	"hotkeys.row.panel": "Mostrar / ocultar el panel del espacio de trabajo",
+	"hotkeys.row.panel": "Mostrar la barra lateral derecha",
 	"hotkeys.row.expandTools": "Expandir / contraer todas las tarjetas de herramientas",
 	"hotkeys.row.hotkeys": "Este panel de atajos",
 	"hotkeys.row.modelPicker": "Selector de modelos",

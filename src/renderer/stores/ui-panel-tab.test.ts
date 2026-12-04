@@ -68,13 +68,13 @@ describe("openChanges", () => {
 	});
 });
 
-describe("togglePanel", () => {
+describe("openPanel", () => {
 	// With no remembered selection, the saved default still governs first open.
 	it("preserves an explicit Changes default, clamps chat tabs, and closes without changing the tab", () => {
 		for (const kind of ["agent", "chat"] as const) {
 			seedActiveTab(kind);
 			useUiStore.setState({ panelTab: "files", lastPanelTab: null, panelVisible: false, defaultPanelTab: "diff" });
-			useUiStore.getState().togglePanel();
+			useUiStore.getState().openPanel();
 			// A chat tab cannot show Changes, so it opens the drawer on Files.
 			expect(useUiStore.getState()).toMatchObject({
 				panelVisible: true,
@@ -83,7 +83,7 @@ describe("togglePanel", () => {
 			});
 
 			useUiStore.setState({ panelTab: "files" });
-			useUiStore.getState().togglePanel();
+			useUiStore.getState().closePanel();
 			expect(useUiStore.getState()).toMatchObject({ panelVisible: false, panelOwnerTabId: null, panelTab: "files" });
 		}
 	});
@@ -93,7 +93,7 @@ describe("togglePanel", () => {
 		for (const kind of ["agent", "chat"] as const) {
 			seedActiveTab(kind);
 			useUiStore.setState({ panelTab: "overview", lastPanelTab: null, panelVisible: false });
-			useUiStore.getState().togglePanel();
+			useUiStore.getState().openPanel();
 			expect(useUiStore.getState()).toMatchObject({ panelVisible: true, panelOwnerTabId: "t0", panelTab: "files" });
 		}
 	});
@@ -105,23 +105,22 @@ describe("togglePanel", () => {
 			activeTabId: "t1",
 		}));
 		useUiStore.setState({ panelTab: "diff", lastPanelTab: "diff", panelVisible: true, panelOwnerTabId: "t0" });
-		useUiStore.getState().togglePanel();
+		useUiStore.getState().openPanel();
 		expect(useUiStore.getState()).toMatchObject({ panelVisible: true, panelOwnerTabId: "t1", panelTab: "diff" });
 	});
 
-	it("remembers the selected tab across both close paths and preserves it while clamped in chat", () => {
+	it("remembers the selected tab across close and reopen and preserves it while clamped in chat", () => {
 		seedActiveTab("agent");
 		useUiStore.getState().setPanelTab("terminal");
-		useUiStore.getState().togglePanel();
-		useUiStore.getState().togglePanel();
+		useUiStore.getState().openPanel();
 		expect(useUiStore.getState()).toMatchObject({ panelTab: "terminal", panelVisible: true });
 		useUiStore.getState().closePanel();
 		seedActiveTab("chat");
-		useUiStore.getState().togglePanel();
+		useUiStore.getState().openPanel();
 		expect(useUiStore.getState()).toMatchObject({ panelTab: "files", lastPanelTab: "terminal" });
 		useUiStore.getState().closePanel();
 		seedActiveTab("agent");
-		useUiStore.getState().togglePanel();
+		useUiStore.getState().openPanel();
 		expect(useUiStore.getState().panelTab).toBe("terminal");
 	});
 });
@@ -131,7 +130,7 @@ describe("inspector preference hydration", () => {
 		seedActiveTab("agent");
 		useUiStore.setState({ defaultPanelTab: "diff" });
 		useUiStore.getState().hydratePanelTab("overview", 0);
-		useUiStore.getState().togglePanel();
+		useUiStore.getState().openPanel();
 		expect(useUiStore.getState()).toMatchObject({
 			panelTab: "overview",
 			lastPanelTab: "overview",
@@ -160,7 +159,7 @@ describe("inspector preference hydration", () => {
 		expect(save).toHaveBeenCalledWith("lastPanelTab", "terminal");
 		useUiStore.setState({ lastPanelTab: null, panelTab: "files", panelVisible: false });
 		useUiStore.getState().hydratePanelTab(save.mock.calls[0][1], useUiStore.getState().panelSelectionVersion);
-		useUiStore.getState().togglePanel();
+		useUiStore.getState().openPanel();
 		expect(useUiStore.getState().panelTab).toBe("terminal");
 	});
 

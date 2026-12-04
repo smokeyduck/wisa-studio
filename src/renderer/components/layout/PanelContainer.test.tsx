@@ -209,7 +209,7 @@ describe("PanelContainer chat tab filter", () => {
 		).toContain("Workspace shell");
 	});
 
-	it("consumes Escape inside the inspector and clears its owner", async () => {
+	it("keeps the inspector open on Escape and clears its owner with the close button", async () => {
 		seedActiveTab("agent");
 		useUiStore.getState().setPanelTab("files");
 		await mount(<PanelContainer open />);
@@ -219,7 +219,9 @@ describe("PanelContainer chat tab filter", () => {
 			eventPhase: { value: 0, writable: true, configurable: true },
 		});
 		await act(async () => document.querySelector('aside > header button[aria-label="Files"]')?.dispatchEvent(event));
-		expect(event.defaultPrevented).toBe(true);
+		expect(useUiStore.getState()).toMatchObject({ panelVisible: true, panelOwnerTabId: "t0" });
+		const close = document.querySelector('aside > header button[aria-label="Close"]');
+		await act(async () => close?.dispatchEvent(new Event("click", { bubbles: true, cancelable: true })));
 		expect(useUiStore.getState()).toMatchObject({ panelTab: "files", panelVisible: false, panelOwnerTabId: null });
 	});
 
@@ -266,17 +268,16 @@ describe("PanelContainer chat tab filter", () => {
 		expect(panel?.querySelector('[role="separator"]')?.getAttribute("aria-valuemax")).toBe("1040");
 	});
 
-	it("shows only the active tab name alongside its icon, without a close button", async () => {
+	it("shows only the active tab name alongside its icon", async () => {
 		seedActiveTab("agent");
 		await act(async () => useUiStore.getState().setPanelTab("files"));
 		await mount(<PanelContainer open />, 360);
 
-		const buttons = [...document.querySelectorAll("aside > header button")];
+		const buttons = document.querySelectorAll("aside > header button[aria-pressed]");
 		for (const button of buttons) {
 			expect(button.querySelector("svg")).not.toBeNull();
 			expect(button.textContent).toBe(button.getAttribute("aria-pressed") === "true" ? "Files" : "");
 		}
-		expect(document.querySelector('aside > header button[aria-label="Close"]')).toBeNull();
 		await act(async () =>
 			document
 				.querySelector('aside > header button[aria-label="Side questions"]')
