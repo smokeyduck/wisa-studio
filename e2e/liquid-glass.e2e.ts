@@ -36,6 +36,25 @@ async function expectRestingGlass(surface: Locator, theme: "dark" | "light") {
 	}
 }
 
+async function expectBackdrop(surface: Locator, enabled: boolean) {
+	if (enabled) await expect(surface).not.toHaveCSS("backdrop-filter", "none");
+	else await expect(surface).toHaveCSS("backdrop-filter", "none");
+}
+
+async function expectOpaque(surface: Locator) {
+	expect(
+		await surface.evaluate(node => {
+			const canvas = document.createElement("canvas");
+			canvas.width = canvas.height = 1;
+			const context = canvas.getContext("2d");
+			if (!context) throw new Error("Canvas unavailable");
+			context.fillStyle = getComputedStyle(node).backgroundColor;
+			context.fillRect(0, 0, 1, 1);
+			return context.getImageData(0, 0, 1, 1).data[3];
+		}),
+	).toBe(255);
+}
+
 async function withGlassWorkspace(
 	theme: "dark" | "light",
 	run: (page: Page, app: ElectronApplication) => Promise<void>,
@@ -221,14 +240,12 @@ for (const theme of ["dark", "light"] as const) {
 			const mainWindow = await app.browserWindow(page);
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
+			const liveGlass = process.platform !== "win32";
+			const composerBlur = liveGlass && process.platform !== "linux";
 
 			const composer = page.locator(".omp-composer-box");
 			await expect(composer).toBeVisible();
-			if (process.platform === "win32" || process.platform === "linux") {
-				await expect(composer).toHaveCSS("backdrop-filter", "none");
-			} else {
-				await expect(composer).not.toHaveCSS("backdrop-filter", "none");
-			}
+			await expectBackdrop(composer, composerBlur);
 			await expect(composer.locator('[aria-label^="Workspace:"]')).toHaveCount(0);
 			await expect(composer.locator(".omp-composer-model svg[data-brand]")).toBeVisible();
 			const reasoning = composer.getByTitle("Thinking: Medium - click to change", { exact: true });
@@ -236,7 +253,8 @@ for (const theme of ["dark", "light"] as const) {
 			const reasoningPanel = page.getByRole("dialog", { name: "Reasoning", exact: true });
 			const range = reasoningPanel.getByRole("slider", { name: "Reasoning", exact: true });
 			await expect(range).toBeFocused();
-			await expect(reasoningPanel).not.toHaveCSS("backdrop-filter", "none");
+			await expectBackdrop(reasoningPanel, liveGlass);
+			if (!liveGlass) await expectOpaque(reasoningPanel);
 			await range.press("End");
 			await expect(range).toHaveAttribute("aria-valuetext", "High");
 			await expect(composer.getByTitle("Thinking: High - click to change", { exact: true })).toBeVisible();
@@ -365,20 +383,27 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(navigation).not.toHaveCSS("box-shadow", "none");
 			const restingGlass = await navigation.evaluate(node => getComputedStyle(node).backgroundImage);
 			await navigation.hover({ position: { x: 12, y: 8 } });
-			await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-			await expect
-				.poll(() => navigation.evaluate(node => getComputedStyle(node).backgroundImage))
-				.not.toBe(restingGlass);
-			const leftLight = await navigation.evaluate(node => getComputedStyle(node).backgroundImage);
-			await navigation.hover({ position: { x: 150, y: 24 } });
-			await expect
-				.poll(() => navigation.evaluate(node => getComputedStyle(node).backgroundImage))
-				.not.toBe(leftLight);
+			if (liveGlass) {
+				await expect(navigation).not.toHaveCSS("background-image", restingGlass);
+				const leftLight = await navigation.evaluate(node => getComputedStyle(node).backgroundImage);
+				await navigation.hover({ position: { x: 150, y: 24 } });
+				await expect(navigation).not.toHaveCSS("background-image", leftLight);
+			} else {
+				await expect(navigation).toHaveCSS("background-image", restingGlass);
+				await navigation.hover({ position: { x: 150, y: 24 } });
+				await page.evaluate(() => {
+					const { promise, resolve } = Promise.withResolvers<void>();
+					requestAnimationFrame(() => resolve());
+					return promise;
+				});
+				await expect(navigation).toHaveCSS("background-image", restingGlass);
+			}
 			await page.screenshot({ path: `test-results/liquid-glass-${theme}-navigation.png`, animations: "disabled" });
 			await page.getByRole("button", { name: /^Commands(?:\s|$)/ }).click();
 			const palette = page.getByRole("dialog", { name: "Search commands", exact: true });
 			await expect(palette).toBeVisible();
-			await expect(palette).not.toHaveCSS("backdrop-filter", "none");
+			await expectBackdrop(palette, liveGlass);
+			if (!liveGlass) await expectOpaque(palette);
 			await expect(page.locator(".omp-dialog-overlay")).toHaveCSS("backdrop-filter", "none");
 			const search = palette.getByRole("textbox", { name: "Search commands", exact: true });
 			await expect(search).toBeFocused();
@@ -396,7 +421,7 @@ for (const theme of ["dark", "light"] as const) {
 			const ghost = assignments.getByRole("button", { name: "Refresh", exact: true });
 			await ghost.hover();
 			await page.mouse.down();
-			await expect(ghost).toHaveCSS("scale", "0.975");
+			await expect(ghost).toHaveCSS("scale", liveGlass ? "0.975" : "none");
 			await page.screenshot({ path: `test-results/liquid-glass-${theme}-pressed.png`, animations: "disabled" });
 			await page.mouse.move(10, 10);
 			await page.mouse.up();
@@ -451,17 +476,7 @@ for (const theme of ["dark", "light"] as const) {
 			for (const surface of sidebarSurfaces) {
 				await expect(surface).toHaveCSS("backdrop-filter", "none");
 			}
-			expect(
-				await composer.evaluate(node => {
-					const canvas = document.createElement("canvas");
-					canvas.width = canvas.height = 1;
-					const context = canvas.getContext("2d");
-					if (!context) throw new Error("Canvas unavailable");
-					context.fillStyle = getComputedStyle(node).backgroundColor;
-					context.fillRect(0, 0, 1, 1);
-					return context.getImageData(0, 0, 1, 1).data[3];
-				}),
-			).toBe(255);
+			await expectOpaque(composer);
 			await page.screenshot({ path: `test-results/liquid-glass-${theme}-opaque.png`, animations: "disabled" });
 			await cdp.send("Emulation.setEmulatedMedia", {
 				features: [{ name: "forced-colors", value: "active" }],
@@ -480,7 +495,7 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(draft).toBeEditable();
 			await cdp.send("Emulation.setEmulatedMedia", { features: [] });
 			await cdp.detach();
-			await expect(composer).not.toHaveCSS("backdrop-filter", "none");
+			await expectBackdrop(composer, composerBlur);
 			const memory = memoryGroup.getByRole("button", { name: /^Memory(?:\s|$)/ });
 			const unpin = memoryGroup.getByRole("button", { name: "Unpin: Memory", exact: true });
 			await memory.focus();

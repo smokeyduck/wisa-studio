@@ -111,5 +111,6 @@ export function installLiquidGlass(): void {
 		`@media (forced-colors:active){${themes({ forcedColors: true })}}`,
 	].join("\n");
 	document.head.append(style);
-	installGlassLighting();
+	// Windows uses a static sheen rather than invalidating the hovered surface on every pointer frame.
+	if (window.omp?.platform !== "win32") installGlassLighting();
 }

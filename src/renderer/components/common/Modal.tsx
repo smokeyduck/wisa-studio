@@ -25,7 +25,7 @@ const SIZE_CLASSES: Record<ModalSize, string> = {
 };
 
 const FOCUSABLE =
-	'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+	':is(a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]):not([tabindex="-1"])';
 
 export interface ModalProps {
 	open: boolean;

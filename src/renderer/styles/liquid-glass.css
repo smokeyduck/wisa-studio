@@ -1,7 +1,7 @@
 /* OpenGlass UI supplies all three Liquid material recipes in liquid-glass.ts.
    This is the single application-wide mapping, not a second component kit.
-   Specular light follows the pointer on one surface at a time. Navigation and
-   utility controls show glass at rest; hover adds light. Text/code stay clear. */
+   Navigation and utility controls show glass at rest; hover adds emphasis.
+   Where enabled, specular light follows the pointer on one surface at a time. */
 
 :root {
 	--ogui-color-text: var(--omp-text);
@@ -73,13 +73,13 @@
 .omp-dialog-panel,
 .omp-thinking-slider-panel,
 [role="menu"],
-[role="listbox"] {
+[role="listbox"]:not([data-workspace-picker-list]) {
 	background-image:
-		radial-gradient(
+		var(--wisa-glass-light-field, radial-gradient(
 			ellipse 160px 100px at var(--wisa-glass-x, 25%) var(--wisa-glass-y, 0%),
 			var(--wisa-glass-light),
 			transparent 72%
-		),
+		)),
 		var(--wisa-glass-sheen);
 }
 
@@ -115,7 +115,7 @@ body {
 	background-color: var(--wisa-glass-regular-background);
 	border-color: var(--wisa-glass-edge);
 	box-shadow: var(--wisa-glass-regular-shadow), inset 0 1px var(--wisa-glass-rim);
-	backdrop-filter: var(--wisa-glass-regular-filter);
+	backdrop-filter: var(--wisa-glass-backdrop, var(--wisa-glass-regular-filter));
 }
 
 .omp-session-sidebar {
@@ -140,16 +140,16 @@ body {
 .omp-thinking-slider-panel,
 .omp-sidebar-tool-index,
 [role="menu"],
-[role="listbox"],
+[role="listbox"]:not([data-workspace-picker-list]),
 .omp-agent-hover-card,
 .omp-find-bar,
 .omp-quote-action,
 .omp-toast-in,
 .omp-toast-out {
-	background-color: var(--wisa-glass-frosted-background);
+	background-color: var(--wisa-glass-floating-fill, var(--wisa-glass-frosted-background));
 	border-color: var(--wisa-glass-edge);
 	box-shadow: var(--wisa-glass-frosted-shadow), inset 0 1px var(--wisa-glass-edge);
-	backdrop-filter: var(--wisa-glass-frosted-filter);
+	backdrop-filter: var(--wisa-glass-backdrop, var(--wisa-glass-frosted-filter));
 }
 
 .omp-sidebar-tool-index {
@@ -219,7 +219,7 @@ body {
 	background-color: var(--wisa-glass-regular-background);
 	border-color: var(--omp-border-accent);
 	box-shadow: var(--wisa-glass-depth);
-	backdrop-filter: var(--wisa-glass-clear-filter);
+	backdrop-filter: var(--wisa-glass-backdrop, var(--wisa-glass-clear-filter));
 }
 
 .omp-note {
@@ -232,7 +232,7 @@ body {
 	border-color: var(--wisa-glass-edge);
 	border-radius: 28px;
 	box-shadow: var(--wisa-glass-regular-shadow), inset 0 1px var(--wisa-glass-edge);
-	backdrop-filter: var(--wisa-glass-regular-filter);
+	backdrop-filter: var(--wisa-glass-backdrop, var(--wisa-glass-regular-filter));
 }
 
 .omp-composer-box:focus-within {
@@ -626,10 +626,42 @@ optgroup {
 	}
 }
 
-/* Avoid large blur layers and backdrop recompositing behind the live draft on
-   platforms with the 4K compositor regression. Floating menus keep their material. */
-:root:is([data-platform="win32"], [data-platform="linux"])
-	:is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-composer-box) {
+/* On Windows, use the sheen, rims and shadows without sampling the backdrop.
+   Floating surfaces use an opaque theme tint so text beneath cannot show through. */
+:where(:root[data-platform="win32"]) {
+	--wisa-glass-backdrop: none;
+	--wisa-glass-light-field: none;
+	--wisa-glass-floating-fill: var(--omp-bg-elevated);
+}
+
+:where(:root[data-platform="win32"]) body {
+	background-attachment: scroll;
+}
+
+:where(:root[data-platform="win32"]) .omp-card .backdrop-blur-sm {
+	backdrop-filter: none;
+}
+
+:root:where([data-platform="win32"]) .omp-composer-model-watermark {
+	filter: none;
+}
+
+/* Keep hover/press/focus feedback without animating shadows, filters or scale. */
+:where(:root[data-platform="win32"])
+	:is(.omp-card, .omp-onboarding-choice, .omp-settings-window .settings-form-measure > section,
+		.omp-button, .omp-pressable, .omp-send-button, .omp-tabs [role="tab"], .settings-nav-item,
+		.omp-sidebar-tool-group, .omp-wallpaper-choose, .omp-wallpaper-action) {
+	transition-property: border-color, background-color, color;
+}
+
+:where(:root[data-platform="win32"]) body
+	:is(.omp-button, .omp-pressable, .omp-send-button, .settings-nav-item, .omp-onboarding-choice):active:not(:disabled) {
+	scale: none;
+}
+
+/* Preserve the tint used for large, constantly updated surfaces on Windows and Linux. */
+:where(:root[data-platform="win32"]) :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-composer-box),
+:root[data-platform="linux"] :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-composer-box) {
 	background-color: color-mix(in srgb, var(--omp-bg-elevated) 92%, transparent);
 	backdrop-filter: none;
 }
@@ -655,6 +687,7 @@ optgroup {
 		--wisa-glass-rim: var(--omp-border-strong);
 		--wisa-glass-light: transparent;
 		--wisa-glass-hover-light: transparent;
+		--wisa-glass-floating-fill: initial;
 	}
 
 	body :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector) {
@@ -662,7 +695,7 @@ optgroup {
 	}
 
 	body .omp-sidebar-tool-index,
-	body :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-card, .omp-onboarding-choice, .omp-button, .omp-pressable, .omp-send-button, .settings-nav-item, .omp-sidebar-action, .omp-sidebar-tool-group, .omp-sidebar-workspace-row, .omp-sidebar-session-row, .omp-sidebar-projects-header, .omp-wallpaper-choose, .omp-wallpaper-action, .omp-note, .omp-segmented, .omp-glide--thumb, .omp-tab-unit, .omp-composer-box, .omp-dialog-panel, .omp-thinking-slider-panel, .omp-tabs [role="tab"], .settings-form-measure > section, input, textarea, select, [role="menu"], [role="listbox"]) {
+	body :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-card, .omp-onboarding-choice, .omp-button, .omp-pressable, .omp-send-button, .settings-nav-item, .omp-sidebar-action, .omp-sidebar-tool-group, .omp-sidebar-workspace-row, .omp-sidebar-session-row, .omp-sidebar-projects-header, .omp-wallpaper-choose, .omp-wallpaper-action, .omp-note, .omp-segmented, .omp-glide--thumb, .omp-tab-unit, .omp-composer-box, .omp-dialog-panel, .omp-thinking-slider-panel, .omp-tabs [role="tab"], .settings-form-measure > section, input, textarea, select, [role="menu"], [role="listbox"]:not([data-workspace-picker-list])) {
 		background-image: none;
 		background-color: var(--omp-bg-elevated);
 		box-shadow: inset 0 0 0 1px var(--omp-border-strong);
@@ -676,11 +709,12 @@ optgroup {
 		--wisa-glass-canvas: none;
 		--wisa-glass-sheen: none;
 		--wisa-glass-edge: CanvasText;
+		--wisa-glass-floating-fill: initial;
 	}
 
 	:root .omp-inspector[data-layout="overlay"],
 	body .omp-sidebar-tool-index,
-	body :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-card, .omp-onboarding-choice, .omp-note, .omp-switch-thumb, .omp-button, .omp-pressable, .omp-send-button, .settings-nav-item, .omp-sidebar-action, .omp-sidebar-tool-group, .omp-sidebar-workspace-row, .omp-sidebar-session-row, .omp-sidebar-projects-header, .omp-wallpaper-choose, .omp-wallpaper-action, .omp-segmented, .omp-glide--thumb, .omp-tab-unit, .omp-composer-box, .omp-dialog-panel, .omp-thinking-slider-panel, .omp-tabs [role="tab"], .settings-form-measure > section, input, textarea, select, [role="menu"], [role="listbox"]) {
+	body :is(.omp-session-sidebar, .settings-sidebar, .omp-inspector, .omp-card, .omp-onboarding-choice, .omp-note, .omp-switch-thumb, .omp-button, .omp-pressable, .omp-send-button, .settings-nav-item, .omp-sidebar-action, .omp-sidebar-tool-group, .omp-sidebar-workspace-row, .omp-sidebar-session-row, .omp-sidebar-projects-header, .omp-wallpaper-choose, .omp-wallpaper-action, .omp-segmented, .omp-glide--thumb, .omp-tab-unit, .omp-composer-box, .omp-dialog-panel, .omp-thinking-slider-panel, .omp-tabs [role="tab"], .settings-form-measure > section, input, textarea, select, [role="menu"], [role="listbox"]:not([data-workspace-picker-list])) {
 		background: Canvas;
 		color: CanvasText;
 		background-image: none;
