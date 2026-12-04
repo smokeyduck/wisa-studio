@@ -289,6 +289,15 @@ if (process.argv.includes("stats")) {
 			assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta, partial: commentaryMessage },
 		});
 	};
+	const refreshPrefix = "Streaming text before reload.";
+	const refreshSuffix = " Streaming text after reload.";
+	let refreshAnswer: AgentMessage | undefined;
+	const emitRefreshDelta = (delta: string) =>
+		write({
+			type: "message_update",
+			message: { role: "assistant" },
+			assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta },
+		});
 	let holdSettings = false;
 	let releaseSettings: (() => void) | undefined;
 	let settleFixtureRouting: (() => void) | undefined;
@@ -1021,6 +1030,25 @@ if (process.argv.includes("stats")) {
 					ok({ chunks: streamChunks });
 					break;
 				}
+				if (command.command === "fixture:refresh:append" && refreshAnswer) {
+					emitRefreshDelta(refreshSuffix);
+					ok();
+					break;
+				}
+				if (command.command === "fixture:refresh:settle" && refreshAnswer) {
+					const answer: AgentMessage = {
+						...refreshAnswer,
+						content: [{ type: "text", text: refreshPrefix + refreshSuffix }],
+						stopReason: "stop",
+					};
+					refreshAnswer = undefined;
+					messages.push(answer);
+					state.isStreaming = false;
+					write({ type: "message_end", message: answer });
+					write({ type: "agent_end", messages: [answer], isTerminal: true });
+					ok();
+					break;
+				}
 				if (command.command === "fixture:commentary:complete-first") {
 					finishActivityTool(commentaryBefore, true);
 					write({ type: "turn_start" });
@@ -1213,7 +1241,19 @@ if (process.argv.includes("stats")) {
 				messages.push(user);
 				write({ type: "agent_start" });
 				write({ type: "message_end", message: user });
-				if (command.message === "fixture stream") {
+				if (command.message === "fixture refresh") {
+					subagents.push({
+						id: "refresh-reviewer",
+						index: 1,
+						agent: "task",
+						task: "Previous parked task",
+						lastUpdate: Date.now(),
+						status: "parked",
+					});
+					refreshAnswer = { role: "assistant", content: [], timestamp: Date.now(), entryId: crypto.randomUUID() };
+					write({ type: "message_start", message: refreshAnswer });
+					emitRefreshDelta(refreshPrefix);
+				} else if (command.message === "fixture stream") {
 					const answer: AgentMessage = {
 						role: "assistant",
 						content: [],

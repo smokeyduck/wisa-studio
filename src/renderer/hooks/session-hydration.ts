@@ -263,6 +263,15 @@ const pendingHydrations = new WeakMap<
 	{ generation: number | undefined; eventVersion: number | undefined; promise: Promise<void> }
 >();
 const hydratedSessions = new WeakMap<SessionRuntime, { generation: number | undefined; sessionId: string }>();
+const transcriptReadFailures = new WeakMap<SessionRuntime, { generation: number | undefined }>();
+
+/** Only retry a failed read on settle/probe, not on each incoming frame. */
+export function needsTabTranscriptRecovery(tabId: string): boolean {
+	const runtime = sessionRuntime(tabId);
+	if (!runtime) return false;
+	const failure = transcriptReadFailures.get(runtime);
+	return failure !== undefined && failure.generation === runtime.sessionGeneration;
+}
 
 /** Leaving full-event coverage makes an earlier/in-flight snapshot insufficient for hot focus. */
 export function invalidateTabSessionHydration(tabId: string): void {
@@ -386,7 +395,8 @@ export function repairStaleRunState(
 	// A lost auto_compaction_end leaves the maintenance row up on an idle tab.
 	const compactingAgrees = state.isCompacting === true || (!session.isCompacting && session.compactionInfo == null);
 	const backgroundCompactionAgrees = session.isBackgroundCompacting === (state.isBackgroundCompacting === true);
-	if (streamingAgrees && compactingAgrees && backgroundCompactionAgrees) return;
+	const transcriptNeedsRetry = !state.isStreaming && !state.isCompacting && needsTabTranscriptRecovery(tabId);
+	if (streamingAgrees && compactingAgrees && backgroundCompactionAgrees && !transcriptNeedsRetry) return;
 	void hydrateTabSession(tabId);
 }
 
@@ -519,9 +529,11 @@ async function performTabHydration(
 	const eventsUnchanged =
 		sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion === beforeEventVersion;
 
-	if (messagesResult.status === "fulfilled" && messagesResult.value.success) {
-		const data = messagesResult.value.data as { messages?: AgentMessage[] } | undefined;
-		const fetched = data?.messages ?? [];
+	const data =
+		messagesResult.status === "fulfilled" && messagesResult.value.success ? messagesResult.value.data : null;
+	if (data && typeof data === "object" && "messages" in data && Array.isArray(data.messages)) {
+		const fetched: AgentMessage[] = data.messages;
+		transcriptReadFailures.delete(runtime);
 		const messages = sessionRuntimeStore<MessagesStore>(tabId, "messages");
 		const tools = sessionRuntimeStore<ToolsStore>(tabId, "tools");
 		const current = messages?.getState().messages ?? [];
@@ -541,6 +553,10 @@ async function performTabHydration(
 		if (wire && sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().sessionId === wire.sessionId) {
 			hydratedSessions.set(runtime, { generation, sessionId: wire.sessionId });
 		}
+	} else {
+		// Core may refuse pages mid-run, even when the independently loaded roster succeeded.
+		// Keep any painted history and recover it on settle or the next idle probe.
+		transcriptReadFailures.set(runtime, { generation });
 	}
 
 	// Subagents and secondary chips do not hold the transcript hostage. Their

@@ -340,7 +340,7 @@ export interface TabsStore {
 	/** Boot reconciliation with the main-process pool: the window's initial
 	 * sidecar arrives as tab 0 and must never be duplicated — entries merge by
 	 * id, preserving local flags (unreadDone, pendingSessionPath). */
-	reconcileTabs: () => Promise<boolean>;
+	reconcileTabs: (rendererAttach?: boolean) => Promise<boolean>;
 	/** Spawn a new background tab (same cwd unless given) and switch to it.
 	 * Returns the tabId, or null at the pool cap. `kind` is immutable once
 	 * the tab's sidecar is spawned ("agent" default; "chat" = tool-free).
@@ -468,8 +468,8 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 		groups: [],
 		split: null,
 
-		reconcileTabs: async () => {
-			const list = await window.omp.tabs.list().catch(() => null);
+		reconcileTabs: async rendererAttach => {
+			const list = await window.omp.tabs.list(rendererAttach).catch(() => null);
 			if (!list) {
 				// Pre-tabs main (dev mismatch) or bridge down — the tab strip simply
 				// stays empty and TAB_STATUS pushes rebuild it.
@@ -1023,7 +1023,7 @@ export function useSessionTabs(): void {
 	useEffect(() => {
 		void useTabsStore
 			.getState()
-			.reconcileTabs()
+			.reconcileTabs(true)
 			.then(converged => {
 				if (!converged) return;
 				// A restored sidecar can already be ready before either renderer

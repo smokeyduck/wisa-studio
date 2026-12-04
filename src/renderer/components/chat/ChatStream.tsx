@@ -32,6 +32,7 @@ import { cachedTranscript } from "../../stores/transcript-cache";
 import { TRANSCRIPT_FOCUS_TTL_MS, useTranscriptFocusStore } from "../../stores/transcript-focus";
 import { useUiStore } from "../../stores/ui";
 import { useTabIsWork } from "../../stores/workspace-mode";
+import { subagentActivity } from "../agents/agent-activity";
 import { LongTaskStatus } from "../common";
 import { buildEditCandidates } from "../panels/DiffPanel";
 import { DiffStat } from "../panels/workspace-ui";
@@ -126,17 +127,6 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const readOnly = useReadOnlyTranscript();
 	const subagentMode = useSettingsStore(state => state.pinnedAgents);
 	const showSubagents = subagentDialogHost !== undefined && readOnly === null && subagentMode !== "off";
-	const subagentAnchors = useSubagentsStore(
-		useShallow(state => {
-			const anchors = new Map<string, number>();
-			if (showSubagents) {
-				for (const agent of state.subagents.values()) {
-					anchors.set(agent.id, agent.spawnedAt ?? agent.lastUpdate);
-				}
-			}
-			return anchors;
-		}),
-	);
 	const replyTimes = useSubagentsStore(state => state.replyTimes);
 	const [selectedSubagent, setSelectedSubagent] = useState<string | null>(null);
 	const status = useSessionStore(s => s.status);
@@ -157,6 +147,24 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		if (messages.length === 0 && liveMessages.length === 0 && cachedMessages) return cachedMessages;
 		return liveMessages.length === 0 ? messages : [...messages, ...liveMessages];
 	}, [messages, liveMessages, cachedMessages]);
+	const hasConversation = displayMessages.length > 0;
+	const subagentAnchors = useSubagentsStore(
+		useShallow(state => {
+			const anchors = new Map<string, number>();
+			if (showSubagents) {
+				for (const agent of state.subagents.values()) {
+					// A reload can get the registry before the transcript. Historical agents
+					// should not become the only chat rows while their conversation is missing.
+					if (!hasConversation) {
+						const activity = subagentActivity(agent);
+						if (activity !== "working" && activity !== "waiting") continue;
+					}
+					anchors.set(agent.id, agent.spawnedAt ?? agent.lastUpdate);
+				}
+			}
+			return anchors;
+		}),
+	);
 	const streamingMessage = useMessagesStore(s => s.streamingMessage);
 	const hasStreamingText = useMessagesStore(s => isRenderableMessageText(s.streamingText));
 	const hasStreamingThinking = useMessagesStore(s => isRenderableMessageText(s.streamingThinking));

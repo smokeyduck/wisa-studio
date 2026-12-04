@@ -1155,9 +1155,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 
 	// Boot reconciliation: the window's tabs in acquisition order (the initial
 	// sidecar is tab 0 — main minted its tabId at acquire).
-	ipcMain.handle(IPC_COMMANDS.GET_TABS, event => {
+	ipcMain.handle(IPC_COMMANDS.GET_TABS, (event, rendererAttach: unknown) => {
 		const win = BrowserWindow.fromWebContents(event.sender);
-		return win ? deps.sidecarPool.tabsForWindow(win) : [];
+		return win ? deps.sidecarPool.tabsForWindow(win, rendererAttach === true) : [];
 	});
 
 	// F-OWN: which tab/window owns a session file, if any. The renderer

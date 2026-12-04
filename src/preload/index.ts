@@ -23,6 +23,7 @@ import type {
 	IpcConversationSearchPayload,
 	IpcCustomThemes,
 	IpcDeleteCustomThemeResult,
+	IpcEventsBatchPayload,
 	IpcFsEditPayload,
 	IpcFsEditResult,
 	IpcFsExplorePayload,
@@ -300,8 +301,10 @@ const api: OmpApi = {
 			subscribeActiveTab<SessionInfoUpdateFrame>(IPC_EVENTS.SESSION_INFO_UPDATE, callback),
 		onExtensionError: (callback: (frame: ExtensionErrorFrame) => void) =>
 			subscribeActiveTab<ExtensionErrorFrame>(IPC_EVENTS.EXTENSION_ERROR, callback),
-		onTabBatch: (callback: (events: AgentSessionEvent[], tabId: string) => void) =>
-			subscribeTab<AgentSessionEvent[]>(IPC_EVENTS.EVENTS_BATCH, callback),
+		onTabBatch: callback =>
+			subscribe<IpcEventsBatchPayload>(IPC_EVENTS.EVENTS_BATCH, envelope =>
+				callback(envelope.payload, envelope.tabId, envelope.assistantStream),
+			),
 		onTabSidecarStatus: (callback: (status: IpcSidecarStatusPayload, tabId: string) => void) =>
 			subscribeTab<IpcSidecarStatusPayload>(IPC_EVENTS.SIDECAR_STATUS, callback),
 		onTabSubagentFrame: (callback: (frame: SubagentFrame, tabId: string) => void) =>
@@ -425,7 +428,7 @@ const api: OmpApi = {
 	},
 
 	tabs: {
-		list: () => ipcRenderer.invoke(IPC_COMMANDS.GET_TABS) as Promise<IpcTabInfo[]>,
+		list: rendererAttach => ipcRenderer.invoke(IPC_COMMANDS.GET_TABS, rendererAttach) as Promise<IpcTabInfo[]>,
 		spawn: (payload: IpcSpawnTabPayload) =>
 			ipcRenderer.invoke(IPC_COMMANDS.SPAWN_TAB, payload) as Promise<IpcSpawnTabResult | null>,
 		close: (tabId: string) => ipcRenderer.invoke(IPC_COMMANDS.CLOSE_TAB, { tabId }) as Promise<boolean>,

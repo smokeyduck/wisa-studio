@@ -29,6 +29,8 @@ import { relative } from "node:path";
 import type { BrowserWindow } from "electron";
 import {
 	IPC_EVENTS,
+	type IpcAssistantStream,
+	type IpcEventsBatchPayload,
 	type IpcSessionOwner,
 	type IpcTabGroup,
 	type IpcTabInfo,
@@ -122,6 +124,8 @@ interface PoolEntry {
 	status: SidecarStatus;
 	/** Agent run in flight (agent_start seen, no agent_end yet) — synthesized "running". */
 	running: boolean;
+	/** Only the open assistant message: the sidecar can outlive the renderer document. */
+	assistantStream?: IpcAssistantStream;
 	/** Prompt yielded while background work can still wake the session. */
 	awaitingSessionSettled: boolean;
 	/** A terminal reply received while parked, until the session is no longer running. */
@@ -221,6 +225,8 @@ export class SidecarPool {
 	#activeByWindow = new Map<number, string>();
 	/** Window → the one or two tabs whose full event streams are rendered. */
 	#visibleByWindow = new Map<number, Set<string>>();
+	/** A rebuilt renderer requested its running transcript on the next successful route. */
+	#rendererAttachments = new WeakSet<BrowserWindow>();
 	/** Window → its split pairs (gui#30): each pair is shown whenever either tab is. */
 	#groupsByWindow = new Map<number, IpcTabGroup[]>();
 	/** Session file → owning tab/window (F-OWN double-attach guard). */
@@ -618,6 +624,7 @@ export class SidecarPool {
 				this.#clearNotchEntry(entry);
 				this.#invalidatePeerSession(entry);
 				entry.activeTools?.clear();
+				entry.assistantStream = undefined;
 				entry.running = false;
 				entry.awaitingSessionSettled = false;
 				entry.settledRun = undefined;
@@ -666,6 +673,7 @@ export class SidecarPool {
 				// waiting for a visible renderer to hydrate.
 				if (replacesSession) {
 					entry.activeTools?.clear();
+					entry.assistantStream = undefined;
 					this.#clearNotchEntry(entry);
 					this.#unregisterSessionFile(entry);
 					this.sidecarLifecycle?.sessionChanged?.(entry.tabId);
@@ -719,6 +727,20 @@ export class SidecarPool {
 			const parkedEvents: AgentSessionEvent[] | null = !entry.detachFull && entry.status === "ready" ? [] : null;
 			let notchChanged = false;
 			for (const event of events) {
+				// Core's delta-mode frames alone cannot reconstruct an assistant after a renderer reload.
+				if (event.type === "message_start" && event.message.role === "assistant") {
+					entry.assistantStream = { streamingMessage: event.message, streamingText: "", streamingThinking: "" };
+				} else if (event.type === "message_update" && entry.assistantStream) {
+					const update = event.assistantMessageEvent;
+					if (update.type === "text_delta") entry.assistantStream.streamingText += update.delta;
+					else if (update.type === "thinking_delta") entry.assistantStream.streamingThinking += update.delta;
+				} else if (
+					event.type === "agent_start" ||
+					event.type === "agent_end" ||
+					(event.type === "message_end" && event.message.role === "assistant")
+				) {
+					entry.assistantStream = undefined;
+				}
 				if (
 					event.type === "agent_start" ||
 					event.type === "agent_end" ||
@@ -1158,6 +1180,7 @@ export class SidecarPool {
 			if (!entry || entry.win !== win) return false;
 		}
 		const winId = win.webContents.id;
+		const previouslyVisible = this.#visibleByWindow.get(winId);
 		const previousGroups = this.#groupsByWindow.get(winId) ?? [];
 		const nextGroups = groups ? this.#ownGroups(win, groups) : previousGroups;
 		if (ids.length === 2 && !nextGroups.some(group => ids.every(tabId => groupHas(group, tabId)))) return false;
@@ -1173,6 +1196,21 @@ export class SidecarPool {
 		if (nextGroups.length > 0) this.#groupsByWindow.set(winId, nextGroups);
 		else this.#groupsByWindow.delete(winId);
 		this.#syncFullWiring(winId);
+		const rendererAttached = this.#rendererAttachments.delete(win);
+		// Renderer runtimes are registered before routing. Replay in the same IPC channel as live
+		// deltas so the snapshot replaces their prefix exactly once and cannot overtake a later batch.
+		for (const tabId of ids) {
+			if (!rendererAttached && previouslyVisible?.has(tabId)) continue;
+			const entry = this.#byTabId.get(tabId);
+			const assistantStream = entry?.notchSessionChanges ? undefined : entry?.assistantStream;
+			if (assistantStream) {
+				forwardToWindow(win, IPC_EVENTS.EVENTS_BATCH, {
+					tabId,
+					payload: [],
+					assistantStream,
+				} satisfies IpcEventsBatchPayload);
+			}
+		}
 		this.#notifyWindowTabsChanged(win);
 		return true;
 	}
@@ -1383,7 +1421,9 @@ export class SidecarPool {
 		this.#clearNotchEntry(entry);
 		entry.notchSessionChanges = (entry.notchSessionChanges ?? 0) + 1;
 		this.sidecarLifecycle?.sessionChanged?.(tabId);
-		const finishNotch = () => {
+		const outgoingStream = entry.assistantStream;
+		const finishNotch = (changed: boolean) => {
+			if (changed && entry.assistantStream === outgoingStream) entry.assistantStream = undefined;
 			entry.notchEpoch = (entry.notchEpoch ?? 0) + 1;
 			entry.notchSessionChanges = (entry.notchSessionChanges ?? 1) - 1;
 			return this.#refreshNotchState(entry);
@@ -1396,7 +1436,7 @@ export class SidecarPool {
 			if (changed) entry.peerSession = undefined;
 			entry.peerEpoch = (entry.peerEpoch ?? 0) + 1;
 			entry.peerSessionChanges = (entry.peerSessionChanges ?? 1) - 1;
-			return finishNotch();
+			return finishNotch(changed);
 		};
 	}
 
@@ -1466,7 +1506,8 @@ export class SidecarPool {
 	}
 
 	/** The window's tabs in acquisition order (GET_TABS boot reconciliation). */
-	tabsForWindow(win: BrowserWindow): IpcTabInfo[] {
+	tabsForWindow(win: BrowserWindow, rendererAttach = false): IpcTabInfo[] {
+		if (rendererAttach) this.#rendererAttachments.add(win);
 		const tabs: IpcTabInfo[] = [];
 		const activeTabId = this.#activeByWindow.get(win.webContents.id);
 		const visibleTabIds = this.#visibleByWindow.get(win.webContents.id);

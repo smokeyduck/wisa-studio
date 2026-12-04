@@ -596,6 +596,34 @@ it("loads the restored conversation when Core answers after its startup state re
 	});
 });
 
+it("recovers the original answer after a failed transcript read even when Core was already idle", async () => {
+	const { commandForTab } = installTabRoutedMockOmp();
+	seedReadyTab("idle-reload");
+	const original = commandForTab.getMockImplementation()!;
+	const answer: AgentMessage = {
+		role: "assistant",
+		entryId: "before-reload",
+		timestamp: 10,
+		content: "Persisted answer from the restored session",
+	};
+	let failed = false;
+	commandForTab.mockImplementation(async (tabId, command) => {
+		if (command.type === "get_transcript") {
+			if (failed) return success({ messages: [answer] });
+			failed = true;
+			return { type: "response", command: command.type, success: false, error: "transport unavailable" };
+		}
+		if (command.type === "get_transcript_page") {
+			return { type: "response", command: command.type, success: false, error: "transport unavailable" };
+		}
+		return original(tabId, command);
+	});
+	await mount(<RpcEventsProbe heartbeatMs={25} />);
+	await vi.waitFor(() => {
+		expect(sessionRuntimeStore<MessagesStore>("idle-reload", "messages")?.getState().messages).toEqual([answer]);
+	});
+});
+
 describe("useRpcEvents context usage sync", () => {
 	it("lands the turn's usage reading from a get_state that raced a trailing event", async () => {
 		const { emitTabBatch, commandForTab } = installTabRoutedMockOmp();

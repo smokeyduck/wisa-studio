@@ -6,6 +6,7 @@ import {
 	hydrateSession,
 	hydrateTabSession,
 	invalidateTabSessionHydration,
+	needsTabTranscriptRecovery,
 	refreshAdvisorStatus,
 	refreshConfigWarnings,
 	refreshModelState,
@@ -19,7 +20,7 @@ import {
 export * from "./session-hydration";
 
 import { useEffect } from "react";
-import type { IpcSidecarStatusPayload } from "../../shared/ipc-types";
+import type { IpcAssistantStream, IpcSidecarStatusPayload } from "../../shared/ipc-types";
 import {
 	type AgentSessionEvent,
 	agentTurnOutcome,
@@ -338,7 +339,7 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 				: window.omp.events.onBatch(events => {
 						if (acceptsActiveTabEvents()) reduceEvents(events, focusedTabId());
 					});
-		function reduceEvents(events: AgentSessionEvent[], tabId: string): void {
+		function reduceEvents(events: AgentSessionEvent[], tabId: string, assistantStream?: IpcAssistantStream): void {
 			// Incoming session events belong to the target sidecar. Drop them
 			// during an in-place session switch, but never suppress the other pane.
 			if (sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().switchPending) return;
@@ -351,6 +352,8 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 				ensureTabRuntime(tabId);
 			}
 			withSessionRuntime(tabId, () => {
+				if (assistantStream) useMessagesStore.setState(assistantStream);
+				if (events.length === 0) return;
 				useMessagesStore.getState().applyEvents(events);
 				useToolsStore.getState().applyEvents(events);
 
@@ -416,7 +419,7 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 							toastOnAgentError(tabId, event);
 							// Reconcile rows omitted by the run commit, including Core's
 							// persisted todo reminders that have no message delivery frame.
-							if (useMessagesStore.getState().needsTranscriptSync) {
+							if (useMessagesStore.getState().needsTranscriptSync || needsTabTranscriptRecovery(tabId)) {
 								void (tabId && sessionRuntime(tabId) ? hydrateTabSession(tabId) : hydrateSession());
 							}
 							// Re-fetch state so agent-side todo updates mid-turn reach the panel.
@@ -703,6 +706,7 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 				const eventVersion = active.eventVersion;
 				const fullState =
 					boot !== undefined ||
+					needsTabTranscriptRecovery(tabId) ||
 					active.isStreaming ||
 					active.isCompacting ||
 					active.isBackgroundCompacting ||

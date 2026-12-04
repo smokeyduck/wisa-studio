@@ -47,6 +47,7 @@ export type { IpcTemplateInstallPayload, IpcTemplateInstallResult, IpcTemplatesC
 
 import type { DroppedProxy } from "./proxy";
 import type {
+	AgentMessage,
 	AgentSessionEvent,
 	AvailableCommand,
 	CommandOutputFrame,
@@ -635,8 +636,15 @@ export interface IpcRpcCommandForTabPayload {
 	timeoutMs?: number;
 }
 
-export interface IpcEventsBatchPayload {
-	events: AgentSessionEvent[];
+export interface IpcAssistantStream {
+	streamingMessage: AgentMessage;
+	streamingText: string;
+	streamingThinking: string;
+}
+
+export interface IpcEventsBatchPayload extends IpcActiveTabEnvelope<AgentSessionEvent[]> {
+	/** Main's complete, current assistant stream when a renderer attaches to a tab. */
+	assistantStream?: IpcAssistantStream;
 }
 
 /** The sidecar's `status` event forwarded verbatim (the pool re-stamps `cwd`). */
@@ -1663,7 +1671,9 @@ export interface OmpApi {
 		onSessionInfoUpdate(callback: (frame: SessionInfoUpdateFrame) => void): () => void;
 		onExtensionError(callback: (frame: ExtensionErrorFrame) => void): () => void;
 		/** Full-stream variants keep the originating visible tab id. */
-		onTabBatch(callback: (events: AgentSessionEvent[], tabId: string) => void): () => void;
+		onTabBatch(
+			callback: (events: AgentSessionEvent[], tabId: string, assistantStream?: IpcAssistantStream) => void,
+		): () => void;
 		onTabSidecarStatus(callback: (status: IpcSidecarStatusPayload, tabId: string) => void): () => void;
 		onTabSubagentFrame(callback: (frame: SubagentFrame, tabId: string) => void): () => void;
 		onTabDictationFrame(callback: (frame: RpcDictationFrame, tabId: string) => void): () => void;
@@ -1744,7 +1754,7 @@ export interface OmpApi {
 	};
 	tabs: {
 		/** The calling window's tabs in acquisition order (boot reconciliation). */
-		list(): Promise<IpcTabInfo[]>;
+		list(rendererAttach?: boolean): Promise<IpcTabInfo[]>;
 		/**
 		 * Spawn a background tab bound to this window. Null at the pool cap.
 		 * When `sessionPath` is already attached to a tab, resolves with

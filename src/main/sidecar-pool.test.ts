@@ -1498,6 +1498,35 @@ describe("SidecarPool warm spare", () => {
 });
 
 describe("parked partial message continuity", () => {
+	it("replays an open assistant only once when the renderer reattaches to the same view", () => {
+		const { pool, sidecars } = fakePool();
+		const fw = fakeWindow(1);
+		pool.acquire("/a", fw.win, "a");
+		sidecars[0]!.emitStatus("ready");
+		const shell = { role: "assistant", content: [], timestamp: 1 };
+		sidecars[0]!.emit("events", [
+			{ type: "agent_start" },
+			{ type: "message_start", message: shell },
+			{
+				type: "message_update",
+				message: { role: "assistant" },
+				assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Partial answer" },
+			},
+		]);
+		fw.sent.length = 0;
+		pool.tabsForWindow(fw.win, true);
+		pool.setActiveTab(fw.win, "a");
+		pool.setActiveTab(fw.win, "a");
+		expect(fw.sentTo(IPC_EVENTS.EVENTS_BATCH).map(item => item.data)).toEqual([
+			{
+				tabId: "a",
+				payload: [],
+				assistantStream: { streamingMessage: shell, streamingText: "Partial answer", streamingThinking: "" },
+			},
+		]);
+		fw.close();
+	});
+
 	it("forwards each visible batch once and only message/decision frames while parked", () => {
 		const { pool, sidecars } = fakePool();
 		const fw = fakeWindow(1);
