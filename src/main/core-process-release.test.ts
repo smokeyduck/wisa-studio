@@ -349,7 +349,11 @@ globalThis.setTimeout = (fn, ms, ...args) => {
 						"--no-extensions",
 						"--no-skills",
 					],
-					{ cwd: dir, env: fixtureEnv, stdio: ["pipe", "pipe", "pipe"] },
+					{
+						cwd: dir,
+						env: { ...fixtureEnv, PI_DEBUG_STARTUP: process.platform === "win32" ? "1" : undefined },
+						stdio: ["pipe", "pipe", "pipe"],
+					},
 				);
 				const exit = once(child, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
 				const closed = once(child, "close");
@@ -371,7 +375,7 @@ globalThis.setTimeout = (fn, ms, ...args) => {
 				});
 				const spools = async () => (await readdir(dir)).filter(name => name.startsWith("omp-rpc-output-"));
 				try {
-					await expect.poll(() => healthy, { timeout: 7000 }).toBe(true);
+					await expect.poll(() => healthy, { timeout: process.platform === "win32" ? 20_000 : 7000 }).toBe(true);
 					// Less than 2 MiB: enough for pipe backpressure, nowhere near the production disk cap.
 					const id = "x".repeat(192 * 1024);
 					for (let i = 0; i < 8; i++)
@@ -393,7 +397,7 @@ globalThis.setTimeout = (fn, ms, ...args) => {
 				}
 			});
 		},
-		timeout,
+		process.platform === "win32" ? 35_000 : timeout,
 	);
 
 	it(

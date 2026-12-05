@@ -316,7 +316,7 @@ jobs:
         working-directory: oh-my-pi
         shell: bash
         run: |
-          cargo test --locked --profile ci -p omp-shell --lib --no-run
+          node packages/gui/scripts/prepare-core-test-harnesses.mjs
           command -v fusermount3 >/dev/null || sudo apt-get install -y fuse3
           test -c /dev/fuse
           ovnfs="$RUNNER_TEMP/wisa-ovnfs"

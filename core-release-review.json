@@ -1,10 +1,10 @@
 {
   "base": "4beadcc47507019aee71997f95082a436ea4cd9d",
-  "target": "c1f7fe081603d1079301ccc04c6f33a2b13200ff",
+  "target": "9c2a3c15dc8a5c5f2e00a18474d5ba420c47f2f0",
   "decisions": {
     "area:other-core-changes": {
       "status": "core",
-      "reason": "Native edit/grammar, shell, Git and filesystem layers; daemon/LSP/MCP lifecycle; optional Python/embedding runtime; and internal-URL/session resources run inside the pinned sidecar. Desktop-inapplicable TUI paint/input, standalone CLI, debug and SDK/build-only code have no GUI call path. The focused proofs assert the native tool/runtime effects, artifact privacy and recovery that Desktop inherits and the provider-discovery and host boundary that it actually calls.",
+      "reason": "Native edit/grammar, shell, Git and filesystem layers; daemon/LSP/MCP lifecycle; optional Python/embedding runtime; and internal-URL/session resources run inside the pinned sidecar. The Windows shell proof exercises logical cd into Git for Windows's /usr/bin and the system /tmp from a drive-backed workspace, followed by relative lookups. Desktop-inapplicable TUI paint/input, standalone CLI, debug and SDK/build-only code have no GUI call path. The focused proofs assert the native tool/runtime effects, artifact privacy and recovery that Desktop inherits and the provider-discovery and host boundary that it actually calls.",
       "tests": [
         "src/main/core-native-platform-release.test.ts",
         "src/main/core-process-release.test.ts",
@@ -28,12 +28,13 @@
     },
     "area:session-and-agent": {
       "status": "core",
-      "reason": "Desktop uses the bundled agent loop, not a second engine. Core keeps compaction context, retry progress, persisted attachment/blob context, prompt/tool staging and task-agent isolation in the original session; the RPC regression tests exercise reopen, history, cancellation, recovery and queued turns.",
+      "reason": "Desktop uses the bundled agent loop, not a second engine. Core keeps compaction context, retry progress, persisted attachment/blob context, prompt/tool staging and task-agent isolation in the original session; the RPC regression tests exercise reopen, history, cancellation, recovery and queued turns. The shared history storage also preserves recent prompts and substring search when an older SQLite cannot load a corrupt FTS index and the database cannot be moved; Studio's separate composer history is unchanged.",
       "tests": [
         "src/main/core-session-release.test.ts",
         "src/main/core-turn-release.test.ts",
         "src/main/core-task-release.test.ts",
-        "src/main/core-host-release.test.ts"
+        "src/main/core-host-release.test.ts",
+        "src/main/core-platform-release.test.ts"
       ]
     },
     "area:models-and-providers": {

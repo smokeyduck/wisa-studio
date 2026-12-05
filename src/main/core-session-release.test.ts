@@ -32,8 +32,10 @@ describe.skipIf(!coreReleaseRoot)("inherited behavior of the pinned Core session
 		await runCoreRegression(
 			`${sessionTests}rpc-progress-events.test.ts`,
 			/manual RPC compaction opens and closes its own progress events on success and skip$/,
+			1,
+			{ timeoutMs: 65_000 },
 		);
-	}, 20_000);
+	}, 80_000);
 
 	it("combines compaction hooks without dropping earlier context or preserved keys", async () => {
 		await runCoreRegression(

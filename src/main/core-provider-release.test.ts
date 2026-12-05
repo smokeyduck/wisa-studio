@@ -38,8 +38,10 @@ describe.skipIf(!coreReleaseRoot)("inherited behavior of the pinned Core provide
 		await runCoreRegression(
 			`${agentTests}/rpc-set-api-key.test.ts`,
 			/pastes keys, respects scheduled pauses, and removes only the selected provider's stored credentials$/,
+			1,
+			{ timeoutMs: 35_000 },
 		);
-	}, 20_000);
+	}, 50_000);
 
 	it("loads the none-tool-choice override from models.yml and strips tools only for endpoints that need it", async () => {
 		await runCoreRegression(

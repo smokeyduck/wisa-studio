@@ -196,7 +196,10 @@ function runProofs(tests, root, target) {
 		tests = tests.filter(file => file !== platform);
 	}
 	if (tests.length) {
-		assertProofResult(spawnSync("bun", ["x", "vitest", "run", ...tests], { cwd: guiRoot, env, stdio: "inherit" }));
+		// On macOS and Windows native jobs, parallel cold Bun source launches can starve
+		// Core's subprocess fixtures before their fixed protocol deadlines.
+		const workers = process.platform === "linux" ? [] : ["--maxWorkers=1"];
+		assertProofResult(spawnSync("bun", ["x", "vitest", "run", ...workers, ...tests], { cwd: guiRoot, env, stdio: "inherit" }));
 	}
 }
 

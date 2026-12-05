@@ -17,6 +17,9 @@ const kimi = "kimi-k2.7-code";
 const day = 86_400_000;
 const answer = "Reply from the loopback provider.";
 const reasoning = "The loopback provider is still reasoning.";
+const frameDeadline = 5_000;
+const readyDeadline = 20_000;
+const startupBudget = (launches: number) => launches * (readyDeadline - frameDeadline);
 
 type Body = Record<string, unknown>;
 interface Request {
@@ -134,6 +137,7 @@ Date.now = () => now() + Number(process.env.WISA_FIXTURE_CLOCK_OFFSET);
 				]),
 			);
 			const args = [
+				"--no-env-file",
 				"--preload",
 				preload,
 				coreCli,
@@ -168,6 +172,7 @@ Date.now = () => now() + Number(process.env.WISA_FIXTURE_CLOCK_OFFSET);
 					PI_NATIVES_DIR: path.join(home, "natives"),
 					PI_CONFIG_SOURCES: "native",
 					PI_NOTIFICATIONS: "off",
+					PI_DEBUG_STARTUP: "1",
 					WISA_STUDIO_DEFAULTS: "1",
 					WISA_FIXTURE_ORIGINS: origins.join(","),
 					WISA_FIXTURE_CLOCK_OFFSET: String(offset),
@@ -203,7 +208,7 @@ Date.now = () => now() + Number(process.env.WISA_FIXTURE_CLOCK_OFFSET);
 				const key = `${type}:${id}`;
 				const { promise, resolve } = Promise.withResolvers<Frame | Error>();
 				// Wait for the real frame; the deadline only bounds failure.
-				const deadline = AbortSignal.timeout(5000);
+				const deadline = AbortSignal.timeout(type === "ready" ? readyDeadline : frameDeadline);
 				const timeout = () => finish(new Error(`Core timed out waiting for ${key}\n${stderr}`));
 				function finish(value: Frame | Error) {
 					deadline.removeEventListener("abort", timeout);
@@ -314,320 +319,348 @@ describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core ga
 		);
 	});
 
-	it("rediscovers a newly started optional local model on a forced catalog read", async () => {
-		const id = "just-started:latest";
-		await using server = await gateway((request, response) => {
-			if (request.path === "/api/tags") return json(response, { models: [{ name: id }] });
-			json(response, {}, 404);
-		});
-		await using fixture = await profile();
-		await using rpc = await fixture.launch([server.origin], 0, server.origin);
-		const read = () => rpc.command({ type: "get_available_models" });
-		const unavailable = expect.objectContaining({ provider: "ollama", optional: true, status: "unavailable" });
-		await expect.poll(read).toMatchObject({
-			refreshPending: false,
-			discoveryStates: expect.arrayContaining([unavailable]),
-		});
-		await fixture.startOllama();
-		expect(await read()).toMatchObject({ discoveryStates: expect.arrayContaining([unavailable]) });
-		expect(server.requests).toEqual([]);
-		expect(await rpc.command({ type: "get_available_models", forceRefresh: true })).toMatchObject({
-			models: expect.arrayContaining([expect.objectContaining({ provider: "ollama", id })]),
-		});
-		expect(server.requests.filter(request => request.path === "/api/tags")).toHaveLength(1);
-	}, 15_000);
-
-	it("keeps the gateway's effort dial for a catalog ID from an unrelated host across all discovery protocols", async () => {
-		const types = ["openai-models-list", "proxy", "litellm"] as const;
-		await using server = await gateway((request, response) => {
-			if (request.path === "/litellm/model_group/info") return json(response, { data: [{ model_group: kimi }] });
-			if (request.path === "/openai-models-list/v1/models" || request.path === "/proxy/v1/models") {
-				return json(response, { data: [{ id: kimi }] });
-			}
-			if (request.path.endsWith("/chat/completions")) return chat(response, request);
-			json(response, {}, 404);
-		});
-		await using fixture = await profile();
-		await fixture.writeProviders(
-			Object.fromEntries(
-				types.map(type => [
-					`gateway-${type}-test`,
-					provider(`${server.origin}/${type}/v1`, { discovery: { type }, compat: { thinkingFormat: "openai" } }),
-				]),
-			),
-		);
-		await using rpc = await fixture.launch([server.origin]);
-		for (const type of types) {
-			const name = `gateway-${type}-test`;
-			const roster = await rpc.command({ type: "get_available_models", provider: name, forceRefresh: true });
-			expect(roster).toMatchObject({
-				models: expect.arrayContaining([expect.objectContaining({ id: kimi, reasoning: true })]),
+	it(
+		"rediscovers a newly started optional local model on a forced catalog read",
+		async () => {
+			const id = "just-started:latest";
+			await using server = await gateway((request, response) => {
+				if (request.path === "/api/tags") return json(response, { models: [{ name: id }] });
+				json(response, {}, 404);
 			});
-			await rpc.select(name, kimi);
-			const start = server.requests.length;
-			expectReply(await rpc.turn("high"), false);
-			const sent = inferRequests(server.requests.slice(start));
-			expect(sent.map(request => [request.path, request.body.model, request.body.reasoning_effort])).toEqual([
-				[`/${type}/v1/chat/completions`, kimi, "high"],
-			]);
-		}
-	}, 15_000);
-
-	it("keeps the selected effort on a foreign gateway and the catalog mapping on its own host", async () => {
-		// The Abliteration route maps xhigh to max, unlike the model on a generic relay.
-		const id = "abliterated-model-large-v2";
-		await using server = await gateway((request, response) => {
-			if (request.path.endsWith("/models")) return json(response, { data: [{ id }] });
-			if (request.path.endsWith("/chat/completions")) return chat(response, request);
-			json(response, {}, 404);
-		});
-		await using fixture = await profile();
-		await fixture.writeProviders({
-			"gateway-map-test": provider(`${server.origin}/unrelated/v1`, {
-				discovery: { type: "openai-models-list" },
-				compat: { thinkingFormat: "openai" },
-			}),
-			abliteration: provider(`${server.origin}/same-owner/v1`, {
-				discovery: { type: "openai-models-list" },
-				compat: { thinkingFormat: "openai" },
-			}),
-		});
-		await using rpc = await fixture.launch([server.origin]);
-		const cases = [
-			["gateway-map-test", "unrelated", "xhigh"],
-			["abliteration", "same-owner", "max"],
-		] as const;
-		for (const [name, route, expected] of cases) {
-			await rpc.command({ type: "get_available_models", provider: name, forceRefresh: true });
-			await rpc.select(name, id);
-			const start = server.requests.length;
-			expectReply(await rpc.turn("xhigh"), false);
-			const sent = inferRequests(server.requests.slice(start));
-			expect(sent.map(request => [request.path, request.body.reasoning_effort])).toEqual([
-				[`/${route}/v1/chat/completions`, expected],
-			]);
-		}
-	}, 15_000);
-
-	it("sends the selected effort for a hand-listed model without inheriting a foreign provider's opt-out", async () => {
-		await using server = await gateway((request, response) => {
-			if (request.path.endsWith("/chat/completions")) return chat(response, request);
-			json(response, {}, 404);
-		});
-		await using fixture = await profile();
-		await fixture.writeProviders({
-			"handlisted-test": provider(`${server.origin}/v1`, {
-				compat: { thinkingFormat: "openai" },
-				models: [{ id: kimi, reasoning: true }],
-			}),
-		});
-		await using rpc = await fixture.launch([server.origin]);
-		await rpc.select("handlisted-test", kimi);
-		expectReply(await rpc.turn("high"), false);
-		const sent = inferRequests(server.requests);
-		expect(sent.map(request => [request.path, request.body.model, request.body.reasoning_effort])).toEqual([
-			["/v1/chat/completions", kimi, "high"],
-		]);
-	}, 15_000);
-
-	it("fingerprints endpoints with authenticated GETs, respects overrides, and expires positive and negative cache entries independently", async () => {
-		await using positive = await gateway((request, response) => {
-			if (request.method === "POST") return chat(response, request);
-			const data = [
-				{ id: deepseek, object: "model", created: 1, owned_by: "vllm", root: deepseek, max_model_len: 131072 },
-			];
-			json(response, { object: "list", data });
-		});
-		await using unknown = await gateway((_request, response) => json(response, { detail: "Not Found" }, 404));
-		await using fixture = await profile();
-		const write = (positiveSuffix = "") =>
-			fixture.writeProviders({
-				"gpu-box": provider(`${positive.origin}${positiveSuffix}/v1`, {
-					apiKey: "alpha-credential",
-					headers: { "x-discovery-fixture": "alpha-header" },
-					models: [{ id: deepseek }],
-				}),
-				"relay-box": provider(`${unknown.origin}/v1`, {
-					apiKey: "beta-credential",
-					headers: { "x-discovery-fixture": "beta-header" },
-					models: [{ id: deepseek }],
-				}),
-				"explicit-box": provider(`${unknown.origin}/typed/v1`, {
-					api: undefined,
-					type: "sglang",
-					apiKey: "unused-credential",
-					models: [{ id: deepseek }],
-				}),
-			});
-		const refresh = async (offset: number, turn = false) => {
-			await using rpc = await fixture.launch([positive.origin, unknown.origin], offset);
-			expect(await rpc.command({ type: "get_available_models", forceRefresh: true })).toMatchObject({
+			await using fixture = await profile();
+			await using rpc = await fixture.launch([server.origin], 0, server.origin);
+			const read = () => rpc.command({ type: "get_available_models" });
+			const unavailable = expect.objectContaining({ provider: "ollama", optional: true, status: "unavailable" });
+			await expect.poll(read).toMatchObject({
 				refreshPending: false,
+				discoveryStates: expect.arrayContaining([unavailable]),
 			});
-			expect(await rpc.select("gpu-box", deepseek)).toMatchObject({
-				api: "openai-completions",
-				providerType: "vllm",
+			await fixture.startOllama();
+			expect(await read()).toMatchObject({ discoveryStates: expect.arrayContaining([unavailable]) });
+			expect(server.requests).toEqual([]);
+			expect(await rpc.command({ type: "get_available_models", forceRefresh: true })).toMatchObject({
+				models: expect.arrayContaining([expect.objectContaining({ provider: "ollama", id })]),
 			});
-			expect(await rpc.select("relay-box", deepseek)).not.toHaveProperty("providerType");
-			expect(await rpc.select("explicit-box", deepseek)).toMatchObject({
-				api: "openai-completions",
-				providerType: "sglang",
-			});
-			if (turn) {
-				await rpc.select("gpu-box", deepseek);
-				expectReply(await rpc.turn("off"), false);
-			}
-		};
-		await write();
-		await refresh(0, true);
-		const initialPositive = positive.requests.filter(request => request.method === "GET");
-		const initialNegative = [...unknown.requests];
-		expect(initialPositive).toEqual([
-			expect.objectContaining({
-				path: "/v1/models",
-				authorization: "Bearer alpha-credential",
-				fixtureHeader: "alpha-header",
-			}),
-		]);
-		expect(initialNegative[0]?.path).toBe("/v1/models");
-		expect(initialNegative.some(request => request.path === "/live")).toBe(true);
-		for (const request of initialNegative) {
-			expect(request).toMatchObject({
-				method: "GET",
-				authorization: "Bearer beta-credential",
-				fixtureHeader: "beta-header",
-			});
-		}
-		expect(payloads(positive.requests).map(offEncoding)).toEqual(["template"]);
-		positive.requests.length = 0;
-		unknown.requests.length = 0;
-		const hour = day / 24;
-		await refresh(day - hour);
-		expect(positive.requests).toEqual([]);
-		expect(unknown.requests).toEqual([]);
-		await refresh(day + hour);
-		expect(positive.requests).toEqual([]);
-		expect(unknown.requests.map(request => request.path).sort()).toEqual(
-			initialNegative.map(request => request.path).sort(),
-		);
-		await refresh(7 * day - hour);
-		expect(positive.requests).toEqual([]);
-		await refresh(7 * day + hour);
-		expect(positive.requests.map(request => request.path)).toEqual(["/v1/models"]);
-		await write("/moved");
-		await refresh(7 * day + hour);
-		expect(positive.requests.map(request => request.path)).toEqual(["/v1/models", "/moved/v1/models"]);
-	}, 25_000);
+			expect(server.requests.filter(request => request.path === "/api/tags")).toHaveLength(1);
+		},
+		15_000 + startupBudget(1),
+	);
 
-	it("learns both thinking directions for an untyped hosted model and uses cached controls on the wire", async () => {
-		const otherModel = "deepseek-ai/DeepSeek-V4-Pro";
-		const serveThinking = (disableMode: string) =>
-			gateway((request, response) => {
-				if (!request.path.endsWith("/chat/completions")) return json(response, { detail: "Not Found" }, 404);
-				const body = request.body;
-				const effort = body.reasoning_effort ?? (body.chat_template_kwargs as Body | undefined)?.reasoning_effort;
-				if (effort === "medium" || effort === "max") {
-					return json(
-						response,
-						{
-							error: {
-								type: "invalid_request_error",
-								message: "reasoning effort not supported; allowed levels: low, high",
-							},
-						},
-						400,
-					);
+	it(
+		"keeps the gateway's effort dial for a catalog ID from an unrelated host across all discovery protocols",
+		async () => {
+			const types = ["openai-models-list", "proxy", "litellm"] as const;
+			await using server = await gateway((request, response) => {
+				if (request.path === "/litellm/model_group/info") return json(response, { data: [{ model_group: kimi }] });
+				if (request.path === "/openai-models-list/v1/models" || request.path === "/proxy/v1/models") {
+					return json(response, { data: [{ id: kimi }] });
 				}
-				chat(response, request, offEncoding(body) !== disableMode);
+				if (request.path.endsWith("/chat/completions")) return chat(response, request);
+				json(response, {}, 404);
 			});
-		await using hosted = await serveThinking("template");
-		await using another = await serveThinking("none");
-		const origins = [hosted.origin, another.origin];
-		await using fixture = await profile();
-		const write = (origin: string) =>
-			fixture.writeProviders({
-				"contract-host": provider(`${origin}/v1`, { models: [{ id: deepseek }, { id: otherModel }] }),
-				"contract-explicit": provider(`${hosted.origin}/explicit/v1`, {
-					type: "sglang",
-					models: [{ id: deepseek }],
-				}),
-				"contract-compat": provider(`${another.origin}/compat/v1`, {
-					compat: { reasoningDisableMode: "none-effort" },
-					models: [{ id: deepseek }],
-				}),
-			});
-		await write(hosted.origin);
-		{
-			await using rpc = await fixture.launch(origins);
-			expect(await rpc.select("contract-host", deepseek)).not.toHaveProperty("providerType");
-			expectReply(await rpc.turn("off"), false);
-			const off = payloads(hosted.requests);
-			expect(off.slice(0, -1).every(isProbe)).toBe(true);
-			expect(off.slice(0, -1).map(offEncoding).sort()).toEqual(["low", "nested", "none", "template", "toggle"]);
-			expect(off.slice(0, -1).every(body => body.model === deepseek)).toBe(true);
-			expect(offEncoding(off.at(-1) ?? {})).toBe("template");
-			expect(off.at(-1)?.reasoning_effort).toBeUndefined();
-			const start = hosted.requests.length;
-			expectReply(await rpc.turn("max"), true);
-			const enabled = payloads(hosted.requests.slice(start));
-			expect(new Set(enabled.slice(0, -1).map(body => body.reasoning_effort))).toEqual(
-				new Set([undefined, "low", "high", "max"]),
+			await using fixture = await profile();
+			await fixture.writeProviders(
+				Object.fromEntries(
+					types.map(type => [
+						`gateway-${type}-test`,
+						provider(`${server.origin}/${type}/v1`, {
+							discovery: { type },
+							compat: { thinkingFormat: "openai" },
+						}),
+					]),
+				),
 			);
-			expect(enabled.slice(0, -1).every(isProbe)).toBe(true);
-			expect(enabled.at(-1)).toMatchObject({
-				chat_template_kwargs: { thinking: true, enable_thinking: true, reasoning_effort: "high" },
-			});
-			const repeat = hosted.requests.length;
-			expectReply(await rpc.turn("off"), false);
-			expect(payloads(hosted.requests.slice(repeat)).map(offEncoding)).toEqual(["template"]);
-			const configured = [
-				["contract-explicit", hosted, "template"],
-				["contract-compat", another, "none"],
-			] as const;
-			for (const [name, server, mode] of configured) {
-				await rpc.select(name, deepseek);
-				const skip = server.requests.length;
-				expectReply(await rpc.turn("off"), false);
-				expect(payloads(server.requests.slice(skip)).map(offEncoding)).toEqual([mode]);
+			await using rpc = await fixture.launch([server.origin]);
+			for (const type of types) {
+				const name = `gateway-${type}-test`;
+				const roster = await rpc.command({ type: "get_available_models", provider: name, forceRefresh: true });
+				expect(roster).toMatchObject({
+					models: expect.arrayContaining([expect.objectContaining({ id: kimi, reasoning: true })]),
+				});
+				await rpc.select(name, kimi);
+				const start = server.requests.length;
+				expectReply(await rpc.turn("high"), false);
+				const sent = inferRequests(server.requests.slice(start));
+				expect(sent.map(request => [request.path, request.body.model, request.body.reasoning_effort])).toEqual([
+					[`/${type}/v1/chat/completions`, kimi, "high"],
+				]);
 			}
-		}
-		{
-			const start = hosted.requests.length;
-			await using rpc = await fixture.launch(origins, 29 * day);
-			await rpc.select("contract-host", deepseek);
-			expectReply(await rpc.turn("off"), false);
-			expectReply(await rpc.turn("max"), true);
-			const cached = payloads(hosted.requests.slice(start));
-			expect(cached.map(offEncoding)).toEqual(["template", "omitted"]);
-			expect(cached[1]).toMatchObject({ chat_template_kwargs: { reasoning_effort: "high" } });
-			const nextModel = hosted.requests.length;
-			await rpc.select("contract-host", otherModel);
-			expectReply(await rpc.turn("off"), false);
-			expect(payloads(hosted.requests.slice(nextModel)).filter(isProbe)).toHaveLength(5);
-		}
-		{
-			const start = hosted.requests.length;
-			await using rpc = await fixture.launch(origins, 31 * day);
-			await rpc.select("contract-host", deepseek);
-			expectReply(await rpc.turn("off"), false);
-			const expired = payloads(hosted.requests.slice(start));
-			expect(expired.filter(isProbe)).toHaveLength(5);
-			expect(offEncoding(expired.at(-1) ?? {})).toBe("template");
-			const startEnable = hosted.requests.length;
-			expectReply(await rpc.turn("max"), true);
-			const expiredEnable = payloads(hosted.requests.slice(startEnable));
-			expect(expiredEnable.slice(0, -1).every(isProbe)).toBe(true);
-			expect(new Set(expiredEnable.slice(0, -1).map(body => body.reasoning_effort))).toEqual(
-				new Set([undefined, "low", "high", "max"]),
+		},
+		15_000 + startupBudget(1),
+	);
+
+	it(
+		"keeps the selected effort on a foreign gateway and the catalog mapping on its own host",
+		async () => {
+			// The Abliteration route maps xhigh to max, unlike the model on a generic relay.
+			const id = "abliterated-model-large-v2";
+			await using server = await gateway((request, response) => {
+				if (request.path.endsWith("/models")) return json(response, { data: [{ id }] });
+				if (request.path.endsWith("/chat/completions")) return chat(response, request);
+				json(response, {}, 404);
+			});
+			await using fixture = await profile();
+			await fixture.writeProviders({
+				"gateway-map-test": provider(`${server.origin}/unrelated/v1`, {
+					discovery: { type: "openai-models-list" },
+					compat: { thinkingFormat: "openai" },
+				}),
+				abliteration: provider(`${server.origin}/same-owner/v1`, {
+					discovery: { type: "openai-models-list" },
+					compat: { thinkingFormat: "openai" },
+				}),
+			});
+			await using rpc = await fixture.launch([server.origin]);
+			const cases = [
+				["gateway-map-test", "unrelated", "xhigh"],
+				["abliteration", "same-owner", "max"],
+			] as const;
+			for (const [name, route, expected] of cases) {
+				await rpc.command({ type: "get_available_models", provider: name, forceRefresh: true });
+				await rpc.select(name, id);
+				const start = server.requests.length;
+				expectReply(await rpc.turn("xhigh"), false);
+				const sent = inferRequests(server.requests.slice(start));
+				expect(sent.map(request => [request.path, request.body.reasoning_effort])).toEqual([
+					[`/${route}/v1/chat/completions`, expected],
+				]);
+			}
+		},
+		15_000 + startupBudget(1),
+	);
+
+	it(
+		"sends the selected effort for a hand-listed model without inheriting a foreign provider's opt-out",
+		async () => {
+			await using server = await gateway((request, response) => {
+				if (request.path.endsWith("/chat/completions")) return chat(response, request);
+				json(response, {}, 404);
+			});
+			await using fixture = await profile();
+			await fixture.writeProviders({
+				"handlisted-test": provider(`${server.origin}/v1`, {
+					compat: { thinkingFormat: "openai" },
+					models: [{ id: kimi, reasoning: true }],
+				}),
+			});
+			await using rpc = await fixture.launch([server.origin]);
+			await rpc.select("handlisted-test", kimi);
+			expectReply(await rpc.turn("high"), false);
+			const sent = inferRequests(server.requests);
+			expect(sent.map(request => [request.path, request.body.model, request.body.reasoning_effort])).toEqual([
+				["/v1/chat/completions", kimi, "high"],
+			]);
+		},
+		15_000 + startupBudget(1),
+	);
+
+	it(
+		"fingerprints endpoints with authenticated GETs, respects overrides, and expires positive and negative cache entries independently",
+		async () => {
+			await using positive = await gateway((request, response) => {
+				if (request.method === "POST") return chat(response, request);
+				const data = [
+					{ id: deepseek, object: "model", created: 1, owned_by: "vllm", root: deepseek, max_model_len: 131072 },
+				];
+				json(response, { object: "list", data });
+			});
+			await using unknown = await gateway((_request, response) => json(response, { detail: "Not Found" }, 404));
+			await using fixture = await profile();
+			const write = (positiveSuffix = "") =>
+				fixture.writeProviders({
+					"gpu-box": provider(`${positive.origin}${positiveSuffix}/v1`, {
+						apiKey: "alpha-credential",
+						headers: { "x-discovery-fixture": "alpha-header" },
+						models: [{ id: deepseek }],
+					}),
+					"relay-box": provider(`${unknown.origin}/v1`, {
+						apiKey: "beta-credential",
+						headers: { "x-discovery-fixture": "beta-header" },
+						models: [{ id: deepseek }],
+					}),
+					"explicit-box": provider(`${unknown.origin}/typed/v1`, {
+						api: undefined,
+						type: "sglang",
+						apiKey: "unused-credential",
+						models: [{ id: deepseek }],
+					}),
+				});
+			const refresh = async (offset: number, turn = false) => {
+				await using rpc = await fixture.launch([positive.origin, unknown.origin], offset);
+				expect(await rpc.command({ type: "get_available_models", forceRefresh: true })).toMatchObject({
+					refreshPending: false,
+				});
+				expect(await rpc.select("gpu-box", deepseek)).toMatchObject({
+					api: "openai-completions",
+					providerType: "vllm",
+				});
+				expect(await rpc.select("relay-box", deepseek)).not.toHaveProperty("providerType");
+				expect(await rpc.select("explicit-box", deepseek)).toMatchObject({
+					api: "openai-completions",
+					providerType: "sglang",
+				});
+				if (turn) {
+					await rpc.select("gpu-box", deepseek);
+					expectReply(await rpc.turn("off"), false);
+				}
+			};
+			await write();
+			await refresh(0, true);
+			const initialPositive = positive.requests.filter(request => request.method === "GET");
+			const initialNegative = [...unknown.requests];
+			expect(initialPositive).toEqual([
+				expect.objectContaining({
+					path: "/v1/models",
+					authorization: "Bearer alpha-credential",
+					fixtureHeader: "alpha-header",
+				}),
+			]);
+			expect(initialNegative[0]?.path).toBe("/v1/models");
+			expect(initialNegative.some(request => request.path === "/live")).toBe(true);
+			for (const request of initialNegative) {
+				expect(request).toMatchObject({
+					method: "GET",
+					authorization: "Bearer beta-credential",
+					fixtureHeader: "beta-header",
+				});
+			}
+			expect(payloads(positive.requests).map(offEncoding)).toEqual(["template"]);
+			positive.requests.length = 0;
+			unknown.requests.length = 0;
+			const hour = day / 24;
+			await refresh(day - hour);
+			expect(positive.requests).toEqual([]);
+			expect(unknown.requests).toEqual([]);
+			await refresh(day + hour);
+			expect(positive.requests).toEqual([]);
+			expect(unknown.requests.map(request => request.path).sort()).toEqual(
+				initialNegative.map(request => request.path).sort(),
 			);
-		}
-		await write(another.origin);
-		const start = another.requests.length;
-		await using rpc = await fixture.launch(origins);
-		await rpc.select("contract-host", deepseek);
-		expectReply(await rpc.turn("off"), false);
-		const changed = payloads(another.requests.slice(start));
-		expect(changed.filter(isProbe).map(offEncoding)).toContain("template");
-		expect(offEncoding(changed.at(-1) ?? {})).toBe("none");
-	}, 25_000);
+			await refresh(7 * day - hour);
+			expect(positive.requests).toEqual([]);
+			await refresh(7 * day + hour);
+			expect(positive.requests.map(request => request.path)).toEqual(["/v1/models"]);
+			await write("/moved");
+			await refresh(7 * day + hour);
+			expect(positive.requests.map(request => request.path)).toEqual(["/v1/models", "/moved/v1/models"]);
+		},
+		25_000 + startupBudget(6),
+	);
+
+	it(
+		"learns both thinking directions for an untyped hosted model and uses cached controls on the wire",
+		async () => {
+			const otherModel = "deepseek-ai/DeepSeek-V4-Pro";
+			const serveThinking = (disableMode: string) =>
+				gateway((request, response) => {
+					if (!request.path.endsWith("/chat/completions")) return json(response, { detail: "Not Found" }, 404);
+					const body = request.body;
+					const effort =
+						body.reasoning_effort ?? (body.chat_template_kwargs as Body | undefined)?.reasoning_effort;
+					if (effort === "medium" || effort === "max") {
+						return json(
+							response,
+							{
+								error: {
+									type: "invalid_request_error",
+									message: "reasoning effort not supported; allowed levels: low, high",
+								},
+							},
+							400,
+						);
+					}
+					chat(response, request, offEncoding(body) !== disableMode);
+				});
+			await using hosted = await serveThinking("template");
+			await using another = await serveThinking("none");
+			const origins = [hosted.origin, another.origin];
+			await using fixture = await profile();
+			const write = (origin: string) =>
+				fixture.writeProviders({
+					"contract-host": provider(`${origin}/v1`, { models: [{ id: deepseek }, { id: otherModel }] }),
+					"contract-explicit": provider(`${hosted.origin}/explicit/v1`, {
+						type: "sglang",
+						models: [{ id: deepseek }],
+					}),
+					"contract-compat": provider(`${another.origin}/compat/v1`, {
+						compat: { reasoningDisableMode: "none-effort" },
+						models: [{ id: deepseek }],
+					}),
+				});
+			await write(hosted.origin);
+			{
+				await using rpc = await fixture.launch(origins);
+				expect(await rpc.select("contract-host", deepseek)).not.toHaveProperty("providerType");
+				expectReply(await rpc.turn("off"), false);
+				const off = payloads(hosted.requests);
+				expect(off.slice(0, -1).every(isProbe)).toBe(true);
+				expect(off.slice(0, -1).map(offEncoding).sort()).toEqual(["low", "nested", "none", "template", "toggle"]);
+				expect(off.slice(0, -1).every(body => body.model === deepseek)).toBe(true);
+				expect(offEncoding(off.at(-1) ?? {})).toBe("template");
+				expect(off.at(-1)?.reasoning_effort).toBeUndefined();
+				const start = hosted.requests.length;
+				expectReply(await rpc.turn("max"), true);
+				const enabled = payloads(hosted.requests.slice(start));
+				expect(new Set(enabled.slice(0, -1).map(body => body.reasoning_effort))).toEqual(
+					new Set([undefined, "low", "high", "max"]),
+				);
+				expect(enabled.slice(0, -1).every(isProbe)).toBe(true);
+				expect(enabled.at(-1)).toMatchObject({
+					chat_template_kwargs: { thinking: true, enable_thinking: true, reasoning_effort: "high" },
+				});
+				const repeat = hosted.requests.length;
+				expectReply(await rpc.turn("off"), false);
+				expect(payloads(hosted.requests.slice(repeat)).map(offEncoding)).toEqual(["template"]);
+				const configured = [
+					["contract-explicit", hosted, "template"],
+					["contract-compat", another, "none"],
+				] as const;
+				for (const [name, server, mode] of configured) {
+					await rpc.select(name, deepseek);
+					const skip = server.requests.length;
+					expectReply(await rpc.turn("off"), false);
+					expect(payloads(server.requests.slice(skip)).map(offEncoding)).toEqual([mode]);
+				}
+			}
+			{
+				const start = hosted.requests.length;
+				await using rpc = await fixture.launch(origins, 29 * day);
+				await rpc.select("contract-host", deepseek);
+				expectReply(await rpc.turn("off"), false);
+				expectReply(await rpc.turn("max"), true);
+				const cached = payloads(hosted.requests.slice(start));
+				expect(cached.map(offEncoding)).toEqual(["template", "omitted"]);
+				expect(cached[1]).toMatchObject({ chat_template_kwargs: { reasoning_effort: "high" } });
+				const nextModel = hosted.requests.length;
+				await rpc.select("contract-host", otherModel);
+				expectReply(await rpc.turn("off"), false);
+				expect(payloads(hosted.requests.slice(nextModel)).filter(isProbe)).toHaveLength(5);
+			}
+			{
+				const start = hosted.requests.length;
+				await using rpc = await fixture.launch(origins, 31 * day);
+				await rpc.select("contract-host", deepseek);
+				expectReply(await rpc.turn("off"), false);
+				const expired = payloads(hosted.requests.slice(start));
+				expect(expired.filter(isProbe)).toHaveLength(5);
+				expect(offEncoding(expired.at(-1) ?? {})).toBe("template");
+				const startEnable = hosted.requests.length;
+				expectReply(await rpc.turn("max"), true);
+				const expiredEnable = payloads(hosted.requests.slice(startEnable));
+				expect(expiredEnable.slice(0, -1).every(isProbe)).toBe(true);
+				expect(new Set(expiredEnable.slice(0, -1).map(body => body.reasoning_effort))).toEqual(
+					new Set([undefined, "low", "high", "max"]),
+				);
+			}
+			await write(another.origin);
+			const start = another.requests.length;
+			await using rpc = await fixture.launch(origins);
+			await rpc.select("contract-host", deepseek);
+			expectReply(await rpc.turn("off"), false);
+			const changed = payloads(another.requests.slice(start));
+			expect(changed.filter(isProbe).map(offEncoding)).toContain("template");
+			expect(offEncoding(changed.at(-1) ?? {})).toBe("none");
+		},
+		25_000 + startupBudget(5),
+	);
 });

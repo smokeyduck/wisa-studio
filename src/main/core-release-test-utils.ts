@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -26,6 +27,34 @@ async function verifyCore(root: string): Promise<void> {
 	if (!(await stat(addon)).size) throw new Error(`Source-built Core addon is empty: ${addon}`);
 }
 
+async function stopFixtureDaemon(root: string, env: NodeJS.ProcessEnv, daemonDir: string): Promise<void> {
+	if (!existsSync(join(daemonDir, "token"))) return;
+	// The daemon outlives the test subprocess. Windows will not unlink its open SQLite database.
+	await exec(
+		"bun",
+		[
+			"--no-env-file",
+			"-e",
+			`
+import { FileLock } from "./packages/natives/native/index.js";
+import { probeDaemon } from "./packages/coding-agent/src/daemon/client.ts";
+import { daemonLockPath } from "./packages/coding-agent/src/daemon/paths.ts";
+const client = await probeDaemon();
+if (client) {
+	try { await client.request({ op: "shutdown" }, AbortSignal.timeout(2000)); }
+	finally { client.close(); }
+}
+const lock = daemonLockPath();
+const deadline = performance.now() + 5000;
+while (FileLock.isHeld(lock)) {
+	if (performance.now() >= deadline) throw new Error("Fixture daemon kept its lock after shutdown");
+	await Bun.sleep(25);
+}`,
+		],
+		{ cwd: root, env, timeout: 12_000, killSignal: "SIGKILL" },
+	);
+}
+
 /** Execute focused Bun regressions in the verified Core checkout, without the host's profile or credentials. */
 export async function runCoreRegression(
 	file: string,
@@ -41,8 +70,9 @@ export async function runCoreRegression(
 	// Tracking fixtures create Git workspaces below HOME. Core intentionally excludes system temp.
 	const homeRoot = tracksWorkspaceFiles ? await realpath(homedir()) : tmpdir();
 	const home = await mkdtemp(join(homeRoot, ".wisa-core-regression-"));
+	const daemonDir = join(home, "d");
+	const env = { ...systemEnv(), HOME: home, USERPROFILE: home, NO_COLOR: "1", OMP_DAEMON_DIR: daemonDir };
 	try {
-		const env = { ...systemEnv(), HOME: home, USERPROFILE: home, NO_COLOR: "1" };
 		const { stdout, stderr } = await exec("bun", ["--no-env-file", "test", `./${file}`, "-t", title.source], {
 			cwd: coreReleaseRoot,
 			env,
@@ -56,6 +86,10 @@ export async function runCoreRegression(
 			throw new Error(`${file} ${title}: expected at least ${required} passing tests, got ${passed}\n${output}`);
 		}
 	} finally {
-		await rm(home, { recursive: true, force: true });
+		try {
+			await stopFixtureDaemon(coreReleaseRoot, env, daemonDir);
+		} finally {
+			await rm(home, { recursive: true, force: true, maxRetries: 5 });
+		}
 	}
 }

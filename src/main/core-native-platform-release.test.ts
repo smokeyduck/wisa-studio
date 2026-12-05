@@ -14,31 +14,28 @@ const unix = macos || process.platform === "linux";
 const env = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) => /^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|LANG)$/i.test(key)),
 );
-const cargoEnv = Object.fromEntries(
-	Object.entries(process.env).filter(([key]) =>
-		/^(HOME|USERPROFILE|CARGO_HOME|CARGO_TARGET_DIR|RUSTUP_HOME|TMPDIR|TMP|TEMP|MACOSX_DEPLOYMENT_TARGET)$/i.test(
-			key,
-		),
-	),
-);
 const cargoTimeout = 120_000;
 const probeTimeout = 30_000;
+const pluginRpcTimeout = 30_000;
+const pluginProbeTimeout = 45_000;
 
 async function runRustRegression(pkg: string, title: string): Promise<void> {
-	const { stdout } = await exec(
-		"cargo",
-		["test", "--locked", "--profile", "ci", "-p", pkg, "--lib", title, "--", "--exact"],
-		{
-			cwd: coreReleaseRoot,
-			env: { ...env, ...cargoEnv, CARGO_TERM_COLOR: "never" },
-			timeout: cargoTimeout,
-			killSignal: "SIGKILL",
-		},
-	);
+	// Run the exact harness emitted by the workflow, without a second Cargo build.
+	const harness = process.env[pkg === "omp-shell" ? "WISA_CORE_SHELL_TEST" : "WISA_CORE_DESKTOP_TEST"];
+	const executable = harness ?? "cargo";
+	const args = harness
+		? [title, "--exact"]
+		: ["test", "--locked", "--profile", "ci", "-p", pkg, "--lib", title, "--", "--exact"];
+	const { stdout } = await exec(executable, args, {
+		cwd: coreReleaseRoot,
+		env: { ...process.env, CARGO_TERM_COLOR: "never" },
+		timeout: cargoTimeout,
+		killSignal: "SIGKILL",
+	});
 	expect(stdout.split(/\r?\n/)).toContain(`test ${title} ... ok`);
 }
 
-async function probe(script: string): Promise<unknown> {
+async function probe(script: string, timeout = probeTimeout): Promise<unknown> {
 	const home = await mkdtemp(join(tmpdir(), "wisa-core-native-"));
 	try {
 		const { stdout } = await exec("bun", ["--no-env-file", "-e", script], {
@@ -54,7 +51,7 @@ async function probe(script: string): Promise<unknown> {
 				TEMP: home,
 				NO_COLOR: "1",
 			},
-			timeout: probeTimeout - 2_000,
+			timeout: timeout - 2_000,
 			killSignal: "SIGKILL",
 		});
 		return JSON.parse(stdout);
@@ -203,6 +200,8 @@ const { exitCode } = await shell.run({ cwd, timeoutMs: 10_000, command: [
   'test -f /etc/profile',
   '/usr/bin/env echo git-env',
   './script.sh',
+  'cd /usr/bin',
+  'test -x env',
   'cd /tmp',
   'test -f wisa-temp-marker',
   'test -f /tmp/wisa-temp-marker',
@@ -320,13 +319,17 @@ const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", preload
   stdin: "pipe", stdout: "pipe", stderr: "pipe",
   env: { ...process.env, WISA_TEST_DENIED_MANIFEST: manifest, PI_CONFIG_DIR: ".wisa/studio",
     PI_PROJECT_CONFIG_DIR: ".wisa", PI_CODING_AGENT_DIR: agent, PI_CONFIG_SOURCES: "native",
-    PI_NO_PTY: "1", PI_NOTIFICATIONS: "off", OMP_LOG_LEVEL: "warn", WISA_STUDIO_DEFAULTS: "1" },
+    PI_NO_PTY: "1", PI_NOTIFICATIONS: "off", PI_DEBUG_STARTUP: "1", OMP_LOG_LEVEL: "warn", WISA_STUDIO_DEFAULTS: "1" },
 });
 const stderr = new Response(child.stderr).text();
+const deadline = AbortSignal.timeout(${pluginRpcTimeout});
+let ready = false;
+let exitBeforeCleanup;
 let answer;
 try {
-  for await (const frame of readJsonl(child.stdout, AbortSignal.timeout(15_000))) {
+  for await (const frame of readJsonl(child.stdout, deadline)) {
     if (frame.type === "ready") {
+      ready = true;
       child.stdin.write('{"id":"pack-commands","type":"get_available_commands"}\n');
       await child.stdin.flush();
     } else if (frame.type === "response" && frame.id === "pack-commands") {
@@ -335,10 +338,15 @@ try {
     }
   }
 } finally {
-  child.kill();
+  exitBeforeCleanup = child.exitCode;
+  if (exitBeforeCleanup === null) child.kill();
   await child.exited;
 }
-if (!answer?.success) throw new Error("Core RPC never served commands after ready: " + (await stderr));
+if (!answer?.success) {
+  const outcome = deadline.aborted ? "timed out" : "did not serve commands";
+  throw new Error("Core RPC " + outcome + " (ready=" + ready + ", exit=" + exitBeforeCleanup + "):\n" +
+    (answer?.error ? answer.error + "\n" : "") + (await stderr));
+}
 const logs = join(profile, "logs");
 const entries = [];
 for (const log of await readdir(logs)) {
@@ -448,7 +456,7 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 	it.skipIf(!windows)(
 		"warns and starts RPC despite a junction refused by Windows",
 		async () => {
-			const { commands, warnings } = (await probe(windowsPluginStartup)) as {
+			const { commands, warnings } = (await probe(windowsPluginStartup, pluginProbeTimeout)) as {
 				commands: string[];
 				warnings: unknown[];
 			};
@@ -457,7 +465,7 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 			expect(warnings).toContainEqual(expect.objectContaining({ name: "wisa-denied-pack", code: "EUNKNOWN" }));
 			expect(warnings).not.toContainEqual(expect.objectContaining({ name: "wisa-readable-pack" }));
 		},
-		probeTimeout,
+		pluginProbeTimeout,
 	);
 
 	it.skipIf(!windows)(

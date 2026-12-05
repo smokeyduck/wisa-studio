@@ -1,3 +1,4 @@
+import type * as childProcess from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -14,6 +15,38 @@ import type {
 import { agentConfigDir, agentDir, configureAgentProfile } from "./agent-paths";
 import { bundledOmpFilename } from "./bundled-omp-path";
 import { missingSidecarMessage, type SidecarFailureReport, SidecarManager } from "./sidecar";
+
+const fixtureName = vi.hoisted(() => "fake-sidecar.ts");
+
+vi.mock("node:child_process", async importOriginal => {
+	const actual = await importOriginal<typeof childProcess>();
+	// The mock is hoisted, so its factory cannot rely on top-level imports being initialized.
+	const { basename } = await import("node:path");
+	const { promisify } = await import("node:util");
+	const bun = process.versions.bun
+		? process.execPath
+		: actual.execFileSync("bun", ["--no-env-file", "--print", "process.execPath"], { encoding: "utf8" }).trim();
+
+	// Windows cannot run a TypeScript script as a native executable. Launch Bun
+	// directly for fixtures only, keeping the real child, options and stdio.
+	const withFixture =
+		<T extends unknown[], R>(launch: (file: string, args: readonly string[], ...options: T) => R) =>
+		(file: string, args: readonly string[], ...options: T): R =>
+			basename(file) === fixtureName ? launch(bun, [file, ...args], ...options) : launch(file, args, ...options);
+	return {
+		...actual,
+		spawn: withFixture(actual.spawn),
+		// The restore lease probe uses promisify(execFile), including its { stdout, stderr } result.
+		execFile: Object.assign(withFixture(actual.execFile), {
+			[promisify.custom]: withFixture(promisify(actual.execFile)),
+		}),
+	};
+});
+
+function removeFixtureDir(dir: string): Promise<void> {
+	// Windows may still hold the child's cwd briefly after dispose() signals it.
+	return fs.rm(dir, { recursive: true, force: true, maxRetries: 2 });
+}
 
 async function waitForReady(sidecar: SidecarManager): Promise<void> {
 	const ready = Promise.withResolvers<void>();
@@ -37,11 +70,10 @@ async function waitForReady(sidecar: SidecarManager): Promise<void> {
 async function writeSwitchingSidecar(dir: string, onSwitch: "ok" | "cancel" | "model", bootMs = 0) {
 	const spawnLog = path.join(dir, "spawns.jsonl");
 	const commandLog = path.join(dir, "commands.jsonl");
-	const binaryPath = path.join(dir, "fake-sidecar.ts");
+	const binaryPath = path.join(dir, fixtureName);
 	await fs.writeFile(
 		binaryPath,
 		[
-			"#!/usr/bin/env bun",
 			'import * as fs from "node:fs";',
 			'import { createInterface } from "node:readline";',
 			`fs.appendFileSync(${JSON.stringify(spawnLog)}, JSON.stringify(process.argv.slice(2)) + "\\n");`,
@@ -62,7 +94,6 @@ async function writeSwitchingSidecar(dir: string, onSwitch: "ok" | "cancel" | "m
 			"});",
 		].join("\n"),
 	);
-	await fs.chmod(binaryPath, 0o755);
 	const readLines = async (file: string): Promise<unknown[]> => {
 		try {
 			return (await fs.readFile(file, "utf8"))
@@ -82,15 +113,14 @@ async function writeSwitchingSidecar(dir: string, onSwitch: "ok" | "cancel" | "m
 
 describe("SidecarManager", () => {
 	it("passes the active session path on a manual restart", async () => {
-		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-"));
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar argv-"));
 		const logPath = path.join(tempDir, "argv.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		const sessionPath = path.join(tempDir, "session.jsonl");
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
+			`import * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir });
 		try {
@@ -106,13 +136,13 @@ describe("SidecarManager", () => {
 			expect(launch).toEqual(["--mode", "rpc-ui", "--session", sessionPath]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
 	it("does not reopen a saved session until the previous Core releases it", async () => {
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-lease-"));
-		const binaryPath = path.join(dir, "fake-sidecar.ts");
+		const binaryPath = path.join(dir, fixtureName);
 		const sessionPath = path.join(dir, "saved.jsonl");
 		const held = path.join(dir, "held");
 		const probed = path.join(dir, "probed");
@@ -123,8 +153,7 @@ describe("SidecarManager", () => {
 			await fs.writeFile(held, "");
 			await fs.writeFile(
 				binaryPath,
-				`#!/usr/bin/env bun
-import { existsSync, writeFileSync } from "node:fs";
+				`import { existsSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 const held = existsSync("held");
 if (args[0] === "session") {
@@ -136,7 +165,6 @@ if (args[0] === "session") {
 	process.stdin.resume();
 }
 `,
-				{ mode: 0o755 },
 			);
 			sidecar.restart(undefined, sessionPath, { restoredSession: true });
 			await vi.waitFor(() => fs.access(probed));
@@ -147,19 +175,18 @@ if (args[0] === "session") {
 			expect(JSON.parse(await fs.readFile(opened, "utf8"))).toEqual({ held: false, path: sessionPath });
 		} finally {
 			sidecar.dispose();
-			await fs.rm(dir, { recursive: true, force: true });
+			await removeFixtureDir(dir);
 		}
 	});
 
 	it("restarts fresh, without auto-resuming the folder's latest session, when asked", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-restart-fresh-"));
 		const logPath = path.join(tempDir, "argv.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
+			`import * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir });
 		try {
@@ -176,19 +203,18 @@ if (args[0] === "session") {
 			expect(launch).toEqual(["--mode", "rpc-ui", "--no-auto-resume"]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
 	it("configures v2 sidecars with the GUI event filter", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-filter-"));
 		const commandLog = path.join(tempDir, "commands.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs";\nimport { createInterface } from "node:readline";\nconst commands: unknown[] = [];\nconst rl = createInterface({ input: process.stdin });\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 2, supportedProtocolVersions: [1, 2], maxFrameBytes: 1048576, maxReassembledFrameBytes: 67108864 }) + "\\n");\nrl.on("line", line => {\n\tconst command = JSON.parse(line) as { id?: string; type: string; events?: string[] | null };\n\tcommands.push(command);\n\tfs.writeFileSync(${JSON.stringify(commandLog)}, JSON.stringify(commands));\n\tprocess.stdout.write(JSON.stringify({ type: "response", id: command.id, command: command.type, success: true, data: {} }) + "\\n");\n});\n`,
+			`import * as fs from "node:fs";\nimport { createInterface } from "node:readline";\nconst commands: unknown[] = [];\nconst rl = createInterface({ input: process.stdin });\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 2, supportedProtocolVersions: [1, 2], maxFrameBytes: 1048576, maxReassembledFrameBytes: 67108864 }) + "\\n");\nrl.on("line", line => {\n\tconst command = JSON.parse(line) as { id?: string; type: string; events?: string[] | null };\n\tcommands.push(command);\n\tfs.writeFileSync(${JSON.stringify(commandLog)}, JSON.stringify(commands));\n\tprocess.stdout.write(JSON.stringify({ type: "response", id: command.id, command: command.type, success: true, data: {} }) + "\\n");\n});\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir });
 		try {
@@ -229,19 +255,18 @@ if (args[0] === "session") {
 			expect(commands[1]?.messageUpdates).toBe("delta");
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
 	it("spawns a chat sidecar with --chat in the code-controlled argv", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-chat-"));
 		const logPath = path.join(tempDir, "argv.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
+			`import * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir, kind: "chat" });
 		try {
@@ -253,19 +278,18 @@ if (args[0] === "session") {
 			expect(launch).toEqual(["--mode", "rpc-ui", "--chat"]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
 	it("forces a freshly created tab to bypass the CLI auto-resume setting", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-fresh-"));
 		const logPath = path.join(tempDir, "argv.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
+			`import * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir, fresh: true });
 		try {
@@ -283,18 +307,17 @@ if (args[0] === "session") {
 			expect(restartLaunch).toEqual(["--mode", "rpc-ui"]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
 	it("routes prompt results, settled state, and text-mode command output as dedicated frames", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-output-"));
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "prompt_result", id: "local-command", agentInvoked: false }) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "session_settled" }) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "command_output", text: "Enabled models" }) + "\\n");\nprocess.stdin.resume();\n`,
+			`process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "prompt_result", id: "local-command", agentInvoked: false }) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "session_settled" }) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "command_output", text: "Enabled models" }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir });
 		const received = Promise.withResolvers<CommandOutputFrame>();
@@ -312,7 +335,7 @@ if (args[0] === "session") {
 			]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
@@ -323,12 +346,11 @@ if (args[0] === "session") {
 		await fs.mkdir(fakeHome, { recursive: true });
 		await fs.mkdir(workspaceCwd, { recursive: true });
 		const logPath = path.join(tempDir, "argv.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
+			`import * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const previousAgent = agentDir();
 		const previousConfig = agentConfigDir();
@@ -374,7 +396,7 @@ if (args[0] === "session") {
 		} finally {
 			configureAgentProfile(previousAgent, previousConfig);
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
@@ -383,12 +405,11 @@ if (args[0] === "session") {
 		// realpath: the spawned process's process.cwd() resolves /var symlinks.
 		const adoptedCwd = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-adopted-")));
 		const logPath = path.join(tempDir, "spawn.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
+			`import * as fs from "node:fs/promises";\nawait fs.writeFile(${JSON.stringify(logPath)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir });
 		try {
@@ -407,22 +428,21 @@ if (args[0] === "session") {
 			expect(spawn.cwd).toBe(adoptedCwd);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
-			await fs.rm(adoptedCwd, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
+			await removeFixtureDir(adoptedCwd);
 		}
 	});
 
 	it("keeps a boot-crashing sidecar in the restart loop instead of a false ready", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-boot-crash-"));
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		// Advertises protocol v2 and never answers `negotiate_protocol`, then dies:
 		// teardown rejects the pending negotiation on a generation that is already
 		// gone, which is what used to report "ready" and zero the restart counter.
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 2, supportedProtocolVersions: [2], maxFrameBytes: 1048576, maxReassembledFrameBytes: 67108864 }) + "\\n");\nsetTimeout(() => process.exit(3), 120);\n`,
+			`process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 2, supportedProtocolVersions: [2], maxFrameBytes: 1048576, maxReassembledFrameBytes: 67108864 }) + "\\n");\nsetTimeout(() => process.exit(3), 120);\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const statuses: SidecarStatusPayload[] = [];
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir });
@@ -437,24 +457,24 @@ if (args[0] === "session") {
 
 			expect(statuses.at(-1)).toMatchObject({
 				status: "restarting",
+				message: expect.stringContaining("Exit code 3"),
 				restart: { attempt: 1, maxAttempts: 3 },
 			});
 			expect(statuses.filter(payload => payload.status === "ready")).toEqual([]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	}, 15_000);
 
 	it("keeps proxies the agent can't use out of its process, whichever env layer they came from", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-proxy-"));
 		const envPath = path.join(tempDir, "env.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nawait Bun.write(${JSON.stringify(envPath)}, JSON.stringify(process.env));\nawait Bun.sleep(60_000);\n`,
+			`await Bun.write(${JSON.stringify(envPath)}, JSON.stringify(process.env));\nawait Bun.sleep(60_000);\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 		vi.stubEnv("HTTP_PROXY", "socks5://127.0.0.1:1085");
 
 		const sidecar = new SidecarManager({
@@ -482,19 +502,18 @@ if (args[0] === "session") {
 		} finally {
 			vi.unstubAllEnvs();
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
 	it("drops a spawn whose env resolution was superseded by a restart", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-superseded-"));
 		const pidPath = path.join(tempDir, "pids.txt");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nimport * as fs from "node:fs/promises";\nawait fs.appendFile(${JSON.stringify(pidPath)}, String(process.pid) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
+			`import * as fs from "node:fs/promises";\nawait fs.appendFile(${JSON.stringify(pidPath)}, String(process.pid) + "\\n");\nprocess.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1] }) + "\\n");\nprocess.stdin.resume();\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const sidecar = new SidecarManager({
 			binaryPath,
@@ -524,7 +543,7 @@ if (args[0] === "session") {
 			expect(await readPids()).toHaveLength(1);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	}, 15_000);
 
@@ -586,12 +605,11 @@ if (args[0] === "session") {
 	it("resumes on the default model when the saved session model cannot be restored at boot", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-model-"));
 		const logPath = path.join(tempDir, "argv.json");
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		const sessionPath = path.join(tempDir, "session.jsonl");
 		await fs.writeFile(
 			binaryPath,
 			[
-				"#!/usr/bin/env bun",
 				'import * as fs from "node:fs/promises";',
 				"const argv = process.argv.slice(2);",
 				'if (!argv.includes("--model")) {',
@@ -603,7 +621,6 @@ if (args[0] === "session") {
 				"process.stdin.resume();",
 			].join("\n"),
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const reportFailure = vi.fn();
 		const statuses: SidecarStatusPayload[] = [];
@@ -627,18 +644,17 @@ if (args[0] === "session") {
 			expect(reportFailure).not.toHaveBeenCalled();
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
 	it("falls back to the crash loop when the default-model respawn fails the same way", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-model-loop-"));
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nprocess.stderr.write("error: Could not restore model gone/model-x\\n");\nprocess.exit(1);\n`,
+			`process.stderr.write("error: Could not restore model gone/model-x\\n");\nprocess.exit(1);\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const statuses: SidecarStatusPayload[] = [];
 		const sidecar = new SidecarManager({ binaryPath, cwd: tempDir });
@@ -653,18 +669,17 @@ if (args[0] === "session") {
 			);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	}, 15_000);
 
 	it("carries the crashed spawn's stderr into the restart reason and the crash report", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-gui-sidecar-stderr-"));
-		const binaryPath = path.join(tempDir, "fake-sidecar.ts");
+		const binaryPath = path.join(tempDir, fixtureName);
 		await fs.writeFile(
 			binaryPath,
-			`#!/usr/bin/env bun\nprocess.stderr.write("\\x1b[31mdyld: Library not loaded: pi_natives\\x1b[39m\\n  Referenced by: omp\\n");\nsetTimeout(() => process.exit(4), 120);\n`,
+			`process.stderr.write("\\x1b[31mdyld: Library not loaded: pi_natives\\x1b[39m\\n  Referenced by: omp\\n");\nsetTimeout(() => process.exit(4), 120);\n`,
 		);
-		await fs.chmod(binaryPath, 0o755);
 
 		const reportFailure = vi.fn();
 		const statuses: SidecarStatusPayload[] = [];
@@ -692,7 +707,7 @@ if (args[0] === "session") {
 			]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	}, 15_000);
 });
@@ -726,7 +741,7 @@ describe("SidecarManager warm spare", () => {
 			expect((await fake.commands()).map(command => command.type)).toEqual(["switch_session"]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
@@ -753,7 +768,7 @@ describe("SidecarManager warm spare", () => {
 			expect(prompts).toEqual(["boot-prompt"]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
@@ -779,7 +794,7 @@ describe("SidecarManager warm spare", () => {
 			expect(await fake.spawns()).toHaveLength(1);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 
@@ -802,7 +817,7 @@ describe("SidecarManager warm spare", () => {
 			]);
 		} finally {
 			sidecar.dispose();
-			await fs.rm(tempDir, { recursive: true, force: true });
+			await removeFixtureDir(tempDir);
 		}
 	});
 });

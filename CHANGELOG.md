@@ -9,7 +9,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [1.1.18] - 2026-12-05
 
-Core source: `smokeyduck/oh-my-pi@c1f7fe081603d1079301ccc04c6f33a2b13200ff` (upstream `v19.4.4` with Wisa patches).
+Core source: `smokeyduck/oh-my-pi@9c2a3c15dc8a5c5f2e00a18474d5ba420c47f2f0` (upstream `v19.4.4` with Wisa patches).
 
 - Keep navigation labels readable in narrow sidebars and show the current reasoning and tool approval levels in compact composer buttons.
 - Keep the composer controls on one row in split panes when they fit, without hiding the current reasoning and approval levels.
@@ -32,6 +32,7 @@ Core source: `smokeyduck/oh-my-pi@c1f7fe081603d1079301ccc04c6f33a2b13200ff` (ups
 - Open the picker with `/model` or `/switch`, or supply a model selector with a reasoning level and service tier directly.
 - Sign in to MiniMax China with an API key and see why a provider is unavailable when its service shuts down.
 - See when an MCP server is configured for another operating system instead of mistaking it for a failed connection.
+- Use `/tmp` and Git for Windows directory aliases with Bash `cd` on Windows.
 - See related scan coordinators and reviewers in Agent Hub without offering controls that cannot manage them. Their usage counts toward the session’s subagent spend.
 - Show a retry failure if the model returns no usable reply and there is no message to show in the conversation.
 
