@@ -121,6 +121,7 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 	let blockedRequests = 0;
 	const parallel = new Map<string, { index: number; listing?: string }>();
 	const parallelRequests = new Set<number>();
+	const parallelOpened = new Set<number>();
 	const releaseFirstPage = Promise.withResolvers<void>();
 	const server = createServer(async (req, res) => {
 		const parallelPage = /^\/parallel\/([01])$/.exec(req.url ?? "");
@@ -199,6 +200,14 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 				if (nextStep === 1) args = openPage(nativeTools, `${address}/parallel/${concurrent.index}`);
 				else if (nextStep === 2) {
 					expect(objects(lastTool?.content).some(value => value.isError === true)).toBe(false);
+					parallelOpened.add(concurrent.index);
+					// A page request proves overlap, not that BrowserOS has finished assigning its tab.
+					await expect
+						.poll(() => parallelOpened.size, {
+							timeout: 10_000,
+							message: "Both native open calls must finish before listing",
+						})
+						.toBe(2);
 					args = { action: "call", tool: "tabs", arguments: { action: "list" } };
 				} else {
 					expect(nextStep).toBe(3);
@@ -492,8 +501,10 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 		expect(firstPage).toEqual(expect.any(Number));
 		expect(secondPage).toEqual(expect.any(Number));
 		expect(firstPage).not.toBe(secondPage);
-		expect(listedPage(first.listing, "Other agents' tabs", secondUrl)).toBe(secondPage);
-		expect(listedPage(second.listing, "Your tabs", firstUrl)).toBeUndefined();
+		expect(listedPage(first.listing, "Other agents' tabs", secondUrl), first.listing).toBe(secondPage);
+		expect(listedPage(second.listing, "Other agents' tabs", firstUrl), second.listing).toBe(firstPage);
+		expect(listedPage(first.listing, "Your tabs", secondUrl), first.listing).toBeUndefined();
+		expect(listedPage(second.listing, "Your tabs", firstUrl), second.listing).toBeUndefined();
 		await Promise.all(
 			[firstCommand, secondCommand].map(command =>
 				expect
