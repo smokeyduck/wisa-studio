@@ -81,6 +81,7 @@ import { isLanguage, isLanguagePreference, type LanguagePreference } from "../sh
 import {
 	LOCAL_MODEL_CHANNELS,
 	type LocalModelDownloads,
+	type LocalModelRemoval,
 	type LocalModelSystem,
 	type LocalModelVariant,
 	type OllamaSearch,
@@ -591,12 +592,14 @@ const api: OmpApi = {
 		downloads: () => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.downloads) as Promise<LocalModelDownloads>,
 		enqueue: (id: string) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.enqueue, id) as Promise<void>,
 		cancel: (id: string) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.cancel, id) as Promise<void>,
+		remove: (id: string) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.remove, id) as Promise<LocalModelRemoval>,
 		setTurbo: (enabled: boolean) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.turbo, enabled) as Promise<void>,
 		fastResponseModels: () => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.fastResponseModels) as Promise<string[]>,
 		setFastResponse: (id: string, enabled: boolean) =>
 			ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.fastResponse, id, enabled) as Promise<void>,
 		onDownloads: (callback: (snapshot: LocalModelDownloads) => void) =>
 			subscribe(LOCAL_MODEL_CHANNELS.changed, callback),
+		onRemoved: callback => subscribe(LOCAL_MODEL_CHANNELS.removed, callback),
 		onFastResponse: (callback: (ids: string[]) => void) =>
 			subscribe(LOCAL_MODEL_CHANNELS.fastResponseChanged, callback),
 	},

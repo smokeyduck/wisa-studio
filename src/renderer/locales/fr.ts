@@ -5614,6 +5614,13 @@ export const fr: Record<string, string> = {
 	"localModels.runtimeSetup":
 		"L’installation de l’environnement d’exécution local nécessite environ {size} d’espace disque supplémentaire.",
 	"localModels.installed": "Téléchargé",
+	"localModels.remove.title": "Supprimer le modèle",
+	"localModels.remove.body":
+		"Supprimer {id} de cet appareil ? Vos conversations seront conservées. Pour réutiliser cette version, téléchargez-la à nouveau.",
+	"localModels.remove.inUse": "Une conversation ouverte utilise cette version. Changez son modèle, puis réessayez.",
+	"localModels.remove.downloading":
+		"Cette version est en cours de téléchargement. Arrêtez le téléchargement avant de la supprimer.",
+	"localModels.remove.failed": "Impossible de supprimer cette version. Réessayez.",
 	"localModels.fastResponse": "Réponse plus rapide",
 	"localModels.fastResponseHelp":
 		"Garde cette version et son cache de requête en mémoire jusqu’à 30 minutes d’inactivité au lieu de 15. N’accélère pas la génération de jetons.",

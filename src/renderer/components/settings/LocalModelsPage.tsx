@@ -9,6 +9,7 @@ import {
 	Image,
 	Network,
 	Search,
+	Trash2,
 	Wrench,
 	Zap,
 } from "lucide-react";
@@ -57,7 +58,7 @@ import {
 } from "../../stores/local-fast-response";
 import { useSessionStore } from "../../stores/session";
 import { focusedSessionRuntime, sessionRuntime } from "../../stores/session-runtime-context";
-import { Button, Spinner } from "../common";
+import { Button, ConfirmDialog, Spinner } from "../common";
 import type { SettingsResponseData } from "./settings-window-model";
 import "./local-models.css";
 
@@ -212,6 +213,9 @@ export function LocalModelsPage({ onBack, onUsed }: { onBack: () => void; onUsed
 	const [inspectionError, setInspectionError] = useState(false);
 	const [error, setError] = useState<{ id: string; key: "failed" | "sessionBusy" }>();
 	const [activating, setActivating] = useState<string>();
+	const [removeId, setRemoveId] = useState<string>();
+	const [removing, setRemoving] = useState(false);
+	const [removeError, setRemoveError] = useState<"inUse" | "downloading" | "failed">();
 	const [downloads, setDownloads] = useState<LocalModelDownloads>();
 	const [downloadError, setDownloadError] = useState(false);
 	const [pending, setPending] = useState(() => new Map<string, "enqueue" | "cancel">());
@@ -269,6 +273,7 @@ export function LocalModelsPage({ onBack, onUsed }: { onBack: () => void; onUsed
 			receivedPush = true;
 			applyDownloads(snapshot);
 		});
+		const unsubscribeRemoved = api.onRemoved(refreshInspection);
 		void api.downloads().then(
 			snapshot => {
 				if (!receivedPush) applyDownloads(snapshot);
@@ -283,6 +288,7 @@ export function LocalModelsPage({ onBack, onUsed }: { onBack: () => void; onUsed
 			inspect.current = null;
 			clearTimeout(previewTimer.current);
 			unsubscribe();
+			unsubscribeRemoved();
 		};
 	}, [api]);
 
@@ -451,6 +457,25 @@ export function LocalModelsPage({ onBack, onUsed }: { onBack: () => void; onUsed
 					return next;
 				});
 			}
+		}
+	}
+
+	async function confirmRemoval() {
+		const refresh = inspect.current;
+		if (!removeId || !refresh || removing) return;
+		setRemoving(true);
+		setRemoveError(undefined);
+		try {
+			const result = await api.remove(removeId);
+			if (inspect.current !== refresh) return;
+			if (result === "removed") setRemoveId(undefined);
+			else setRemoveError(result);
+		} catch (cause) {
+			if (inspect.current !== refresh) return;
+			console.error("Could not remove local model", describeError(cause));
+			setRemoveError("failed");
+		} finally {
+			if (inspect.current === refresh) setRemoving(false);
 		}
 	}
 
@@ -887,6 +912,20 @@ export function LocalModelsPage({ onBack, onUsed }: { onBack: () => void; onUsed
 								<strong title={selected.id}>{selected.id}</strong>
 								{choice?.fit && <FitBadge fit={choice.fit} />}
 							</div>
+							{installed && !selectedInQueue && (
+								<Button
+									className="ms-auto"
+									variant="ghost"
+									icon={<Trash2 size={15} aria-hidden="true" />}
+									disabled={removing || activating !== undefined || selectedPending !== undefined}
+									onClick={() => {
+										setRemoveError(undefined);
+										setRemoveId(selected.id);
+									}}
+								>
+									{t("localModels.remove.title")}
+								</Button>
+							)}
 							<Button
 								disabled={
 									selectedPending !== undefined ||
@@ -915,6 +954,17 @@ export function LocalModelsPage({ onBack, onUsed }: { onBack: () => void; onUsed
 					</>
 				)}
 			</footer>
+			<ConfirmDialog
+				open={removeId !== undefined}
+				title={t("localModels.remove.title")}
+				message={t("localModels.remove.body", { id: removeId ?? "" })}
+				warning={removeError && <span role="alert">{t(`localModels.remove.${removeError}`)}</span>}
+				busy={removing}
+				onConfirm={() => void confirmRemoval()}
+				onCancel={() => {
+					if (!removing) setRemoveId(undefined);
+				}}
+			/>
 		</section>
 	);
 }

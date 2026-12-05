@@ -12,6 +12,7 @@ import type { Language, LanguagePreference } from "./languages";
 import type { LaunchProfile } from "./launch-profile";
 import type {
 	LocalModelDownloads,
+	LocalModelRemoval,
 	LocalModelSystem,
 	LocalModelVariant,
 	OllamaSearch,
@@ -1891,10 +1892,12 @@ export interface OmpApi {
 		downloads(): Promise<LocalModelDownloads>;
 		enqueue(id: string): Promise<void>;
 		cancel(id: string): Promise<void>;
+		remove(id: string): Promise<LocalModelRemoval>;
 		setTurbo(enabled: boolean): Promise<void>;
 		fastResponseModels(): Promise<string[]>;
 		setFastResponse(id: string, enabled: boolean): Promise<void>;
 		onDownloads(callback: (snapshot: LocalModelDownloads) => void): () => void;
+		onRemoved(callback: () => void): () => void;
 		onFastResponse(callback: (ids: string[]) => void): () => void;
 	};
 	fs: {

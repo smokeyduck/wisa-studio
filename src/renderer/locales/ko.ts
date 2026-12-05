@@ -5415,6 +5415,13 @@ export const ko: Record<string, string> = {
 	"localModels.unsupported": "이 운영체제 또는 프로세서에서는 로컬 모델을 실행할 수 없습니다.",
 	"localModels.runtimeSetup": "로컬 실행 환경을 설정하려면 디스크 공간이 약 {size} 더 필요합니다.",
 	"localModels.installed": "다운로드 완료",
+	"localModels.remove.title": "모델 삭제",
+	"localModels.remove.body":
+		"이 기기에서 {id} 모델을 삭제할까요? 대화는 그대로 유지됩니다. 이 버전을 다시 쓰려면 다시 다운로드해야 합니다.",
+	"localModels.remove.inUse":
+		"열려 있는 대화에서 이 버전을 사용 중입니다. 해당 대화의 모델을 바꾼 뒤 다시 시도하세요.",
+	"localModels.remove.downloading": "이 버전을 다운로드 중입니다. 삭제하기 전에 다운로드를 중지하세요.",
+	"localModels.remove.failed": "이 버전을 삭제하지 못했습니다. 다시 시도하세요.",
 	"localModels.fastResponse": "응답 가속",
 	"localModels.fastResponseHelp":
 		"이 버전과 프롬프트 캐시를 사용하지 않을 때도 15분 대신 최대 30분 동안 메모리에 유지합니다. 토큰 생성 속도는 달라지지 않습니다.",

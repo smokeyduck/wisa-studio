@@ -5610,6 +5610,13 @@ export const en: Record<string, string> = {
 	"localModels.unsupported": "Local models aren't supported on this operating system or processor.",
 	"localModels.runtimeSetup": "Setting up the local runtime requires about {size} of extra disk space.",
 	"localModels.installed": "Downloaded",
+	"localModels.remove.title": "Remove model",
+	"localModels.remove.body":
+		"Remove {id} from this device? Your conversations will stay. To use this version again, download it again.",
+	"localModels.remove.inUse":
+		"An open chat is using this version. Switch that chat to a different model, then try again.",
+	"localModels.remove.downloading": "This version is still downloading. Stop the download before removing it.",
+	"localModels.remove.failed": "Could not remove this version. Try again.",
 	"localModels.fastResponse": "Faster response",
 	"localModels.fastResponseHelp":
 		"Keeps this version and its prompt cache in memory for up to 30 idle minutes instead of 15. Does not speed up token generation.",

@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { constants } from "node:fs";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +11,7 @@ import { en } from "../src/renderer/locales/en";
 import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { LOCAL_MODEL_CONTEXT_WINDOW, LOCAL_MODEL_PROVIDER } from "../src/shared/local-models";
 import { appProfilePaths } from "../src/shared/profile-paths";
-import type { AgentMessage, RpcSessionState } from "../src/shared/rpc-types";
+import type { AgentMessage, RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
 
 const modelId = "qwen3:0.6b";
 
@@ -627,6 +627,81 @@ test("first use downloads Ollama and produces local output through Core, then su
 		await expect.poll(async () => Math.round(await ollamaKeepAliveMinutes(reopened, modelId))).toBe(15);
 		// Relaunch preserves the model but not the previous process's evaluated prompt cache.
 		await expectLocalReply(reopened, "Complete in one word: The opposite of dark is", modelId, 75_000);
+	});
+});
+
+test("removes the downloaded version from disk and protects models selected in background tabs", async () => {
+	test.skip(process.env.WISA_TEST_OLLAMA !== "1", "Set WISA_TEST_OLLAMA=1 for vendor download and model removal");
+	test.setTimeout(220_000);
+	await withStudio(async launch => {
+		const { app, page } = await launch();
+		await page.evaluate(id => window.omp.localModels.enqueue(id), modelId);
+		const catalog = await openLocalModels(page);
+		const transfer = catalog.locator(`[data-download-id="${modelId}"]`);
+		await expect(transfer).toHaveAttribute("data-download-phase", "complete", { timeout: 170_000 });
+		const userData = await app.evaluate(({ app }) => app.getPath("userData"));
+		const blobDir = join(userData, "ollama", "models", "blobs");
+		expect(await readdir(blobDir)).toEqual(expect.arrayContaining([expect.stringMatching(/^sha256-/)]));
+		await catalog.getByRole("button", { name: en["localModels.installed"] }).click();
+		const remove = catalog.getByRole("button", { name: en["localModels.remove.title"], exact: true });
+		const confirm = page.getByRole("dialog", { name: en["localModels.remove.title"] });
+		const deleteButton = confirm.getByRole("button", { name: en["common.delete"], exact: true });
+		const cancel = confirm.getByRole("button", { name: en["common.cancel"], exact: true });
+		await remove.click();
+		await expect(confirm).toContainText(modelId);
+		await cancel.click();
+		await expect(remove).toBeVisible();
+
+		const tab = await page.evaluate(async () => {
+			const active = (await window.omp.tabs.list()).find(tab => tab.active);
+			if (!active) throw new Error("No active tab");
+			return window.omp.tabs.spawn({ cwd: active.cwd });
+		});
+		if (!tab?.tabId) throw new Error("Could not open a background tab");
+		const { tabId } = tab;
+		const command = (rpc: RpcCommand) =>
+			page.evaluate(({ tabId, rpc }) => window.omp.rpc.commandForTab(tabId, rpc), { tabId, rpc });
+		await expect.poll(async () => (await command({ type: "get_state" })).success).toBe(true);
+		const discovery = await command({
+			type: "get_available_models",
+			provider: LOCAL_MODEL_PROVIDER,
+			forceRefresh: true,
+		});
+		expect(discovery.success ? null : discovery.error).toBeNull();
+		const selected = await command({ type: "set_model", provider: LOCAL_MODEL_PROVIDER, modelId });
+		expect(selected.success ? null : selected.error).toBeNull();
+		expect(await sessionModel(page)).not.toMatchObject({ provider: LOCAL_MODEL_PROVIDER, id: modelId });
+		await remove.click();
+		await deleteButton.click();
+		await expect(confirm.getByRole("alert")).toHaveText(en["localModels.remove.inUse"]);
+		await cancel.click();
+
+		const replacement = await command({ type: "set_model", provider: "openai", modelId: "local-test-model" });
+		expect(replacement.success ? null : replacement.error).toBeNull();
+		await remove.click();
+		await deleteButton.click();
+		await expect(confirm).toBeHidden();
+		await expect(catalog.getByText(en["localModels.noInstalled"], { exact: true })).toBeVisible();
+		await expect(transfer).toHaveCount(0);
+		expect((await readdir(blobDir)).filter(file => file.startsWith("sha256-"))).toEqual([]);
+		await catalog.getByRole("button", { name: en["localModels.browse"], exact: true }).click();
+		await catalog.getByRole("searchbox", { name: en["localModels.search"] }).fill("qwen3");
+		await catalog
+			.locator(".omp-local-row")
+			.filter({ has: page.getByText("qwen3", { exact: true }) })
+			.click();
+		await catalog
+			.getByRole("list", { name: en["localModels.variant"] })
+			.getByRole("button", { name: /^0\.6b\s/ })
+			.click();
+		await expect(catalog.getByRole("button", { name: en["localModels.download"], exact: true })).toBeEnabled();
+		await close(app);
+		const { page: reopened } = await launch();
+		expect(await reopened.evaluate(() => window.omp.localModels.inspect())).toMatchObject({
+			installedModels: [],
+			registeredModelIds: [],
+			fastResponseModelIds: [],
+		});
 	});
 });
 

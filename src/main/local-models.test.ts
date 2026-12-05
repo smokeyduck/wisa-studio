@@ -44,6 +44,7 @@ function fixture() {
 	const cancelled: string[] = [];
 	const installed = new Set<string>();
 	let running: string[] = [];
+	let rejectRemoval = false;
 	const encoder = new TextEncoder();
 	vi.stubGlobal("fetch", async (input: URL | string, init?: RequestInit) => {
 		const url = new URL(input);
@@ -64,6 +65,10 @@ function fixture() {
 			});
 		}
 		const body = JSON.parse(String(init?.body));
+		if (url.pathname === "/api/delete" && init?.method === "DELETE") {
+			if (rejectRemoval) return Response.json({ error: "injected failure" }, { status: 500 });
+			return new Response(null, { status: installed.delete(body.model) ? 200 : 404 });
+		}
 		if (url.pathname === "/api/chat") {
 			chat.push(body);
 			return Response.json({ done: true });
@@ -109,6 +114,9 @@ function fixture() {
 		active,
 		cancelled,
 		chat,
+		setRejectRemoval(value: boolean) {
+			rejectRemoval = value;
+		},
 		setRunning(next: string[]) {
 			running = next;
 		},
@@ -225,4 +233,43 @@ it("preloads the selected managed model and extends cache residency only for the
 	expect((await f.models.inspect()).fastResponseModelIds).toEqual([]);
 	await f.models.setFastResponse(id, true);
 	expect(f.chat.at(-1)).toEqual({ model: id, messages: [], stream: false, keep_alive: 1800 });
+});
+
+it("only removes the selected tag and lets it be downloaded again", async () => {
+	const f = fixture();
+	const id = "one:v1";
+	const other = "one:v2";
+	const unused = async () => false;
+	for (const tag of [id, other]) f.models.enqueue(tag);
+	await vi.waitFor(() => expect([...f.active.keys()]).toEqual(expect.arrayContaining([id, other])), { interval: 5 });
+	f.finish(id);
+	f.finish(other);
+	await vi.waitFor(() => expect(f.models.downloads().jobs.map(job => job.phase)).toEqual(["complete", "complete"]), {
+		interval: 5,
+	});
+	await f.models.setFastResponse(id, true);
+	await expect(f.models.remove(id, async () => true)).resolves.toBe("inUse");
+	f.setRejectRemoval(true);
+	await expect(f.models.remove(id, unused)).rejects.toThrow("HTTP 500");
+	expect(await f.models.inspect()).toMatchObject({
+		registeredModelIds: expect.arrayContaining([id, other]),
+		fastResponseModelIds: [id],
+	});
+	f.setRejectRemoval(false);
+	await expect(f.models.remove(id, unused)).resolves.toBe("removed");
+	expect(await f.models.inspect()).toMatchObject({
+		installedModels: [{ id: other }],
+		registeredModelIds: [other],
+		fastResponseModelIds: [],
+	});
+	expect(f.models.downloads().jobs.map(job => job.id)).toEqual([other]);
+
+	f.models.enqueue(id);
+	await vi.waitFor(() => expect(f.active.has(id)).toBe(true), { interval: 5 });
+	await expect(f.models.remove(id, unused)).resolves.toBe("downloading");
+	f.finish(id);
+	await vi.waitFor(() => expect(f.models.downloads().jobs.find(job => job.id === id)?.phase).toBe("complete"), {
+		interval: 5,
+	});
+	expect((await f.models.inspect()).installedModels.map(model => model.id)).toEqual([other, id]);
 });

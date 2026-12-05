@@ -5414,6 +5414,13 @@ export const vi: Record<string, string> = {
 	"localModels.unsupported": "Hệ điều hành hoặc bộ xử lý này không hỗ trợ mô hình chạy tại máy.",
 	"localModels.runtimeSetup": "Cần thêm khoảng {size} dung lượng ổ đĩa để cài bộ chạy mô hình.",
 	"localModels.installed": "Đã tải",
+	"localModels.remove.title": "Gỡ mô hình",
+	"localModels.remove.body":
+		"Gỡ {id} khỏi thiết bị này? Các cuộc trò chuyện vẫn được giữ. Muốn dùng lại phiên bản này, bạn cần tải lại.",
+	"localModels.remove.inUse":
+		"Một cuộc trò chuyện đang mở dùng phiên bản này. Hãy chuyển cuộc trò chuyện đó sang mô hình khác rồi thử lại.",
+	"localModels.remove.downloading": "Phiên bản này vẫn đang tải. Hãy dừng tải trước khi gỡ.",
+	"localModels.remove.failed": "Không thể gỡ phiên bản này. Hãy thử lại.",
 	"localModels.fastResponse": "Tăng tốc phản hồi",
 	"localModels.fastResponseHelp":
 		"Giữ phiên bản này và bộ nhớ đệm ngữ cảnh tối đa 30 phút lúc rảnh thay vì 15 phút. Không tăng tốc sinh token.",

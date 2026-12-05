@@ -9,6 +9,7 @@ import {
 	type LocalModelDownload,
 	type LocalModelDownloads,
 	type LocalModelGraphics,
+	type LocalModelRemoval,
 	type LocalModelSystem,
 	type LocalModelVariant,
 } from "../shared/local-models";
@@ -32,7 +33,7 @@ const probeTimeout = () => AbortSignal.timeout(5000);
 
 async function fetchOllama(
 	origin: string,
-	route: "tags" | "pull" | "show" | "ps" | "chat",
+	route: "tags" | "pull" | "show" | "ps" | "chat" | "delete",
 	signal: AbortSignal,
 	id?: string,
 	keepAlive?: number,
@@ -43,7 +44,7 @@ async function fetchOllama(
 		...(id === undefined
 			? {}
 			: {
-					method: "POST",
+					method: route === "delete" ? "DELETE" : "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
 						model: id,
@@ -192,6 +193,7 @@ export class LocalModels {
 	readonly #library = new OllamaLibrary(this.#abort.signal);
 	#origin: string | undefined;
 	readonly #jobs = new Map<string, DownloadJob>();
+	readonly #removing = new Set<string>();
 	readonly #publish: (snapshot: LocalModelDownloads) => void;
 	readonly #saveTurbo: (enabled: boolean) => void;
 	#turbo: boolean;
@@ -248,7 +250,9 @@ export class LocalModels {
 			runtimeInstalled: this.#runtime.installed(),
 			setupDiskBytes: this.#runtime.setupDiskBytes,
 			installedModels: installed,
-			registeredModelIds: listRegisteredLocalModelIds(this.#baseUrl),
+			registeredModelIds: installed.length
+				? listRegisteredLocalModelIds(this.#baseUrl).filter(id => installed.some(model => model.id === id))
+				: [],
 			fastResponseModelIds: this.fastResponseModels(),
 		};
 	}
@@ -285,7 +289,11 @@ export class LocalModels {
 	setFastResponse(value: unknown, enabled: unknown): Promise<void> {
 		const [family, tag] = splitOllamaId(value);
 		const id = `${family}:${tag}`;
-		if (typeof enabled !== "boolean" || !listRegisteredLocalModelIds(this.#baseUrl).includes(id)) {
+		if (
+			typeof enabled !== "boolean" ||
+			this.isRemoving(id) ||
+			!listRegisteredLocalModelIds(this.#baseUrl).includes(id)
+		) {
 			throw new Error("Fast response is only available for registered local models.");
 		}
 		return this.#queueWarm(async () => {
@@ -296,6 +304,44 @@ export class LocalModels {
 				this.#fastModels = new Set(ids);
 			}
 		});
+	}
+
+	isRemoving(id: string): boolean {
+		return this.#removing.has(id.toLowerCase());
+	}
+
+	async remove(
+		value: unknown,
+		isInUse: (id: string, baseUrl: string) => Promise<boolean>,
+	): Promise<LocalModelRemoval> {
+		const [family, tag] = splitOllamaId(value);
+		const id = `${family}:${tag}`;
+		const key = id.toLowerCase();
+		const origin = this.#origin;
+		if (!origin || this.isRemoving(id)) throw new Error("Local model removal is unavailable.");
+		for (const [jobId, job] of this.#jobs) {
+			if (jobId.toLowerCase() === key && (job.controller || job.state.phase === "queued")) return "downloading";
+		}
+		this.#removing.add(key);
+		try {
+			if (await isInUse(id, this.#baseUrl)) return "inUse";
+			return await this.#queueWarm(async () => {
+				const signal = AbortSignal.any([this.#abort.signal, AbortSignal.timeout(30_000)]);
+				const response = await fetchOllama(origin, "delete", signal, id);
+				await response.body?.cancel();
+				for (const jobId of this.#jobs.keys()) {
+					if (jobId.toLowerCase() === key) this.#jobs.delete(jobId);
+				}
+				if (this.#fastModels.has(id)) {
+					this.#fastModels.delete(id);
+					this.#saveFastModels(this.fastResponseModels());
+				}
+				this.#publish(this.downloads());
+				return "removed" as const;
+			});
+		} finally {
+			this.#removing.delete(key);
+		}
 	}
 
 	/** If Ollama evicted a runner, restore its longer lifetime after the next real inference. */
@@ -324,7 +370,14 @@ export class LocalModels {
 		isCurrent?: () => boolean,
 	): Promise<void> {
 		const origin = this.#origin;
-		if (!origin || this.#abort.signal.aborted || !listRegisteredLocalModelIds(this.#baseUrl).includes(id)) return;
+		if (
+			!origin ||
+			this.#abort.signal.aborted ||
+			this.isRemoving(id) ||
+			!listRegisteredLocalModelIds(this.#baseUrl).includes(id)
+		) {
+			return;
+		}
 		const signal = AbortSignal.any([this.#abort.signal, probeTimeout()]);
 		const running = (await (await fetchOllama(origin, "ps", signal)).json()) as {
 			models: { model: string; expires_at: string }[];
@@ -365,6 +418,7 @@ export class LocalModels {
 		const id = `${family}:${tag}`;
 		if (!this.#runtime.supported) throw new Error("Local models aren't supported on this system.");
 		this.#abort.signal.throwIfAborted();
+		if (this.isRemoving(id)) throw new Error("This model is being removed.");
 		const previous = this.#jobs.get(id);
 		if (previous?.controller || previous?.state.phase === "queued") return;
 		this.#jobs.delete(id);

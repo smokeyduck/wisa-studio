@@ -10,12 +10,16 @@ export const LOCAL_MODEL_CHANNELS = {
 	downloads: "local-models:downloads",
 	enqueue: "local-models:enqueue",
 	cancel: "local-models:cancel",
+	remove: "local-models:remove",
+	removed: "local-models:removed",
 	turbo: "local-models:turbo",
 	fastResponse: "local-models:fast-response",
 	fastResponseModels: "local-models:fast-response-models",
 	fastResponseChanged: "local-models:fast-response-changed",
 	changed: "local-models:changed",
 } as const;
+
+export type LocalModelRemoval = "removed" | "inUse" | "downloading";
 
 export const OLLAMA_CAPABILITIES = ["tools", "thinking", "vision", "embedding", "decision", "audio"] as const;
 export type OllamaCapability = (typeof OLLAMA_CAPABILITIES)[number];

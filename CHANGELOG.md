@@ -14,6 +14,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - When looking for a reusable capability, the Agent checks enabled skills and the Wisa Agent Packs catalog before searching elsewhere.
 - Open Local Models from Providers to compare requirements, download official Ollama models and switch the current session to local inference in one step.
 - Local Models shows other downloadable versions even after you install one. Wisa preloads the selected local model when the runtime is free and keeps it available for 15 idle minutes; Faster response extends that to 30 minutes for the selected version.
+- Remove a downloaded version from Local Models to free disk space without deleting conversations. Switch any open chat using that version to a different model first.
 - Browse providers in a responsive grid of square cards, with translated model counts and connection controls.
 - In Work, the Agent uses absolute paths for requested files outside the Work folder and uses the built-in browser for page interactions. System permissions and tool approvals still apply.
 

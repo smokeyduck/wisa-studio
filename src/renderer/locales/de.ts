@@ -5621,6 +5621,14 @@ export const de: Record<string, string> = {
 	"localModels.unsupported": "Dieses Betriebssystem oder dieser Prozessor unterstützt keine lokalen Modelle.",
 	"localModels.runtimeSetup": "Die Einrichtung der lokalen Laufzeit benötigt etwa {size} zusätzlichen Speicherplatz.",
 	"localModels.installed": "Heruntergeladen",
+	"localModels.remove.title": "Modell entfernen",
+	"localModels.remove.body":
+		"{id} von diesem Gerät entfernen? Deine Unterhaltungen bleiben erhalten. Um diese Version wieder zu nutzen, lade sie erneut herunter.",
+	"localModels.remove.inUse":
+		"Ein geöffneter Chat nutzt diese Version. Wechsle dort das Modell und versuche es erneut.",
+	"localModels.remove.downloading":
+		"Diese Version wird noch heruntergeladen. Stoppe den Download, bevor du sie entfernst.",
+	"localModels.remove.failed": "Diese Version konnte nicht entfernt werden. Versuche es erneut.",
 	"localModels.fastResponse": "Schneller antworten",
 	"localModels.fastResponseHelp":
 		"Hält diese Version und ihren Prompt-Cache bei Inaktivität bis zu 30 statt 15 Minuten im Speicher. Beschleunigt die Token-Erzeugung nicht.",

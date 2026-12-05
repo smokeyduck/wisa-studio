@@ -5446,6 +5446,11 @@ export const zh: Record<string, string> = {
 	"localModels.unsupported": "此操作系统或处理器不支持运行本地模型。",
 	"localModels.runtimeSetup": "安装本地运行组件需要额外预留约 {size} 磁盘空间。",
 	"localModels.installed": "已下载",
+	"localModels.remove.title": "移除模型",
+	"localModels.remove.body": "从此设备移除 {id}？聊天记录会保留。要再次使用此版本，需要重新下载。",
+	"localModels.remove.inUse": "有一个打开的对话正在使用此版本。请先将该对话切换到其他模型，再重试。",
+	"localModels.remove.downloading": "此版本仍在下载。请先停止下载，再移除。",
+	"localModels.remove.failed": "无法移除此版本，请重试。",
 	"localModels.fastResponse": "加快响应",
 	"localModels.fastResponseHelp":
 		"空闲时将此版本及其提示词缓存保留在内存中最多 30 分钟，而非 15 分钟。不会加快词元生成。",

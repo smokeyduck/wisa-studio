@@ -78,7 +78,7 @@ import {
 } from "../shared/ipc-types";
 import { isLanguagePreference } from "../shared/languages";
 import { parseLaunchProfile } from "../shared/launch-profile";
-import { LOCAL_MODEL_CHANNELS } from "../shared/local-models";
+import { LOCAL_MODEL_CHANNELS, LOCAL_MODEL_PROVIDER } from "../shared/local-models";
 import { NETWORK_LOOKUP_PREF, NETWORK_STATUS_CHANGED, NETWORK_STATUS_CHANNEL } from "../shared/network-status";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
 import { OFFICE_THEME_FILE_LIMIT } from "../shared/office-theme-file";
@@ -935,6 +935,13 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			};
 		}
 		const { id: _id, ...cmd } = payload.command;
+		if (
+			cmd.type === "set_model" &&
+			cmd.provider === LOCAL_MODEL_PROVIDER &&
+			deps.localModels.isRemoving(cmd.modelId)
+		) {
+			return { id: _id, type: "response", success: false, error: "This local model is being removed" };
+		}
 		// F-OWN refuse-or-focus backstop: a switch_session onto a file a
 		// DIFFERENT tab owns would double-attach it (the owner itself re-attaches
 		// freely). Refuse BEFORE dispatch — the sidecar would attach for real
@@ -1718,6 +1725,37 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.downloads, event => localDownloads(event).downloads());
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.enqueue, (event, id: unknown) => localDownloads(event).enqueue(id));
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.cancel, (event, id: unknown) => localDownloads(event).cancel(id));
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.remove, async (event, value: unknown) => {
+		const models = localDownloads(event);
+		const readyClients = () =>
+			sidecarPool.allTabs().flatMap(({ win, tab }) => {
+				const client = tab.status === "ready" && sidecarPool.sidecarForTab(win, tab.tabId)?.rpcClient;
+				return client ? [client] : [];
+			});
+		const result = await models.remove(value, async (id, baseUrl) => {
+			const states = await Promise.all(readyClients().map(client => client.command({ type: "get_state" }, 5_000)));
+			return states.some(state => {
+				if (!state.success) throw new Error(state.error);
+				const model = (state.data as RpcSessionState).model;
+				return (
+					model?.provider === LOCAL_MODEL_PROVIDER &&
+					model.baseUrl === baseUrl &&
+					model.id.toLowerCase() === id.toLowerCase()
+				);
+			});
+		});
+		if (result === "removed") {
+			for (const win of windowManager.getAllWindows()) {
+				if (!win.isDestroyed()) win.webContents.send(LOCAL_MODEL_CHANNELS.removed);
+			}
+			for (const client of readyClients()) {
+				void client
+					.command({ type: "get_available_models", forceRefresh: true, provider: LOCAL_MODEL_PROVIDER }, 30_000)
+					.catch(() => {});
+			}
+		}
+		return result;
+	});
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.turbo, (event, enabled: unknown) => localDownloads(event).setTurbo(enabled));
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.fastResponseModels, event => localDownloads(event).fastResponseModels());
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.fastResponse, (event, id: unknown, enabled: unknown) =>

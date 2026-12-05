@@ -5476,6 +5476,11 @@ export const th: Record<string, string> = {
 	"localModels.unsupported": "ระบบปฏิบัติการหรือโปรเซสเซอร์นี้ไม่รองรับโมเดลในเครื่อง",
 	"localModels.runtimeSetup": "การติดตั้งระบบสำหรับรันโมเดลในเครื่องต้องมีพื้นที่ดิสก์เพิ่มประมาณ {size}",
 	"localModels.installed": "ดาวน์โหลดแล้ว",
+	"localModels.remove.title": "ลบโมเดล",
+	"localModels.remove.body": "ลบ {id} ออกจากอุปกรณ์นี้หรือไม่ การสนทนาจะยังอยู่ หากต้องการใช้เวอร์ชันนี้อีก ให้ดาวน์โหลดใหม่",
+	"localModels.remove.inUse": "แชตที่เปิดอยู่กำลังใช้เวอร์ชันนี้ ให้เปลี่ยนโมเดลในแชตนั้นแล้วลองอีกครั้ง",
+	"localModels.remove.downloading": "กำลังดาวน์โหลดเวอร์ชันนี้ ให้หยุดดาวน์โหลดก่อนลบ",
+	"localModels.remove.failed": "ลบเวอร์ชันนี้ไม่ได้ โปรดลองอีกครั้ง",
 	"localModels.fastResponse": "ตอบเร็วขึ้น",
 	"localModels.fastResponseHelp":
 		"เก็บรุ่นนี้และแคชพรอมต์ไว้ในหน่วยความจำสูงสุด 30 นาทีเมื่อไม่ได้ใช้งานแทน 15 นาที โดยไม่เร่งการสร้างโทเค็น",

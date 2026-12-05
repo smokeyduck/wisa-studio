@@ -5474,6 +5474,13 @@ export const ru: Record<string, string> = {
 	"localModels.unsupported": "Эта ОС или процессор не поддерживает локальные модели.",
 	"localModels.runtimeSetup": "Для установки локальной среды понадобится ещё около {size} места на диске.",
 	"localModels.installed": "Загружено",
+	"localModels.remove.title": "Удалить модель",
+	"localModels.remove.body":
+		"Удалить {id} с этого устройства? Ваши разговоры сохранятся. Чтобы снова использовать эту версию, скачайте её заново.",
+	"localModels.remove.inUse":
+		"Эта версия используется в открытом чате. Выберите в нём другую модель и повторите попытку.",
+	"localModels.remove.downloading": "Эта версия ещё загружается. Остановите загрузку, прежде чем удалить её.",
+	"localModels.remove.failed": "Не удалось удалить эту версию. Повторите попытку.",
 	"localModels.fastResponse": "Быстрый ответ",
 	"localModels.fastResponseHelp":
 		"Хранит эту версию и её кеш запросов в памяти до 30 минут простоя вместо 15. Не ускоряет генерацию токенов.",

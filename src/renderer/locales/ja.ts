@@ -5473,6 +5473,13 @@ export const ja: Record<string, string> = {
 	"localModels.unsupported": "この OS またはプロセッサーはローカルモデルに対応していません。",
 	"localModels.runtimeSetup": "ローカル実行環境のセットアップには約 {size} の追加ディスク容量が必要です。",
 	"localModels.installed": "ダウンロード済み",
+	"localModels.remove.title": "モデルを削除",
+	"localModels.remove.body":
+		"この端末から {id} を削除しますか？会話は残ります。このバージョンを使うには再ダウンロードが必要です。",
+	"localModels.remove.inUse":
+		"開いているチャットがこのバージョンを使用しています。そのチャットで別のモデルに切り替えてから、もう一度お試しください。",
+	"localModels.remove.downloading": "このバージョンはダウンロード中です。ダウンロードを停止してから削除してください。",
+	"localModels.remove.failed": "このバージョンを削除できませんでした。もう一度お試しください。",
 	"localModels.fastResponse": "応答を高速化",
 	"localModels.fastResponseHelp":
 		"未使用時にこのバージョンとプロンプトキャッシュを最大30分間メモリに保持します（通常は15分）。トークン生成は速くなりません。",
