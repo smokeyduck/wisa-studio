@@ -5560,7 +5560,8 @@ export const es: Record<string, string> = {
 	"localModels.estimate":
 		"Estimación con un contexto de {context}, no una prueba de velocidad. Depende de los controladores y de la memoria disponible.",
 	"localModels.unsupported": "Este sistema operativo o procesador no admite modelos locales.",
-	"localModels.runtimeSetup": "Configurar el entorno de ejecución local requiere unos {size} adicionales de espacio en disco.",
+	"localModels.runtimeSetup":
+		"Configurar el entorno de ejecución local requiere unos {size} adicionales de espacio en disco.",
 	"localModels.installed": "Descargado",
 	"localModels.remove.title": "Quitar modelo",
 	"localModels.remove.body":
@@ -5577,7 +5578,8 @@ export const es: Record<string, string> = {
 	"localModels.inspectFailed": "No se pudo comprobar el hardware del dispositivo.",
 	"localModels.downloads": "Descargas",
 	"localModels.turbo": "Acelerar descargas",
-	"localModels.turboHelp": "Descarga hasta 4 modelos a la vez en lugar de 2. La velocidad depende de la red y del SSD.",
+	"localModels.turboHelp":
+		"Descarga hasta 4 modelos a la vez en lugar de 2. La velocidad depende de la red y del SSD.",
 	"localModels.downloadContinues": "Puedes salir de esta página. Las descargas continúan mientras Wisa esté abierto.",
 	"localModels.stopDownload": "Detener",
 	"localModels.retryDownload": "Volver a descargar",

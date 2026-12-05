@@ -5630,7 +5630,8 @@ export const fr: Record<string, string> = {
 	"localModels.downloads": "Téléchargements",
 	"localModels.turbo": "Accélérer les téléchargements",
 	"localModels.turboHelp": "Télécharge jusqu’à 4 modèles à la fois au lieu de 2. Le débit dépend du réseau et du SSD.",
-	"localModels.downloadContinues": "Vous pouvez quitter cette page. Les téléchargements continuent tant que Wisa reste ouvert.",
+	"localModels.downloadContinues":
+		"Vous pouvez quitter cette page. Les téléchargements continuent tant que Wisa reste ouvert.",
 	"localModels.stopDownload": "Arrêter",
 	"localModels.retryDownload": "Télécharger à nouveau",
 	"localModels.downloadCommandFailed": "Impossible de mettre à jour les téléchargements. Réessayez.",

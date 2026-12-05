@@ -909,7 +909,8 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			return;
 		}
 		const previous = hydratedModels.get(client);
-		if (previous?.id === model.id && previous.provider === model.provider && previous.baseUrl === model.baseUrl) return;
+		if (previous?.id === model.id && previous.provider === model.provider && previous.baseUrl === model.baseUrl)
+			return;
 		hydratedModels.set(client, model);
 		const isCurrent = () => hydratedModels.get(client) === model && ownsActiveTab();
 		void deps.localModels.preloadModel(model, isCurrent).catch(error => {

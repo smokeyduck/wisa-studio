@@ -5488,7 +5488,8 @@ export const ja: Record<string, string> = {
 	"localModels.inspectFailed": "端末のハードウェアを確認できませんでした。",
 	"localModels.downloads": "ダウンロード一覧",
 	"localModels.turbo": "ダウンロードを高速化",
-	"localModels.turboHelp": "同時にダウンロードできるモデルの上限を2件から4件に増やします。速度はネットワークとSSDに左右されます。",
+	"localModels.turboHelp":
+		"同時にダウンロードできるモデルの上限を2件から4件に増やします。速度はネットワークとSSDに左右されます。",
 	"localModels.downloadContinues": "このページを離れても、Wisaを開いている間はダウンロードが続きます。",
 	"localModels.stopDownload": "停止",
 	"localModels.retryDownload": "再ダウンロード",

@@ -5637,8 +5637,10 @@ export const de: Record<string, string> = {
 	"localModels.inspectFailed": "Die Hardware konnte nicht geprüft werden.",
 	"localModels.downloads": "Downloads",
 	"localModels.turbo": "Downloads beschleunigen",
-	"localModels.turboHelp": "Lädt bis zu 4 Modelle gleichzeitig statt 2. Das Tempo hängt vom Netzwerk und von der SSD ab.",
-	"localModels.downloadContinues": "Du kannst diese Seite verlassen. Die Downloads laufen weiter, solange Wisa geöffnet ist.",
+	"localModels.turboHelp":
+		"Lädt bis zu 4 Modelle gleichzeitig statt 2. Das Tempo hängt vom Netzwerk und von der SSD ab.",
+	"localModels.downloadContinues":
+		"Du kannst diese Seite verlassen. Die Downloads laufen weiter, solange Wisa geöffnet ist.",
 	"localModels.stopDownload": "Stoppen",
 	"localModels.retryDownload": "Erneut herunterladen",
 	"localModels.downloadCommandFailed": "Die Downloads konnten nicht aktualisiert werden. Versuche es erneut.",

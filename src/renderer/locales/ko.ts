@@ -5430,7 +5430,8 @@ export const ko: Record<string, string> = {
 	"localModels.inspectFailed": "기기의 하드웨어를 확인할 수 없습니다.",
 	"localModels.downloads": "다운로드 목록",
 	"localModels.turbo": "다운로드 가속",
-	"localModels.turboHelp": "동시에 다운로드할 수 있는 모델이 최대 2개에서 4개로 늘어납니다. 속도는 네트워크와 SSD에 따라 달라집니다.",
+	"localModels.turboHelp":
+		"동시에 다운로드할 수 있는 모델이 최대 2개에서 4개로 늘어납니다. 속도는 네트워크와 SSD에 따라 달라집니다.",
 	"localModels.downloadContinues": "이 페이지를 나가도 Wisa가 열려 있는 동안 다운로드가 계속됩니다.",
 	"localModels.stopDownload": "중지",
 	"localModels.retryDownload": "다시 다운로드",
