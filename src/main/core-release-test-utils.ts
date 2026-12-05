@@ -51,7 +51,9 @@ if (existsSync(daemonLaunchClaimPath()) || FileLock.isHeld(lock)) {
 		client = await probeDaemon();
 	}
 }
-const pid = client?.welcome.daemon.pid;
+// POSIX signal 0 can still find a reparented zombie; the daemon lock guards its resources.
+// Windows also needs the process to exit before its fixture files can be removed.
+const pid = process.platform === "win32" ? client?.welcome.daemon.pid : undefined;
 if (client) {
 	try { await client.request({ op: "shutdown" }, AbortSignal.timeout(2000)); }
 	finally { client.close(); }
