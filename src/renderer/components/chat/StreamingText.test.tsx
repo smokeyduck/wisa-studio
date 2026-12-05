@@ -141,6 +141,7 @@ describe("StreamingText presentation", () => {
 	it("names live reasoning without claiming a nonexistent tool is running", async () => {
 		useMessagesStore.setState({
 			streamingThinking: "Reasoning stays behind the disclosure",
+			streamingReasoning: true,
 		});
 		await mount(
 			"",

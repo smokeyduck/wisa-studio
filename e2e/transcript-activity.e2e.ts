@@ -287,56 +287,80 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 	});
 }
 
-test("hidden reasoning keeps a simple status with smooth motion and respects reduced motion", async () => {
-	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-thinking-"));
-	const desktop = appProfilePaths(profile, false).userData;
-	const project = path.join(profile, "project");
-	await Promise.all([fs.mkdir(desktop, { recursive: true }), fs.mkdir(project)]);
-	await fs.writeFile(
-		path.join(desktop, "prefs.json"),
-		JSON.stringify({ language: "en", firstRunComplete: true, displayPreferences: { hideThinkingBlock: true } }),
-	);
-	const env = {
-		...process.env,
-		WISA_PROFILE_ROOT: profile,
-		OMP_SIDECAR: "source",
-		OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
-		OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
-	};
-	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-	const app = await electron.launch({ args: [path.resolve("."), project], env });
-	try {
-		const mainWindow = (page: { url: () => string }) => page.url().includes("/out/renderer/index.html");
-		await expect.poll(() => app.windows().some(mainWindow)).toBe(true);
-		const page = app.windows().find(mainWindow)!;
-		await page.emulateMedia({ reducedMotion: "no-preference" });
-		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
-		await page.evaluate(() => window.omp.rpc.prompt("fixture thinking"));
-		const indicator = page.locator(".omp-thinking-block--pulse");
-		const spinner = indicator.locator("svg");
-		await expect(indicator).toHaveText("Thinking…");
-		await expect(spinner).toHaveCSS("animation-timing-function", "linear");
-		const poses = await spinner.evaluate(async element => {
-			const transforms = new Set<string>();
-			for (let frame = 0; frame < 8; frame++) {
-				await new Promise<number>(resolve => requestAnimationFrame(resolve));
-				transforms.add(getComputedStyle(element).transform);
+for (const hideThinkingBlock of [false, true]) {
+	test(`reasoning is ${hideThinkingBlock ? "hidden with a reduced-motion-aware status" : "localized and collapses at the first answer delta"}`, async () => {
+		const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-thinking-"));
+		const desktop = appProfilePaths(profile, false).userData;
+		const project = path.join(profile, "project");
+		await Promise.all([fs.mkdir(desktop, { recursive: true }), fs.mkdir(project)]);
+		await fs.writeFile(
+			path.join(desktop, "prefs.json"),
+			JSON.stringify({
+				language: hideThinkingBlock ? "en" : "vi",
+				firstRunComplete: true,
+				displayPreferences: { hideThinkingBlock },
+			}),
+		);
+		const env = {
+			...process.env,
+			WISA_PROFILE_ROOT: profile,
+			OMP_SIDECAR: "source",
+			OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
+			OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
+		};
+		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
+		const app = await electron.launch({ args: [path.resolve("."), project], env });
+		try {
+			const mainWindow = (page: { url: () => string }) => page.url().includes("/out/renderer/index.html");
+			await expect.poll(() => app.windows().some(mainWindow)).toBe(true);
+			const page = app.windows().find(mainWindow)!;
+			await page.emulateMedia({ reducedMotion: "no-preference" });
+			await expect
+				.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status)
+				.toBe("ready");
+			await page.evaluate(() => window.omp.rpc.prompt("fixture thinking"));
+			if (!hideThinkingBlock) {
+				const header = page.locator(".omp-thinking-header");
+				const body = page.locator(".omp-thinking-body");
+				await expect(header).toContainText("Đang suy luận…");
+				await expect(header).toHaveAttribute("aria-expanded", "true");
+				await expect(body).toHaveText("Planning the next step.");
+				await page.screenshot({ path: "test-results/transcript-reasoning-vi.png" });
+				await page.evaluate(() => window.omp.rpc.setSetting("fixture.answerAfterThinking", true));
+				await expect(page.getByText("The answer is ready.", { exact: true })).toBeVisible();
+				await expect(header).toContainText("Đã suy luận");
+				await expect(header).toHaveAttribute("aria-expanded", "false");
+				await expect(body).toHaveCount(0);
+				await header.click();
+				await expect(body).toHaveText("Planning the next step.");
+				return;
 			}
-			return transforms.size;
-		});
-		expect(poses).toBeGreaterThan(4);
-		await page.screenshot({ path: "test-results/transcript-thinking.png" });
-		await page.emulateMedia({ reducedMotion: "reduce" });
-		await expect(spinner).toHaveCSS("animation-name", "none");
-		await expect(indicator).toHaveText("Thinking…");
-		await page.getByRole("button", { name: "Abort", exact: true }).click();
-		await expect(indicator).toHaveCount(0);
-	} finally {
-		if (app.process().exitCode === null) {
-			const exited = once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) });
-			await app.evaluate(({ app }) => app.exit(0));
-			await exited;
+			const indicator = page.locator(".omp-thinking-block--pulse");
+			const spinner = indicator.locator("svg");
+			await expect(indicator).toHaveText("Thinking…");
+			await expect(spinner).toHaveCSS("animation-timing-function", "linear");
+			const poses = await spinner.evaluate(async element => {
+				const transforms = new Set<string>();
+				for (let frame = 0; frame < 8; frame++) {
+					await new Promise<number>(resolve => requestAnimationFrame(resolve));
+					transforms.add(getComputedStyle(element).transform);
+				}
+				return transforms.size;
+			});
+			expect(poses).toBeGreaterThan(4);
+			await page.screenshot({ path: "test-results/transcript-thinking.png" });
+			await page.emulateMedia({ reducedMotion: "reduce" });
+			await expect(spinner).toHaveCSS("animation-name", "none");
+			await expect(indicator).toHaveText("Thinking…");
+			await page.getByRole("button", { name: "Abort", exact: true }).click();
+			await expect(indicator).toHaveCount(0);
+		} finally {
+			if (app.process().exitCode === null) {
+				const exited = once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) });
+				await app.evaluate(({ app }) => app.exit(0));
+				await exited;
+			}
+			await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 		}
-		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-	}
-});
+	});
+}

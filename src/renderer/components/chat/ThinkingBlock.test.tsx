@@ -86,19 +86,41 @@ describe("ThinkingBlock", () => {
 		expect(container.querySelector("code.language-ts")).toBeNull();
 	});
 
-	it("does not mount markdown while the live block is collapsed", async () => {
-		useUiStore.getState().setThinkingExpanded(false);
-		useModelStore.setState({ tokensPerSecond: 39.3 });
-		useMessagesStore.setState({ streamingThinking: HEADLINED_THINKING });
+	it("opens live reasoning, collapses when an answer begins, and can be reopened", async () => {
+		const message = { role: "assistant" as const, content: [] };
+		useMessagesStore.getState().applyEvents([
+			{ type: "message_start", message },
+			{
+				type: "message_update",
+				message,
+				assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: HEADLINED_THINKING },
+			},
+		]);
 		await mount(<ThinkingBlock live />);
-		expect(container.querySelector(".markdown-body")).toBeNull();
-		expect(container.querySelector(".omp-thinking-body")).toBeNull();
-		expect(container.querySelector(".omp-thinking-header")?.textContent).not.toMatch(/\d/);
+		const header = document.querySelector<HTMLButtonElement>(".omp-thinking-header")!;
+		expect(header.getAttribute("aria-expanded")).toBe("true");
+		expect(container.querySelector(".omp-thinking-body")?.textContent).toContain("Planning nested repository");
+		await act(async () => {
+			useMessagesStore.getState().applyEvents([
+				{
+					type: "message_update",
+					message,
+					assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "Answer" },
+				},
+			]);
+		});
+		expect(header.getAttribute("aria-expanded")).toBe("false");
+		expect(header.textContent).toContain("Thought");
+		await act(async () => header.click());
+		expect(header.getAttribute("aria-expanded")).toBe("true");
+		expect(container.querySelector(".omp-thinking-body")?.textContent).toContain("Planning nested repository");
 	});
 
 	it("formats live reasoning markdown and keeps the caret on the unfinished text", async () => {
-		useUiStore.getState().setThinkingExpanded(true);
-		useMessagesStore.setState({ streamingThinking: `${HEADLINED_THINKING}\n\n**核对族实例数量` });
+		useMessagesStore.setState({
+			streamingThinking: `${HEADLINED_THINKING}\n\n**核对族实例数量`,
+			streamingReasoning: true,
+		});
 		await mount(<ThinkingBlock live />);
 
 		expect(container.querySelectorAll("strong")).toHaveLength(3);
@@ -107,22 +129,29 @@ describe("ThinkingBlock", () => {
 		expect(container.querySelector(".omp-thinking-pulse")).toBeNull();
 	});
 
-	it("uses a decorative library icon for hidden live reasoning and stops when output starts", async () => {
+	it("uses a decorative library icon for hidden live reasoning and stops when a tool call starts", async () => {
 		useSettingsStore.setState({ hideThinkingBlock: true });
 		useModelStore.setState({ tokensPerSecond: 39.3 });
-		useMessagesStore.setState({ streamingThinking: "Planning", streamingText: "" });
+		useMessagesStore.setState({ streamingThinking: "Planning", streamingReasoning: true });
 		await mount(<ThinkingBlock live />);
 		const pulse = container.querySelector(".omp-thinking-block--pulse");
 		expect(pulse).not.toBeNull();
 		expect(pulse?.querySelector('svg.lucide[aria-hidden="true"]')).not.toBeNull();
 		expect(pulse?.textContent).toBe("Thinking…");
-		await act(async () => useMessagesStore.setState({ streamingText: "Answer" }));
+		await act(async () => {
+			useMessagesStore.getState().applyEvents([
+				{
+					type: "message_update",
+					message: { role: "assistant" },
+					assistantMessageEvent: { type: "toolcall_delta", contentIndex: 1, delta: "{" },
+				},
+			]);
+		});
 		expect(container.querySelector(".omp-thinking-block--pulse")).toBeNull();
 	});
 
 	it("keeps live reasoning collapsed after clicking its footer and receiving more text", async () => {
-		useUiStore.getState().setThinkingExpanded(true);
-		useMessagesStore.setState({ streamingThinking: "First phase" });
+		useMessagesStore.setState({ streamingThinking: "First phase", streamingReasoning: true });
 		await mount(<ThinkingBlock live />);
 		const footer = document.querySelector<HTMLButtonElement>(".omp-collapse-button");
 		expect(footer?.textContent).toBe("Collapse reasoning");

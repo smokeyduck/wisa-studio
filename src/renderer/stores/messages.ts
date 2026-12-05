@@ -17,6 +17,7 @@ export interface MessagesSnapshot {
 	streamingMessage: AgentMessage | null;
 	streamingText: string;
 	streamingThinking: string;
+	streamingReasoning: boolean;
 	totalMessages: number;
 	nextCursor: string | undefined;
 	isLoadingPage: boolean;
@@ -36,6 +37,8 @@ export interface MessagesStore {
 	streamingMessage: AgentMessage | null;
 	streamingText: string;
 	streamingThinking: string;
+	/** Whether the latest assistant output is reasoning, not merely whether reasoning was previously received. */
+	streamingReasoning: boolean;
 	totalMessages: number;
 	nextCursor: string | undefined;
 	isLoadingPage: boolean;
@@ -74,6 +77,7 @@ const initialState = {
 	streamingMessage: null as AgentMessage | null,
 	streamingText: "",
 	streamingThinking: "",
+	streamingReasoning: false,
 	totalMessages: 0,
 	nextCursor: undefined as string | undefined,
 	isLoadingPage: false,
@@ -284,8 +288,15 @@ export const createMessagesStore = () =>
 		...initialState,
 		applyEvents: events => {
 			const state = get();
-			let { messages, liveMessages, streamingMessage, streamingText, streamingThinking, needsTranscriptSync } =
-				state;
+			let {
+				messages,
+				liveMessages,
+				streamingMessage,
+				streamingText,
+				streamingThinking,
+				streamingReasoning,
+				needsTranscriptSync,
+			} = state;
 			for (const event of events) {
 				switch (event.type) {
 					case "message_start":
@@ -294,11 +305,17 @@ export const createMessagesStore = () =>
 						streamingMessage = event.message;
 						streamingText = "";
 						streamingThinking = "";
+						streamingReasoning = false;
 						break;
 					case "message_update": {
 						const update = event.assistantMessageEvent;
-						if (update.type === "text_delta") streamingText += update.delta;
-						else if (update.type === "thinking_delta") streamingThinking += update.delta;
+						if (update.type === "thinking_delta") {
+							streamingThinking += update.delta;
+							if (update.delta) streamingReasoning = true;
+						} else {
+							if (update.type === "text_delta") streamingText += update.delta;
+							streamingReasoning = false;
+						}
 						break;
 					}
 					case "message_end":
@@ -309,6 +326,7 @@ export const createMessagesStore = () =>
 							streamingMessage = null;
 							streamingText = "";
 							streamingThinking = "";
+							streamingReasoning = false;
 						}
 						break;
 					case "todo_reminder":
@@ -340,6 +358,7 @@ export const createMessagesStore = () =>
 						streamingMessage = null;
 						streamingText = "";
 						streamingThinking = "";
+						streamingReasoning = false;
 						break;
 				}
 			}
@@ -349,6 +368,7 @@ export const createMessagesStore = () =>
 				streamingMessage === state.streamingMessage &&
 				streamingText === state.streamingText &&
 				streamingThinking === state.streamingThinking &&
+				streamingReasoning === state.streamingReasoning &&
 				needsTranscriptSync === state.needsTranscriptSync
 			)
 				return;
@@ -360,6 +380,7 @@ export const createMessagesStore = () =>
 				streamingMessage,
 				streamingText,
 				streamingThinking,
+				streamingReasoning,
 				needsTranscriptSync,
 				...(messages !== state.messages ? { totalMessages: messages.length } : {}),
 				...(appended ? { lastAppended: appended } : {}),
@@ -391,7 +412,8 @@ export const createMessagesStore = () =>
 			}),
 		appendLiveMessage: message => set(s => ({ liveMessages: [...s.liveMessages, message] })),
 		removeLiveMessage: message => set(s => ({ liveMessages: s.liveMessages.filter(entry => entry !== message) })),
-		clearStreaming: () => set({ streamingMessage: null, streamingText: "", streamingThinking: "" }),
+		clearStreaming: () =>
+			set({ streamingMessage: null, streamingText: "", streamingThinking: "", streamingReasoning: false }),
 		clearDeliveredLiveMessages: () =>
 			set(s => ({
 				liveMessages: s.liveMessages.filter(message => isOptimisticUser(message) && !message.optimisticDelivered),
@@ -444,6 +466,7 @@ export const createMessagesStore = () =>
 				streamingMessage: state.streamingMessage,
 				streamingText: state.streamingText,
 				streamingThinking: state.streamingThinking,
+				streamingReasoning: state.streamingReasoning,
 				totalMessages: state.totalMessages,
 				nextCursor: state.nextCursor,
 				isLoadingPage: state.isLoadingPage,
@@ -461,6 +484,7 @@ export const createMessagesStore = () =>
 				streamingMessage: snapshot.streamingMessage,
 				streamingText: snapshot.streamingText,
 				streamingThinking: snapshot.streamingThinking,
+				streamingReasoning: snapshot.streamingReasoning,
 				totalMessages: snapshot.totalMessages,
 				nextCursor: snapshot.nextCursor,
 				isLoadingPage: snapshot.isLoadingPage,

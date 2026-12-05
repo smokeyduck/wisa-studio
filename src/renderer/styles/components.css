@@ -61,27 +61,6 @@
 }
 
 /* ---------------------------------------------------------------------------
- * Thinking block live state
- * ------------------------------------------------------------------------- */
-.omp-thinking-shimmer {
-	color: var(--omp-muted);
-	font-weight: 500;
-	background: linear-gradient(
-		90deg,
-		var(--omp-muted) 0%,
-		var(--omp-muted) 40%,
-		var(--omp-text) 50%,
-		var(--omp-muted) 60%,
-		var(--omp-muted) 100%
-	);
-	background-size: 250% 100%;
-	-webkit-background-clip: text;
-	background-clip: text;
-	-webkit-text-fill-color: transparent;
-	animation: omp-shimmer 2.2s linear infinite; /* motion-ok: live reasoning label sweep */
-}
-
-/* ---------------------------------------------------------------------------
  * highlight.js tokens → design tokens
  * ------------------------------------------------------------------------- */
 .hljs-comment,
@@ -340,11 +319,6 @@
  * Reduced motion
  * ------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-	.omp-thinking-shimmer {
-		animation: none;
-		background: none;
-		-webkit-text-fill-color: currentColor;
-	}
 	.omp-streaming [data-omp-caret]::after {
 		animation: none;
 	}
@@ -1508,9 +1482,9 @@
 
 .omp-transcript-editorial .omp-thinking-body {
 	max-height: min(12rem, 30vh);
-	margin-left: 0;
-	border-left: 0;
-	padding: 4px 0 6px 12px;
+	margin-inline-start: 16px;
+	border-inline-start: 1px solid var(--omp-border-muted);
+	padding: 4px 8px;
 	font-size: calc(var(--gui-font-size, 15px) * 13 / 15);
 	line-height: 1.55;
 }

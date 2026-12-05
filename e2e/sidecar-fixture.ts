@@ -301,6 +301,7 @@ if (process.argv.includes("stats")) {
 	let holdSettings = false;
 	let releaseSettings: (() => void) | undefined;
 	let settleFixtureRouting: (() => void) | undefined;
+	let thinkingFixture: AgentMessage | undefined;
 	const officeTodos: AgentMessage[] = [];
 	let configWarnings: string[] = [];
 	const jevFixture = process.env.OMP_GUI_TEST_JEV === "1";
@@ -600,6 +601,14 @@ if (process.argv.includes("stats")) {
 					const settle = settleFixtureRouting;
 					settleFixtureRouting = undefined;
 					settle?.();
+				}
+				if (command.path === "fixture.answerAfterThinking" && thinkingFixture) {
+					write({
+						type: "message_update",
+						message: thinkingFixture,
+						assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "The answer is ready." },
+					});
+					thinkingFixture = undefined;
 				}
 				if (command.path === "fixture.officeTeam") {
 					const reused = command.value === "reuse";
@@ -1180,6 +1189,7 @@ if (process.argv.includes("stats")) {
 				if (streamTimer) clearInterval(streamTimer);
 				streamTimer = null;
 				settleFixtureRouting = undefined;
+				thinkingFixture = undefined;
 				state.isStreaming = false;
 				ok();
 				write({ type: "agent_end", messages: [], isTerminal: true });
@@ -1280,6 +1290,7 @@ if (process.argv.includes("stats")) {
 					}, 16);
 				} else if (command.message === "fixture thinking") {
 					const message: AgentMessage = { role: "assistant", content: [], timestamp: Date.now() };
+					thinkingFixture = message;
 					write({ type: "message_start", message });
 					write({
 						type: "message_update",

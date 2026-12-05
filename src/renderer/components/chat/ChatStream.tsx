@@ -1399,6 +1399,7 @@ export function ProcessTurn({
 	streamingMessage?: AgentMessage;
 }) {
 	const hasThinking = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingThinking));
+	const reasoning = useMessagesStore(s => !!streamingMessage && s.streamingReasoning);
 	const hasText = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingText));
 	// Only the live row watches pending tool cards. Historical groups subscribe
 	// to their own calls in ExecutionGroup and ToolCard.
@@ -1419,7 +1420,7 @@ export function ProcessTurn({
 						live={hasLiveWork}
 						onExpandedChange={onExpandedChange}
 						stepCount={(process?.stepCount ?? 0) + liveSteps + (hasThinking ? 1 : 0)}
-						thinking={hasThinking && !hasText && liveSteps === 0}
+						thinking={reasoning && liveSteps === 0}
 						toolCallIds={
 							cards?.length
 								? [...(process?.toolCallIds ?? []), ...cards.map(card => card.id)]
