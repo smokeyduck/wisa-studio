@@ -10,10 +10,9 @@ import { agentDir } from "./agent-paths";
  * explains that none exist, in a workspace whose whole point is that there is
  * nothing to check out.
  *
- * Seeded once, and only when missing: a user who edits or deletes it keeps the
- * last word.
+ * Refresh only the unedited seed; a user's own instructions take precedence.
  */
-const WORK_AGENTS_MD = `# Work workspace
+const LEGACY_WORK_AGENTS_MD = `# Work workspace
 
 This folder is WISA STUDIO's own workspace for Work sessions, not a project.
 
@@ -29,6 +28,15 @@ This folder is WISA STUDIO's own workspace for Work sessions, not a project.
 Files you create here persist; the folder is yours.
 `;
 
+const WORK_AGENTS_MD = `# Work workspace
+
+This is Wisa Studio's default folder for drafting, research, planning and everyday work. It is not a repository or a file-access boundary.
+
+- For requested files, use \`read\` with their absolute paths, including outside this folder. Follow tool approvals and OS permissions. Try the tool before claiming access is unavailable; report the actual error if blocked.
+- To open a page, navigate, click or take a screenshot, use \`browser_use\` and start with \`{ "action": "tools" }\`. Web search is for finding sources; it does not replace the built-in browser.
+- Save new deliverables here unless the user names another destination. Use a Code session for project builds, tests and repository changes.
+`;
+
 export function defaultWorkspacePath(): string {
 	return path.resolve(agentDir(), "..", "work");
 }
@@ -39,10 +47,15 @@ export function ensureDefaultWorkspace(): string {
 	fs.mkdirSync(cwd, { recursive: true });
 	const agentsMd = path.join(cwd, "AGENTS.md");
 	try {
-		fs.writeFileSync(agentsMd, WORK_AGENTS_MD, { flag: "wx" });
-	} catch {
-		// Already there (EEXIST) or unwritable: an existing file wins, and a
-		// workspace the user cannot write to still runs.
+		if (fs.readFileSync(agentsMd, "utf8") === LEGACY_WORK_AGENTS_MD) fs.writeFileSync(agentsMd, WORK_AGENTS_MD);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			try {
+				fs.writeFileSync(agentsMd, WORK_AGENTS_MD, { flag: "wx" });
+			} catch {
+				// A file created concurrently or an unwritable workspace need no seed.
+			}
+		}
 	}
 	return cwd;
 }

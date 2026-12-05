@@ -599,6 +599,7 @@ app.whenReady().then(() => {
 		writeRuntimeLog({ source: "tab-layout-restore", ...errorMessage(error) });
 		savedLayouts = readLegacyTabLayouts();
 	}
+	if (savedLayouts.length > 0) ensureDefaultWorkspace();
 	// Do not replace the checkpoint with a partial snapshot if startup is interrupted.
 	for (const layout of savedLayouts) spawnWindowWithLayout(layout);
 	if (windowManager.getAllWindows().length === 0) spawnWindow(explicitStartupCwd);

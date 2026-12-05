@@ -34,10 +34,11 @@ describe("ensureDefaultWorkspace", () => {
 		const cwd = ensureDefaultWorkspace();
 		expect(cwd).toBe(path.join(dir, "work"));
 		const seeded = await fs.readFile(path.join(cwd, "AGENTS.md"), "utf8");
-		// The two facts the agent cannot infer from the folder: no repo, and
-		// where such work actually belongs.
-		expect(seeded).toContain("not a project");
+		// Work's starting folder neither limits reads nor substitutes search for browser control.
+		expect(seeded).toContain("not a repository or a file-access boundary");
 		expect(seeded).toContain("Code session");
+		expect(seeded).toContain("absolute paths, including outside this folder");
+		expect(seeded).toContain('`browser_use` and start with `{ "action": "tools" }`');
 	});
 
 	it("never overwrites an AGENTS.md the user wrote", async () => {
@@ -47,6 +48,33 @@ describe("ensureDefaultWorkspace", () => {
 		await fs.writeFile(path.join(cwd, "AGENTS.md"), "my own rules\n");
 		expect(ensureDefaultWorkspace()).toBe(cwd);
 		expect(await fs.readFile(path.join(cwd, "AGENTS.md"), "utf8")).toBe("my own rules\n");
+	});
+
+	it("refreshes the stock instructions from an existing Work profile", async () => {
+		const dir = await tempAgentDir();
+		const cwd = path.join(dir, "work");
+		await fs.mkdir(cwd, { recursive: true });
+		const agentsMd = path.join(cwd, "AGENTS.md");
+		await fs.writeFile(
+			agentsMd,
+			`# Work workspace
+
+This folder is WISA STUDIO's own workspace for Work sessions, not a project.
+
+- There is no repository here and nothing to clone: do not look for git history,
+  a build, tests or a lint setup, and do not try to create them.
+- Do the task itself - drafting, planning, research, writing, analysis. If file
+  writing is available and necessary, keep the results here; otherwise answer
+  in the conversation.
+- A request that needs a codebase (reading, changing or running someone's
+  project) belongs in a Code session with that project's folder open. Say so
+  instead of working around it.
+
+Files you create here persist; the folder is yours.
+`,
+		);
+		ensureDefaultWorkspace();
+		expect(await fs.readFile(agentsMd, "utf8")).toContain("not a repository or a file-access boundary");
 	});
 
 	it("is idempotent", async () => {

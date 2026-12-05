@@ -15,7 +15,7 @@ import type { RpcActiveToolsResult, RpcCommand, RpcSessionState } from "../src/s
 const model = "browseros-native-proof";
 type NativeTool = { name: string; inputSchema: Record<string, unknown> };
 type Visit = { round: number; stored: string | null; cookies: string; title: string };
-type ProofMode = "browse" | "blocked" | "invalid-pause" | "pause";
+type ProofMode = "browse" | "read" | "blocked" | "invalid-pause" | "pause";
 
 // Core wraps MCP results in tool text; inspect JSON envelopes, never invent a
 // native tool name, element selector, page id or legacy browser_use action.
@@ -70,7 +70,7 @@ function openPage(tools: NativeTool[], url: string) {
 	);
 }
 
-test("BrowserOS native MCP through real Core preserves external browser state across Wisa sessions and restart", async () => {
+test("Work and Code use native BrowserOS through real Core across sessions and restart", async () => {
 	const endpoint = process.env.WISA_BROWSEROS_MCP_URL;
 	if (process.env.OMP_GUI_TEST_APP && !endpoint)
 		throw new Error("Packaged release proof requires a running BrowserOS neo and its WISA_BROWSEROS_MCP_URL.");
@@ -89,6 +89,8 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 	const client = new Client({ name: "wisa-native-browser-proof", version: "1.0.0" });
 	const profile = await mkdtemp(join(await realpath(tmpdir()), "wisa-browseros-proof-"));
 	const project = join(profile, "project");
+	const externalFile = join(profile, "outside-work.txt");
+	const fileContent = "Wisa read this note outside the Work folder.";
 	const executablePath = process.env.OMP_GUI_TEST_APP;
 	const { agentDir: agent, userData } = appProfilePaths(profile, Boolean(executablePath));
 	const failures: string[] = [];
@@ -165,12 +167,12 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 		try {
 			let raw = "";
 			for await (const chunk of req) raw += chunk;
-			const request = JSON.parse(raw) as { messages: { role: string; content: unknown }[] };
+			const request = JSON.parse(raw) as { messages: { role: string; content: unknown }[]; tools?: unknown[] };
 			// Only drive tools on the explicit test turn, never on Core's auxiliary model requests.
 			const userIndex = request.messages.findLastIndex(message => message.role === "user");
 			const user = JSON.stringify(request.messages[userIndex]?.content);
 			const concurrent = [...parallel].find(([message]) => user?.includes(message))?.[1];
-			if (!concurrent && (!promptText || !user?.includes(promptText))) {
+			if (!request.tools?.length || (!concurrent && (!promptText || !user?.includes(promptText)))) {
 				res.writeHead(200, { "Content-Type": "text/event-stream" });
 				res.end(
 					`data: ${JSON.stringify({ id: "native-title", object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: "Native BrowserOS proof" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
@@ -184,7 +186,16 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 			const output = JSON.stringify(lastTool?.content);
 			let args: object | undefined;
 			const reply = concurrent ? `Parallel Agent ${concurrent.index} done.` : answer;
-			if (concurrent) {
+			if (mode === "read" && !concurrent) {
+				if (nextStep === 1) {
+					const system = request.messages.filter(message => message.role === "system");
+					expect(JSON.stringify(system)).toContain("absolute paths, including outside this folder");
+					args = { path: externalFile };
+				} else {
+					expect(nextStep).toBe(2);
+					expect(output).toContain(fileContent);
+				}
+			} else if (concurrent) {
 				if (nextStep === 1) args = openPage(nativeTools, `${address}/parallel/${concurrent.index}`);
 				else if (nextStep === 2) {
 					expect(objects(lastTool?.content).some(value => value.isError === true)).toBe(false);
@@ -247,7 +258,10 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 								? `parallel_${concurrent.index}_${nextStep}`
 								: `native_${mode}_${round}_${nextStep}`,
 							type: "function",
-							function: { name: "browser_use", arguments: JSON.stringify(args) },
+							function: {
+								name: !concurrent && mode === "read" ? "read" : "browser_use",
+								arguments: JSON.stringify(args),
+							},
 						},
 					]
 				: undefined;
@@ -279,6 +293,7 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 		await Promise.all([mkdir(project), mkdir(agent, { recursive: true }), mkdir(userData, { recursive: true })]);
 		const canonicalProject = await realpath(project);
 		await Promise.all([
+			writeFile(externalFile, fileContent),
 			writeFile(
 				join(userData, "prefs.json"),
 				JSON.stringify({
@@ -322,6 +337,16 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 			const page = mainPage();
 			if (!page) throw new Error("Wisa main window closed during native MCP proof");
 			await page.waitForFunction(() => window.omp?.rpc != null);
+			let expectedCwd = canonicalProject;
+			if (round === 0) {
+				const spawned = await page.evaluate(() => window.omp.tabs.spawn({ defaultWorkspace: true }));
+				if (!spawned?.tabId || !spawned.cwd) throw new Error("Work tab was not created");
+				expectedCwd = await realpath(spawned.cwd);
+				await page
+					.getByRole("tab")
+					.and(page.locator(`[id=${JSON.stringify(`omp-tab-${spawned.tabId}`)}]`))
+					.click();
+			}
 			await expect
 				.poll(
 					async () => {
@@ -331,7 +356,7 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 					},
 					{ timeout: 60_000 },
 				)
-				.toBe(canonicalProject);
+				.toBe(expectedCwd);
 			if (round === 1) expect((await page.evaluate(() => window.omp.rpc.newSession())).success).toBe(true);
 			if (round === 2) {
 				const spawned = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
@@ -381,6 +406,7 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				expect(failures).toEqual([]);
 				await expect(page.getByText(answer, { exact: true }).last()).toBeVisible();
 			};
+			if (round === 0) await prompt("read");
 			await prompt("browse");
 			const connected = await page.evaluate(() => window.omp.browser.getState());
 			expect(connected.status).toBe("connected");
@@ -406,6 +432,12 @@ test("BrowserOS native MCP through real Core preserves external browser state ac
 				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("connected");
 				await prompt("pause");
 				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("connected");
+				const codeTab = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
+				if (!codeTab?.tabId) throw new Error("Code tab was not created after the Work proof");
+				await page
+					.getByRole("tab")
+					.and(page.locator(`[id=${JSON.stringify(`omp-tab-${codeTab.tabId}`)}]`))
+					.click();
 			}
 			if (round === 2) {
 				await quit();
