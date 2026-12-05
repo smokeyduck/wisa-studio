@@ -349,8 +349,8 @@ async function verifyWindowsTerminal(page) {
 	);
 	assert(terminalId);
 
-	stage = "installed Windows GUI dismiss and reopen Terminal without ending cmd";
-	await page.locator('.omp-session-pane[data-active="true"] .omp-composer-box textarea').click(wait);
+	stage = "installed Windows GUI close and reopen the sidebar without ending cmd";
+	await inspector.locator("header").getByRole("button", { name: "Close", ...options }).click(wait);
 	await inspector.waitFor({ ...wait, state: "hidden" });
 	await sidebar.click(wait);
 	await terminalTab.click(wait);

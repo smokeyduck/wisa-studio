@@ -135,6 +135,11 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 		await composer.click();
 		await expect(composer).toBeFocused();
 		await expect(inspector.locator(".xterm-screen")).toBeVisible();
+		await inspector.locator("header").getByRole("button", { name: "Đóng", exact: true }).click();
+		await expect(inspector).toHaveCount(0);
+		await toggle.click();
+		await inspector.getByRole("button", { name: "Terminal", exact: true }).click();
+		await expect(inspector.locator(".xterm-screen")).toBeVisible();
 		const viewport = inspector.locator(".omp-terminal-viewport");
 		await viewport.click();
 		await page.keyboard.type(
