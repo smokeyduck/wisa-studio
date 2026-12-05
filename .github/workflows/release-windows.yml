@@ -196,7 +196,7 @@ jobs:
         working-directory: oh-my-pi
         env:
           BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-install-cache
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build natives from the pinned Core source
         if: steps.native-cache.outputs.cache-hit != 'true'
@@ -241,6 +241,8 @@ jobs:
     if: needs.source.outputs.candidate_run == ''
     needs: [source, natives]
     runs-on: windows-latest
+    env:
+      WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
     steps:
       - name: Checkout the pinned monorepo
         uses: actions/checkout@v6
@@ -255,7 +257,7 @@ jobs:
         with:
           repository: smokeyduck/wisa-studio
           ref: ${{ needs.source.outputs.gui_sha }}
-          path: oh-my-pi/packages/gui
+          path: gui
           persist-credentials: false
 
       - name: Set download cache paths
@@ -273,13 +275,12 @@ jobs:
           # so follow the pinned checkout instead of a hard-coded version.
           bun-version-file: oh-my-pi/package.json
 
-      # Cache downloads only; bun install still resolves/checks the selected
-      # workspace and runs its required install scripts on every release.
+      # Cache downloads only; both locked installs still run their required scripts.
       - name: Cache workspace dependency downloads
         uses: actions/cache@v5
         with:
           path: ${{ env.BUN_INSTALL_CACHE_DIR }}
-          key: wisa-bun-downloads-v1-${{ runner.os }}-${{ runner.arch }}-gui-${{ hashFiles('oh-my-pi/bun.lock', 'oh-my-pi/bun.lockb', 'oh-my-pi/**/package.json', 'oh-my-pi/bunfig.toml') }}
+          key: wisa-bun-downloads-v1-${{ runner.os }}-${{ runner.arch }}-gui-${{ hashFiles('oh-my-pi/bun.lock', 'gui/bun.lock') }}
           restore-keys: |
             wisa-bun-downloads-v1-${{ runner.os }}-${{ runner.arch }}-gui-
 
@@ -289,13 +290,17 @@ jobs:
           path: |
             ${{ env.ELECTRON_CACHE }}
             ${{ env.ELECTRON_BUILDER_CACHE }}
-          key: wisa-electron-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oh-my-pi/bun.lock', 'oh-my-pi/bun.lockb', 'oh-my-pi/packages/gui/package.json', 'oh-my-pi/packages/gui/electron-builder*.yml') }}
+          key: wisa-electron-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gui/bun.lock', 'gui/package.json', 'gui/electron-builder*.yml') }}
           restore-keys: |
             wisa-electron-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Install dependencies
+      - name: Install Core dependencies
         working-directory: oh-my-pi
-        run: bun install
+        run: bun install --frozen-lockfile
+
+      - name: Install GUI dependencies from its own lockfile
+        working-directory: gui
+        run: bun install --frozen-lockfile
 
       - name: Download the verified addon built from the pinned Core
         uses: actions/download-artifact@v4
@@ -304,14 +309,14 @@ jobs:
           path: oh-my-pi/packages/natives/native
 
       - name: Build the bundled Windows sidecar
-        working-directory: oh-my-pi
+        working-directory: gui
         shell: bash
         run: |
-          test -s packages/natives/native/pi_natives.win32-x64.node
-          bun --cwd=packages/gui run build:omp:win
+          test -s "$WISA_CORE_ROOT/packages/natives/native/pi_natives.win32-x64.node"
+          bun run build:omp:win
 
       - name: Smoke-test the sidecar (RPC handshake + settings round-trip)
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         # Exercise Windows pipe handling through Node, as Electron does.
         run: node scripts/smoke-sidecar.mjs resources/omp.exe
 
@@ -319,24 +324,23 @@ jobs:
         if: needs.source.outputs.proofs_needed == 'true'
         working-directory: oh-my-pi
         shell: pwsh
-        run: node packages/gui/scripts/prepare-core-test-harnesses.mjs
+        run: node ../gui/scripts/prepare-core-test-harnesses.mjs
 
       - name: Run Core desktop compatibility proofs with the source-built addon
         if: needs.source.outputs.proofs_needed == 'true'
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
           WISA_RELEASE_CORE_SHA: ${{ needs.source.outputs.core_sha }}
         run: node scripts/check-core-release.mjs --prove
 
       - name: Verify ru + vi cover every bundled setting
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         run: bun run check:locale
 
       - name: Verify sidecar architecture
         shell: pwsh
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         # Read the PE machine field: a darwin-arm64 binary slipped into a
         # Windows package once and the app never started. `file` isn't shipped
         # with Git Bash on windows runners, so parse the header directly.
@@ -358,7 +362,7 @@ jobs:
       # Validate the config up front instead — electron-builder rejects unknown
       # root keys outright (a stray `zip:` aborted every run once).
       - name: Validate the packaging config before building
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         run: |
           node -e '
@@ -373,7 +377,7 @@ jobs:
           '
 
       - name: Build GUI + Windows packages
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         env:
           # electron-builder maps both normal and maximum 7z to level 9.
@@ -381,15 +385,13 @@ jobs:
           ELECTRON_BUILDER_COMPRESSION_LEVEL: "5"
         # NOTE: invoke electron-builder through bun — the bunx shim falls back
         # to Node, which crashes on ESM deps under Node < 22 (see issue #10).
-        # The monorepo's bun install hoists deps to the workspace root, so the
-        # cli.js lives two levels up, not in packages/gui/node_modules.
         run: |
           bun run build
-          bun ../../node_modules/electron-builder/cli.js \
+          bun node_modules/electron-builder/cli.js \
             --config electron-builder.win.yml --win --x64 --publish never
 
       - name: Verify locale paks shipped (blank-window regression guard)
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         # electron-builder's `electronLanguages` option deletes paks whose
         # basename doesn't exactly match — that stripped all 55 and crashed
@@ -401,7 +403,7 @@ jobs:
           test -f dist/win-unpacked/locales/en-US.pak
 
       - name: Verify unpacked, installed NSIS, and portable GUI (settings, migration, native Terminal)
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         timeout-minutes: 26
         shell: pwsh
         run: |
@@ -462,7 +464,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Portable wrapper GUI settings proof failed' }
 
       - name: Seal the Windows candidate after all native and runtime gates
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         env:
           GUI_SHA: ${{ needs.source.outputs.gui_sha }}
@@ -478,7 +480,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-release-candidate
-          path: oh-my-pi/packages/gui/release-candidate/
+          path: gui/release-candidate/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
@@ -491,7 +493,7 @@ jobs:
           retention-days: 7
           path: |
             oh-my-pi/packages/natives/native/*.node
-            oh-my-pi/packages/gui/resources/omp.exe
+            gui/resources/omp.exe
 
   promote:
     if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run != ''

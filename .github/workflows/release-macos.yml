@@ -126,6 +126,8 @@ jobs:
             sidecar-script: build:omp:x64
             sidecar: resources/omp.x64
     runs-on: ${{ matrix.runner }}
+    env:
+      WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
     steps:
 
       - name: Checkout the pinned monorepo
@@ -141,7 +143,7 @@ jobs:
         with:
           repository: smokeyduck/wisa-studio
           ref: ${{ needs.source.outputs.gui_sha }}
-          path: oh-my-pi/packages/gui
+          path: gui
           persist-credentials: false
 
       - name: Setup Bun
@@ -155,7 +157,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.bun/install/cache
-          key: wisa-bun-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oh-my-pi/bun.lock', 'oh-my-pi/packages/gui/bun.lock', 'oh-my-pi/packages/gui/package.json') }}
+          key: wisa-bun-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oh-my-pi/bun.lock', 'gui/bun.lock') }}
           restore-keys: wisa-bun-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Cache Electron and packaging downloads
@@ -164,12 +166,16 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: wisa-electron-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oh-my-pi/packages/gui/bun.lock', 'oh-my-pi/packages/gui/package.json') }}
+          key: wisa-electron-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gui/bun.lock', 'gui/package.json') }}
           restore-keys: wisa-electron-v1-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Install dependencies
+      - name: Install Core dependencies
         working-directory: oh-my-pi
-        run: bun install
+        run: bun install --frozen-lockfile
+
+      - name: Install GUI dependencies from its own lockfile
+        working-directory: gui
+        run: bun install --frozen-lockfile
 
       # Core main can change its native API without changing the npm leaf version.
       - name: Build and verify the native addon from the pinned Core source
@@ -180,7 +186,7 @@ jobs:
         run: bun --cwd=packages/natives run build
 
       - name: Build and smoke-test the matching sidecar
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         env:
           MACHINE: ${{ matrix.machine }}
@@ -197,20 +203,19 @@ jobs:
         working-directory: oh-my-pi
         env:
           MACOSX_DEPLOYMENT_TARGET: '12.0'
-        run: node packages/gui/scripts/prepare-core-test-harnesses.mjs
+        run: node ../gui/scripts/prepare-core-test-harnesses.mjs
 
       - name: Run Core desktop compatibility proofs with the source-built addon
         if: needs.source.outputs.proofs_needed == 'true'
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
           WISA_RELEASE_CORE_SHA: ${{ needs.source.outputs.core_sha }}
           MACOSX_DEPLOYMENT_TARGET: '12.0'
         run: node scripts/check-core-release.mjs --prove
 
       - name: Verify ru + vi cover every bundled setting
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         env:
           SIDECAR: ${{ matrix.sidecar }}
@@ -223,7 +228,7 @@ jobs:
       # Validate the config up front instead — electron-builder rejects unknown
       # root keys outright (a stray `zip:` aborted every run once).
       - name: Validate the packaging config before building
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         run: |
           node -e '
@@ -238,19 +243,19 @@ jobs:
           '
 
       - name: Build GUI packages
-        working-directory: oh-my-pi/packages/gui
-        # Run the hoisted electron-builder CLI under Bun (see issue #10).
+        working-directory: gui
+        # Run the electron-builder CLI under Bun (see issue #10).
         shell: bash
         env:
           ARCH: ${{ matrix.arch }}
           CONFIG: ${{ matrix.config }}
         run: |
           bun run build
-          bun ../../node_modules/electron-builder/cli.js \
+          bun node_modules/electron-builder/cli.js \
             --config "$CONFIG" --mac "--$ARCH" --publish never
 
       - name: Stage the exact packages and runtime probe
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         shell: bash
         env:
           ARCH: ${{ matrix.arch }}
@@ -265,7 +270,7 @@ jobs:
           node -e 'const fs = require("node:fs"); const yaml = require("js-yaml"); fs.writeFileSync("release-proof/latest-mac.json", JSON.stringify(yaml.load(fs.readFileSync("dist/latest-mac.yml", "utf8"))));'
           cp scripts/smoke-sidecar.mjs scripts/smoke-packaged-gui.mjs release-proof/
       - name: Verify seals and execute both release packages on native hardware
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         timeout-minutes: 12
         shell: bash
         env:
@@ -345,7 +350,7 @@ jobs:
           bun scripts/smoke-browseros.ts "${executables[@]}"
 
       - name: Seal the native-proven candidate
-        working-directory: oh-my-pi/packages/gui
+        working-directory: gui
         env:
           GUI_SHA: ${{ needs.source.outputs.gui_sha }}
           CORE_SHA: ${{ needs.source.outputs.core_sha }}
@@ -359,7 +364,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-release-candidate-${{ matrix.arch }}
-          path: oh-my-pi/packages/gui/release-candidate/
+          path: gui/release-candidate/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
