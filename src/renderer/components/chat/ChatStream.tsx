@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ChevronRight, FileDiff, Handshake, Layers, RotateCw, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
 import type { AgentMessage, RpcQueuedMessage } from "../../../shared/rpc-types";
 import { describeError, describeProviderError } from "../../lib/errors";
 import { cx, formatClock } from "../../lib/format";
@@ -20,6 +21,7 @@ import { useTabRpc } from "../../lib/tab-rpc";
 import type { ComposerStore } from "../../stores/composer";
 import { useExtensionUiStore } from "../../stores/extension-ui";
 import { useMessagesStore } from "../../stores/messages";
+import { useModelStore } from "../../stores/model";
 import { type QueueLane, useQueuedMessages, useQueueStore } from "../../stores/queue";
 import { type SessionStore, useSessionStore } from "../../stores/session";
 import { sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
@@ -1546,6 +1548,7 @@ export function TurnStatusRow() {
 	const manualMaintenance = useSessionStore(s => s.manualMaintenance);
 	const warmingCache = useSessionStore(s => s.cacheWarming !== null && s.cacheWarming.outcome === undefined);
 	const awaitingModelSince = useSessionStore(s => s.awaitingModelSince);
+	const waitingForLocalModel = useModelStore(s => s.model?.provider === LOCAL_MODEL_PROVIDER);
 	// The failed reply already in the transcript, so the retry row never prints its error twice.
 	const shownError = useMessagesStore(s => {
 		const last = s.liveMessages.at(-1) ?? s.messages.at(-1);
@@ -1651,7 +1654,16 @@ export function TurnStatusRow() {
 		label = t("chat.awaitingModel");
 		announcement = t("chat.awaitingModel.announcement");
 		if (elapsedSeconds >= ELAPSED_VISIBLE_SECONDS) elapsed = t("time.secondsShort", { count: elapsedSeconds });
-		if (elapsedSeconds >= SLOW_RESPONSE_HINT_SECONDS) {
+		if (waitingForLocalModel && elapsed !== null) {
+			// Cache use isn't known until the model reports usage for this reply.
+			const text = t("chat.awaitingModel.localSlow");
+			hint = {
+				text,
+				tone: "dim",
+				stop: elapsedSeconds >= SLOW_RESPONSE_HINT_SECONDS,
+			};
+			announcement = `${announcement} ${text}`;
+		} else if (elapsedSeconds >= SLOW_RESPONSE_HINT_SECONDS) {
 			const stalled = elapsedSeconds >= STALLED_RESPONSE_HINT_SECONDS;
 			hint = {
 				text: <NetworkWaitHint startedAt={awaitingModelSince} elapsedSeconds={elapsedSeconds} stalled={stalled} />,

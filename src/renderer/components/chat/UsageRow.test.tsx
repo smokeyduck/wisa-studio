@@ -5,6 +5,7 @@
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
 import type { AgentMessage } from "../../../shared/rpc-types";
 import { I18nProvider } from "../../lib/i18n";
 import { useSettingsStore } from "../../stores/settings";
@@ -58,6 +59,36 @@ describe("UsageRow cache segments", () => {
 		const html = render(baseMessage);
 		expect(html).not.toContain("Cache read:");
 		expect(html).not.toContain("Cache write:");
+	});
+});
+
+describe("Model Local cache status", () => {
+	const localReply = { ...baseMessage, provider: LOCAL_MODEL_PROVIDER, stopReason: "stop" };
+
+	beforeEach(() => {
+		initial.showTokenUsage = false;
+	});
+
+	it("shows how much context was reused without enabling token usage", () => {
+		const html = render({ ...localReply, usage: { input: 50, output: 20, cacheRead: 14_358 } });
+		expect(html).toContain("Cache · Reused 14.4k tokens");
+		expect(html).not.toContain("uncached input tokens");
+	});
+
+	it("shows a reported miss even though the runtime did not report a cache write", () => {
+		const html = render(localReply);
+		expect(html).toContain("Cache · Not reused");
+		expect(html).toContain("if the same context is still cached");
+	});
+
+	it.each([
+		{ ...localReply, provider: "openai" },
+		{ ...localReply, stopReason: "aborted" },
+		{ ...localReply, stopReason: "toolUse" },
+		{ ...localReply, usage: { input: 1200, output: 20 } },
+		{ ...localReply, usage: { input: 0, output: 20, cacheRead: 0 } },
+	])("does not infer a local cache result without reliable reply usage (%#)", message => {
+		expect(render(message)).toBe("");
 	});
 });
 

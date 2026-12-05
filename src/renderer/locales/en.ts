@@ -3581,6 +3581,10 @@ export const en: Record<string, string> = {
 	"chat.awaitingModel.slow1": "Time for a stretch while we wait for the reply.",
 	"chat.awaitingModel.slow2": "The reply is taking the scenic route. We’re still waiting.",
 	"chat.awaitingModel.slow3": "A quiet moment before the next answer — thanks for hanging on.",
+	"chat.awaitingModel.localSlow":
+		"Without cached context, the model needs more time to process it. The next reply can start sooner if the same context is still cached.",
+	"chat.localCache.hit": "Cache · Reused {count} tokens",
+	"chat.localCache.miss": "Cache · Not reused",
 	"chat.awaitingModel.network0":
 		"Waiting on a reply via {network}. A slow answer alone doesn’t mean the connection is faulty.",
 	"chat.awaitingModel.network1": "{network} is the route we can see; the model may simply need more time.",

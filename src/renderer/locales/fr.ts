@@ -3545,6 +3545,10 @@ export const fr: Record<string, string> = {
 	"chat.awaitingModel.slow1": "Le temps de s’étirer en attendant la réponse.",
 	"chat.awaitingModel.slow2": "La réponse prend le chemin des écoliers. Nous attendons toujours.",
 	"chat.awaitingModel.slow3": "Un moment de calme avant la prochaine réponse — merci de patienter.",
+	"chat.awaitingModel.localSlow":
+		"Sans cache, le modèle doit retraiter le contexte. La prochaine réponse peut commencer plus vite si ce contexte est toujours en cache.",
+	"chat.localCache.hit": "Cache · {count} jetons réutilisés",
+	"chat.localCache.miss": "Cache · Non réutilisé",
 	"chat.awaitingModel.network0":
 		"En attente d’une réponse via {network}. Une réponse lente ne signifie pas à elle seule que la connexion est défaillante.",
 	"chat.awaitingModel.network1":

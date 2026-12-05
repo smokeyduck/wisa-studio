@@ -3458,6 +3458,10 @@ export const ru: Record<string, string> = {
 	"chat.awaitingModel.slow1": "Пока ждём ответ, можно немного размяться.",
 	"chat.awaitingModel.slow2": "Кажется, ответ выбрал живописный маршрут. Мы всё ещё ждём.",
 	"chat.awaitingModel.slow3": "Небольшая пауза перед ответом. Спасибо за терпение.",
+	"chat.awaitingModel.localSlow":
+		"Без кэша модель обрабатывает контекст заново. Следующий ответ может начаться быстрее, если тот же контекст ещё в кэше.",
+	"chat.localCache.hit": "Кэш · Токенов использовано повторно: {count}",
+	"chat.localCache.miss": "Кэш · Не использован",
 	"chat.awaitingModel.network0": "Ждём ответ через {network}. Медленный ответ сам по себе не означает неполадку сети.",
 	"chat.awaitingModel.network1": "Видимый маршрут — {network}; возможно, модели просто нужно больше времени.",
 	"chat.awaitingModel.network2": "Можно сделать глоток чая, пока ждём ответ через {network}.",

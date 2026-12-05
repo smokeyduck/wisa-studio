@@ -3421,6 +3421,10 @@ export const ko: Record<string, string> = {
 	"chat.awaitingModel.slow1": "응답을 기다리는 동안 가볍게 스트레칭해 보세요.",
 	"chat.awaitingModel.slow2": "응답이 조금 돌아오고 있네요. 아직 기다리는 중입니다.",
 	"chat.awaitingModel.slow3": "다음 답변을 기다리는 잠깐의 여유 — 기다려 주셔서 감사합니다.",
+	"chat.awaitingModel.localSlow":
+		"캐시를 재사용할 수 없으면 모델이 문맥을 다시 처리합니다. 같은 문맥이 캐시에 남아 있으면 다음 응답이 더 빨리 시작될 수 있습니다.",
+	"chat.localCache.hit": "캐시 · 토큰 {count}개 재사용",
+	"chat.localCache.miss": "캐시 · 재사용 안 함",
 	"chat.awaitingModel.network0":
 		"{network} 경로로 응답을 기다리고 있습니다. 응답이 느리다고 해서 연결에 문제가 있는 것은 아닙니다.",
 	"chat.awaitingModel.network1": "현재 확인되는 경로는 {network}입니다. 모델에 시간이 조금 더 필요할 수 있습니다.",

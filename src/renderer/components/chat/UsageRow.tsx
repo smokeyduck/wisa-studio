@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowUp, Clock, DollarSign, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Database, DatabaseZap, DollarSign, Zap } from "lucide-react";
+import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
 import { useDisplayPreference } from "../../lib/display-preferences";
 import { formatDuration, formatTokens } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -9,7 +10,7 @@ const MIN_DURATION_MS = 100;
 interface MessageUsage {
 	input: number;
 	output: number;
-	cacheRead: number;
+	cacheRead: number | undefined;
 	cacheWrite: number;
 	costTotal: number | undefined;
 }
@@ -23,6 +24,8 @@ export interface UsageSource {
 	role?: string;
 	usage?: unknown;
 	model?: string;
+	provider?: string;
+	stopReason?: string;
 	duration?: number;
 	ttft?: number;
 	timestamp?: string | number;
@@ -37,26 +40,44 @@ function readUsage(message: UsageSource): MessageUsage | null {
 	const usage = message.usage;
 	if (usage == null || typeof usage !== "object") return null;
 	const record = usage as Record<string, unknown>;
-	const read = (key: string): number => {
+	const read = (key: string): number | undefined => {
 		const value = record[key];
-		return typeof value === "number" && Number.isFinite(value) ? value : 0;
+		return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 	};
-	const input = read("input");
-	const output = read("output");
+	const input = read("input") ?? 0;
+	const output = read("output") ?? 0;
 	const cacheRead = read("cacheRead");
-	const cacheWrite = read("cacheWrite");
+	const cacheWrite = read("cacheWrite") ?? 0;
 	let costTotal: number | undefined;
 	const cost = record.cost;
 	if (cost != null && typeof cost === "object") {
 		const total = (cost as Record<string, unknown>).total;
 		if (typeof total === "number" && Number.isFinite(total) && total > 0) costTotal = total;
 	}
-	if (input + output + cacheRead + cacheWrite <= 0 && costTotal === undefined) return null;
+	if (input + output + (cacheRead ?? 0) + cacheWrite <= 0 && costTotal === undefined) return null;
 	return { input, output, cacheRead, cacheWrite, costTotal };
 }
 
 function formatCost(total: number): string {
 	return `$${total >= 1 ? total.toFixed(2) : total.toPrecision(2)}`;
+}
+
+function LocalCacheBadge({ cached }: { cached: number }) {
+	const t = useT();
+	const hit = cached > 0;
+	return (
+		<div
+			className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-md border border-(--omp-border) px-2 py-0.5 text-omp-xs tabular-nums text-(--omp-muted)"
+			title={hit ? undefined : t("chat.awaitingModel.localSlow")}
+		>
+			{hit ? (
+				<DatabaseZap aria-hidden size={12} className="shrink-0 text-(--omp-success)" />
+			) : (
+				<Database aria-hidden size={12} className="shrink-0" />
+			)}
+			<span>{hit ? t("chat.localCache.hit", { count: formatTokens(cached) }) : t("chat.localCache.miss")}</span>
+		</div>
+	);
 }
 
 /**
@@ -68,13 +89,22 @@ function formatCost(total: number): string {
  */
 export function UsageRow({ message }: { message: UsageSource }) {
 	const t = useT();
-	// Honors the shared `display.showTokenUsage` setting (schema default off) -
-	// previously the GUI ignored it and always rendered usage.
+	// Detailed metrics are optional; Model Local's cache status is shown independently.
 	const showTokenUsage = useDisplayPreference("showTokenUsage");
-	if (!showTokenUsage) return null;
 	if (message.role !== "assistant") return null;
+	// Use the reply's provider, not the currently selected model.
+	const isLocalReply =
+		message.provider === LOCAL_MODEL_PROVIDER && (message.stopReason === "stop" || message.stopReason === "length");
+	if (!isLocalReply && !showTokenUsage) return null;
 	const usage = readUsage(message);
 	if (!usage) return null;
+	// A missing counter is unknown, not a miss.
+	const cacheBadge =
+		isLocalReply && usage.cacheRead !== undefined && usage.input + usage.cacheRead > 0 ? (
+			<LocalCacheBadge cached={usage.cacheRead} />
+		) : null;
+	if (!showTokenUsage) return cacheBadge;
+	const cacheRead = usage.cacheRead ?? 0;
 
 	const model = typeof message.model === "string" ? message.model : "";
 	const durationMs = typeof message.duration === "number" && Number.isFinite(message.duration) ? message.duration : 0;
@@ -97,7 +127,7 @@ export function UsageRow({ message }: { message: UsageSource }) {
 			})()
 		: "";
 
-	return (
+	const details = (
 		<div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-omp-xs tabular-nums text-[var(--omp-dim)]">
 			{model && <span className="font-mono">{model}</span>}
 			<span
@@ -114,10 +144,10 @@ export function UsageRow({ message }: { message: UsageSource }) {
 				<ArrowDown size={10} />
 				{formatTokens(usage.output)}
 			</span>
-			{(usage.cacheRead > 0 || usage.cacheWrite > 0) && (
+			{(cacheRead > 0 || usage.cacheWrite > 0) && (
 				<>
-					<span title={`${t("usage.cacheRead")}: ${usage.cacheRead.toLocaleString()}`}>
-						{`${t("usage.cacheRead")}: ${formatTokens(usage.cacheRead)}`}
+					<span title={`${t("usage.cacheRead")}: ${cacheRead.toLocaleString()}`}>
+						{`${t("usage.cacheRead")}: ${formatTokens(cacheRead)}`}
 					</span>
 					<span title={`${t("usage.cacheWrite")}: ${usage.cacheWrite.toLocaleString()}`}>
 						{`${t("usage.cacheWrite")}: ${formatTokens(usage.cacheWrite)}`}
@@ -145,5 +175,12 @@ export function UsageRow({ message }: { message: UsageSource }) {
 			)}
 			{timeText && <span title={t("chat.usage.time")}>{timeText}</span>}
 		</div>
+	);
+	if (!cacheBadge) return details;
+	return (
+		<>
+			{cacheBadge}
+			{details}
+		</>
 	);
 }

@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { parseHTML } from "linkedom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
 import type { AgentMessage } from "../../../shared/rpc-types";
+import { I18nProvider } from "../../lib/i18n";
+import { useModelStore } from "../../stores/model";
+import { useSessionStore } from "../../stores/session";
 import {
 	buildConversationAnchors,
 	buildHistoryRowKeys,
@@ -16,10 +23,47 @@ import {
 	ROW_ENTRANCE_TAIL_ROWS,
 	shouldRePinTranscript,
 	summarizeTurnChanges,
+	TurnStatusRow,
 	tabAwaitsTranscript,
 } from "./ChatStream";
 import { mergeSubagentRows, processExpansionKey } from "./chat-stream-utils";
 import { foldSubagentNotices } from "./completion-events";
+
+it("explains local cache before the slow-wait threshold and offers Stop without a network diagnosis", async () => {
+	const { document, window } = parseHTML("<html><body></body></html>");
+	const networkStatus = vi.fn();
+	Object.assign(window, { omp: { initialLanguagePreference: "en", system: { networkStatus } } });
+	vi.stubGlobal("window", window);
+	vi.stubGlobal("document", document);
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	const oldModel = useModelStore.getState().model;
+	const oldAwaitingModelSince = useSessionStore.getState().awaitingModelSince;
+	useModelStore.setState({ model: { provider: LOCAL_MODEL_PROVIDER, id: "qwen3:0.6b" } });
+	useSessionStore.setState({ awaitingModelSince: Date.now() - 8_000 });
+	const root = createRoot(document.body as unknown as HTMLElement);
+	try {
+		await act(() => {
+			root.render(
+				<I18nProvider>
+					<TurnStatusRow />
+				</I18nProvider>,
+			);
+		});
+		expect(document.body.textContent).toContain(
+			"The next reply can start sooner if the same context is still cached.",
+		);
+		expect(document.querySelector("button")).toBeNull();
+		await act(() => useSessionStore.setState({ awaitingModelSince: Date.now() - 40_000 }));
+		expect(document.querySelector("[data-network-wait]")).toBeNull();
+		expect(document.querySelector("button")?.textContent).toBe("Stop");
+		expect(networkStatus).not.toHaveBeenCalled();
+	} finally {
+		await act(() => root.unmount());
+		useModelStore.setState({ model: oldModel });
+		useSessionStore.setState({ awaitingModelSince: oldAwaitingModelSince });
+		vi.unstubAllGlobals();
+	}
+});
 
 const at = "2026-08-05T04:00:00.000Z";
 

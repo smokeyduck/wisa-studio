@@ -3464,6 +3464,10 @@ export const zh: Record<string, string> = {
 	"chat.awaitingModel.slow1": "等回复时，不妨伸个懒腰。",
 	"chat.awaitingModel.slow2": "回复似乎绕了点路，我们还在等。",
 	"chat.awaitingModel.slow3": "答案还没到，谢谢你耐心等候。",
+	"chat.awaitingModel.localSlow":
+		"无法复用缓存时，模型需要重新处理上下文。如果相同的上下文仍在缓存中，下次可能更快开始回复。",
+	"chat.localCache.hit": "缓存 · 已复用 {count} 个 token",
+	"chat.localCache.miss": "缓存 · 未复用",
 	"chat.awaitingModel.network0": "正在通过 {network} 等待回复。回答慢并不代表网络有故障。",
 	"chat.awaitingModel.network1": "目前识别到的出口是 {network}；也许只是模型需要更多时间。",
 	"chat.awaitingModel.network2": "通过 {network} 等回复时，先喝口茶吧。",

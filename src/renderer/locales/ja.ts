@@ -3460,6 +3460,10 @@ export const ja: Record<string, string> = {
 	"chat.awaitingModel.slow1": "返信を待つ間に、少し体を伸ばしましょう。",
 	"chat.awaitingModel.slow2": "返信は少し寄り道しているようです。引き続き待機しています。",
 	"chat.awaitingModel.slow3": "次の回答まで、ひと息。お待ちいただきありがとうございます。",
+	"chat.awaitingModel.localSlow":
+		"キャッシュを再利用できない場合、モデルはコンテキストを処理し直します。同じコンテキストがキャッシュに残っていれば、次の回答が早く始まることがあります。",
+	"chat.localCache.hit": "キャッシュ · {count} トークンを再利用",
+	"chat.localCache.miss": "キャッシュ · 再利用なし",
 	"chat.awaitingModel.network0":
 		"{network}経由の返信を待っています。回答が遅いだけで、接続に問題があるとは限りません。",
 	"chat.awaitingModel.network1": "確認できる通信経路は{network}です。モデルにもう少し時間が必要なだけかもしれません。",

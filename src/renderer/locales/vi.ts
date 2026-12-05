@@ -3424,6 +3424,10 @@ export const vi: Record<string, string> = {
 	"chat.awaitingModel.slow1": "Tranh thủ duỗi vai một chút trong lúc đợi câu trả lời nhé.",
 	"chat.awaitingModel.slow2": "Câu trả lời đang đi đường vòng một chút, mình vẫn đang chờ đây.",
 	"chat.awaitingModel.slow3": "Cá mập ơi, né đường cáp cho câu trả lời về sớm nhé!",
+	"chat.awaitingModel.localSlow":
+		"Nếu không dùng lại được cache, mô hình phải xử lý ngữ cảnh từ đầu. Lượt sau có thể phản hồi sớm hơn nếu ngữ cảnh vẫn còn trong cache.",
+	"chat.localCache.hit": "Cache · Dùng lại {count} token",
+	"chat.localCache.miss": "Cache · Không dùng lại",
 	"chat.awaitingModel.network0": "Đang đợi phản hồi qua {network}. AI trả lời chậm chưa có nghĩa là mạng có lỗi nhé.",
 	"chat.awaitingModel.network1": "Tuyến đang thấy là {network}; có thể mô hình chỉ cần thêm thời gian thôi.",
 	"chat.awaitingModel.network2": "Nhâm nhi ngụm cà phê trong lúc chờ phản hồi qua {network} nhé.",
