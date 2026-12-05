@@ -202,18 +202,32 @@ console.log(JSON.stringify({ spaces: spaces.details.files, braces: braces.detail
 			runCoreRegression(
 				`${agent}/commit-selective-shell.test.ts`,
 				/uses the destination worktree's ignore rules for writes from the main checkout$/,
+				1,
+				{ tracksWorkspaceFiles: true },
 			),
 		timeout,
 	);
-	regression(
+	it(
 		"reports only eligible eval edits in its result and journal",
-		`${agent}/eval/file-changes.test.ts`,
-		/journals eligible repo text and skips loose datasets, credentials, artifacts and oversized rewrites$/,
+		() =>
+			runCoreRegression(
+				`${agent}/eval/file-changes.test.ts`,
+				/journals eligible repo text and skips loose datasets, credentials, artifacts and oversized rewrites$/,
+				1,
+				{ tracksWorkspaceFiles: true },
+			),
+		timeout,
 	);
-	regression(
+	it(
 		"honors relocated private state when tracking workspace edits",
-		`${agent}/file-change-privacy.test.ts`,
-		/reports project \.omp edits inside relocated worktrees without journaling sibling credentials or either session's artifacts$/,
+		() =>
+			runCoreRegression(
+				`${agent}/file-change-privacy.test.ts`,
+				/reports project \.omp edits inside relocated worktrees without journaling sibling credentials or either session's artifacts$/,
+				1,
+				{ tracksWorkspaceFiles: true },
+			),
+		timeout,
 	);
 
 	regression(
@@ -233,6 +247,8 @@ console.log(JSON.stringify({ spaces: spaces.details.files, braces: braces.detail
 			runCoreRegression(
 				`${natives}/windows-staging.test.ts`,
 				/keeps an older addon until the process mapping it exits$/,
+				1,
+				{ isolatesLinuxProcessTable: true },
 			),
 		timeout,
 	);

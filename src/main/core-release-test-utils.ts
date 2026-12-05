@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import corePin from "../../sidecar-source.json";
@@ -27,16 +27,56 @@ async function verifyCore(root: string): Promise<void> {
 }
 
 /** Execute focused Bun regressions in the verified Core checkout, without the host's profile or credentials. */
-export async function runCoreRegression(file: string, title: RegExp, minimumPassed = 1): Promise<void> {
+export async function runCoreRegression(
+	file: string,
+	title: RegExp,
+	minimumPassed = 1,
+	{ tracksWorkspaceFiles = false, isolatesLinuxProcessTable = false } = {},
+): Promise<void> {
 	if (!coreReleaseRoot) throw new Error("WISA_CORE_ROOT is required for Core regressions");
 	if (title.flags) throw new Error("Bun test-name patterns do not accept RegExp flags");
 	verified ??= verifyCore(coreReleaseRoot);
 	await verified;
 
-	const home = await mkdtemp(join(tmpdir(), "wisa-core-regression-"));
+	// Tracking fixtures create Git workspaces below HOME. Core intentionally excludes system temp.
+	const homeRoot = tracksWorkspaceFiles ? await realpath(homedir()) : tmpdir();
+	const home = await mkdtemp(join(homeRoot, ".wisa-core-regression-"));
 	try {
 		const env = { ...systemEnv(), HOME: home, USERPROFILE: home, NO_COLOR: "1" };
-		const { stdout, stderr } = await exec("bun", ["--no-env-file", "test", `./${file}`, "-t", title.source], {
+		let command = "bun";
+		let args = ["--no-env-file", "test", `./${file}`, "-t", title.source];
+		if (isolatesLinuxProcessTable && process.platform === "linux") {
+			// Unrelated same-user processes can deny /proc/PID/maps, making the loader keep the cache.
+			// Mount a private process table, then drop privileges before starting the test.
+			const { uid, gid } = userInfo();
+			command = "/usr/bin/sudo";
+			args = [
+				"-n",
+				"/usr/bin/unshare",
+				"--pid",
+				"--fork",
+				"--mount-proc",
+				"--kill-child",
+				"--",
+				"/usr/bin/setpriv",
+				"--reuid",
+				String(uid),
+				"--regid",
+				String(gid),
+				"--init-groups",
+				"--no-new-privs",
+				"--",
+				"/usr/bin/env",
+				"-i",
+				...Object.entries(env).map(([key, value]) => `${key}=${value}`),
+				"/usr/bin/timeout",
+				"--signal=KILL",
+				"12s",
+				command,
+				...args,
+			];
+		}
+		const { stdout, stderr } = await exec(command, args, {
 			cwd: coreReleaseRoot,
 			env,
 			timeout,
