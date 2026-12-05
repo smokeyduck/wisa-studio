@@ -412,13 +412,10 @@ describe("Sidebar menus and pinned ordering", () => {
 		).toBe("page");
 
 		const commandCenter = navigation?.querySelector('button[data-command-center-entry="true"]');
-		// The hover hint names the first configured chord; the tooltip lists them all.
 		// Off macOS the default ⌘K is ⌃K, the other default, so it is listed once.
-		expect(commandCenter?.textContent).toContain(IS_MAC ? "Command + K" : "Ctrl + K");
 		expect(commandCenter?.getAttribute("title")).toContain(IS_MAC ? "(Command + K / Ctrl + K)" : "(Ctrl + K)");
 		await act(async () => useUiStore.setState({ keymapOverrides: { palette: ["⌃⇧K"] } }));
-		expect(commandCenter?.textContent).toContain("Ctrl + Shift + K");
-		expect(commandCenter?.textContent).not.toContain(IS_MAC ? "Command + K" : "Ctrl + K");
+		expect(commandCenter?.getAttribute("title")).toContain("(Ctrl + Shift + K)");
 		await act(async () => useUiStore.setState({ keymapOverrides: {} }));
 
 		await act(async () => useUiStore.setState({ settingsOpen: false }));

@@ -1093,7 +1093,7 @@ export function Sidebar() {
 						data-sidebar-overflow
 						aria-expanded={list.expanded}
 						onClick={() => void toggleListExpanded(listId)}
-						className="flex h-8 w-full items-center gap-1 rounded-md ps-2 text-start text-omp-sm text-(--omp-muted) hover:bg-(--omp-sidebar-item-hover) hover:text-(--omp-text)"
+						className="flex min-h-8 w-full items-center gap-1 rounded-md py-1 ps-2 text-start text-omp-sm text-(--omp-muted) hover:bg-(--omp-sidebar-item-hover) hover:text-(--omp-text)"
 					>
 						<ChevronDown aria-hidden="true" size={13} className={cx("shrink-0", list.expanded && "rotate-180")} />
 						{list.expanded
@@ -1558,7 +1558,6 @@ export function Sidebar() {
 			id: "commands",
 			icon: Command,
 			label: t("titlebar.commands"),
-			shortcut: actionChords.get("palette")?.[0],
 			title: paletteShortcut ? t("titlebar.commandsHint", { shortcut: paletteShortcut }) : t("titlebar.commands"),
 			onClick: () => useUiStore.getState().openCommandPalette(),
 		},
@@ -1708,7 +1707,7 @@ export function Sidebar() {
 		.map(id => indexedNavigation.get(id))
 		.filter((item): item is NavigationItem => item !== undefined && !item.fixedPin);
 	const navigationRow =
-		"omp-pressable group/nav flex h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-omp-md text-[var(--omp-text-secondary)] hover:bg-[var(--omp-sidebar-item-hover)] hover:text-[var(--omp-text)]";
+		"omp-pressable flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1 text-start text-omp-md text-[var(--omp-text-secondary)] hover:bg-[var(--omp-sidebar-item-hover)] hover:text-[var(--omp-text)]";
 	const renderNavigationItem = (item: NavigationItem) => {
 		const Icon = item.icon;
 		const selected = item.active ?? (item.page !== undefined && item.page === workspacePage);
@@ -1719,11 +1718,11 @@ export function Sidebar() {
 				type="button"
 				onClick={item.onClick}
 				data-command-center-entry={item.id === "commands" ? true : undefined}
-				title={item.title}
+				title={item.shortcut ? `${item.title ?? item.label} (${item.shortcut})` : (item.title ?? item.label)}
 				className={cx(navigationRow, selected && "bg-(--omp-sidebar-item-hover) font-medium")}
 			>
 				<Icon aria-hidden="true" className="shrink-0 text-[var(--omp-muted)]" size={16} strokeWidth={1.75} />
-				<span className="min-w-0 flex-1 truncate">{item.label}</span>
+				<span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
 				{item.fixedPin && (
 					<Pin aria-label={t("sidebar.pinned")} className="shrink-0 text-(--omp-muted)" size={12} />
 				)}
@@ -1740,11 +1739,6 @@ export function Sidebar() {
 						{item.badge}
 					</span>
 				) : null}
-				{!item.badge && item.shortcut && (
-					<span className="shrink-0 text-omp-xs tracking-wide text-[var(--omp-dim)] opacity-0 transition-opacity group-hover/nav:opacity-100 group-focus-visible/nav:opacity-100">
-						{item.shortcut}
-					</span>
-				)}
 			</button>
 		);
 	};
@@ -1785,7 +1779,11 @@ export function Sidebar() {
 			<SidebarRail>
 				<div aria-hidden className="omp-window-caption drag-region" />
 				{/* Primary action + navigation. */}
-				<div className="shrink-0 px-3 pt-2 pb-4" data-sidebar-navigation>
+				<div
+					className="min-h-0 overflow-y-auto px-3 pt-2 pb-4"
+					data-sidebar-navigation
+					onScroll={toolIndexOpen ? closeToolIndex : undefined}
+				>
 					{/* The lane switch stays visible above the list: it decides which
 					    sessions the list below holds, so it reads as a heading, not a
 					    setting buried in a menu. */}
@@ -1799,7 +1797,7 @@ export function Sidebar() {
 									aria-pressed={lane === value}
 									title={t(value === "code" ? "sidebar.mode.codeDescription" : "sidebar.mode.workDescription")}
 									onClick={() => void useSidebarPrefs.getState().setLane(value)}
-									className="flex h-7 flex-1 items-center justify-center px-2 text-omp-sm font-medium"
+									className="min-h-7 min-w-0 flex-1 wrap-anywhere px-1 py-0.5 text-omp-sm font-medium"
 								>
 									{t(value === "code" ? "sidebar.mode.code" : "sidebar.mode.work")}
 								</button>
@@ -1811,10 +1809,10 @@ export function Sidebar() {
 							type="button"
 							data-sidebar-new-agent
 							onClick={startNew}
-							className="omp-pressable group/nav flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-omp-md font-medium text-[var(--omp-text)] hover:bg-[var(--omp-sidebar-item-hover)]"
+							className="omp-pressable flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1 text-start text-omp-md font-medium text-[var(--omp-text)] hover:bg-[var(--omp-sidebar-item-hover)]"
 						>
 							<SquarePen aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0" />
-							<span className="min-w-0 flex-1 truncate">
+							<span className="min-w-0 flex-1 wrap-anywhere">
 								{t(lane === "code" ? "sidebar.newCode" : "sidebar.newWork")}
 							</span>
 						</button>
@@ -1847,7 +1845,7 @@ export function Sidebar() {
 							className={cx(navigationRow, "mt-1", toolIndexOpen && "bg-(--omp-sidebar-item-hover)")}
 						>
 							<List aria-hidden="true" className="shrink-0 text-(--omp-muted)" size={16} strokeWidth={1.75} />
-							<span className="min-w-0 flex-1 truncate">{t("sidebar.navigation.index")}</span>
+							<span className="min-w-0 flex-1 wrap-anywhere">{t("sidebar.navigation.index")}</span>
 							{!toolIndexOpen && hasHiddenNotices && (
 								<span
 									role="img"
@@ -1894,8 +1892,8 @@ export function Sidebar() {
 					</nav>
 				</div>
 
-				<div className="omp-sidebar-projects-header mx-2 mb-1 flex h-8 shrink-0 items-center gap-1 px-1">
-					<span className="min-w-0 flex-1 truncate ps-1 text-omp-xs font-medium text-(--omp-muted)">
+				<div className="omp-sidebar-projects-header mx-2 mb-1 flex min-h-8 shrink-0 items-center gap-1 px-1">
+					<span className="min-w-0 flex-1 wrap-anywhere ps-1 text-omp-xs font-medium text-(--omp-muted)">
 						{t("sidebar.projects")}
 					</span>
 					<button
@@ -1942,7 +1940,7 @@ export function Sidebar() {
 					)}
 				</div>
 
-				<div className="omp-sidebar-list relative min-h-0 flex-1 overflow-y-auto px-2 pb-3 [overflow-anchor:none]">
+				<div className="omp-sidebar-list relative min-h-12 flex-1 overflow-y-auto px-2 pb-3 [overflow-anchor:none]">
 					{listError && sessions.length > 0 && (
 						<p role="alert" className="mx-2 mb-1 break-words text-omp-xs text-[var(--omp-error)]">
 							{t("sidebar.stale")}: {listError}
@@ -2103,30 +2101,30 @@ export function Sidebar() {
 				<SidebarQuotas />
 
 				{/* Footer: app-level controls that are not tied to a session. */}
-				{/* A container so a narrow sidebar folds Settings to its icon instead of cutting the word. */}
-				<div className="@container flex h-12 shrink-0 items-center gap-1.5 border-t border-[var(--omp-border-muted)] px-3 text-omp-md">
+				<div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-[var(--omp-border-muted)] px-2 py-2 text-omp-md">
 					<button
 						type="button"
 						data-sidebar-settings
 						onClick={() => useUiStore.getState().openSettings()}
 						title={t("titlebar.settings")}
 						aria-label={t("titlebar.settings")}
-						className="omp-pressable flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-omp-md text-[var(--omp-text-secondary)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
+						className="omp-pressable flex min-h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-omp-md text-[var(--omp-text-secondary)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
 					>
 						<Settings aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
-						<span className="truncate @max-[14em]:hidden">{t("titlebar.settings")}</span>
+						<span className="min-w-0 wrap-anywhere">{t("titlebar.settings")}</span>
 					</button>
-					<div className="flex-1" />
-					<button
-						type="button"
-						onClick={openThemePicker}
-						title={t("themePicker.aria")}
-						aria-label={t("themePicker.aria")}
-						className={utilityButton}
-					>
-						<Palette size={15} strokeWidth={1.75} />
-					</button>
-					<LangSwitcher className="h-7 max-h-7 rounded-md px-1.5 text-omp-sm [&_svg]:size-[14px]" />
+					<div className="ms-auto flex shrink-0 items-center gap-1">
+						<button
+							type="button"
+							onClick={openThemePicker}
+							title={t("themePicker.aria")}
+							aria-label={t("themePicker.aria")}
+							className={utilityButton}
+						>
+							<Palette size={15} strokeWidth={1.75} />
+						</button>
+						<LangSwitcher className="h-7 max-h-7 rounded-md px-1.5 text-omp-sm [&_svg]:size-[14px]" />
+					</div>
 				</div>
 			</SidebarRail>
 			{projectSettings && (
