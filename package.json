@@ -33,6 +33,7 @@
     "check": "node scripts/lint-surfaces.mjs && biome check . && tsc --noEmit",
     "check:types": "tsc --noEmit",
     "check:protocol": "bun scripts/check-protocol.ts",
+    "check:core-release": "node scripts/check-core-release.mjs",
     "check:locale": "bun scripts/check-schema-locale.ts --lang ru && bun scripts/check-schema-locale.ts --lang vi",
     "check:locale:ru": "bun scripts/check-schema-locale.ts --lang ru",
     "check:locale:vi": "bun scripts/check-schema-locale.ts --lang vi",

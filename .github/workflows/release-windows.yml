@@ -112,6 +112,13 @@ jobs:
         working-directory: oh-my-pi
         run: printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Gate the release on OMP Core desktop compatibility
+        uses: ./gui-pin/.github/actions/core-release-gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
+          WISA_RELEASE_CORE_SHA: ${{ steps.core.outputs.sha }}
+
       - name: Find a proven candidate for this exact GUI commit
         id: candidate
         if: github.event_name == 'workflow_dispatch' && inputs.gui_ref == '' && inputs.monorepo_sha == ''
