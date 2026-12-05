@@ -10,6 +10,13 @@ import type { CollabAutoStartMode, CollabPhoneEntry, CollabPhoneSnapshot } from 
 import type { DocumentPreviewResult } from "./document-preview";
 import type { Language, LanguagePreference } from "./languages";
 import type { LaunchProfile } from "./launch-profile";
+import type {
+	LocalModelDownloads,
+	LocalModelSystem,
+	LocalModelVariant,
+	OllamaSearch,
+	OllamaSearchPage,
+} from "./local-models";
 import type { SessionModelOverride } from "./model-restore";
 import type { NetworkStatus } from "./network-status";
 import type { NotchAppsApi } from "./notch-apps";
@@ -24,7 +31,6 @@ import type {
 	IpcSkillsCommunityPreviewPayload,
 	IpcSkillsCommunityPreviewResult,
 } from "./skills-community";
-import type { VietnameseVoice } from "./speech-language";
 import type { IpcTemplateInstallPayload, IpcTemplateInstallResult, IpcTemplatesCatalogResult } from "./templates";
 import type { WallpaperApi } from "./wallpaper";
 
@@ -274,10 +280,8 @@ export const IPC_COMMANDS = {
 	SYSTEM_CLIPBOARD_WRITE: "system:clipboard-write",
 	/** Show notification */
 	SYSTEM_NOTIFY: "system:notify",
-	/** Speak text with the OS voice (the local TTS is English-only) */
-	SYSTEM_SPEAK: "system:speak",
-	/** Cancel local OS speech originating from this renderer. */
-	SYSTEM_STOP_SPEECH: "system:stop-speech",
+	SPEECH_SYNTHESIZE_VIETNAMESE: "speech:synthesize-vietnamese",
+	SPEECH_CANCEL_VIETNAMESE: "speech:cancel-vietnamese",
 	/** Read the custom themes folder (IpcCustomThemes) */
 	THEMES_LIST: "themes:list",
 	/** Create the custom themes folder if needed and open it in the file manager */
@@ -1648,10 +1652,8 @@ export interface OmpApi {
 		getSubagentMessages(subagentId?: string, sessionFile?: string, fromByte?: number): Promise<RpcResponse>;
 		setHostTools(tools: unknown[]): Promise<RpcResponse>;
 		setHostUriSchemes(schemes: unknown[]): Promise<RpcResponse>;
-		// Voice (speech in/out): audio is canonical PCM16 mono 16 kHz WAV, base64.
-		synthesizeSpeech(text: string): Promise<RpcResponse>;
-		/** Transcribe a 16 kHz mono PCM16 WAV; the first call loads (or downloads) the model. */
-		transcribeSpeech(audioBase64: string, mimeType?: string): Promise<RpcResponse>;
+		/** Synthesize speech in Core without playing it there. */
+		synthesizeSpeech(text: string, language: Language): Promise<RpcResponse>;
 	};
 	events: {
 		onBatch(callback: (events: AgentSessionEvent[]) => void): () => void;
@@ -1807,17 +1809,9 @@ export interface OmpApi {
 		/** Write a finished recording blob to the user-picked path. */
 		recorderSave(path: string, data: ArrayBuffer): Promise<{ ok: boolean; error?: string }>;
 		notify(title: string, body?: string): void;
-		/** Speak text with the OS voice; resolves once playback finished, or with the engine's error. */
-		speak(
-			text: string,
-			language: string,
-			voice?: VietnameseVoice,
-		): Promise<{
-			ok: boolean;
-			error?: string;
-			missingVoice?: boolean;
-		}>;
-		stopSpeech(): Promise<void>;
+		/** Synthesize Vietnamese audio with the local VAIS-1000 model. */
+		synthesizeVietnameseSpeech(text: string): Promise<{ audio: Uint8Array<ArrayBuffer> } | { error: string }>;
+		cancelVietnameseSpeech(): Promise<void>;
 	};
 	themes: {
 		list(): Promise<IpcCustomThemes>;
@@ -1889,6 +1883,19 @@ export interface OmpApi {
 		upsertProvider(input: CustomProviderInput): Promise<void>;
 		deleteProvider(id: string): Promise<void>;
 		openConfig(): Promise<{ path: string; opened: boolean }>;
+	};
+	localModels: {
+		inspect(): Promise<LocalModelSystem>;
+		search(options: OllamaSearch): Promise<OllamaSearchPage>;
+		variants(family: string): Promise<LocalModelVariant[]>;
+		downloads(): Promise<LocalModelDownloads>;
+		enqueue(id: string): Promise<void>;
+		cancel(id: string): Promise<void>;
+		setTurbo(enabled: boolean): Promise<void>;
+		fastResponseModels(): Promise<string[]>;
+		setFastResponse(id: string, enabled: boolean): Promise<void>;
+		onDownloads(callback: (snapshot: LocalModelDownloads) => void): () => void;
+		onFastResponse(callback: (ids: string[]) => void): () => void;
 	};
 	fs: {
 		list(path?: string, maxDepth?: number, maxEntries?: number, tabId?: string): Promise<IpcFsListResult>;

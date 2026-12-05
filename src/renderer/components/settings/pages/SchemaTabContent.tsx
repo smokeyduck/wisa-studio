@@ -3,16 +3,10 @@
  * ordered groups. Extracted verbatim from SettingsWindow.tsx.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type { SettingEntry } from "../../../../shared/rpc-types";
-import {
-	type VietnameseVoice,
-	vietnameseVoicePreference,
-	VIETNAMESE_VOICE_PREF,
-} from "../../../../shared/speech-language";
 import { useLang, useT } from "../../../lib/i18n";
 import { previewVietnameseVoice, stopVoicePreview, useSpeechPlaying } from "../../../lib/voice";
-import { toast } from "../../../stores/toast";
 import { Section } from "../editors/Section";
 import { SchemaSettingRow } from "../SchemaSettingRow";
 import { schemaGroupTitle } from "../schema-localization";
@@ -20,68 +14,22 @@ import { groupSchemaEntries, isSettingVisibleInGui } from "../settings-schema-ut
 
 function VietnameseVoiceSetting() {
 	const t = useT();
-	const [voice, setVoice] = useState<VietnameseVoice>("auto");
-	const [ready, setReady] = useState(false);
 	const playing = useSpeechPlaying(null);
-	useEffect(() => {
-		let cancelled = false;
-		void window.omp.prefs
-			.get(VIETNAMESE_VOICE_PREF)
-			.then(value => {
-				if (!cancelled) setVoice(vietnameseVoicePreference(value));
-			})
-			.catch(() => undefined)
-			.finally(() => {
-				if (!cancelled) setReady(true);
-			});
-		return () => {
-			cancelled = true;
-			stopVoicePreview();
-		};
-	}, []);
-
-	async function changeVoice(next: VietnameseVoice): Promise<void> {
-		stopVoicePreview();
-		setReady(false);
-		try {
-			await window.omp.prefs.set(VIETNAMESE_VOICE_PREF, next);
-			setVoice(next);
-		} catch (cause) {
-			toast({ variant: "error", title: t("settings.saveFailed"), message: String(cause) });
-		} finally {
-			setReady(true);
-		}
-	}
+	useEffect(() => stopVoicePreview, []);
 
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--omp-border) py-3">
 			<div>
-				<label htmlFor="vietnamese-speech-voice" className="text-omp-sm text-(--omp-text)">
-					{t("voice.viVoice.label")}
-				</label>
+				<p className="text-omp-sm text-(--omp-text)">{t("voice.viVoice.vais1000")}</p>
 				<p className="text-omp-xs text-(--omp-muted)">{t("voice.viVoice.description")}</p>
 			</div>
-			<div className="flex items-center gap-2">
-				<select
-					id="vietnamese-speech-voice"
-					className="rounded border border-(--omp-border) bg-(--omp-surface) px-2 py-1 text-omp-sm text-(--omp-text)"
-					value={voice}
-					disabled={!ready}
-					onChange={event => void changeVoice(vietnameseVoicePreference(event.target.value))}
-				>
-					<option value="auto">{t("voice.viVoice.auto")}</option>
-					<option value="vais1000">{t("voice.viVoice.vais1000")}</option>
-					<option value="system">{t("voice.viVoice.system")}</option>
-				</select>
-				<button
-					type="button"
-					className="omp-pressable rounded border border-(--omp-border) px-2 py-1 text-omp-sm text-(--omp-text)"
-					disabled={!ready}
-					onClick={() => (playing ? stopVoicePreview() : previewVietnameseVoice(voice))}
-				>
-					{t(playing ? "voice.speak.stop" : "voice.viVoice.preview")}
-				</button>
-			</div>
+			<button
+				type="button"
+				className="omp-pressable rounded border border-(--omp-border) px-2 py-1 text-omp-sm text-(--omp-text)"
+				onClick={playing ? stopVoicePreview : previewVietnameseVoice}
+			>
+				{t(playing ? "voice.speak.stop" : "voice.viVoice.preview")}
+			</button>
 		</div>
 	);
 }

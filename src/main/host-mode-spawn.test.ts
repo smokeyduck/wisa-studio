@@ -81,6 +81,7 @@ it("selects the Work host policy without changing Coding, Chat, or scheduled lau
 	fixture.prefs.set("launchProfiles", { [work.cwd]: { tools: ["bash", "write"] } });
 	const launch = () => {
 		const [, args, { env }] = fixture.spawn.mock.lastCall!;
+		expect(env.WISA_STUDIO_HOST_SPEECH).toBe("1");
 		return {
 			args,
 			mode: env.WISA_RPC_HOST_MODE,

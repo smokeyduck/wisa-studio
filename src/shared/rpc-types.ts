@@ -256,8 +256,7 @@ export type RpcCommand =
 	| { id?: string; type: "host_dictation_audio"; pcm16Base64: string }
 	| { id?: string; type: "host_dictation_stop" }
 	| { id?: string; type: "host_dictation_cancel" }
-	| { id?: string; type: "synthesize_speech"; text: string }
-	| { id?: string; type: "transcribe_audio"; audioBase64: string; mimeType: string }
+	| { id?: string; type: "synthesize_speech"; text: string; language?: string }
 	| { id?: string; type: "retry" }
 	| { id?: string; type: "clear_context" }
 	| { id?: string; type: "abort_subagent"; agentId: string }
@@ -2662,7 +2661,7 @@ export interface PromptCacheStatus {
 // Voice (speech in/out)
 // ============================================================================
 
-/** Result of `synthesize_speech`: local TTS output as base64 WAV (PCM16). */
+/** Result of `synthesize_speech`: model-generated audio as base64 WAV. */
 export interface SynthesizeSpeechResult {
 	audioBase64: string;
 	mimeType: string;

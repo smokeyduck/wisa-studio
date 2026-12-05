@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
-import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
 import { vi } from "../src/renderer/locales/vi";
+import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
 
@@ -86,6 +86,55 @@ test("Studio applies 80% and Core Auto after resetting a provider session", asyn
 	} finally {
 		if (app) {
 			const exited = once(app.process(), "exit");
+			await app.evaluate(({ app }) => app.exit(0));
+			await exited;
+		}
+		await rm(profile, { recursive: true, force: true });
+	}
+});
+
+test("Studio translates the fixed-context compaction warning in toasts and history", async () => {
+	const profile = await realpath(await mkdtemp(join(tmpdir(), "wisa-compaction-warning-")));
+	const { userData } = appProfilePaths(profile, false);
+	const project = join(profile, "project");
+	let app: ElectronApplication | undefined;
+	try {
+		await Promise.all([mkdir(userData, { recursive: true }), mkdir(project)]);
+		await writeFile(join(userData, "prefs.json"), JSON.stringify({ language: "vi", firstRunComplete: true }));
+		const env = {
+			...process.env,
+			WISA_PROFILE_ROOT: profile,
+			OMP_SIDECAR: "source",
+			OMP_SIDECAR_CLI: resolve("e2e/sidecar-fixture.ts"),
+			OMP_BUNDLED_OMP: resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
+		};
+		for (const key of ["ELECTRON_RUN_AS_NODE", "ELECTRON_RENDERER_URL"]) Reflect.deleteProperty(env, key);
+		app = await electron.launch({ args: [resolve("out/main/index.js"), project], env });
+		const page = await app.firstWindow();
+		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
+		const emit = (message: string) =>
+			page.evaluate(value => window.omp.rpc.setSetting("fixture.compactionWarning", value), message);
+		const raw =
+			"Compaction cannot create headroom — pausing automatic maintenance. " +
+			"The system prompt and always-sent tool schemas alone exceed the recovery band; " +
+			"reduce fixed context or adjust compaction.modelThresholds.";
+		expect(await emit(raw)).toMatchObject({ success: true });
+		const toast = page
+			.locator('[aria-live="polite"] [role="status"]')
+			.filter({ hasText: "Đã tạm dừng nén tự động." });
+		await expect(toast.getByText("Nén ngữ cảnh", { exact: true })).toBeVisible();
+		await expect(toast).toContainText("compaction.modelThresholds");
+		const history = page.locator('.omp-context-turn [role="status"]');
+		await expect(history.filter({ hasText: "Đã tạm dừng nén tự động." })).toContainText("compaction.modelThresholds");
+		await expect(page.getByText(raw, { exact: true })).toHaveCount(0);
+
+		const unknown = "Unrecognized Core compaction warning";
+		expect(await emit(unknown)).toMatchObject({ success: true });
+		await expect(page.locator('[aria-live="polite"]').getByText(unknown, { exact: true })).toBeVisible();
+		await expect(history.filter({ hasText: unknown })).toBeVisible();
+	} finally {
+		if (app) {
+			const exited = once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) });
 			await app.evaluate(({ app }) => app.exit(0));
 			await exited;
 		}

@@ -8,6 +8,7 @@ import { parseHTML } from "linkedom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { DEFAULT_CATALOGS } from "../../../shared/agent-pack-catalogs";
 import type { IpcPluginInspection } from "../../../shared/ipc-types";
 import type { PluginEffects } from "../../../shared/plugin-effects";
 import type { RpcMarketplacePluginInfo } from "../../../shared/rpc-types";
@@ -18,7 +19,6 @@ import { useTabsStore } from "../../stores/tabs";
 import { useUiStore } from "../../stores/ui";
 import { InventorySettingsPage } from "./InventoryPanel";
 import { PluginsWindow } from "./PluginsWindow";
-import { DEFAULT_CATALOGS } from "./plugins/catalog-model";
 import { PluginCatalogProvider } from "./plugins/use-plugin-catalog";
 
 const { document, window, Event, HTMLElement, Node, Element } = parseHTML("<html><body></body></html>");

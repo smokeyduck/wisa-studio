@@ -37,6 +37,7 @@ import {
 	type SessionInfoUpdateFrame,
 	type SubagentFrame,
 } from "../../shared/rpc-types";
+import { localizeCompactionWarning } from "../lib/compaction-warning";
 import { describeProviderError } from "../lib/errors";
 import { isLegacyCompactionSuccess } from "../lib/event-parser";
 import { formatClock } from "../lib/format";
@@ -614,10 +615,11 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 							// The hosted advisor editor reports saves as notices; the roster may have changed.
 							if (event.source === "advisor") void refreshAdvisorStatus(tabId);
 							if (event.level === "info" && event.source && QUIET_NOTICE_SOURCES.has(event.source)) break;
+							const compaction = event.source === "compaction";
 							useToastStore.getState().push({
 								variant: event.level === "error" ? "error" : event.level === "warning" ? "warning" : "info",
-								message: event.message,
-								title: event.source,
+								message: compaction ? localizeCompactionWarning(event.message, translate) : event.message,
+								title: compaction ? translate("events.compactionTitle") : event.source,
 							});
 							break;
 						}

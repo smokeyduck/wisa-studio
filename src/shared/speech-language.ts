@@ -5,13 +5,6 @@ const VIETNAMESE_ONLY = /[ăâđơưạảấầẩẫậắằẳẵặẹẻ�
 const VIETNAMESE_PHRASE = /(?:^|[^\p{L}])(?:xin ch[aà]o|ch[aà]o b[aạ]n)(?!\p{L})/u;
 const VIETNAMESE_TONED_WORD = /(?:^|[^\p{L}])(?:có|còn|gì|làm|lời|nói|rồi|vào)(?!\p{L})/u;
 
-export type VietnameseVoice = "auto" | "vais1000" | "system";
-export const VIETNAMESE_VOICE_PREF = "vietnameseVoice";
-
-export function vietnameseVoicePreference(value: unknown): VietnameseVoice {
-	return value === "vais1000" || value === "system" ? value : "auto";
-}
-
 /** Unaccented words that are Vietnamese and not English; 2+ of them decides. */
 const VIETNAMESE_WORDS: Record<string, true> = {
 	anh: true,

@@ -78,7 +78,6 @@ let prompt: Mock;
 let setThinkingLevel: Mock;
 let setSetting: Mock;
 let setPlanMode: Mock;
-let cycleThinkingLevel: Mock;
 
 async function flush(): Promise<void> {
 	await act(async () => {
@@ -135,13 +134,12 @@ function reactProps(element: TestElement): { onKeyDown?: (event: unknown) => voi
 	return propsKey ? (record[propsKey] as { onKeyDown?: (event: unknown) => void }) : undefined;
 }
 
-/** Drive the textarea's React onKeyDown with a Tab press; returns the event so callers can read defaultPrevented. */
-async function pressTab(element: TestElement, shiftKey: boolean): Promise<{ defaultPrevented: boolean }> {
+async function pressShiftTab(element: TestElement): Promise<void> {
 	const handler = reactProps(element)?.onKeyDown;
 	if (!handler) throw new Error("textarea onKeyDown not found");
 	const event = {
 		key: "Tab",
-		shiftKey,
+		shiftKey: true,
 		ctrlKey: false,
 		metaKey: false,
 		altKey: false,
@@ -153,56 +151,22 @@ async function pressTab(element: TestElement, shiftKey: boolean): Promise<{ defa
 		},
 	};
 	await act(async () => handler(event));
-	return event;
 }
 
-/** linkedom has no caret: pin selectionStart/End, then fire keyup so the completion menu re-derives from it. */
-async function placeCaret(element: TestElement, position: number): Promise<void> {
-	Object.defineProperty(element, "selectionStart", { configurable: true, value: position });
-	Object.defineProperty(element, "selectionEnd", { configurable: true, value: position });
-	Object.assign(element, { setSelectionRange: () => {} });
-	await act(async () => {
-		element.dispatchEvent(new Event("keyup", { cancelable: true }));
-	});
-}
-
-describe("InputArea Tab contract", () => {
-	it("plain Tab accepts the open slash completion instead of cycling reasoning", async () => {
-		await mount();
-		cycleThinkingLevel.mockClear();
-		await typeInto(findTextarea(), "/");
-		await placeCaret(findTextarea(), 1);
-		await flush();
-		await pressTab(findTextarea(), false);
-		await flush();
-		expect(cycleThinkingLevel).not.toHaveBeenCalled();
-		expect(findTextarea().value).toMatch(/^\/[\w:-]+ $/);
-	});
-
-	it("plain Tab cycles reasoning when no completion is open", async () => {
-		await mount();
-		cycleThinkingLevel.mockClear();
-		await typeInto(findTextarea(), "hello");
-		await flush();
-		await pressTab(findTextarea(), false);
-		await flush();
-		expect(cycleThinkingLevel).toHaveBeenCalledOnce();
-		expect(findTextarea().value).toBe("hello");
-	});
-
+describe("InputArea Shift+Tab contract", () => {
 	it.each([false, true])(
 		"Shift+Tab toggles plan mode without changing the inspector (open: %s)",
 		async panelVisible => {
 			await mount();
 			useUiStore.setState({ panelTab: "diff", panelVisible });
-			await pressTab(findTextarea(), true);
+			await pressShiftTab(findTextarea());
 			await flush();
 			expect(setPlanMode).toHaveBeenCalledWith(true);
 			expect(useUiStore.getState()).toMatchObject({ panelTab: "diff", panelVisible });
 			const indicator = document.querySelector("[data-composer-plan-mode]");
 			expect(indicator?.textContent).toBe(translate("input.plan.label"));
 			expect(indicator?.getAttribute("title")).toBe(translate("titlebar.planMode"));
-			await pressTab(findTextarea(), true);
+			await pressShiftTab(findTextarea());
 			await flush();
 			expect(setPlanMode).toHaveBeenLastCalledWith(false);
 			expect(document.querySelector("[data-composer-plan-mode]")).toBeNull();
@@ -221,7 +185,7 @@ describe("InputArea Tab contract", () => {
 		const result = Promise.withResolvers<RpcResponse>();
 		const rpc = vi.mocked(window.omp.rpc.commandForTab);
 		rpc.mockImplementation(async (_tabId, command) => (command.type === "set_plan_mode" ? result.promise : ok()));
-		await pressTab(findTextarea(), true);
+		await pressShiftTab(findTextarea());
 		expect(rpc).toHaveBeenCalledWith("t0", { type: "set_plan_mode", enabled: true }, undefined);
 		await act(async () => result.resolve(ok({ enabled: true })));
 		expect(document.querySelector("[data-composer-plan-mode]")?.textContent).toBe(translate("input.plan.label"));
@@ -273,7 +237,6 @@ async function mount(withRuntime = false): Promise<void> {
 	setThinkingLevel = vi.fn(async (level: string) => ok({ thinkingLevel: level, thinkingConfigured: level }));
 	setSetting = vi.fn(async (_path: string, value: unknown) => ok({ value, provenance: { layers: ["global"] } }));
 	setPlanMode = vi.fn(async (enabled: boolean) => ok({ enabled }));
-	cycleThinkingLevel = vi.fn(async () => ok({ thinkingLevel: "xhigh", thinkingConfigured: "xhigh" }));
 	(window as unknown as Record<string, unknown>).omp = {
 		fs: { list: vi.fn(async () => ({ entries: [] })) },
 		events: { onCommandsUpdate: vi.fn(() => () => {}), onConfigUpdate: vi.fn(() => () => {}) },
@@ -289,7 +252,6 @@ async function mount(withRuntime = false): Promise<void> {
 			setThinkingLevel,
 			setSetting,
 			setPlanMode,
-			cycleThinkingLevel,
 		},
 	};
 	useModelStore.setState({
@@ -977,28 +939,20 @@ const FAST_MODE_MODEL = {
 };
 
 describe("InputArea run settings", () => {
-	async function openRunSettings(): Promise<void> {
-		const more = document.querySelector(
-			"button[data-run-settings-overflow-trigger]",
-		) as unknown as TestElement | null;
-		if (!more) throw new Error("run settings trigger missing");
-		await click(more);
-	}
-
 	async function mountCompact(): Promise<void> {
 		setWindowWidth(500);
 		await mount();
 	}
 
-	it("keeps all primary run controls inline when the composer has room", async () => {
+	it("exposes the primary run controls", async () => {
 		useModelStore.setState({ model: FAST_MODE_MODEL });
 		await mount();
 
-		expect(document.querySelector("[data-run-settings-inline]")).not.toBeNull();
-		expect(document.querySelector("[data-run-settings-overflow-trigger]")).toBeNull();
-		expect(buttonWithText(translate("input.thinking.name.high"))).toBeDefined();
+		expect(document.querySelector('[data-tour="thinking"]')?.textContent).toContain(
+			translate("input.thinking.name.high"),
+		);
 		expect(buttonWithText("Fast")).toBeDefined();
-		expect(buttonWithText("Full access")).toBeDefined();
+		expect(document.querySelector('[data-tour="approvals"]')?.textContent).toContain("Full access");
 		expect(buttonWithText(translate("input.modes.label"))).toBeDefined();
 	});
 
@@ -1035,20 +989,18 @@ describe("InputArea run settings", () => {
 
 		expect(buttonWithText("Fast")).toBeUndefined();
 		expect(document.querySelector('button[title="Response speed"]')).toBeNull();
-		expect(buttonWithText("Full access")).toBeDefined();
+		expect(document.querySelector('[data-tour="approvals"]')?.textContent).toContain("Full access");
 	});
 
-	it("lets a nested thinking portal dispatch before the parent menu dismisses", async () => {
+	it("shows the reasoning level in the compact composer and updates it after selection", async () => {
 		await mountCompact();
-		await openRunSettings();
-
-		const thinking = buttonWithText(translate("input.thinking.name.high"));
+		const thinking = document.querySelector('[data-tour="thinking"]') as unknown as TestElement | null;
 		if (!thinking) throw new Error("thinking trigger missing");
+		expect(thinking.textContent).toContain(translate("input.thinking.name.high"));
 		await click(thinking);
 
 		const range = document.querySelector('input[type="range"]') as unknown as TestElement | null;
 		if (!range) throw new Error("reasoning slider missing");
-		// Pointerdown inside the nested portal must not dismiss its parent.
 		await pointerDown(range);
 		await act(async () => {
 			range.value = "5";
@@ -1059,13 +1011,14 @@ describe("InputArea run settings", () => {
 
 		expect(setThinkingLevel).toHaveBeenCalledWith("max");
 		expect(useModelStore.getState().thinkingConfigured).toBe("max");
+		expect(thinking.textContent).toContain(translate("input.thinking.name.max"));
 	});
 
-	it("lets the nested approval portal persist its selected mode", async () => {
+	it("shows the approval policy in the compact composer and updates it after selection", async () => {
 		await mountCompact();
-		await openRunSettings();
-		const approval = buttonWithText("Full access");
+		const approval = document.querySelector('[data-tour="approvals"]') as unknown as TestElement | null;
 		if (!approval) throw new Error("approval trigger missing");
+		expect(approval.textContent).toContain("Full access");
 		await click(approval);
 
 		const ask = buttonWithText("Ask every time");
@@ -1075,12 +1028,13 @@ describe("InputArea run settings", () => {
 
 		expect(setSetting).toHaveBeenCalledWith("tools.approvalMode", "always-ask");
 		expect(useSettingsStore.getState().approvalMode).toBe("always-ask");
+		expect(approval.textContent).toContain("Ask every time");
 	});
 
 	it("only shows the compact plan toggle while active and lets it turn planning off", async () => {
 		await mountCompact();
 		expect(buttonWithText("Plan")).toBeUndefined();
-		await pressTab(findTextarea(), true);
+		await pressShiftTab(findTextarea());
 		await flush();
 		const plan = buttonWithText("Plan");
 		if (!plan) throw new Error("active plan toggle missing");
@@ -1093,9 +1047,8 @@ describe("InputArea run settings", () => {
 		expect(buttonWithText("Plan")).toBeUndefined();
 	});
 
-	it("opens session controls from compact run settings without creating a nested modes menu", async () => {
+	it("opens session controls directly from the compact composer", async () => {
 		await mountCompact();
-		await openRunSettings();
 		const modes = buttonWithText(translate("input.modes.label"));
 		if (!modes) throw new Error("session controls trigger missing");
 		await click(modes);

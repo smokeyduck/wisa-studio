@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
-import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
+import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { appProfilePaths } from "../src/shared/profile-paths";
 
 const tabs = (page: Page) => page.evaluate(() => window.omp.tabs.list());

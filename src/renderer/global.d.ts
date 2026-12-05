@@ -1,3 +1,4 @@
+import type { ImportGlobFunction } from "vite";
 import type { OmpApi } from "../shared/ipc-types";
 
 declare global {
@@ -17,5 +18,6 @@ declare global {
 			readonly PROD: boolean;
 			readonly MODE: string;
 		};
+		glob: ImportGlobFunction;
 	}
 }

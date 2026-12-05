@@ -403,9 +403,9 @@ export interface BuiltInShortcut {
 }
 
 /**
- * The keys no keymap owns. Unmodified keys (Enter, @, /) and the shift-only
- * ⇧Tab / Escape belong to focused controls and stay as they are; terminal-only
- * TUI rows (suspend, display reset, $EDITOR) are deliberately absent.
+ * Keys outside the remappable keymap. Plain Tab is reserved by the session
+ * workspace; Enter, @, / and Shift+Tab are handled by focused controls.
+ * Terminal-only rows (suspend, display reset, $EDITOR) are deliberately absent.
  */
 export const BUILT_IN_SHORTCUTS: readonly BuiltInShortcut[] = [
 	{ section: "input", keys: formatKeybinding("Enter"), labelKey: "hotkeys.row.send", first: true },

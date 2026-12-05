@@ -674,7 +674,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 						>
 							<option value="">{t("providerCfg.form.authApiKey")}</option>
 							<option value="none">{t("providerCfg.form.authNone")}</option>
-							<option value="oauth">OAuth</option>
+							<option value="oauth">{t("providers.badge.oauth")}</option>
 						</select>
 						<span className="mt-1 block text-omp-sm text-(--omp-dim)">{t("providerCfg.form.authHint")}</span>
 					</div>

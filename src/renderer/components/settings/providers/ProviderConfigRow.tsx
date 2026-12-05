@@ -7,6 +7,7 @@ import { Globe, Pencil, Trash2 } from "lucide-react";
 import { effectiveProviderApi } from "../../../../shared/custom-provider";
 import type { CustomProviderView } from "../../../../shared/ipc-types";
 import { Badge, Button } from "../../common";
+import { ProviderLogo } from "./ProviderLogo";
 
 type TFn = (key: string, params?: Record<string, string | number>) => string;
 
@@ -25,8 +26,11 @@ export function ProviderConfigRow({
 		<div className="flex items-center gap-3 rounded-lg border border-(--omp-border-muted) bg-transparent px-3 py-2.5">
 			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 				<div className="flex items-center gap-2">
+					<ProviderLogo id={provider.id} custom={!provider.builtin} />
 					<span className="truncate text-omp-lg font-medium text-(--omp-text)">{provider.id}</span>
-					<Badge variant="info">{provider.api ?? t("providerCfg.form.apiAuto", { api: effectiveProviderApi(provider.baseUrl) })}</Badge>
+					<Badge variant="info">
+						{provider.api ?? t("providerCfg.form.apiAuto", { api: effectiveProviderApi(provider.baseUrl) })}
+					</Badge>
 					{provider.builtin && <Badge variant="muted">{t("providerCfg.list.builtin")}</Badge>}
 				</div>
 				<div className="flex items-center gap-3 text-omp-sm text-(--omp-dim)">
@@ -36,12 +40,7 @@ export function ProviderConfigRow({
 							<span className="truncate">{provider.baseUrl}</span>
 						</span>
 					)}
-					<span className="shrink-0">
-						{t("providerCfg.list.models", {
-							count: provider.models.length,
-							plural: provider.models.length === 1 ? "" : "s",
-						})}
-					</span>
+					<span className="shrink-0">{t("providerCfg.list.models", { count: provider.models.length })}</span>
 					{provider.hasApiKey && provider.apiKeyPreview ? (
 						<span className="shrink-0 font-mono">{provider.apiKeyPreview}</span>
 					) : (

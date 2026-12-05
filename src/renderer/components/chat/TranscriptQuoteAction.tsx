@@ -88,11 +88,14 @@ export function TranscriptQuoteAction({
 				if (document.activeElement === buttonRef.current) transcriptRef.current?.focus();
 				hide();
 			}
-			// A keyboard selection reaches the action with Tab; focusing a button keeps
-			// the selection, and Enter then quotes it.
+			// Plain Tab cycles reasoning. Shift+Tab reaches the action from a keyboard selection.
 			if (
 				event.key === "Tab" &&
-				!event.shiftKey &&
+				event.shiftKey &&
+				!event.altKey &&
+				!event.ctrlKey &&
+				!event.metaKey &&
+				!event.defaultPrevented &&
 				shown.current &&
 				transcriptRef.current?.contains(document.activeElement)
 			) {

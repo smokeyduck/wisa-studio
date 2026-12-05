@@ -64,6 +64,10 @@ export type DictationLanguage = Accepts<
 	Wire<Pick<Extract<Core.RpcCommand, { type: "host_dictation_start" }>, "language">>,
 	Pick<Extract<Gui.RpcCommand, { type: "host_dictation_start" }>, "language">
 >;
+export type SynthesisRequest = Accepts<
+	Wire<Extract<Core.RpcCommand, { type: "synthesize_speech" }>>,
+	Extract<Gui.RpcCommand, { type: "synthesize_speech" }>
+>;
 type CoreUserMessage = Extract<Extract<CoreAgentSessionEvent, { type: "message_end" }>["message"], { role: "user" }>;
 export type VoiceDelivery = Accepts<
 	Pick<Gui.AgentMessage, "voiceLanguage">,

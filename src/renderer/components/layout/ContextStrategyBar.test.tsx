@@ -240,6 +240,18 @@ describe("ContextStrategyBar", () => {
 		expect(radio("20%")?.getAttribute("aria-checked")).toBe("false");
 	});
 
+	it("recommends 80% for a 32K local session on Auto without changing the setting on read", async () => {
+		values = { "compaction.thresholdPercent": -2 };
+		await mount({ ...kimi, id: "mimo-v2.6:9b-q4_K_M", provider: "wisa-local", contextWindow: 32_768 });
+		expect(container.textContent).toContain("at 16.4k");
+		await openPopover();
+		expect(document.body.textContent).toContain("choose 80% to leave more room");
+		expect(command).not.toHaveBeenCalled();
+		await act(async () => radio("80%")?.click());
+		expect(container.textContent).toContain("at 26.2k");
+		expect(document.body.textContent).not.toContain("choose 80% to leave more room");
+	});
+
 	it("says so, rather than naming a method, when nothing can run for the model", async () => {
 		values = { "compaction.methodOrder": ["remote"] };
 		await mount({ ...kimi, input: ["text"] });

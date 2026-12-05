@@ -112,9 +112,8 @@ describe("settings store display sync", () => {
 	});
 });
 
-describe("speech defaults seeding", () => {
-	it("turns on the microphone when unset without writing a global dictation language", async () => {
-		// Voice Mode supplies the language on each capture; retain the existing Core setting.
+describe("profile defaults seeding", () => {
+	it("leaves unset dictation settings alone while seeding display defaults", async () => {
 		getSettings.mockResolvedValue({
 			type: "response",
 			command: "get_settings",
@@ -131,14 +130,14 @@ describe("speech defaults seeding", () => {
 			},
 		});
 		await useSettingsStore.getState().syncDisplaySettings();
-		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "stt.enabled", value: true });
+		expect(setSetting).not.toHaveBeenCalledWith(expect.objectContaining({ path: "stt.enabled" }));
 		expect(setSetting).not.toHaveBeenCalledWith(expect.objectContaining({ path: "stt.language" }));
 		// The display defaults travel with the same seed pass.
 		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "emojiAutocomplete", value: false });
 		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "tui.reactions", value: false });
 		expect(setSetting).toHaveBeenCalledWith({ type: "set_setting", path: "title.icons", value: "boring" });
-		// The seeded values land on the store without waiting for another sync.
-		expect(useSettingsStore.getState().sttEnabled).toBe(true);
+		expect(useSettingsStore.getState().sttEnabled).toBe(false);
+		expect(useSettingsStore.getState().emojiAutocomplete).toBe(false);
 
 		// Seeded now, so a later sync sees the layers and writes nothing.
 		setSetting.mockClear();
@@ -147,21 +146,25 @@ describe("speech defaults seeding", () => {
 			command: "get_settings",
 			success: true,
 			data: {
-				values: { "stt.enabled": true, "stt.language": "" },
-				provenance: { "stt.enabled": { layers: ["global"] }, "stt.language": { layers: ["global"] } },
+				values: { emojiAutocomplete: false, "tui.reactions": false, "title.icons": "boring" },
+				provenance: {
+					emojiAutocomplete: { layers: ["global"] },
+					"tui.reactions": { layers: ["global"] },
+					"title.icons": { layers: ["global"] },
+				},
 			},
 		});
 		await useSettingsStore.getState().syncDisplaySettings();
 		expect(setSetting).not.toHaveBeenCalled();
 	});
 
-	it("leaves a profile that already chose alone, even when it chose off", async () => {
+	it.each([true, false])("preserves the explicit Core microphone choice %s", async enabled => {
 		getSettings.mockResolvedValueOnce({
 			type: "response",
 			command: "get_settings",
 			success: true,
 			data: {
-				values: { "stt.enabled": false, "stt.language": "en" },
+				values: { "stt.enabled": enabled, "stt.language": "en" },
 				provenance: {
 					"stt.enabled": { layers: ["global"] },
 					"stt.language": { layers: ["global"] },
@@ -170,6 +173,6 @@ describe("speech defaults seeding", () => {
 		});
 		await useSettingsStore.getState().syncDisplaySettings();
 		expect(setSetting).not.toHaveBeenCalled();
-		expect(useSettingsStore.getState().sttEnabled).toBe(false);
+		expect(useSettingsStore.getState().sttEnabled).toBe(enabled);
 	});
 });

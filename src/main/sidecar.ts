@@ -442,6 +442,8 @@ export class SidecarManager extends EventEmitter {
 					WISA_BROWSEROS_ONLY: "1",
 					// Registry defaults, not argv overrides: global/project/--config settings still win.
 					WISA_STUDIO_DEFAULTS: runPolicy ? "0" : "1",
+					// Speech audio plays only in the desktop renderer after a Voice Mode turn.
+					WISA_STUDIO_HOST_SPEECH: "1",
 					WISA_RPC_HOST_MODE: runPolicy?.hostToolsOnly ? "host-tools-only" : work ? "work" : "",
 					WISA_RPC_INTERACTIVE_COMPUTER: this.#allowsInteractiveHostTools ? "1" : "0",
 					WISA_BTW_WORKSPACE_READ: !chat && !runPolicy && !noTools ? "1" : "0",

@@ -7,6 +7,16 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+- Keep navigation labels readable in narrow sidebars and show the current reasoning and tool approval levels in compact composer buttons.
+- Keep the composer controls on one row in split panes when they fit, without hiding the current reasoning and approval levels.
+- In the session workspace, Tab only cycles the current model’s reasoning level without moving focus or inserting suggestions. Enter still accepts a suggestion.
+- Turn on dictation from the microphone’s right-click settings. Read-aloud speaks only the final reply to a dictated message, never Agent questions, and does not use browser or system voices.
+- When looking for a reusable capability, the Agent checks enabled skills and the Wisa Agent Packs catalog before searching elsewhere.
+- Open Local Models from Providers to compare requirements, download official Ollama models and switch the current session to local inference in one step.
+- Local Models shows other downloadable versions even after you install one. Wisa preloads the selected local model when the runtime is free and keeps it available for 15 idle minutes; Faster response extends that to 30 minutes for the selected version.
+- Browse providers in a responsive grid of square cards, with translated model counts and connection controls.
+- In Work, the Agent uses absolute paths for requested files outside the Work folder and uses the built-in browser for page interactions. System permissions and tool approvals still apply.
+
 ## [1.1.17] - 2026-12-03
 
 Core source: `smokeyduck/oh-my-pi@4beadcc47507019aee71997f95082a436ea4cd9d` (Core 19.4.1 with Wisa patches and post-release upstream changes).

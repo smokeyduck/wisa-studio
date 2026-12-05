@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_CATALOGS, isCatalogListed } from "../../../../shared/agent-pack-catalogs";
 import type { RpcMarketplacePluginInfo } from "../../../../shared/rpc-types";
 import {
 	catalogCategories,
-	DEFAULT_CATALOGS,
 	dedupeCatalog,
 	filterCatalog,
 	humanizePluginName,
-	isCatalogListed,
 	stripReadmeImages,
 	toCatalogPlugin,
 } from "./catalog-model";

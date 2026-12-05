@@ -12,9 +12,11 @@ import Store from "electron-store";
 import { APP_PLUGINS_CHANNELS } from "../shared/app-plugins";
 import { BROWSER_CHANNELS } from "../shared/browser";
 import { IPC_EVENTS, type SessionKind } from "../shared/ipc-types";
+import { LOCAL_MODEL_CHANNELS, LOCAL_MODEL_PROVIDER } from "../shared/local-models";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
 import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
-import type { ProvidersResult } from "../shared/rpc-types";
+import type { AgentSessionEvent, ProvidersResult } from "../shared/rpc-types";
+import { FIND_AGENT_RESOURCES_TOOL } from "./agent-resources-tool";
 import { AppPluginAuthoring } from "./app-plugin-authoring";
 import { registerAppPluginHost } from "./app-plugin-host";
 import { installQuitGuard, requestQuit } from "./app-quit";
@@ -30,6 +32,7 @@ import { applyGpuFallbackIfNeeded, handleGpuProcessGone } from "./gpu-fallback";
 import { getMainLanguage, mainT } from "./i18n";
 import { firstUsableCwd } from "./initial-cwd";
 import { registerIpcHandlers } from "./ipc";
+import { LocalModels } from "./local-models";
 import { LogWatcher } from "./log-watcher";
 import { MemoryWatcher } from "./memory-watcher";
 import { createMenu } from "./menu";
@@ -170,6 +173,7 @@ let schedulerHost: SchedulerHost | null = null;
 let collabPhone: CollabPhoneHost | null = null;
 let phoneHub: PhoneHub | null = null;
 let browserUse: BrowserUseHost | undefined;
+let localModels: LocalModels | undefined;
 let notchApps: NotchApps | undefined;
 let notchCustomize: NotchCustomizeHost | undefined;
 let browserUseShutdown: Promise<void> | undefined;
@@ -259,7 +263,7 @@ function spawnWindow(cwd?: string, sessionPath?: string, kind?: SessionKind): Br
 	return win;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
 	installMainRuntimeLogging();
 	windowManager = new WindowManager();
 
@@ -372,8 +376,32 @@ app.whenReady().then(() => {
 		// A read-only or malformed models.yml must not block startup.
 		writeRuntimeLog({ source: "wisa-provider", ...errorMessage(error) });
 	}
+	localModels = new LocalModels(
+		app.getPath("userData"),
+		prefsStore().get("localModelTurbo") === true,
+		enabled => prefsStore().set("localModelTurbo", enabled),
+		snapshot => {
+			for (const win of windowManager.getAllWindows()) {
+				if (!win.isDestroyed()) win.webContents.send(LOCAL_MODEL_CHANNELS.changed, snapshot);
+			}
+		},
+		{
+			ids: prefsStore().get("localModelFastResponseIds"),
+			save: ids => {
+				prefsStore().set("localModelFastResponseIds", ids);
+				for (const win of windowManager.getAllWindows()) {
+					if (!win.isDestroyed()) win.webContents.send(LOCAL_MODEL_CHANNELS.fastResponseChanged, ids);
+				}
+			},
+		},
+	);
+	try {
+		await localModels.restore();
+	} catch (error) {
+		writeRuntimeLog({ source: "local-models", ...errorMessage(error) });
+	}
 	sidecarPool = new SidecarPool((cwd, kind, fresh) => {
-		return new SidecarManager({
+		const sidecar = new SidecarManager({
 			binaryPath: bundledOmp ?? "",
 			packaged: app.isPackaged,
 			sourceCli: sourceCli ?? undefined,
@@ -385,6 +413,24 @@ app.whenReady().then(() => {
 			shellEnv: shellSpawnEnv,
 			reportFailure: reportSidecarFailure,
 		});
+		if (kind === "agent") {
+			sidecar.on("events", (events: AgentSessionEvent[]) => {
+				for (const event of events) {
+					if (event.type !== "message_end") continue;
+					const { message } = event;
+					if (
+						message.role === "assistant" &&
+						message.provider === LOCAL_MODEL_PROVIDER &&
+						typeof message.model === "string" &&
+						message.stopReason !== "error" &&
+						message.stopReason !== "aborted"
+					) {
+						localModels?.retainFastModel(message.model);
+					}
+				}
+			});
+		}
+		return sidecar;
 	});
 	// On Windows a spare duplicates a full Core process during cold I/O and memory pressure.
 	if (process.platform !== "win32") sidecarPool.warmSpareDelayMs = WARM_SPARE_DELAY_MS;
@@ -424,7 +470,7 @@ app.whenReady().then(() => {
 			if (tab.kind === "agent") {
 				const tools = schedulerHost ? [SCHEDULE_TASK_TOOL_DEFINITION, MANAGE_TASKS_TOOL_DEFINITION] : [];
 				if (browserHost.register(tab.tabId, tab.sidecar)) tools.push(BROWSER_USE_TOOL);
-				if (tab.sidecar.allowsInteractiveHostTools) tools.push(WORKSPACE_PEER_TOOL);
+				if (tab.sidecar.allowsInteractiveHostTools) tools.push(FIND_AGENT_RESOURCES_TOOL, WORKSPACE_PEER_TOOL);
 				void customize
 					.register(tab.tabId, tab.sidecar, tools.map(stripEmptyEnumValues))
 					.catch(error =>
@@ -533,6 +579,7 @@ app.whenReady().then(() => {
 		collabPhone,
 		phoneHub,
 		browserUse: browserHost,
+		localModels,
 		notchApps: apps,
 		notchCustomize: customize,
 		getPluginStudio,
@@ -613,6 +660,8 @@ app.whenReady().then(() => {
 	setupDeepLinks(windowManager, spawnWindow);
 	setupUpdater();
 	browserRuntime.startMaintenance();
+	// Catalog metadata only. Let the window and its session start first.
+	setTimeout(() => localModels?.warmCatalog(), 1500).unref();
 
 	// Probe stats server (non-blocking)
 	statsClient.probe().catch(() => {});
@@ -639,6 +688,7 @@ installQuitGuard(
 	() => (sidecarPool ? sidecarPool.tabInventory() : []),
 	() => {
 		browserUseShutdown = browserUse?.dispose();
+		localModels?.dispose();
 		notchCustomize?.dispose();
 		notchApps?.dispose();
 		schedulerHost?.dispose();

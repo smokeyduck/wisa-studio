@@ -31,6 +31,8 @@ export const CONTEXT_SETTING_PATH_LIST: string[] = Object.values(CONTEXT_SETTING
 
 /** Core's adaptive threshold value; -1 still means the reserve-only policy. */
 export const ADAPTIVE_THRESHOLD_PERCENT = -2;
+/** A 32K local session needs more room for history after Core's fixed prompt and tools. */
+export const SMALL_LOCAL_COMPACTION_PERCENT = 80;
 
 export interface CompactionConfig {
 	enabled: boolean;

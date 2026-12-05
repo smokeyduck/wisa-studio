@@ -78,6 +78,14 @@ import type {
 } from "../shared/ipc-types";
 import { type CaptionColors, IPC_COMMANDS, IPC_EVENTS } from "../shared/ipc-types";
 import { isLanguage, isLanguagePreference, type LanguagePreference } from "../shared/languages";
+import {
+	LOCAL_MODEL_CHANNELS,
+	type LocalModelDownloads,
+	type LocalModelSystem,
+	type LocalModelVariant,
+	type OllamaSearch,
+	type OllamaSearchPage,
+} from "../shared/local-models";
 import { NETWORK_STATUS_CHANGED, NETWORK_STATUS_CHANNEL, type NetworkStatus } from "../shared/network-status";
 import { NOTCH_APPS_CHANNELS, type NotchAppsSnapshot } from "../shared/notch-apps";
 import type { NotchIntegrationInfo } from "../shared/notch-integrations";
@@ -491,13 +499,8 @@ const api: OmpApi = {
 		notify: (title: string, body?: string) => {
 			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_NOTIFY, { title, body });
 		},
-		speak: (text, language, voice) =>
-			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_SPEAK, { text, language, voice }) as Promise<{
-				ok: boolean;
-				error?: string;
-				missingVoice?: boolean;
-			}>,
-		stopSpeech: () => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_STOP_SPEECH),
+		synthesizeVietnameseSpeech: text => ipcRenderer.invoke(IPC_COMMANDS.SPEECH_SYNTHESIZE_VIETNAMESE, text),
+		cancelVietnameseSpeech: () => ipcRenderer.invoke(IPC_COMMANDS.SPEECH_CANCEL_VIETNAMESE),
 	},
 
 	themes: {
@@ -577,6 +580,25 @@ const api: OmpApi = {
 		deleteProvider: (id: string) => ipcRenderer.invoke(IPC_COMMANDS.MODELS_PROVIDER_DELETE, id) as Promise<void>,
 		openConfig: () =>
 			ipcRenderer.invoke(IPC_COMMANDS.MODELS_CONFIG_OPEN) as Promise<{ path: string; opened: boolean }>,
+	},
+
+	localModels: {
+		inspect: () => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.inspect) as Promise<LocalModelSystem>,
+		search: (options: OllamaSearch) =>
+			ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.search, options) as Promise<OllamaSearchPage>,
+		variants: (family: string) =>
+			ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.variants, family) as Promise<LocalModelVariant[]>,
+		downloads: () => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.downloads) as Promise<LocalModelDownloads>,
+		enqueue: (id: string) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.enqueue, id) as Promise<void>,
+		cancel: (id: string) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.cancel, id) as Promise<void>,
+		setTurbo: (enabled: boolean) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.turbo, enabled) as Promise<void>,
+		fastResponseModels: () => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.fastResponseModels) as Promise<string[]>,
+		setFastResponse: (id: string, enabled: boolean) =>
+			ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.fastResponse, id, enabled) as Promise<void>,
+		onDownloads: (callback: (snapshot: LocalModelDownloads) => void) =>
+			subscribe(LOCAL_MODEL_CHANNELS.changed, callback),
+		onFastResponse: (callback: (ids: string[]) => void) =>
+			subscribe(LOCAL_MODEL_CHANNELS.fastResponseChanged, callback),
 	},
 
 	fs: {

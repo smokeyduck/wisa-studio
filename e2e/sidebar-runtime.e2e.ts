@@ -133,9 +133,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 		expect(terminalId).toBeTruthy();
 		const composer = page.locator('.omp-session-pane[data-active="true"] .omp-composer-box textarea');
 		await composer.click();
-		await expect(inspector).toHaveCount(0);
 		await expect(composer).toBeFocused();
-		await toggle.click();
 		await expect(inspector.locator(".xterm-screen")).toBeVisible();
 		const viewport = inspector.locator(".omp-terminal-viewport");
 		await viewport.click();

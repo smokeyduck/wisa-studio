@@ -89,7 +89,7 @@ export function ApiKeyDialog({ providerName, open, onClose, onSave }: ApiKeyDial
 						</button>
 					</div>
 					{error && (
-						<p className="mt-1.5 text-omp-md text-(--omp-error)" id={errorId} role="alert">
+						<p className="mt-1.5 wrap-anywhere select-text text-omp-md text-(--omp-error)" id={errorId} role="alert">
 							{error}
 						</p>
 					)}

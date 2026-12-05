@@ -11,6 +11,7 @@
 import { Check, ChevronRight, Layers } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { LOCAL_MODEL_CONTEXT_WINDOW, LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
 import { useCompactionConfig } from "../../hooks/use-compaction-config";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import {
@@ -23,6 +24,7 @@ import {
 	hasCompactionThresholdOverride,
 	type ModelProfile,
 	modelProfile,
+	SMALL_LOCAL_COMPACTION_PERCENT,
 	STRATEGY_IDS,
 	type StrategyId,
 	strategyPatch,
@@ -36,11 +38,12 @@ import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { useSettingsStore } from "../../stores/settings";
 import { useUiStore } from "../../stores/ui";
+import { LocalFastResponseSwitch } from "../common/LocalFastResponseSwitch";
 import { ContextUsagePopover } from "./ContextUsagePopover";
 
 const POPOVER_WIDTH = 400;
 const EDGE = 12;
-const THRESHOLD_CHOICES = [ADAPTIVE_THRESHOLD_PERCENT, 80, 60, 40, 20];
+const THRESHOLD_CHOICES = [ADAPTIVE_THRESHOLD_PERCENT, SMALL_LOCAL_COMPACTION_PERCENT, 60, 40, 20];
 const KEEP_RECENT_CHOICES = [20_000, 40_000, 80_000];
 
 export function Segmented<T extends number>({
@@ -207,6 +210,14 @@ export function ContextStrategyBar() {
 	const method = expectedMethod(config, profile);
 	const threshold = compactionThreshold(config, profile);
 	const thresholdOverridden = hasCompactionThresholdOverride(config, profile);
+	const suggestLocalThreshold =
+		autoCompaction &&
+		model.provider === LOCAL_MODEL_PROVIDER &&
+		!thresholdOverridden &&
+		profile.windowTokens !== null &&
+		profile.windowTokens <= LOCAL_MODEL_CONTEXT_WINDOW &&
+		threshold !== null &&
+		threshold < Math.floor((profile.windowTokens * SMALL_LOCAL_COMPACTION_PERCENT) / 100);
 	const modelName = model.name ?? model.id;
 	const methodName = t(`contextStrategy.method.${methodKey(method)}`);
 	const atText = threshold !== null ? t("contextStrategy.at", { tokens: formatTokens(threshold) }) : null;
@@ -308,6 +319,11 @@ export function ContextStrategyBar() {
 								disabled={saving || thresholdOverridden}
 								onChange={value => void write([{ path: CONTEXT_SETTING_PATHS.thresholdPercent, value }])}
 							/>
+							{suggestLocalThreshold && (
+								<p className="text-omp-xs leading-snug text-(--omp-dim)">
+									{t("contextStrategy.smallLocalHint", { percent: SMALL_LOCAL_COMPACTION_PERCENT })}
+								</p>
+							)}
 							<Segmented
 								label={t("contextStrategy.keepRecent")}
 								value={config.keepRecentTokens}
@@ -329,6 +345,7 @@ export function ContextStrategyBar() {
 								disabled={saving}
 								onChange={next => void write([{ path: CONTEXT_SETTING_PATHS.promotion, value: next }])}
 							/>
+							{model.provider === LOCAL_MODEL_PROVIDER && <LocalFastResponseSwitch id={model.id} />}
 						</div>
 
 						<div className="mt-3 flex items-center justify-between gap-3 border-t border-(--omp-border-muted) pt-2.5 text-omp-xs text-(--omp-dim)">

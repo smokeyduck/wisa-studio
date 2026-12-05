@@ -55,18 +55,12 @@ export function useComposerMenuPosition(
 		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
 		observer?.observe(trigger);
 		observer?.observe(menu);
-		const toolbar = trigger.closest(".omp-composer-toolbar");
-		if (toolbar) observer?.observe(toolbar);
-		// A nested trigger moves as its parent portal clamps, even if neither box
-		// changes size (e.g. moving from one side of a split to the other).
-		const parent = trigger.closest("[data-run-settings-menu]");
-		const parentObserver = parent && typeof MutationObserver !== "undefined" ? new MutationObserver(place) : null;
-		if (parent) parentObserver?.observe(parent, { attributes: true, attributeFilter: ["style"] });
+		const composer = trigger.closest(".omp-composer-box");
+		if (composer) observer?.observe(composer);
 		window.addEventListener("resize", place);
 		window.addEventListener("scroll", place, true);
 		return () => {
 			observer?.disconnect();
-			parentObserver?.disconnect();
 			window.removeEventListener("resize", place);
 			window.removeEventListener("scroll", place, true);
 		};

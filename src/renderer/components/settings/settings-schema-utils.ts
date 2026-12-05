@@ -102,6 +102,8 @@ const TERMINAL_DISPLAY_SETTINGS = new Set([
 	// Only the TUI editor implements cleared-draft recall (Ctrl+C → Up/Down);
 	// the GUI composer keeps its own history and never reads this flag.
 	"composer.recallClearedDrafts",
+	// Studio reads only the final answer to a dictated prompt; this controls the TUI's output.
+	"speech.mode",
 ]);
 
 export function isSettingSupportedInGui(entry: { path?: string; tuiOnly?: boolean }): boolean {

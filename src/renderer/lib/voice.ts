@@ -1,34 +1,19 @@
 import { useSyncExternalStore } from "react";
 import { isLanguage, type Language } from "../../shared/languages";
-import type { AgentSessionEvent, SynthesizeSpeechResult } from "../../shared/rpc-types";
-import {
-	detectSpeechLanguage,
-	VIETNAMESE_VOICE_PREF,
-	type VietnameseVoice,
-	vietnameseVoicePreference,
-} from "../../shared/speech-language";
+import type { AgentMessage, AgentSessionEvent, SynthesizeSpeechResult } from "../../shared/rpc-types";
+import { detectSpeechLanguage } from "../../shared/speech-language";
 import { useSessionStore } from "../stores/session";
-import { type SettingsStore, useSettingsStore } from "../stores/settings";
+import { useSettingsStore } from "../stores/settings";
 import { useTabsStore } from "../stores/tabs";
 import { toast } from "../stores/toast";
 import { translate } from "./i18n";
 import { messageText } from "./messages";
 import { speechProse } from "./speech-prose";
-import { focusedTabRpc, type TabRpc } from "./tab-rpc";
-
-interface Utterance {
-	text: string;
-	rpc?: Pick<TabRpc, "synthesizeSpeech">;
-	voice?: VietnameseVoice;
-	speed?: number;
-	dictationLanguage?: Language;
-}
+import { focusedTabRpc } from "./tab-rpc";
 
 interface Playback {
 	tabId: string | null;
 	controller: AbortController;
-	queue: Utterance[];
-	osPlaying: boolean;
 }
 
 let playback: Playback | null = null;
@@ -52,86 +37,82 @@ function stopPlayback(tabId: string | null): void {
 	if (!active || active.tabId !== tabId) return;
 	playback = null;
 	active.controller.abort();
-	active.queue.length = 0;
-	if (active.osPlaying) void window.omp.system.stopSpeech().catch(() => undefined);
 	announcePlayback();
 }
 
-function enqueue(tabId: string | null, utterance: Utterance): void {
-	if (playback && playback.tabId === tabId) {
-		playback.queue.push(utterance);
-		return;
-	}
+function startSpeech(tabId: string | null, speed: number, synthesize: (signal: AbortSignal) => Promise<Blob>): void {
 	if (playback) stopPlayback(playback.tabId);
-	const active: Playback = { tabId, controller: new AbortController(), queue: [utterance], osPlaying: false };
+	const active: Playback = { tabId, controller: new AbortController() };
+	const { signal } = active.controller;
 	playback = active;
 	announcePlayback();
-	void drain(active);
-}
-
-async function drain(active: Playback): Promise<void> {
-	const { signal } = active.controller;
-	while (!signal.aborted) {
-		const next = active.queue.shift();
-		if (!next) break;
-		const { text, rpc } = next;
-		const language = next.voice !== undefined ? "vi" : detectSpeechLanguage(text, next.dictationLanguage);
+	void (async () => {
 		try {
-			if (language === "en" && rpc && (await speakLocally(rpc, text, next.speed ?? 1, signal))) continue;
-			if (signal.aborted) break;
-			const voice =
-				language === "vi"
-					? (next.voice ?? vietnameseVoicePreference(await window.omp.prefs.get(VIETNAMESE_VOICE_PREF)))
-					: undefined;
-			if (signal.aborted) break;
-			active.osPlaying = true;
-			const result = await window.omp.system.speak(text, language, voice);
-			if (!signal.aborted && !result.ok) {
+			const wav = await synthesize(signal);
+			if (!signal.aborted) await playWav(wav, speed, signal);
+		} catch (cause) {
+			if (!signal.aborted) {
 				toast({
 					variant: "error",
 					title: translate("voice.speak.failed"),
-					message: result.missingVoice
-						? translate("voice.speak.missingVoice", { language })
-						: (result.error ?? ""),
+					message: cause instanceof Error ? cause.message : String(cause),
 				});
 			}
-		} catch (cause) {
-			if (!signal.aborted)
-				toast({ variant: "error", title: translate("voice.speak.failed"), message: String(cause) });
 		} finally {
-			active.osPlaying = false;
+			if (playback === active) {
+				playback = null;
+				announcePlayback();
+			}
 		}
-	}
-	if (playback === active) {
-		playback = null;
-		announcePlayback();
+	})();
+}
+
+async function vietnameseWav(text: string, signal: AbortSignal): Promise<Blob> {
+	const cancel = () => void window.omp.system.cancelVietnameseSpeech().catch(() => undefined);
+	signal.addEventListener("abort", cancel, { once: true });
+	try {
+		const result = await window.omp.system.synthesizeVietnameseSpeech(text);
+		signal.throwIfAborted();
+		if ("error" in result) throw new Error(result.error);
+		return new Blob([result.audio], { type: "audio/wav" });
+	} finally {
+		signal.removeEventListener("abort", cancel);
 	}
 }
 
-async function speakLocally(
-	rpc: Pick<TabRpc, "synthesizeSpeech">,
-	text: string,
-	speed: number,
-	signal: AbortSignal,
-): Promise<boolean> {
-	const response = await rpc.synthesizeSpeech(text).catch(() => undefined);
-	if (!response?.success || signal.aborted) return false;
-	const data = response.data as SynthesizeSpeechResult | undefined;
-	if (!data?.audioBase64) return false;
-	const url = URL.createObjectURL(new Blob([base64ToBytes(data.audioBase64)], { type: data.mimeType || "audio/wav" }));
+function speakReply(tabId: string, text: string, language: Language, speed: number): void {
+	const rpc = focusedTabRpc();
+	startSpeech(tabId, speed, async signal => {
+		const result = await rpc.synthesizeSpeech(text, language);
+		signal.throwIfAborted();
+		if (!result.success) {
+			if (result.code === "tts_unsupported_language") {
+				if (language === "vi") return vietnameseWav(text, signal);
+				throw new Error(translate("voice.speak.missingVoice", { language }));
+			}
+			throw new Error(result.error);
+		}
+		const data = result.data as SynthesizeSpeechResult | undefined;
+		if (!data?.audioBase64) throw new Error(translate("voice.speak.failed"));
+		return new Blob([base64ToBytes(data.audioBase64)], { type: data.mimeType });
+	});
+}
+
+async function playWav(wav: Blob, speed: number, signal: AbortSignal): Promise<void> {
+	const url = URL.createObjectURL(wav);
 	const audio = new Audio(url);
 	audio.playbackRate = Math.max(0.8, Math.min(1.3, speed));
-	const done = Promise.withResolvers<boolean>();
+	const done = Promise.withResolvers<void>();
 	const stop = () => {
 		audio.pause();
-		done.resolve(false);
+		done.resolve();
 	};
-	audio.onended = () => done.resolve(true);
-	audio.onerror = () => done.resolve(false);
+	audio.onended = () => done.resolve();
+	audio.onerror = () => done.reject(new Error(audio.error?.message || translate("voice.speak.failed")));
 	signal.addEventListener("abort", stop, { once: true });
 	try {
-		void audio.play().catch(() => done.resolve(false));
-		return await done.promise;
+		void audio.play().catch(done.reject);
+		await done.promise;
 	} finally {
 		signal.removeEventListener("abort", stop);
 		URL.revokeObjectURL(url);
@@ -140,73 +121,53 @@ async function speakLocally(
 
 interface SpeechRun {
 	tabId: string;
-	mode: SettingsStore["speechMode"];
 	language: Language;
-	last: string;
-	muted: boolean;
+	last?: AgentMessage;
 }
 
 let run: SpeechRun | null = null;
 
 export function stopTabSpeech(tabId: string | null = useTabsStore.getState().activeTabId): void {
 	if (tabId === null) return;
-	if (run?.tabId === tabId) run.muted = true;
+	if (run?.tabId === tabId) run = null;
 	stopPlayback(tabId);
 }
 
-export function previewVietnameseVoice(voice: VietnameseVoice): void {
-	enqueue(null, { text: "Xin chào! Tôi là trợ lý WISA. Đây là bản nghe thử giọng tiếng Việt.", voice });
+export function previewVietnameseVoice(): void {
+	startSpeech(null, 1, signal =>
+		vietnameseWav("Xin chào! Tôi là trợ lý WISA. Đây là bản nghe thử giọng tiếng Việt.", signal),
+	);
 }
 
 export function stopVoicePreview(): void {
 	stopPlayback(null);
 }
 
-/** Only live RPC events for the focused tab reach the speech queue; hydration never does. */
+/** Only a final live reply to a delivered Voice Mode prompt may play. */
 export function handleVoiceEvent(tabId: string, event: AgentSessionEvent): void {
 	if (tabId !== (useTabsStore.getState().activeTabId ?? "")) return;
-	const { speechEnabled, speechMode, speechSpeed } = useSettingsStore.getState();
+	const { speechEnabled, speechSpeed } = useSettingsStore.getState();
 	// A running agent may accept queued input without another agent_start. Arm or
 	// disarm on the delivered user message, never on a queued draft or old history.
 	if (event.type === "message_end" && event.message.role === "user" && !event.message.synthetic) {
 		const { voiceLanguage, attribution } = event.message;
 		if (attribution === "agent") return;
-		if (speechEnabled && isLanguage(voiceLanguage)) {
-			run = { tabId, mode: speechMode, language: voiceLanguage, last: "", muted: false };
-		} else {
-			run = null;
-			stopPlayback(tabId);
-		}
+		stopTabSpeech(tabId);
+		if (speechEnabled && isLanguage(voiceLanguage)) run = { tabId, language: voiceLanguage };
 		return;
 	}
 	if (run?.tabId !== tabId) return;
-	if (event.type === "message_end") {
-		const { message } = event;
-		if (message.stopReason === "aborted") {
-			stopTabSpeech(tabId);
-			return;
-		}
-		if (!speechEnabled || run.muted || (message.role !== "assistant" && message.role !== "toolResult")) return;
-		if (message.role === "toolResult" && run.mode !== "all") return;
-		const text = speechProse(messageText(message));
-		if (!text) return;
-		if (run.mode === "yield") run.last = text;
-		else {
-			enqueue(tabId, { text, rpc: focusedTabRpc(), speed: speechSpeed, dictationLanguage: run.language });
-		}
+	if (event.type === "message_end" && event.message.role === "assistant") {
+		if (event.message.stopReason === "aborted") stopTabSpeech(tabId);
+		else run.last = event.message;
 	} else if (event.type === "agent_end" && event.isTerminal !== false) {
-		const finished = run;
+		const { last, language } = run;
 		run = null;
-		const aborted = event.messages?.findLast(message => message.role === "assistant")?.stopReason === "aborted";
-		if (aborted) stopPlayback(tabId);
-		else if (speechEnabled && finished.mode === "yield" && !finished.muted && finished.last) {
-			enqueue(tabId, {
-				text: finished.last,
-				rpc: focusedTabRpc(),
-				speed: speechSpeed,
-				dictationLanguage: finished.language,
-			});
-		}
+		const final = event.messages?.findLast(message => message.role === "assistant") ?? last;
+		if (!speechEnabled || !final) return;
+		if (final.stopReason && final.stopReason !== "stop" && final.stopReason !== "length") return;
+		const text = speechProse(messageText(final));
+		if (text) speakReply(tabId, text, detectSpeechLanguage(text, language), speechSpeed);
 	}
 }
 

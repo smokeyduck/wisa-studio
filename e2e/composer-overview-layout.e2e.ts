@@ -28,9 +28,51 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		page.on("pageerror", error => errors.push(error.message));
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 900));
+		const mainWindow = await app.browserWindow(page);
 		const model = page.locator("[data-model-picker-trigger]");
 		if (modelName === "Claude Fable 5.2") {
+			await mainWindow.evaluate(win => win.setContentSize(1536, 1088));
+			const level = page.locator('[data-tour="thinking"]');
+			const policy = page.locator('[data-tour="approvals"]');
+			const geometry = (button: HTMLElement) => {
+				const style = getComputedStyle(button);
+				return [
+					button.getBoundingClientRect().height,
+					style.borderTopLeftRadius,
+					style.borderTopRightRadius,
+					style.borderBottomRightRadius,
+					style.borderBottomLeftRadius,
+				];
+			};
+			const modelGeometry = await model.evaluate(geometry);
+			for (const control of [level, policy]) {
+				await expect.poll(() => control.evaluate(geometry)).toEqual(modelGeometry);
+			}
+			await expect(level.getByText(vi["input.thinking.name.medium"], { exact: true })).toBeInViewport();
+			await expect(level).toHaveText(vi["input.thinking.name.medium"]);
+			await expect(level.locator('[data-filled="true"]')).toHaveCount(2);
+			await expect(policy.getByText(vi["input.approval.yolo"], { exact: true })).toBeInViewport();
+			await expect(policy).toHaveText(vi["input.approval.yolo"]);
+			await expect(policy).toHaveAttribute("data-warning", "true");
+			await level.click();
+			const slider = page.getByRole("slider", { name: vi["input.thinking.label"], exact: true });
+			await slider.press("End");
+			await slider.press("Escape");
+			await expect(level.getByText(vi["input.thinking.name.high"], { exact: true })).toBeInViewport();
+			await expect(level.locator('[data-filled="true"]')).toHaveCount(3);
+			await page.locator(".omp-composer-box").screenshot({ path: "test-results/composer-run-indicators-vi.png" });
+			await mainWindow.evaluate(win => win.setContentSize(800, 900));
+			await expect(level.getByText(vi["input.thinking.name.high"], { exact: true })).toBeInViewport();
+			await expect(policy.getByText(vi["input.approval.yolo"], { exact: true })).toBeInViewport();
+			await expect.poll(() => policy.evaluate(geometry)).toEqual(modelGeometry);
+			await policy.click();
+			await page.getByRole("menuitemradio", { name: new RegExp(`^${vi["input.approval.always-ask"]}`) }).click();
+			await expect(policy.getByText(vi["input.approval.always-ask"], { exact: true })).toBeInViewport();
+			await expect(policy).not.toHaveAttribute("data-warning");
+			await page.locator(".omp-composer-box").screenshot({
+				path: "test-results/composer-run-indicators-narrow-vi.png",
+			});
+			await mainWindow.evaluate(win => win.setContentSize(1280, 900));
 			await expect(model).toHaveAttribute("aria-label", `${vi["input.model"]}: ${modelName}`);
 			await expect
 				.poll(() =>
@@ -42,6 +84,8 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 				)
 				.toBeLessThanOrEqual(1);
 			await page.screenshot({ path: "test-results/composer-short-model.png", animations: "disabled" });
+		} else {
+			await mainWindow.evaluate(win => win.setContentSize(1280, 900));
 		}
 		await page.getByRole("button", { name: vi["titlebar.togglePanel"], exact: true }).click();
 		const inspector = page.locator(".omp-inspector");
@@ -70,12 +114,9 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		await divider.press("Home");
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 560));
 		await expect.poll(() => overview.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0);
-		await overview.evaluate(node => {
-			node.scrollTop = node.scrollHeight;
-		});
-		await expect(
-			inspector.getByRole("button", { name: vi["overview.servers.manage"], exact: true }),
-		).toBeInViewport();
+		const manageMcp = inspector.getByRole("button", { name: vi["overview.servers.manage"], exact: true });
+		await manageMcp.scrollIntoViewIfNeeded();
+		await expect(manageMcp).toBeInViewport();
 		await expect.poll(() => overview.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 		await page.screenshot({ path: "test-results/overview-short.png", animations: "disabled" });
 		await inspector.locator("header").getByRole("button", { name: vi["common.close"], exact: true }).click();
@@ -85,7 +126,7 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		await expect(composer).toHaveAttribute("placeholder", vi["input.placeholder.work"]);
 		await expect.poll(() => composer.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
 		await expect(page.getByRole("button", { name: vi["input.plan.title"], exact: true })).toHaveCount(0);
-		await expect(page.locator("[data-session-controls-trigger]")).toHaveText(vi["input.modes.label"]);
+		await expect(page.locator("[data-session-controls-trigger]")).toHaveAccessibleName(vi["modesPanel.title"]);
 		await expect(model).toHaveAttribute("aria-label", `${vi["input.model"]}: ${modelName}`);
 		if (modelName.startsWith("WISA ")) {
 			await expect
@@ -132,6 +173,77 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		await page.keyboard.insertText("ô ");
 		await expect(composer).toHaveValue("First ô line\nSecond line");
 		await expect.poll(async () => (await metrics()).height).toBeLessThan(tall.height / 2);
+		if (modelName === "Claude Fable 5.2") {
+			await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+			await page.setViewportSize({ width: 1536, height: 1000 });
+			const firstTab = await page.evaluate(async () => (await window.omp.tabs.list())[0]?.tabId);
+			await page.getByRole("button", { name: vi["sidebar.mode.work"], exact: true }).click();
+			await page.getByRole("button", { name: vi["sidebar.newWork"], exact: true }).click();
+			await expect.poll(() => page.evaluate(async () => (await window.omp.tabs.list()).length)).toBe(2);
+			await page.locator(`[id="omp-tab-${firstTab}"]`).click({ button: "right" });
+			await page.getByRole("menuitem", { name: vi["tabs.menu.splitRight"], exact: true }).click();
+			const toolbars = page.locator(".omp-session-pane .omp-composer-toolbar");
+			await expect(toolbars).toHaveCount(2);
+			await expect(page.getByRole("separator", { name: vi["split.resize"] })).toHaveAttribute(
+				"aria-orientation",
+				"vertical",
+			);
+			const rows = () =>
+				toolbars.evaluateAll(nodes =>
+					nodes.map(node => {
+						const model = node.querySelector(".omp-composer-model")!.getBoundingClientRect();
+						const settings = node.querySelector(".omp-composer-run-settings")!.getBoundingClientRect();
+						const send = node.querySelector(".omp-send-button")!.getBoundingClientRect();
+						const labels = node.querySelectorAll<HTMLElement>(".omp-run-indicator > span");
+						return {
+							offset: Math.round(model.top - settings.top),
+							labelsFit:
+								labels.length === 2 &&
+								Array.from(labels).every(
+									label => label.clientWidth > 0 && label.scrollWidth <= label.clientWidth,
+								),
+							sendFits: send.right <= node.getBoundingClientRect().right,
+						};
+					}),
+				);
+			await expect.poll(rows).toEqual([
+				{ offset: 0, labelsFit: true, sendFits: true },
+				{ offset: 0, labelsFit: true, sendFits: true },
+			]);
+			await page.screenshot({ path: test.info().outputPath("composer-split.png") });
+			await page.setViewportSize({ width: 1100, height: 1000 });
+			await expect
+				.poll(async () =>
+					(await rows()).every(({ offset, labelsFit, sendFits }) => offset > 0 && labelsFit && sendFits),
+				)
+				.toBe(true);
+			await expect(toolbars.first().locator('[data-tour="approvals"]')).toBeInViewport();
+			await page.screenshot({ path: test.info().outputPath("composer-split-narrow.png") });
+
+			const activePane = page.locator('.omp-session-pane[data-active="true"]');
+			const activeLevel = activePane.locator('[data-tour="thinking"]');
+			const otherLevel = page.locator('.omp-session-pane[data-active="false"] [data-tour="thinking"]');
+			await expect(activeLevel).toHaveText(vi["input.thinking.name.high"]);
+			await expect(otherLevel).toHaveText(vi["input.thinking.name.medium"]);
+			const workLane = page.getByRole("button", { name: vi["sidebar.mode.work"], exact: true });
+			await workLane.focus();
+			await page.keyboard.press("Tab");
+			await expect(workLane).toBeFocused();
+			await expect(activeLevel).toHaveText(vi["input.thinking.name.low"]);
+
+			const activeComposer = activePane.locator(".omp-composer-box textarea");
+			await activeComposer.fill("/");
+			const suggestion = activePane.locator('[data-menu-active="true"]');
+			await expect(suggestion).toBeVisible();
+			await page.keyboard.press("Tab");
+			await expect(activeLevel).toHaveText(vi["input.thinking.name.medium"]);
+			await expect(otherLevel).toHaveText(vi["input.thinking.name.medium"]);
+			await expect(activeComposer).toBeFocused();
+			await expect(activeComposer).toHaveValue("/");
+			await expect(suggestion).toBeVisible();
+			await page.keyboard.press("Enter");
+			await expect(activeComposer).toHaveValue(/^\/[\w:-]+ $/);
+		}
 		expect(errors).toEqual([]);
 	} finally {
 		const exited = once(app.process(), "exit");

@@ -9,10 +9,13 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import type { CustomProviderInput } from "../shared/ipc-types";
 import { CUSTOM_PROVIDER_APIS } from "../shared/ipc-types";
+import { LOCAL_MODEL_PROVIDER } from "../shared/local-models";
 import { agentDir, configureAgentProfile } from "./agent-paths";
 import {
 	deleteModelsProvider,
+	ensureLocalModelProvider,
 	listModelsProviders,
+	listRegisteredLocalModelIds,
 	modelsPath,
 	PROVIDER_PROTOCOLS,
 	upsertModelsProvider,
@@ -34,6 +37,55 @@ describe("models-config", () => {
 		if (existsSync(testDir)) {
 			rmSync(testDir, { recursive: true, force: true });
 		}
+	});
+
+	test("refreshes managed local budgets as the serving context changes", () => {
+		const baseUrl = "http://127.0.0.1:16400/v1";
+		const id = "qwen3:0.6b";
+		ensureLocalModelProvider(baseUrl, { id, contextWindow: 4096 });
+		ensureLocalModelProvider(baseUrl, { id: "qwen3:4b", contextWindow: 4096 });
+		ensureLocalModelProvider(baseUrl, { id, contextWindow: 32768 });
+		expect(parse(readFileSync(modelsPath(), "utf8")).providers[LOCAL_MODEL_PROVIDER]).toMatchObject({
+			api: "openai-responses",
+			modelOverrides: {
+				[id]: { contextWindow: 32768, maxTokens: 2048 },
+				"qwen3:4b": { contextWindow: 4096, maxTokens: 1024 },
+			},
+		});
+		expect(listRegisteredLocalModelIds(baseUrl)).toEqual([id, "qwen3:4b"]);
+		expect(listRegisteredLocalModelIds("http://127.0.0.1:11434/v1")).toEqual([]);
+	});
+
+	test("does not replace user-edited or unmarked legacy limits with the managed defaults", () => {
+		const baseUrl = "http://127.0.0.1:16400/v1";
+		const id = "qwen3:0.6b";
+		ensureLocalModelProvider(baseUrl, { id, contextWindow: 4096 });
+		const file = modelsPath();
+		const config = readFileSync(file, "utf8").replace("contextWindow: 4096", "contextWindow: 6144");
+		writeFileSync(file, `${config}      qwen3:4b:\n        contextWindow: 4096\n        maxTokens: 1024\n`);
+		ensureLocalModelProvider(baseUrl, { id, contextWindow: 32768 });
+		ensureLocalModelProvider(baseUrl, { id: "qwen3:4b", contextWindow: 32768 });
+		expect(parse(readFileSync(file, "utf8")).providers[LOCAL_MODEL_PROVIDER].modelOverrides).toEqual({
+			[id]: { contextWindow: 6144, maxTokens: 1536 },
+			"qwen3:4b": { contextWindow: 4096, maxTokens: 1024 },
+		});
+	});
+
+	test("an explicit model definition takes over from managed defaults without losing registration", () => {
+		const baseUrl = "http://127.0.0.1:16400/v1";
+		const id = "qwen3:0.6b";
+		ensureLocalModelProvider(baseUrl, { id, contextWindow: 4096 });
+		const file = modelsPath();
+		const config = readFileSync(file, "utf8");
+		writeFileSync(
+			file,
+			`${config}    models:\n      - id: ${id}\n        contextWindow: 8192\n        maxTokens: 3072\n`,
+		);
+		ensureLocalModelProvider(baseUrl, { id, contextWindow: 32768 });
+		const provider = parse(readFileSync(file, "utf8")).providers[LOCAL_MODEL_PROVIDER];
+		expect(provider.models).toEqual([{ id, contextWindow: 8192, maxTokens: 3072 }]);
+		expect(provider.modelOverrides).toEqual({ [id]: {} });
+		expect(listRegisteredLocalModelIds(baseUrl)).toEqual([id]);
 	});
 
 	describe("PROVIDER_PROTOCOLS", () => {

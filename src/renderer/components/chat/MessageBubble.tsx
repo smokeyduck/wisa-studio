@@ -21,6 +21,7 @@ import { languageDetails } from "../../../shared/languages";
 import type { AgentMessage, ImageContent, MessageContent, ToolCallContent } from "../../../shared/rpc-types";
 import { OutputText } from "../../lib/ansi";
 import { splitAttachmentMentions } from "../../lib/attachment-mentions";
+import { localizeCompactionWarning } from "../../lib/compaction-warning";
 import { describeProviderError, isCyberPolicyError } from "../../lib/errors";
 import { copyText, cx, formatClock, formatTokens } from "../../lib/format";
 import { useLang, useT } from "../../lib/i18n";
@@ -380,7 +381,9 @@ function ContextBubble({ message }: { message: AgentMessage }) {
 						{shortSummary && <MarkdownRenderer content={archiveSummary ?? shortSummary} />}
 						{typeof message.warning === "string" && (
 							<p role="status" className="text-omp-md text-(--omp-warning)">
-								{message.warning}
+								{message.role === "compactionSummary"
+									? localizeCompactionWarning(message.warning, t)
+									: message.warning}
 							</p>
 						)}
 						<details onToggle={event => setExpanded(event.currentTarget.open)}>

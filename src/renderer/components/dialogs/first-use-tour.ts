@@ -99,12 +99,9 @@ function page(open: (ui: UiStore) => void): () => void {
 
 // Targets inside a session are scoped to its active split pane. If a control
 // does not exist in Chat, leave it unavailable rather than highlighting an
-// unrelated feature or changing the user's tab/session. The overflow button
-// is the real responsive parent of Thinking and Approval controls.
+// unrelated feature or changing the user's tab/session.
 const activePane = '[data-active="true"]';
 const sessionTarget = (id: string): string => `${activePane} [data-tour="${id}"]`;
-const runSettingTarget = (id: string): string =>
-	`${sessionTarget(id)}, ${sessionTarget("run-settings")}${id === "approvals" ? "[data-tour-approvals]" : ""}`;
 
 export const FIRST_USE_TOUR = [
 	{
@@ -122,13 +119,13 @@ export const FIRST_USE_TOUR = [
 	{ id: "tabs", chapter: "workspace", target: '[data-tour="tabs"]', reveal: conversation },
 	{ id: "model", chapter: "chat", target: '[data-tour="model"]', reveal: page(ui => ui.openModelPicker()) },
 	{ id: "providers", chapter: "chat", target: '[data-tour="providers"]', reveal: page(ui => ui.openProviders()) },
-	{ id: "thinking", chapter: "chat", target: runSettingTarget("thinking"), reveal: conversation },
+	{ id: "thinking", chapter: "chat", target: sessionTarget("thinking"), reveal: conversation },
 	{ id: "compose", chapter: "chat", target: sessionTarget("compose"), reveal: conversation },
 	// Opening slash completion inserts '/' into the live draft. Show its actual
 	// input surface instead; a read-only tour must never manufacture user text.
 	{ id: "commands", chapter: "chat", target: sessionTarget("commands"), reveal: conversation },
 	{ id: "attachments", chapter: "chat", target: sessionTarget("attachments"), reveal: conversation },
-	{ id: "approvals", chapter: "chat", target: runSettingTarget("approvals"), reveal: conversation },
+	{ id: "approvals", chapter: "chat", target: sessionTarget("approvals"), reveal: conversation },
 	{ id: "context", chapter: "knowledge", target: sessionTarget("context"), reveal: conversation },
 	{ id: "compact", chapter: "knowledge", target: sessionTarget("compact"), reveal: conversation },
 	{ id: "skills", chapter: "knowledge", target: '[data-tour="skills"]', reveal: page(ui => ui.openSkills()) },

@@ -5,29 +5,100 @@ import { useTabRpc } from "../../lib/tab-rpc";
  * Login triggers the existing extension_ui open_url flow via rpc.login().
  */
 
-import { Edit, ExternalLink, Globe, KeyRound, LogIn, LogOut, Plus, RefreshCw } from "lucide-react";
+import { Edit, ExternalLink, Globe, KeyRound, LogIn, LogOut, Monitor, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { customProviderNeedsApiKey } from "../../../shared/custom-provider";
 import type { CustomProviderView } from "../../../shared/ipc-types";
+import { DEFAULT_LOCAL_MODEL_SEARCH } from "../../../shared/local-models";
 import type { LogoutAccount, ProviderDiscoveryState, ProviderInfo, ProvidersResult } from "../../../shared/rpc-types";
 import { WISA_CONNECT_PAGE_URL, WISA_PROVIDER_ID } from "../../../shared/wisa";
 import { useProviderCredentials } from "../../hooks/use-provider-credentials";
 import { describeError, describeProviderError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
 import { prepareWisaProviderConnection } from "../../lib/model-preference";
+import { providerLabel } from "../../lib/provider-brand";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { toast } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { Badge, Button, ConfirmDialog, Input, LongTaskStatus, Modal, Spinner } from "../common";
 import { ApiKeyDialog } from "./ApiKeyDialog";
+import { LocalModelsPage } from "./LocalModelsPage";
+import { ProviderLogo } from "./providers/ProviderLogo";
 
 /** Lists past this length get a filter box: the bundled catalog alone is ~80 rows. */
 const SEARCH_THRESHOLD = 8;
 
+// Editorial order by brand recognition; never infer popularity from model counts or authentication.
+const PROVIDER_RECOGNITION_RANK: Readonly<Partial<Record<string, number>>> = Object.fromEntries(
+	[
+		WISA_PROVIDER_ID,
+		"openai",
+		"openai-codex",
+		"openai-codex-device",
+		"anthropic",
+		"anthropic-long-lived",
+		"google",
+		"google-gemini-cli",
+		"google-antigravity",
+		"antigravity-cli",
+		"google-vertex",
+		"github-copilot",
+		"deepseek",
+		"apple",
+		"azure",
+		"amazon-bedrock",
+		"bedrock-mantle",
+		"meta",
+		"muse-code",
+		"xai",
+		"xai-oauth",
+		"nvidia",
+		"openrouter",
+		"mistral",
+		"cursor",
+		"perplexity",
+		"ollama",
+		"ollama-cloud",
+		"huggingface",
+		"qwen-portal",
+		"alibaba-coding-plan",
+		"alibaba-token-plan",
+		"kimi-code-global",
+		"kimi-code",
+		"moonshot",
+		"zai",
+		"zai-coding-plan",
+		"zhipu-coding-plan",
+		"cloudflare-workers-ai",
+		"cloudflare-ai-gateway",
+		"gitlab-duo-agent",
+		"gitlab-duo",
+	].map((id, rank) => [id, rank]),
+);
+const PROVIDER_NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 /** models.yml entries that declare `auth: none`: usable with no credential at all. */
 function keylessProviderIds(customConfigs: CustomProviderView[]): Set<string> {
 	return new Set(customConfigs.filter(config => !config.builtin && config.auth === "none").map(config => config.id));
+}
+
+function displayProviderName(provider: ProviderInfo): string {
+	if (provider.name && provider.name !== provider.id) return provider.name;
+	return provider.id === "apple" ? "Apple" : providerLabel(provider.id);
+}
+
+function providerRecognitionRank(id: string): number {
+	return Object.hasOwn(PROVIDER_RECOGNITION_RANK, id)
+		? (PROVIDER_RECOGNITION_RANK[id] ?? Number.MAX_SAFE_INTEGER)
+		: Number.MAX_SAFE_INTEGER;
+}
+
+function compareProviderRecognition(a: ProviderInfo, b: ProviderInfo): number {
+	return (
+		providerRecognitionRank(a.id) - providerRecognitionRank(b.id) ||
+		PROVIDER_NAMES.compare(displayProviderName(a), displayProviderName(b))
+	);
 }
 
 function AuthBadge({ provider, keyless, t }: { provider: ProviderInfo; keyless: boolean; t: (k: string) => string }) {
@@ -108,8 +179,9 @@ export function ProviderRow({
 	t: (k: string, p?: Record<string, string | number>) => string;
 }) {
 	const editAction = resolveProviderEditAction(provider, customConfigs);
-	const custom = customConfigs.some(config => config.id === provider.id && !config.builtin);
-	const keyless = keylessProviderIds(customConfigs).has(provider.id);
+	const customConfig = customConfigs.find(config => config.id === provider.id && !config.builtin);
+	// A catalog endpoint says nothing until the provider is in use.
+	const baseUrl = provider.authenticated || customConfig ? provider.baseUrl : undefined;
 	const showEdit = editAction?.kind === "config" || (editAction?.kind === "login" && provider.authenticated);
 	// A key written in models.yml is reinstalled by every catalog reload, so
 	// signing out clears a credential the provider never used: the row would stay
@@ -119,33 +191,37 @@ export function ProviderRow({
 		provider.authenticated && !customConfigs.some(config => config.id === provider.id && config.hasApiKey);
 	return (
 		<div
-			className="omp-list-row flex items-center gap-3 rounded-lg border border-[var(--omp-border-muted)] px-3 py-2.5"
+			className="omp-list-row omp-provider-card flex items-center gap-3 rounded-lg border border-(--omp-border-muted) px-3 py-2.5"
+			data-provider={provider.id}
+			data-featured={provider.id === WISA_PROVIDER_ID ? "wisa" : undefined}
 			data-ready={provider.authenticated ? "true" : undefined}
 		>
+			<span aria-hidden className="omp-provider-card-watermark">
+				<ProviderLogo id={provider.id} custom={!!customConfig} />
+			</span>
 			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-				<div className="flex items-center gap-2">
-					<span className="text-omp-lg font-semibold text-[var(--omp-text)]">{provider.name}</span>
-					<AuthBadge provider={provider} keyless={keyless} t={t} />
+				<div className="flex flex-wrap items-center gap-2">
+					<ProviderLogo id={provider.id} custom={!!customConfig} />
+					<span className="wrap-anywhere text-omp-lg font-semibold text-(--omp-text)">
+						{customConfig ? provider.name || provider.id : displayProviderName(provider)}
+					</span>
+					<AuthBadge provider={provider} keyless={customConfig?.auth === "none"} t={t} />
 					{provider.disabled && <Badge variant="warning">{t("providers.badge.disabled")}</Badge>}
 				</div>
-				<div className="flex items-center gap-3 text-omp-sm text-[var(--omp-dim)]">
-					{provider.account && <span>{provider.account}</span>}
-					{provider.modelCount > 0 && (
-						<span>
-							{t("providers.models", {
-								count: provider.modelCount,
-								plural: provider.modelCount === 1 ? "" : "s",
-							})}
-						</span>
-					)}
-					{/* A catalog endpoint says nothing until the provider is in use. */}
-					{provider.baseUrl && (provider.authenticated || custom) && (
-						<span className="flex items-center gap-1">
-							<Globe size={10} />
-							{provider.baseUrl}
-						</span>
-					)}
-				</div>
+				{(provider.account || provider.modelCount > 0 || baseUrl) && (
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-omp-sm text-(--omp-dim)">
+						{provider.account && <span className="wrap-anywhere">{provider.account}</span>}
+						{provider.modelCount > 0 && (
+							<span className="tabular-nums">{t("providers.models", { count: provider.modelCount })}</span>
+						)}
+						{baseUrl && (
+							<span className="flex min-w-0 items-start gap-1">
+								<Globe aria-hidden size={10} className="mt-0.5 shrink-0" />
+								<span className="wrap-anywhere">{baseUrl}</span>
+							</span>
+						)}
+					</div>
+				)}
 				{signInStartedAt !== undefined && (
 					<LongTaskStatus
 						className="mt-1"
@@ -160,7 +236,7 @@ export function ProviderRow({
 					</div>
 				)}
 			</div>
-			<div className="flex shrink-0 items-center gap-1.5">
+			<div className="omp-provider-card-actions flex shrink-0 flex-wrap items-center gap-1.5">
 				{showEdit && editAction && onEdit && (
 					<Button
 						size="sm"
@@ -238,6 +314,8 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const [localBusyProvider, setLocalBusyProvider] = useState<string | null>(null);
 	const [pendingLogout, setPendingLogout] = useState<{ id: string; name: string } | null>(null);
 	const [query, setQuery] = useState("");
+	const [showLocalModels, setShowLocalModels] = useState(false);
+	const localModelsOpen = open && showLocalModels;
 	const requestVersion = useRef(0);
 
 	// The provider list is catalog state, not window state: a `get_providers` read
@@ -250,29 +328,32 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 			const version = ++requestVersion.current;
 			setLoading(true);
 			setError(null);
-			if (!sidecarReady) {
-				setError(t("providers.notConnected"));
-				setLoading(false);
-				return undefined;
-			}
-			try {
-				const [providerResult, configsResult] = await Promise.allSettled([
-					refreshProviders(forceRefresh),
-					window.omp.models.listProviders(),
-				]);
-				if (version !== requestVersion.current) return undefined;
-				if (configsResult.status === "fulfilled") {
-					setCustomConfigs(configsResult.value);
+			// Local entries are already available even if Core is still discovering
+			// models. The Wisa connection card must not wait on that network work.
+			const configs = window.omp.models.listProviders().then(
+				entries => {
+					if (version !== requestVersion.current) return;
+					setCustomConfigs(entries);
 					setConfigError(null);
-				} else {
-					setConfigError(t("providers.configFailed", { details: describeError(configsResult.reason) }));
+				},
+				cause => {
+					if (version === requestVersion.current) {
+						setConfigError(t("providers.configFailed", { details: describeError(cause) }));
+					}
+				},
+			);
+			try {
+				if (!sidecarReady) {
+					setError(t("providers.notConnected"));
+					return undefined;
 				}
-				if (providerResult.status === "rejected") {
-					const cause = providerResult.reason;
-					setError(describeError(cause));
-				}
-				return providerResult.status === "fulfilled" ? providerResult.value : undefined;
+				const snapshot = await refreshProviders(forceRefresh);
+				return version === requestVersion.current ? snapshot : undefined;
+			} catch (cause) {
+				if (version === requestVersion.current) setError(describeError(cause));
+				return undefined;
 			} finally {
+				await configs;
 				if (version === requestVersion.current) setLoading(false);
 			}
 		},
@@ -292,31 +373,34 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	});
 	const busyProvider = credentialBusyProvider ?? localBusyProvider;
 
-	// A read can be superseded by a tab switch; the store guard replaces the list,
-	// so the flags this window owns have to be released the same way.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: tabRpc is the only signal that the task these responses belong to changed.
+	// Invalidate the previous read and start its replacement together. A tab RPC
+	// change can leave the store's refresh function and readiness unchanged.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: tabRpc identifies the active session for this read.
 	useEffect(() => {
-		requestVersion.current++;
 		setLoading(false);
 		setError(null);
-	}, [tabRpc]);
+		// Reload after the independent provider config overlay closes.
+		if (open && !localModelsOpen && !providerConfigOpen) void load();
+		return () => {
+			requestVersion.current++;
+		};
+	}, [tabRpc, open, localModelsOpen, providerConfigOpen, load]);
 
 	useEffect(() => {
-		// ProviderConfigDialog is an independent overlay. Reload when it closes so
-		// the still-open provider window reflects add/edit/delete immediately.
-		if (open && !providerConfigOpen) void load();
-	}, [open, providerConfigOpen, load]);
+		if (open) void window.omp.localModels.search(DEFAULT_LOCAL_MODEL_SEARCH).catch(() => {});
+		else setShowLocalModels(false);
+	}, [open]);
 
 	useEffect(() => {
 		// `refreshPending` means the sidecar gave up waiting on discovery for this
 		// read. Nothing pushes the answer into a settings window, so keep asking —
 		// each poll is a cheap cache-aware read that reports the flag back.
-		if (!open || !refreshPending) return;
+		if (!open || localModelsOpen || !refreshPending) return;
 		const timer = setInterval(() => {
 			void load();
 		}, pollMs);
 		return () => clearInterval(timer);
-	}, [open, refreshPending, load, pollMs]);
+	}, [open, localModelsOpen, refreshPending, load, pollMs]);
 
 	const [apiKeyFor, setApiKeyFor] = useState<string | null>(null);
 
@@ -389,22 +473,21 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const isReady = (provider: ProviderInfo) => provider.authenticated || keyless.has(provider.id);
 	const needle = query.trim().toLowerCase();
 	const matches = (provider: ProviderInfo) =>
-		!needle || provider.name.toLowerCase().includes(needle) || provider.id.toLowerCase().includes(needle);
-	// Only while the gateway still needs a key: once signed in its own row shows
-	// the state, and a second banner saying "sign in" would contradict it.
-	//
-	// The agent lists a provider only once it has a credential and at least one
-	// model, so a freshly seeded gateway is absent from `providers` until the
-	// user signs in. Reading the models.yml entry as well is what keeps the
-	// sign-in card for this build's own gateway from being the one row nobody
-	// can reach: without it a new profile showed 97 providers and no WISA.
+		!needle ||
+		provider.id.toLowerCase().includes(needle) ||
+		provider.name.toLowerCase().includes(needle) ||
+		displayProviderName(provider).toLowerCase().includes(needle);
+	// Before connection, the seeded gateway may only exist in models.yml.
+	// Keep its sign-in card visible even when Core has no models or credentials to list.
 	const wisaProvider = providers.find(p => p.id === WISA_PROVIDER_ID);
 	const wisaConfig = customConfigs.find(config => config.id === WISA_PROVIDER_ID && !config.builtin);
 	const wisaNeedsKey =
 		wisaProvider !== undefined ? !isReady(wisaProvider) : wisaConfig !== undefined && !wisaConfig.hasApiKey;
-	const showWisaConnect = !needle && wisaNeedsKey;
-	const authenticated = providers.filter(p => isReady(p) && matches(p));
-	const unauthenticated = providers.filter(p => !isReady(p) && matches(p));
+	const showWisaConnect = wisaNeedsKey && (wisaProvider ? matches(wisaProvider) : WISA_PROVIDER_ID.includes(needle));
+	const authenticated = providers.filter(p => isReady(p) && matches(p)).sort(compareProviderRecognition);
+	const unauthenticated = providers
+		.filter(p => !(showWisaConnect && p === wisaProvider) && !isReady(p) && matches(p))
+		.sort(compareProviderRecognition);
 	const readyCount = providers.filter(isReady).length;
 	// The agent drops all of models.yml over one invalid entry, so every custom
 	// provider vanishes at once. Name the entry; nothing else on screen can.
@@ -435,6 +518,54 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 			!(showWisaConnect && config.id === WISA_PROVIDER_ID) &&
 			!providers.some(provider => provider.id === config.id),
 	);
+	const connectCard = showWisaConnect && (
+		<div
+			className="omp-list-row omp-provider-card gap-3 border"
+			data-provider={WISA_PROVIDER_ID}
+			data-featured="wisa"
+		>
+			<span aria-hidden className="omp-provider-card-watermark">
+				<ProviderLogo id={WISA_PROVIDER_ID} />
+			</span>
+			<div className="flex items-center gap-2">
+				<ProviderLogo id={WISA_PROVIDER_ID} />
+				<span className="wrap-anywhere text-omp-lg font-semibold">{t("wisaAuth.title")}</span>
+			</div>
+			<div className="omp-provider-card-actions">
+				<Button
+					size="sm"
+					variant="primary"
+					icon={<ExternalLink aria-hidden size={12} />}
+					disabled={busyProvider !== null}
+					onClick={() => {
+						const cancel = prepareWisaProviderConnection();
+						void window.omp.system.openExternal(WISA_CONNECT_PAGE_URL).catch(cause => {
+							cancel();
+							toast({ variant: "error", title: t("wisaAuth.title"), message: describeError(cause) });
+						});
+					}}
+				>
+					{t("wisaAuth.signIn")}
+				</Button>
+			</div>
+		</div>
+	);
+	const renderProvider = (provider: ProviderInfo) => (
+		<ProviderRow
+			key={provider.id}
+			provider={provider}
+			customConfigs={customConfigs}
+			onLogin={handleLogin}
+			onApiKey={setApiKeyFor}
+			onLogout={requestLogout}
+			onEdit={handleEdit}
+			busy={busyProvider !== null}
+			signInStartedAt={signIn?.providerId === provider.id ? signIn.startedAt : undefined}
+			loginError={loginError?.providerId === provider.id ? loginError.message : undefined}
+			sidecarReady={sidecarReady}
+			t={t}
+		/>
+	);
 
 	return (
 		<>
@@ -446,14 +577,35 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 					providerName={providers.find(p => p.id === apiKeyFor)?.name ?? apiKeyFor}
 				/>
 			)}
-			<Modal dockable open={open} onClose={close} title={t("providers.title")} size="lg">
-				<div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto" data-tour="providers">
-					<div className="flex items-center justify-between">
+			<Modal
+				dockable
+				open={open}
+				onClose={close}
+				title={t(localModelsOpen ? "localModels.title" : "providers.title")}
+				bodyClassName={localModelsOpen ? "p-0" : undefined}
+				size={localModelsOpen ? "full" : "lg"}
+			>
+				{localModelsOpen && <LocalModelsPage onBack={() => setShowLocalModels(false)} onUsed={close} />}
+				<div
+					className="max-h-[70vh] flex-col gap-4 overflow-y-auto [&:not([hidden])]:flex"
+					data-tour="providers"
+					hidden={localModelsOpen}
+				>
+					<div className="flex flex-wrap items-center justify-between gap-2">
 						<span className="omp-section-label">
 							{t("providers.authenticated")}
 							<span className="omp-section-count">{authenticated.length}</span>
 						</span>
-						<div className="flex items-center gap-1.5">
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Button
+								size="sm"
+								variant="secondary"
+								icon={<Monitor size={12} />}
+								onClick={() => setShowLocalModels(true)}
+								disabled={busyProvider !== null}
+							>
+								{t("localModels.title")}
+							</Button>
 							<Button
 								size="sm"
 								variant="primary"
@@ -503,9 +655,9 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 					{rejectedConfig && (
 						<div
 							role="alert"
-							className="flex items-center gap-2 rounded-md bg-[var(--omp-tool-error-bg)] px-3 py-2 text-omp-md text-[var(--omp-error)]"
+							className="flex flex-wrap items-center gap-2 rounded-md bg-[var(--omp-tool-error-bg)] px-3 py-2 text-omp-md text-[var(--omp-error)]"
 						>
-							<span className="min-w-0 flex-1">
+							<span className="min-w-0 flex-1 wrap-anywhere">
 								{t("providers.modelsYmlRejected", { id: rejectedConfig.id })}
 							</span>
 							<Button
@@ -522,7 +674,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 					{configError && (
 						<div
 							role="alert"
-							className="rounded-md bg-[var(--omp-tool-error-bg)] px-3 py-2 text-omp-md text-[var(--omp-error)]"
+							className="wrap-anywhere rounded-md bg-[var(--omp-tool-error-bg)] px-3 py-2 text-omp-md text-[var(--omp-error)]"
 						>
 							{configError}
 						</div>
@@ -531,7 +683,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 					{error && (
 						<div
 							role="alert"
-							className="rounded-md bg-[var(--omp-tool-error-bg)] px-3 py-2 text-omp-md text-[var(--omp-error)]"
+							className="wrap-anywhere rounded-md bg-[var(--omp-tool-error-bg)] px-3 py-2 text-omp-md text-[var(--omp-error)]"
 						>
 							<span className="font-semibold">
 								{providers.length > 0 ? t("providers.stale") : t("providers.loadFailed")}
@@ -540,7 +692,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 						</div>
 					)}
 					{discoveryErrors.length > 0 && (
-						<div className="rounded-md border border-[var(--omp-warning)]/35 bg-[var(--omp-warning)]/10 px-3 py-2 text-omp-md text-[var(--omp-text-secondary)]">
+						<div className="wrap-anywhere rounded-md border border-[var(--omp-warning)]/35 bg-[var(--omp-warning)]/10 px-3 py-2 text-omp-md text-[var(--omp-text-secondary)]">
 							{t("providers.discoveryFailed", { details: discoveryErrors.join("; ") })}
 						</div>
 					)}
@@ -564,85 +716,29 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 						</div>
 					)}
 
-					{/* Pinned first: the gateway this build ships for. Every other provider is
-					    something the user went looking for; this one is the intended path. */}
-					{showWisaConnect && (
-						<div className="flex items-center gap-3 rounded-lg border border-[var(--omp-border-muted)] bg-[var(--omp-bg-tertiary)] px-3 py-2.5">
-							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span className="text-omp-lg font-semibold text-[var(--omp-text)]">{t("wisaAuth.title")}</span>
-								<span className="text-omp-sm text-[var(--omp-dim)]">{t("wisaAuth.description")}</span>
-							</div>
-							<Button
-								size="sm"
-								variant="primary"
-								icon={<ExternalLink size={12} />}
-								disabled={busyProvider !== null}
-								onClick={() => {
-									const cancel = prepareWisaProviderConnection();
-									void window.omp.system.openExternal(WISA_CONNECT_PAGE_URL).catch(cause => {
-										cancel();
-										toast({ variant: "error", title: t("wisaAuth.title"), message: describeError(cause) });
-									});
-								}}
-							>
-								{t("wisaAuth.signIn")}
-							</Button>
-						</div>
-					)}
-
 					{authenticated.length > 0 && (
-						<div className="flex flex-col gap-2">
-							{authenticated.map(p => (
-								<ProviderRow
-									key={p.id}
-									provider={p}
-									customConfigs={customConfigs}
-									onLogin={handleLogin}
-									onApiKey={setApiKeyFor}
-									onLogout={requestLogout}
-									onEdit={handleEdit}
-									// One credential flow at a time: a second Login would overwrite the
-									// first one's waiting state and its result toast.
-									busy={busyProvider !== null}
-									signInStartedAt={signIn?.providerId === p.id ? signIn.startedAt : undefined}
-									loginError={loginError?.providerId === p.id ? loginError.message : undefined}
-									sidecarReady={sidecarReady}
-									t={t}
-								/>
-							))}
+						<div className="omp-provider-card-grid">
+							{connectCard}
+							{authenticated.map(renderProvider)}
 						</div>
 					)}
 
-					{unauthenticated.length > 0 && (
+					{(unauthenticated.length > 0 || (!authenticated.length && showWisaConnect)) && (
 						<>
 							<span className="omp-section-label">
 								{t("providers.available")}
-								<span className="omp-section-count">{unauthenticated.length}</span>
+								<span className="omp-section-count">
+									{unauthenticated.length + Number(!authenticated.length && showWisaConnect)}
+								</span>
 							</span>
-							<div className="flex flex-col gap-2">
-								{unauthenticated.map(p => (
-									<ProviderRow
-										key={p.id}
-										provider={p}
-										customConfigs={customConfigs}
-										onLogin={handleLogin}
-										onApiKey={setApiKeyFor}
-										onLogout={requestLogout}
-										onEdit={handleEdit}
-										// One credential flow at a time: a second Login would overwrite the
-										// first one's waiting state and its result toast.
-										busy={busyProvider !== null}
-										signInStartedAt={signIn?.providerId === p.id ? signIn.startedAt : undefined}
-										loginError={loginError?.providerId === p.id ? loginError.message : undefined}
-										sidecarReady={sidecarReady}
-										t={t}
-									/>
-								))}
+							<div className="omp-provider-card-grid">
+								{!authenticated.length && connectCard}
+								{unauthenticated.map(renderProvider)}
 							</div>
 						</>
 					)}
 
-					{needle && authenticated.length === 0 && unauthenticated.length === 0 && (
+					{needle && !showWisaConnect && authenticated.length === 0 && unauthenticated.length === 0 && (
 						<div className="px-3 py-4 text-center text-omp-md text-[var(--omp-dim)]">
 							{t("providers.noMatch", { query: query.trim() })}
 						</div>

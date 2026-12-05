@@ -111,6 +111,23 @@ describe("providerDiscoveryErrors", () => {
 describe("ProviderRow", () => {
 	const noop = () => {};
 
+	it("shows the packaged Apple mark when Core reports the optional on-device provider", () => {
+		const html = renderToStaticMarkup(
+			<ProviderRow
+				busy={false}
+				customConfigs={[]}
+				onApiKey={noop}
+				onEdit={noop}
+				onLogin={noop}
+				onLogout={noop}
+				provider={provider("apple", false)}
+				t={t}
+			/>,
+		);
+		const logo = parseHTML(html).document.querySelector("[data-brand=apple]");
+		expect(logo?.getAttribute("style")).toContain("apple.svg");
+	});
+
 	it("shows a login button for an unauthenticated provider with a login flow", () => {
 		const html = renderToStaticMarkup(
 			<ProviderRow
@@ -288,6 +305,7 @@ Object.assign(window as unknown as Record<string, unknown>, {
 	omp: {
 		rpc: { getProviders, getLogoutAccounts, logout, login },
 		models: { listProviders },
+		localModels: { search: async () => ({ families: [] }) },
 		system: { openExternal },
 	},
 });
@@ -346,12 +364,39 @@ function loginButtons(): HTMLButtonElement[] {
 }
 
 describe("ProvidersWindow", () => {
+	it("orders familiar brands ahead of large catalogs within each connection group", async () => {
+		getProviders.mockResolvedValue(
+			providersResponse(
+				snapshot([
+					row("zebra", { modelCount: 100 }),
+					row("anthropic"),
+					row("openai"),
+					row("alpha"),
+					row("verda", { authenticated: false, modelCount: 200 }),
+					row("github-copilot", { authenticated: false }),
+					row("openai-codex-device", { authenticated: false }),
+				]),
+			),
+		);
+		useSessionStore.setState({ status: "ready" });
+		useUiStore.getState().openProviders();
+		await mountWindow();
+
+		const grids = Array.from(document.body.querySelectorAll(".omp-provider-card-grid"), grid =>
+			Array.from(grid.children, card => card.getAttribute("data-provider")),
+		);
+		expect(grids).toEqual([
+			["openai", "anthropic", "alpha", "zebra"],
+			["openai-codex-device", "github-copilot", "verda"],
+		]);
+	});
+
 	it("shows a provider list that a catalog push replaces, not just the read it made on open", async () => {
 		useSessionStore.setState({ status: "ready" });
 		useUiStore.getState().openProviders();
 		await mountWindow();
 
-		expect(text()).toContain("anthropic");
+		expect(text()).toContain("Anthropic");
 
 		// The sidecar finished discovery for a configured provider and pushed the
 		// new generation; the window must render it. Before, the push was dropped
@@ -367,7 +412,7 @@ describe("ProvidersWindow", () => {
 		});
 
 		expect(text()).toContain("My Proxy");
-		expect(text()).toContain(translate("providers.models", { count: 7, plural: "s" }));
+		expect(text()).toContain(translate("providers.models", { count: 7 }));
 	});
 
 	it("re-reads while discovery is still running and drops the waiting banner once it lands", async () => {
@@ -389,7 +434,7 @@ describe("ProvidersWindow", () => {
 		// routing was busy elsewhere), so the only way the list updates is the
 		// window asking again.
 		const deadline = Date.now() + 2_000;
-		const landed = translate("providers.models", { count: 12, plural: "s" });
+		const landed = translate("providers.models", { count: 12 });
 		while (!text().includes(landed) && Date.now() < deadline) {
 			await act(async () => {
 				await new Promise(resolve => setTimeout(resolve, 25));
@@ -563,6 +608,7 @@ describe("ProvidersWindow", () => {
 	});
 
 	it("reports a failed sign-in but not one the user cancelled", async () => {
+		const failure = `Token exchange failed: Unexpected issuer https://auth.example.test/${"tenant".repeat(40)}/oauth`;
 		login
 			.mockResolvedValueOnce({
 				type: "response",
@@ -571,7 +617,7 @@ describe("ProvidersWindow", () => {
 				error: "Login cancelled",
 				code: "login_cancelled",
 			})
-			.mockResolvedValueOnce({ type: "response", command: "login", success: false, error: "Token exchange failed" });
+			.mockResolvedValueOnce({ type: "response", command: "login", success: false, error: failure });
 		getProviders.mockResolvedValue(
 			providersResponse(snapshot([row("anthropic", { authenticated: false, loginAvailable: true })])),
 		);
@@ -593,17 +639,26 @@ describe("ProvidersWindow", () => {
 		await act(async () => {
 			loginButtons()[0]?.click();
 		});
-		expect(failureTitles()).toEqual(["Token exchange failed"]);
-		expect(text()).toContain(`${translate("providers.loginFailed")}: Token exchange failed`);
+		expect(failureTitles()).toEqual([failure]);
+		expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
+			`${translate("providers.loginFailed")}: ${failure}`,
+		);
+		expect(loginButtons()[0]?.disabled).toBe(false);
 	});
 
-	it("opens the add form directly from Add provider", async () => {
+	it("places Local Models before Add provider, which still opens the add form directly", async () => {
 		useSessionStore.setState({ status: "ready" });
 		useUiStore.getState().openProviders();
 		await mountWindow();
 
+		const actions = Array.from(document.body.querySelectorAll("[data-tour=providers] button"));
+		const localModels = buttonWithLabel(translate("localModels.title"));
+		const add = buttonWithLabel(translate("providerCfg.list.add"));
+		if (!localModels || !add) throw new Error("Missing model source actions");
+		expect(actions.indexOf(localModels)).toBeLessThan(actions.indexOf(add));
+
 		await act(async () => {
-			buttonWithLabel(translate("providerCfg.list.add"))?.click();
+			add.click();
 		});
 		expect(useUiStore.getState().providerConfigEdit).toBe("new");
 	});
@@ -670,7 +725,7 @@ describe("ProvidersWindow WISA sign-in", () => {
 		const body = text();
 		// Pinned first: the card reads before the provider rows it introduces.
 		expect(body.indexOf(translate("wisaAuth.title"))).toBeGreaterThanOrEqual(0);
-		expect(body.indexOf(translate("wisaAuth.title"))).toBeLessThan(body.indexOf("anthropic"));
+		expect(body.indexOf(translate("wisaAuth.title"))).toBeLessThan(body.indexOf("Anthropic"));
 
 		const button = buttonWithLabel(translate("wisaAuth.signIn"));
 		expect(button).toBeDefined();
@@ -680,7 +735,7 @@ describe("ProvidersWindow WISA sign-in", () => {
 		expect(openExternal).toHaveBeenCalledWith(WISA_CONNECT_PAGE_URL);
 	});
 
-	it("drops the pinned card once the gateway has a key", async () => {
+	it("keeps the connected WISA gateway in the first card without a second sign-in card", async () => {
 		getProviders.mockResolvedValue(
 			providersResponse(snapshot([row("anthropic"), row("wisa", { name: "WISA", authenticated: true })])),
 		);
@@ -688,7 +743,10 @@ describe("ProvidersWindow WISA sign-in", () => {
 		useUiStore.getState().openProviders();
 		await mountWindow();
 
-		expect(text()).not.toContain(translate("wisaAuth.title"));
+		expect(
+			document.body.querySelector(".omp-provider-card-grid > .omp-provider-card")?.getAttribute("data-provider"),
+		).toBe("wisa");
+		expect(buttonWithLabel(translate("wisaAuth.signIn"))).toBeUndefined();
 	});
 
 	it("hides the pinned card while the user is searching", async () => {
@@ -720,6 +778,20 @@ describe("ProvidersWindow WISA sign-in", () => {
 		expect(text()).not.toContain(translate("wisaAuth.title"));
 	});
 
+	it("shows the seeded Wisa connection while Core is still reading the catalog", async () => {
+		listProviders.mockResolvedValue([{ ...config("wisa"), hasApiKey: false, auth: "apiKey" }]);
+		const pending = Promise.withResolvers<RpcResponse>();
+		getProviders.mockReturnValueOnce(pending.promise);
+		useSessionStore.setState({ status: "ready" });
+		useUiStore.getState().openProviders();
+		try {
+			await mountWindow();
+			expect(buttonWithLabel(translate("wisaAuth.signIn"))).toBeDefined();
+		} finally {
+			await act(async () => pending.resolve(providersResponse(snapshot([row("anthropic")]))));
+		}
+	});
+
 	it("shows the card for a seeded gateway the agent has not listed yet", async () => {
 		// The exact shape of a fresh profile: the provider is in models.yml with
 		// no key and no discovered models, so `get_providers` omits it entirely.
@@ -734,6 +806,7 @@ describe("ProvidersWindow WISA sign-in", () => {
 
 		const body = text();
 		expect(body).toContain(translate("wisaAuth.title"));
+		expect(document.body.querySelectorAll('.omp-provider-card[data-provider="wisa"]')).toHaveLength(1);
 		expect(buttonWithLabel(translate("wisaAuth.signIn"))).toBeDefined();
 		// "no usable model found" is the wrong sentence for a gateway that has
 		// simply not been signed in to yet.

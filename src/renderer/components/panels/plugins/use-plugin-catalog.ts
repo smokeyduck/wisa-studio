@@ -15,6 +15,12 @@ import {
 	useRef,
 	useState,
 } from "react";
+import {
+	DEFAULT_CATALOGS,
+	type DefaultCatalog,
+	isCatalogListed,
+	OFFERED_CATALOGS_PREF,
+} from "../../../../shared/agent-pack-catalogs";
 import type { RpcMarketplaceInfo, RpcMarketplacesResult, RpcResponse } from "../../../../shared/rpc-types";
 import { useActiveTabRouteReady } from "../../../hooks/use-active-tab-route";
 import { describeError } from "../../../lib/errors";
@@ -28,17 +34,8 @@ import { useTabRpc } from "../../../lib/tab-rpc";
 import { useSessionStore } from "../../../stores/session";
 import { useTabsStore } from "../../../stores/tabs";
 import { listAvailablePlugins, mutationError } from "../inventory/rpc-result";
-import {
-	type CatalogPlugin,
-	DEFAULT_CATALOGS,
-	type DefaultCatalog,
-	isCatalogListed,
-	type PluginAction,
-	toCatalogPlugin,
-} from "./catalog-model";
+import { type CatalogPlugin, type PluginAction, toCatalogPlugin } from "./catalog-model";
 
-/** Sources of the default catalogs already added once, so removing one later isn't undone. */
-const OFFERED_PREF = "pluginCatalogsOffered";
 /** Sources of the catalogs the person has agreed to install from. */
 const TRUSTED_PREF = "pluginCatalogsTrusted";
 /** When GitHub can't be reached the rest would fail too, each after a long wait. */
@@ -105,13 +102,13 @@ async function rememberSources(pref: string, sources: readonly string[]): Promis
 
 /** Default catalogs to add now: never offered here, and not already there under some other address. */
 async function pendingDefaults(catalogs: readonly RpcMarketplaceInfo[]): Promise<DefaultCatalog[]> {
-	const offered = await readSources(OFFERED_PREF);
+	const offered = await readSources(OFFERED_CATALOGS_PREF);
 	const unoffered = DEFAULT_CATALOGS.filter(entry => !offered.includes(entry.source));
 	// A copy someone added themselves counts: removing it later must not bring ours back.
 	const present = unoffered.filter(entry => isCatalogListed(catalogs, entry));
 	if (present.length > 0)
 		await rememberSources(
-			OFFERED_PREF,
+			OFFERED_CATALOGS_PREF,
 			present.map(entry => entry.source),
 		);
 	return unoffered.filter(entry => !isCatalogListed(catalogs, entry));
@@ -236,7 +233,7 @@ function usePluginCatalogState(): PluginCatalogState {
 					// Another window adding it first also reports a failure, so go by what's listed now.
 					if (failure === null || isCatalogListed(latest, entry)) {
 						failuresInARow = 0;
-						await rememberSources(OFFERED_PREF, [entry.source]);
+						await rememberSources(OFFERED_CATALOGS_PREF, [entry.source]);
 					} else {
 						firstFailure ??= failure;
 						failuresInARow++;

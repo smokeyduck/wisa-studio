@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
-import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
+import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { IPC_EVENTS } from "../src/shared/ipc-types";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcSessionState } from "../src/shared/rpc-types";

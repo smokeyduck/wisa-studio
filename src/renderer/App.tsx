@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { DeepLinkPayload, MenuAction, MenuActionPayload, RunProgressState } from "../shared/ipc-types";
 import { nextLanguage } from "../shared/languages";
-import type { RpcVibeModeState, SubagentSnapshot } from "../shared/rpc-types";
+import { isThinkingLevel, type RpcVibeModeState, type SubagentSnapshot } from "../shared/rpc-types";
 import { AgentHoverCardLayer } from "./components/agents/AgentHoverCard";
 import { PanelErrorBoundary, Spinner, ToastStack } from "./components/common";
 import { LinkMenuHost } from "./components/common/LinkMenu";
@@ -64,7 +64,6 @@ import { chordFromEvent, compileKeymap, KEYMAP_ACTION_BY_ID, KEYMAP_ACTIONS, typ
 import { abortActiveTurn, restoreQueuedMessages } from "./lib/messages";
 import { cancelWisaProviderConnection, completeWisaProviderConnection } from "./lib/model-preference";
 import { watchPluginActivation } from "./lib/plugin-activation";
-import { prewarmDictation } from "./lib/stt-prewarm";
 import { closeActiveTab } from "./lib/tab-close";
 import { acceptsActiveTabEvents, onActiveTabRouteSettled, onActiveTabRouteState } from "./lib/tab-routing";
 import { focusedTabRpc } from "./lib/tab-rpc";
@@ -83,6 +82,7 @@ import { readWelcomePreferences } from "./lib/welcome";
 import { initCustomThemes } from "./stores/custom-themes";
 import { connectFileDraftGuard } from "./stores/file-drafts";
 import { openHandoffDialog } from "./stores/fork-handoff";
+import { startLocalFastResponseSync } from "./stores/local-fast-response";
 import { useMascotStore } from "./stores/mascots";
 import { useModelStore } from "./stores/model";
 import { usePluginStudioStore } from "./stores/plugin-studio";
@@ -221,6 +221,18 @@ const DevAgentation = import.meta.env.DEV
 	? lazy(() => import("./dev/DevAgentation").then(m => ({ default: m.DevAgentation })))
 	: null;
 
+function cycleSessionThinking(errorTitle: string): void {
+	void runSessionCommand(focusedTabRpc().cycleThinkingLevel(), errorTitle, data => {
+		if (!data || typeof data !== "object" || !("thinkingLevel" in data)) return;
+		const thinkingLevel = isThinkingLevel(data.thinkingLevel) ? data.thinkingLevel : undefined;
+		const configured = "thinkingConfigured" in data ? data.thinkingConfigured : undefined;
+		useModelStore.setState({
+			thinkingLevel,
+			thinkingConfigured: configured === "auto" || isThinkingLevel(configured) ? configured : undefined,
+		});
+	});
+}
+
 function FocusedSessionEffects() {
 	usePlanSidebar();
 	useTraySync();
@@ -270,6 +282,7 @@ export function App() {
 	useEffect(startWallpaperSync, []);
 	useEffect(() => useMascotStore.getState().connect(), []);
 	useRpcEvents();
+	useEffect(() => startLocalFastResponseSync(), []);
 	useExtensionUi();
 	// Session tabs: GET_TABS boot reconciliation + TAB_STATUS subscription.
 	usePlanApproval();
@@ -461,18 +474,6 @@ export function App() {
 	// Restart-required plugin installs queue while a run is in flight; restart
 	// the active sidecar (resuming its session) once the run settles.
 	useEffect(() => watchPluginActivation(), []);
-
-	// Warm the dictation model in the background as soon as the active sidecar is
-	// up, so the first microphone press records instead of waiting on a download.
-	useEffect(
-		() =>
-			onActiveTabRouteSettled(() => {
-				const tabs = useTabsStore.getState();
-				const status = tabs.tabs.find(tab => tab.id === tabs.activeTabId)?.status;
-				if (status === "ready" && acceptsActiveTabEvents()) void prewarmDictation();
-			}),
-		[],
-	);
 
 	// Plugin themes are session-scoped: refresh only when the selected tab is
 	// both routed and ready. Route settlement and sidecar readiness can arrive
@@ -902,7 +903,7 @@ export function App() {
 				return;
 			}
 			if (action === "cycle-thinking") {
-				void runSessionCommand(focusedTabRpc().cycleThinkingLevel(), t("palette.failed"));
+				cycleSessionThinking(t("palette.failed"));
 				return;
 			}
 			if (action === "set-approval") {
@@ -949,6 +950,28 @@ export function App() {
 	const officeChatAgent = officeChatOpen ? officeChat.agent : undefined;
 	const officeChatVisible = officeChatOpen && !officeChatAgent;
 	const officeChatLabel = officeChatAgent ? t("mascot.agentChat", { name: officeChatAgent.agent }) : t("mascot.chat");
+	useEffect(() => {
+		if (workspacePage || (officeVisible && !officeChatVisible)) return;
+		const onReasoningTab = (event: KeyboardEvent) => {
+			if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+			if (
+				event.defaultPrevented ||
+				isImeKeyEvent(event) ||
+				useUiStore.getState().modelPickerOpen ||
+				document.querySelector('[role="dialog"]:not([inert]), dialog[open]') ||
+				(event.target instanceof Element && event.target.closest('[role="menu"]'))
+			)
+				return;
+			// Reserve plain Tab before focus traversal or a focused workspace control can claim it.
+			event.preventDefault();
+			event.stopPropagation();
+			if (event.repeat || !acceptsActiveTabEvents()) return;
+			const { status, collab } = useSessionStore.getState();
+			if (status === "ready" && !collab?.readOnly) cycleSessionThinking(t("palette.failed"));
+		};
+		window.addEventListener("keydown", onReasoningTab, true);
+		return () => window.removeEventListener("keydown", onReasoningTab, true);
+	}, [officeChatVisible, officeVisible, t, workspacePage]);
 	useEffect(() => {
 		if (!officeChatOpen || !officeChat) return;
 		const box = officeChatRef.current;

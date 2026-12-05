@@ -20,6 +20,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { isMediaModelApi } from "../../../shared/custom-provider";
+import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
 import type { LoginProvider, ModelInfo } from "../../../shared/rpc-types";
 import { applyModelInfo, hydrateSession } from "../../hooks/use-rpc-events";
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
@@ -37,6 +38,7 @@ import { useRuntimeTabId } from "../../stores/session-runtime-context";
 import { toast } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { Badge, Spinner } from "../common";
+import { LocalFastResponseSwitch } from "../common/LocalFastResponseSwitch";
 import { pickerVirtualRange } from "./picker-virtual-range";
 
 /**
@@ -752,7 +754,11 @@ export function ModelPicker() {
 													const over = !isCurrent && isOverContext(model);
 													return (
 														<div
-															className={cx(row.last && "pb-1", windowed && "absolute inset-x-0")}
+															className={cx(
+																"flex flex-wrap items-center",
+																row.last && "pb-1",
+																windowed && "absolute inset-x-0",
+															)}
 															data-index={index}
 															key={key}
 															ref={windowed ? virtualizer.measureElement : undefined}
@@ -762,7 +768,7 @@ export function ModelPicker() {
 																aria-posinset={index - headers[groupIndex]}
 																aria-setsize={entries.length}
 																aria-selected={isCurrent}
-																className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors ${
+																className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors ${
 																	isActive ? "bg-(--omp-selected-bg)" : "hover:bg-(--omp-bg-tertiary)"
 																}`}
 																disabled={switching !== null || !sidecarReady}
@@ -860,8 +866,18 @@ export function ModelPicker() {
 																{switching === key && <Spinner size="sm" />}
 																{isCurrent && <Check className="shrink-0 text-(--omp-accent)" size={13} />}
 															</button>
+															{provider === LOCAL_MODEL_PROVIDER && (
+																<LocalFastResponseSwitch
+																	id={model.id}
+																	compactLabel={label}
+																	onFocus={() => setFocusedKey(key)}
+																	onBlur={() =>
+																		setFocusedKey(focused => (focused === key ? undefined : focused))
+																	}
+																/>
+															)}
 															{auth && (
-																<div className="flex items-center gap-2 px-2.5 pb-1">
+																<div className="flex basis-full items-center gap-2 px-2.5 pb-1">
 																	<Badge
 																		variant={
 																			auth.authenticated

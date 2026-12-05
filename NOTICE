@@ -43,14 +43,36 @@ What WISA adds
 
 Bundled and downloaded components
 ---------------------------------
-Piper (https://github.com/rhasspy/piper, MIT) and its Vietnamese voice model
-vi_VN-vais1000-medium are downloaded on first use, not shipped in the
-installer. The exact upstream revision and SHA-256 checksums are pinned in
-src/main/piper.ts. Its model card documents fine-tuning from Lessac and uses
-Truong Do's Northern Vietnamese VAIS-1000 corpus, CC BY 4.0:
+Sherpa-ONNX (https://github.com/k2-fsa/sherpa-onnx, Apache-2.0) and the quantized
+Piper Vietnamese voice vi_VN-vais1000-medium are downloaded on first use, not
+shipped in the installer. The official npm engine and model archive checksums
+are pinned in src/main/vietnamese-speech.ts. The voice was fine-tuned from
+Lessac using Truong Do's Northern Vietnamese VAIS-1000 corpus, CC BY 4.0:
 https://doi.org/10.21227/H2B887
 https://creativecommons.org/licenses/by/4.0/
 https://huggingface.co/rhasspy/piper-voices/blob/217ddc79818708b078d0d14a8fae9608b9d77141/vi/vi_VN/vais1000/medium/MODEL_CARD
+
+Ollama (https://github.com/ollama/ollama, MIT) is a separate runtime. Wisa
+downloads the checksum-verified upstream release on first use. Models come
+from Ollama's registry and retain their publishers' individual licenses.
+
+LinkeDOM (https://github.com/WebReflection/linkedom) parses Ollama Library data.
+
+ISC License
+
+Copyright (c) 2021, Andrea Giammarchi, @WebReflection
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
 
 @modelcontextprotocol/sdk 1.32.2
 https://github.com/modelcontextprotocol/typescript-sdk
@@ -161,6 +183,55 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Provider connection marks
+-------------------------
+The provider-logos/lobe SVGs use the Lobe Icons revision and terms above.
+The provider-logos/models SVGs come from models.dev revision
+421259b972fee4fe90a778a44727d3778f059678:
+https://github.com/anomalyco/models.dev/tree/421259b972fee4fe90a778a44727d3778f059678/providers
+The historical llama.cpp mark is cropped from media/llama0-logo.png:
+https://github.com/ggml-org/llama.cpp/blob/296901983700f3c37449bcb555d85d27150a679d/media/llama0-logo.png
+
+MIT License
+
+Copyright (c) 2025 models.dev
+Copyright (c) 2023-2024 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Other vendor marks are used to identify connections; no endorsement is implied.
+They are not Wisa artwork or licensed under Wisa's source license. Sources:
+- ArkaneCloud: https://console.arkanecloud.com/favicon.ico
+- Bifrost: https://www.getmaxim.ai/bifrost/marketing/AdL53NYxuMk22BkqWzoBXWe9c.png
+- Charm Hyper: https://hyper.charm.land/app/assets/icon-192-BRwuutqA.png
+- CoreWeave: https://www.coreweave.com/style-guide
+- Factory Droid: https://factory.ai/favicon.svg
+- Helmcode: https://helmcode.com/favicon.svg
+- LiteLLM: https://www.litellm.ai/brand-assets
+- Nace: https://www.nace.ai/icon.svg
+- Otari: https://otari.ai/favicon-v2.svg
+- Parallel: https://parallel.ai/icon.svg
+- SingularityAPI: https://www.singularityapi.dev/favicon.ico
+- Stencil: https://stencil.so/favicon.svg
+- Synthetic: https://synthetic.new/favicon.svg
+- Yolo-Auto: https://yolo-auto.com/assets/yolo-auto-favicon.svg
 
 Community video themes
 -----------------------

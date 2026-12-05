@@ -181,8 +181,6 @@ for (const language of ["vi", "en"] as const) {
 			expect((await commands()).some(command => command.type === "set_goal")).toBe(false);
 			await inspector.locator("header").getByRole("button", { name: t["common.close"], exact: true }).click();
 			await mainWindow.evaluate(window => window.setContentSize(800, 720));
-			const compact = page.locator("[data-run-settings-overflow-trigger]");
-			if (await compact.isVisible()) await compact.click();
 			await trigger.click();
 			await expect(controls).toBeVisible();
 			await expect.poll(() => controls.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -192,7 +190,6 @@ for (const language of ["vi", "en"] as const) {
 			});
 			await controls.getByRole("button", { name: t["modesPanel.close"], exact: true }).press("Escape");
 			await expect(controls).toHaveCount(0);
-			if (await compact.isVisible()) await compact.click();
 			await trigger.click();
 			await expect(controls).toBeVisible();
 			await composer.click({ position: { x: 10, y: 10 } });

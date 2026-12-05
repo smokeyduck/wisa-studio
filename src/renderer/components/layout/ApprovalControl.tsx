@@ -1,14 +1,14 @@
 /**
- * Composer approval-mode control (Codex-style "full access" chip): shows the
- * current tool-approval mode and switches it at RUNTIME via the shared settings
+ * Composer approval-mode indicator and switch. The current policy is visible
+ * before opening the menu. Switches apply at runtime via the shared settings
  * store (`setApprovalMode` → `set_setting("tools.approvalMode", …)`), which the
  * agent reads fresh on every approval decision — applies immediately, no
  * sidecar restart. The dropdown renders in a portal so the composer's
  * overflow-hidden never clips it.
  */
 
-import { Check, ChevronDown, ShieldCheck } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, ChevronDown, FilePenLine, LockKeyholeOpen, ShieldCheck, ShieldQuestion } from "lucide-react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
@@ -17,8 +17,15 @@ import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { type ApprovalMode, useSettingsStore } from "../../stores/settings";
 import { ConfirmDialog } from "../common";
+import { useComposerMenuPosition } from "./use-composer-menu-position";
 
 const MODES: ApprovalMode[] = ["yolo", "write", "always-ask", "always-ask-cached"];
+const ICONS = {
+	yolo: LockKeyholeOpen,
+	write: FilePenLine,
+	"always-ask": ShieldQuestion,
+	"always-ask-cached": ShieldCheck,
+} satisfies Record<ApprovalMode, typeof LockKeyholeOpen>;
 
 export function ApprovalControl() {
 	const t = useT();
@@ -29,14 +36,10 @@ export function ApprovalControl() {
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const { mounted, closing } = useOverlayPresence(open, menuRef, "popover");
-	const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
-
-	// Position the portal menu above the trigger whenever it opens.
-	useLayoutEffect(() => {
-		if (!open || !triggerRef.current) return;
-		const rect = triggerRef.current.getBoundingClientRect();
-		setPos({ left: rect.left, bottom: window.innerHeight - rect.top + 6 });
-	}, [open]);
+	const menuStyle = useComposerMenuPosition(open, triggerRef, menuRef, 248);
+	const label = t(`input.approval.${mode}`);
+	const title = t("input.approval.title", { mode: label });
+	const Icon = ICONS[mode];
 
 	// Close on outside pointer press, and consume Escape (focus restored to
 	// the trigger) so it cannot fall through to the global abort handler.
@@ -95,15 +98,14 @@ export function ApprovalControl() {
 				aria-expanded={open}
 				aria-haspopup="menu"
 				onClick={() => setOpen(value => !value)}
-				title={t("input.approval.title", { mode: t(`input.approval.${mode}`) })}
-				className={cx(
-					"omp-pressable flex h-8 items-center gap-1.5 rounded-full px-2.5 text-omp-md font-medium hover:bg-[var(--omp-selected-bg)]",
-					mode === "yolo" ? "text-[var(--omp-warning)]" : "text-[var(--omp-muted)]",
-				)}
+				aria-label={title}
+				title={title}
+				className="omp-run-indicator omp-pressable rounded-full"
+				data-warning={mode === "yolo" || undefined}
 			>
-				<ShieldCheck size={14} />
-				<span className="omp-composer-control-label hidden sm:inline">{t(`input.approval.${mode}`)}</span>
-				<ChevronDown size={12} className="shrink-0 text-[var(--omp-dim)]" />
+				<Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+				<span className="min-w-0 truncate">{label}</span>
+				<ChevronDown aria-hidden size={13} className="shrink-0 text-(--omp-dim)" />
 			</button>
 
 			<ConfirmDialog
@@ -119,17 +121,17 @@ export function ApprovalControl() {
 				warning={t("input.approval.yoloConfirmWarning")}
 			/>
 
-			{mounted && pos
+			{mounted
 				? createPortal(
 						<div
 							ref={menuRef}
-							style={{ left: pos.left, bottom: pos.bottom }}
+							style={menuStyle}
 							aria-hidden={closing || undefined}
 							role="menu"
 							onKeyDown={moveMenuFocus}
 							inert={closing}
 							className={cx(
-								"fixed z-[100] w-56 overflow-hidden rounded-xl border border-[var(--omp-border)] bg-[var(--omp-panel-bg)] p-1 shadow-[var(--omp-shadow-md)]",
+								"fixed z-[100] overflow-y-auto rounded-xl border border-[var(--omp-border)] bg-[var(--omp-panel-bg)] p-1 shadow-[var(--omp-shadow-md)]",
 								closing && "pointer-events-none",
 							)}
 						>

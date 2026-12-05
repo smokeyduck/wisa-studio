@@ -15,7 +15,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
-import { type Document, parseDocument } from "yaml";
+import { type Document, isMap, isScalar, parseDocument } from "yaml";
 import {
 	customProviderNeedsApiKey,
 	effectiveProviderApi,
@@ -35,6 +35,7 @@ import {
 	type CustomProviderModelThinking,
 	type CustomProviderView,
 } from "../shared/ipc-types";
+import { LOCAL_MODEL_PROVIDER } from "../shared/local-models";
 import { agentDir } from "./agent-paths";
 
 export type { CustomProviderInput, CustomProviderModelInput, CustomProviderView };
@@ -406,6 +407,91 @@ export function listModelsProviders(): CustomProviderView[] {
 		const { apiKey: _secret, ...view } = toView(id, raw);
 		return view;
 	});
+}
+
+function isManagedLocalProvider(provider: CustomProviderView, baseUrl: string): boolean {
+	return (
+		provider.baseUrl === baseUrl &&
+		provider.discovery?.type === "ollama" &&
+		provider.auth === "none" &&
+		!provider.hasApiKey
+	);
+}
+
+/** Registrations in models.yml, not every model available from Ollama discovery. */
+export function listRegisteredLocalModelIds(baseUrl: string): string[] {
+	const { doc, providers } = readModelsFile();
+	if (!isManagedLocalProvider(toView(LOCAL_MODEL_PROVIDER, providers[LOCAL_MODEL_PROVIDER]), baseUrl)) return [];
+	const overrides = doc.getIn(["providers", LOCAL_MODEL_PROVIDER, "modelOverrides"], true);
+	if (!isMap(overrides)) return [];
+	const ids: string[] = [];
+	for (const { key } of overrides.items) {
+		if (isScalar(key) && typeof key.value === "string") ids.push(key.value);
+	}
+	return ids;
+}
+
+// Record the exact value Wisa wrote in a YAML comment (not a Core schema key).
+// An edited value or a legacy override without provenance remains user-owned.
+function setManagedLocalLimit(doc: Document, key: string[], value: number | undefined): boolean {
+	const current = doc.getIn(key, true);
+	const marker = " Wisa Studio managed default: ";
+	if (current === undefined) {
+		if (value === undefined) return false;
+		const node = doc.createNode(value);
+		node.comment = `${marker}${value}`;
+		doc.setIn(key, node);
+		return true;
+	}
+	if (
+		!isScalar(current) ||
+		typeof current.value !== "number" ||
+		current.value === value ||
+		current.comment !== `${marker}${current.value}`
+	) {
+		return false;
+	}
+	if (value === undefined) return doc.deleteIn(key);
+	current.value = value;
+	current.comment = `${marker}${value}`;
+	return true;
+}
+
+/** Seed Wisa's provider and cap discovered models to the managed localhost runtime's context. */
+export function ensureLocalModelProvider(baseUrl: string, model?: { id: string; contextWindow: number }): void {
+	const { doc, providers } = readModelsFile();
+	const path = ["providers", LOCAL_MODEL_PROVIDER];
+	const exists = Object.hasOwn(providers, LOCAL_MODEL_PROVIDER);
+	const existing = toView(LOCAL_MODEL_PROVIDER, providers[LOCAL_MODEL_PROVIDER]);
+	if (exists) {
+		if (!isManagedLocalProvider(existing, baseUrl)) {
+			throw new Error(`The ${LOCAL_MODEL_PROVIDER} provider is already configured with different settings.`);
+		}
+	} else {
+		doc.setIn(
+			path,
+			doc.createNode({ baseUrl, api: "openai-responses", auth: "none", discovery: { type: "ollama" } }),
+		);
+	}
+	let changed = !exists;
+	if (model) {
+		const override = [...path, "modelOverrides", model.id];
+		if (!doc.hasIn(override)) {
+			doc.setIn(override, doc.createNode({}));
+			changed = true;
+		}
+		const explicit = existing.models.find(candidate => candidate.id === model.id);
+		const context = [...override, "contextWindow"];
+		changed =
+			setManagedLocalLimit(doc, context, explicit?.contextWindow === undefined ? model.contextWindow : undefined) ||
+			changed;
+		const configuredContext = asNumber(doc.getIn(context)) ?? explicit?.contextWindow ?? model.contextWindow;
+		const budget = Math.min(model.contextWindow, configuredContext);
+		const maxTokens =
+			explicit?.maxTokens === undefined ? Math.min(2048, Math.max(1, Math.floor(budget / 4))) : undefined;
+		changed = setManagedLocalLimit(doc, [...override, "maxTokens"], maxTokens) || changed;
+	}
+	if (changed) writeModelsFile(doc);
 }
 
 // ============================================================================

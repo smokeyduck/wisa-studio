@@ -9,6 +9,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, net
 import Store from "electron-store";
 import type { NotchAgent } from "../shared/agent-notch";
 import { AGENT_NOTCH_CHANNELS, AGENT_NOTCH_PREF } from "../shared/agent-notch";
+import { OFFERED_CATALOGS_PREF } from "../shared/agent-pack-catalogs";
 import { BROWSER_CHANNELS, type BrowserCommand } from "../shared/browser";
 import { CONFIG_EDITOR_PREF, readConfigEditor } from "../shared/config-editor";
 import { KEYMAP_DISABLED_PREF, KEYMAP_OVERRIDES_PREF } from "../shared/hotkeys";
@@ -77,14 +78,15 @@ import {
 } from "../shared/ipc-types";
 import { isLanguagePreference } from "../shared/languages";
 import { parseLaunchProfile } from "../shared/launch-profile";
+import { LOCAL_MODEL_CHANNELS } from "../shared/local-models";
 import { NETWORK_LOOKUP_PREF, NETWORK_STATUS_CHANGED, NETWORK_STATUS_CHANNEL } from "../shared/network-status";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
 import { OFFICE_THEME_FILE_LIMIT } from "../shared/office-theme-file";
 import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
 import type { DroppedProxy } from "../shared/proxy";
-import type { RpcCommand, RpcSessionState } from "../shared/rpc-types";
+import type { ModelInfo, RpcCommand, RpcSessionState } from "../shared/rpc-types";
 import { isSessionOutputPath } from "../shared/session-output";
-import { vietnameseVoicePreference } from "../shared/speech-language";
+import { handleAgentResourceLookup } from "./agent-resources-tool";
 import { quitRisk, requestRestart } from "./app-quit";
 import { BenchmarkRunner } from "./benchmark-runner";
 import type { BrowserUseHost } from "./browser-use-host";
@@ -98,6 +100,7 @@ import { hasUnsavedFileDrafts, setWindowFileDrafts } from "./file-draft-guard";
 import { readImageFile } from "./fs-image";
 import { VIDEO_SCHEME, VideoFiles } from "./fs-video";
 import { getMainLanguage, mainT } from "./i18n";
+import type { LocalModels } from "./local-models";
 import type { LogWatcher } from "./log-watcher";
 import type { MemoryWatcher } from "./memory-watcher";
 import { createMenu } from "./menu";
@@ -107,7 +110,6 @@ import type { NotchApps } from "./notch-apps";
 import type { NotchCustomizeHost } from "./notch-customize-host";
 import { startAgentNotch } from "./notch-runtime";
 import { decodeNotchSetup, encodeNotchSetup } from "./notch-setup";
-import { MissingSpeechVoice, speakWithOsVoice } from "./os-speech";
 import { openSystemTerminal } from "./os-terminal";
 import type { PhoneHub } from "./phone-hub";
 import { PluginCatalog } from "./plugin-catalog";
@@ -116,6 +118,7 @@ import { PluginStudioInstaller } from "./plugin-studio-install";
 import { runProjectAudit } from "./project-audit";
 import { quitNeedsConfirmation } from "./quit-guard";
 import { fetchRemoteImage } from "./remote-image";
+import type { RpcClient } from "./rpc-client";
 import { runtimeLogPath, writeRuntimeLog } from "./runtime-log";
 import type { SchedulerHost } from "./scheduler/host";
 import type { RunnerDeps } from "./scheduler/runner";
@@ -133,6 +136,7 @@ import { installTemplate, readTemplatesCatalog } from "./templates";
 import { setTrayState } from "./tray";
 import { aggregateTrayStatus } from "./tray-labels";
 import { appVersion } from "./updater";
+import { synthesizeVietnameseSpeech } from "./vietnamese-speech";
 import { WALLPAPER_EXTENSIONS, WallpaperStore } from "./wallpaper";
 import type { SpawnWindow, WindowManager } from "./window";
 import { browseWorkspace, searchWorkspace } from "./workspace-explorer";
@@ -149,6 +153,7 @@ protocol.registerSchemesAsPrivileged([
 export interface IpcDeps {
 	sidecarPool: SidecarPool;
 	browserUse: BrowserUseHost;
+	localModels: LocalModels;
 	notchApps: NotchApps;
 	notchCustomize: NotchCustomizeHost;
 	getPluginStudio: () => PluginStudio;
@@ -472,15 +477,15 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	const projectAudits = new Map<number, { id: string; controller: AbortController }>();
 	const { sidecarPool, sessionIndex, statsClient, logWatcher, memoryWatcher, customThemesWatcher, windowManager } =
 		deps;
-	const isBrowserSender = (event: Electron.IpcMainInvokeEvent): boolean =>
+	const isStudioSender = (event: Electron.IpcMainInvokeEvent): boolean =>
 		event.senderFrame === event.sender.mainFrame &&
 		windowManager.getAllWindows().some(window => !window.isDestroyed() && window.webContents === event.sender);
 	ipcMain.handle(BROWSER_CHANNELS.get, event => {
-		if (!isBrowserSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
 		return deps.browserUse.getState();
 	});
 	ipcMain.handle(BROWSER_CHANNELS.command, (event, value: unknown) => {
-		if (!isBrowserSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
 		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid browser command.");
 		const command = value as Record<string, unknown>;
 		const action = command.action;
@@ -748,6 +753,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		if (deps.notchCustomize.handleToolCall(sidecar, request, win)) return true;
 		if (deps.browserUse.handleToolCall(sidecar, request)) return true;
 		if (deps.schedulerHost?.handleToolCall(sidecar, request, sidecarPool.tabForSidecar(sidecar))) return true;
+		if (handleAgentResourceLookup(sidecar, request, () => prefsStore.get(OFFERED_CATALOGS_PREF))) return true;
 		const result = executeGuiHostTool(request.toolName, request.arguments);
 		if (result !== undefined) {
 			// The agent reads `result` as an AgentToolResult and drops a frame without a content array.
@@ -887,6 +893,29 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		Menu.getApplicationMenu()?.popup({ window: win, x: Math.round(anchor.x), y: Math.round(anchor.y) });
 	});
 
+	const hydratedModels = new WeakMap<RpcClient, ModelInfo>();
+	const preloadLocalModel = (
+		win: BrowserWindow,
+		sidecar: SidecarManager,
+		client: RpcClient,
+		tabId: string,
+		model: ModelInfo | null | undefined,
+	) => {
+		const ownsActiveTab = () =>
+			!win.isDestroyed() && sidecar.rpcClient === client && tabId === sidecarPool.activeTabForWindow(win);
+		if (!ownsActiveTab()) return;
+		if (!model) {
+			hydratedModels.delete(client);
+			return;
+		}
+		const previous = hydratedModels.get(client);
+		if (previous?.id === model.id && previous.provider === model.provider && previous.baseUrl === model.baseUrl) return;
+		hydratedModels.set(client, model);
+		const isCurrent = () => hydratedModels.get(client) === model && ownsActiveTab();
+		void deps.localModels.preloadModel(model, isCurrent).catch(error => {
+			if (isCurrent()) writeRuntimeLog({ source: "local-models", message: String(error) });
+		});
+	};
 	const dispatchRpcCommand = async (
 		win: BrowserWindow,
 		sidecar: SidecarManager | null,
@@ -946,11 +975,15 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			if (issuerTabId && response.success) {
 				if (cmd.type === "switch_session") {
 					if (!cancelled) sidecarPool.noteSessionFile(issuerTabId, cmd.sessionPath);
+				} else if (cmd.type === "set_model") {
+					preloadLocalModel(win, sidecar, client, issuerTabId, response.data as ModelInfo | undefined);
 				} else if (cmd.type === "get_state") {
 					const state = response.data as RpcSessionState | undefined;
 					sidecarPool.noteSessionState(issuerTabId, state, notchEpoch, peerEpoch);
 					if (state?.cwd && state.cwd === sidecar.cwd && issuerTabId === sidecarPool.activeTabForWindow(win)) {
 						windowManager.setRecordCwd(win, state.cwd);
+						if (!state.isStreaming && !state.isCompacting)
+							preloadLocalModel(win, sidecar, client, issuerTabId, state.model);
 					}
 				}
 			}
@@ -1401,37 +1434,27 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		}
 	});
 
-	const speaking = new WeakMap<Electron.WebContents, AbortController>();
-	ipcMain.handle(IPC_COMMANDS.SYSTEM_STOP_SPEECH, event => {
-		speaking.get(event.sender)?.abort();
+	const synthesizing = new WeakMap<Electron.WebContents, AbortController>();
+	ipcMain.handle(IPC_COMMANDS.SPEECH_CANCEL_VIETNAMESE, event => {
+		synthesizing.get(event.sender)?.abort();
 	});
-	ipcMain.handle(
-		IPC_COMMANDS.SYSTEM_SPEAK,
-		async (event, payload: { text?: string; language?: string; voice?: unknown }) => {
-			const sender = event.sender;
-			speaking.get(sender)?.abort();
-			const controller = new AbortController();
-			speaking.set(sender, controller);
-			const onDestroyed = () => controller.abort();
-			sender.once("destroyed", onDestroyed);
-			try {
-				await speakWithOsVoice(
-					String(payload.text ?? ""),
-					String(payload.language ?? "en"),
-					vietnameseVoicePreference(payload.voice),
-					controller.signal,
-				);
-				return { ok: true };
-			} catch (cause) {
-				if (controller.signal.aborted) return { ok: true };
-				if (cause instanceof MissingSpeechVoice) return { ok: false, missingVoice: true };
-				return { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
-			} finally {
-				if (!sender.isDestroyed()) sender.removeListener("destroyed", onDestroyed);
-				if (speaking.get(sender) === controller) speaking.delete(sender);
-			}
-		},
-	);
+	ipcMain.handle(IPC_COMMANDS.SPEECH_SYNTHESIZE_VIETNAMESE, async (event, text: string) => {
+		const sender = event.sender;
+		synthesizing.get(sender)?.abort();
+		const controller = new AbortController();
+		synthesizing.set(sender, controller);
+		const onDestroyed = () => controller.abort();
+		sender.once("destroyed", onDestroyed);
+		try {
+			const audio = await synthesizeVietnameseSpeech(text.trim(), controller.signal);
+			return { audio };
+		} catch (cause) {
+			return { error: cause instanceof Error ? cause.message : String(cause) };
+		} finally {
+			if (!sender.isDestroyed()) sender.removeListener("destroyed", onDestroyed);
+			if (synthesizing.get(sender) === controller) synthesizing.delete(sender);
+		}
+	});
 
 	ipcMain.handle(IPC_COMMANDS.SYSTEM_NOTIFY, (event, payload: IpcNotifyPayload) => {
 		if (typeof payload.title === "string") {
@@ -1675,6 +1698,31 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	});
 
 	ipcMain.handle(IPC_COMMANDS.SIDECAR_DEFAULT_WORKSPACE, () => ensureDefaultWorkspace());
+
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.inspect, event => {
+		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		return deps.localModels.inspect();
+	});
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.search, (event, options: unknown) => {
+		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		return deps.localModels.search(options);
+	});
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.variants, (event, family: unknown) => {
+		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		return deps.localModels.variants(family);
+	});
+	const localDownloads = (event: Electron.IpcMainInvokeEvent) => {
+		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		return deps.localModels;
+	};
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.downloads, event => localDownloads(event).downloads());
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.enqueue, (event, id: unknown) => localDownloads(event).enqueue(id));
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.cancel, (event, id: unknown) => localDownloads(event).cancel(id));
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.turbo, (event, enabled: unknown) => localDownloads(event).setTurbo(enabled));
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.fastResponseModels, event => localDownloads(event).fastResponseModels());
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.fastResponse, (event, id: unknown, enabled: unknown) =>
+		localDownloads(event).setFastResponse(id, enabled),
+	);
 
 	ipcMain.handle(IPC_COMMANDS.MODELS_PROVIDERS_LIST, () => {
 		return listModelsProviders();

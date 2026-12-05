@@ -78,18 +78,6 @@ export function settingTranslation(language: Language, path: string) {
 			? { label: "อ่านออกเสียง", description: "อ่านออกเสียงคำตอบของข้อความที่ส่งด้วยเสียงบนอุปกรณ์นี้" }
 			: { label: "Read aloud", description: "Read replies to Voice Mode messages aloud on this device." };
 	}
-	if (path === "speech.mode") {
-		return language === "th"
-			? {
-					label: "โหมดการอ่านออกเสียง",
-					description: "ทั้งหมด = ข้อความผู้ช่วยและผลลัพธ์เครื่องมือ; ผู้ช่วย = เฉพาะข้อความผู้ช่วย; ข้อความสุดท้าย = เมื่อจบรอบ",
-				}
-			: {
-					label: "Read-aloud mode",
-					description:
-						"All: assistant messages and tool results. Assistant: assistant messages only. Final: the last assistant message at the end of the run.",
-				};
-	}
 	if (path === "speech.voice") {
 		return language === "th"
 			? { label: "เสียงอ่านภาษาอังกฤษ", description: "เสียง Phonon ในเครื่องสำหรับภาษาอังกฤษเท่านั้น" }

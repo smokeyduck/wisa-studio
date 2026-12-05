@@ -4,14 +4,11 @@ import {
 	ChevronDown,
 	ClipboardList,
 	History,
-	Languages,
 	Lightbulb,
 	ListEnd,
 	Loader2,
-	Mic,
 	Paperclip,
 	Plus,
-	SlidersHorizontal,
 	Square,
 	SquarePen,
 	VolumeX,
@@ -19,16 +16,13 @@ import {
 	Zap,
 } from "lucide-react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { languageDetails } from "../../../shared/languages";
-import { type AvailableCommand, type ImageContent, isThinkingLevel } from "../../../shared/rpc-types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
+import type { AvailableCommand, ImageContent } from "../../../shared/rpc-types";
 import { useFollowUpModifierHeld } from "../../hooks/use-follow-up-modifier";
-import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import { splitAttachmentMentions } from "../../lib/attachment-mentions";
 import { isCommandAvailable } from "../../lib/command-availability";
 import { runSessionCommand, withGuiNativeCommands } from "../../lib/command-registry";
-import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { useDisplayPreference } from "../../lib/display-preferences";
 import { tryEmojiInlineReplace } from "../../lib/emoji";
 import { describeError } from "../../lib/errors";
@@ -43,7 +37,6 @@ import {
 	formatShortcut,
 	isComposerShortcut,
 	isFollowUpSend,
-	onEscape,
 } from "../../lib/keymap";
 import { abortActiveTurn } from "../../lib/messages";
 import { modelLabel } from "../../lib/model-label";
@@ -60,11 +53,12 @@ import {
 import { manufacturerIcon } from "../../lib/provider-brand";
 import { parseQueueShorthand, splitQueuedMessages } from "../../lib/queue-input";
 import { insertQuote } from "../../lib/quote-selection";
-import { supportsFastMode, supportsPriorityMode, supportsUltrafastMode } from "../../lib/service-tier";
+import { supportsPriorityMode, supportsUltrafastMode } from "../../lib/service-tier";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { stopTabSpeech, useSpeechPlaying } from "../../lib/voice";
 import { composerFileKey, useComposerStore } from "../../stores/composer";
 import { useInputHistoryStore } from "../../stores/input-history";
+import { useLocalFastResponse } from "../../stores/local-fast-response";
 import { type ModelSpeed, useModelStore } from "../../stores/model";
 import { type SessionStore, useSessionStore } from "../../stores/session";
 import { sessionRuntimeStore, useRuntimeTabId, withSessionRuntime } from "../../stores/session-runtime-context";
@@ -80,16 +74,15 @@ import { AdvisorBadge } from "./AdvisorBadge";
 import { ApprovalControl } from "./ApprovalControl";
 import { ChatContextBar } from "./ChatContextBar";
 import { CompletionMenuList } from "./CompletionMenuList";
+import { ComposerMicrophone } from "./ComposerMicrophone";
 import { ComposerModes } from "./ComposerModes";
 import { ContextStrategyBar } from "./ContextStrategyBar";
-import { DictationLanguageDialog } from "./DictationLanguageDialog";
 import { DictationStrip } from "./DictationStrip";
 import { HistorySearchOverlay } from "./HistorySearchOverlay";
 import { listMentionFiles, mentionFileCache } from "./input-area-utils";
 import { ThinkingControl } from "./ThinkingControl";
 import { type CompletionItem, type CompletionMenu, useCompletionMenu } from "./use-completion-menu";
 import { useComposerFiles } from "./use-composer-files";
-import { useComposerMenuPosition } from "./use-composer-menu-position";
 import { useComposerSubmit } from "./use-composer-submit";
 import { useDictation } from "./use-dictation";
 import { WallpaperControl } from "./WallpaperControl";
@@ -186,6 +179,9 @@ export function InputArea() {
 	const model = useModelStore(s => s.model);
 	/** Display name for the model trigger: catalog name, else a prettified id. */
 	const modelName = modelLabel(model);
+	const localFastResponse = useLocalFastResponse(model?.provider === LOCAL_MODEL_PROVIDER ? model.id : undefined);
+	const modelPickerLabel = `${t("input.model")}: ${modelName ?? t("input.chooseModel")}`;
+	const modelPickerTitle = model && modelName ? `${modelPickerLabel} (${model.id})` : modelPickerLabel;
 	// A recognizable family wins over a gateway namespace (e.g. openrouter/claude-sonnet-4).
 	const modelFamilyManufacturer = model
 		? manufacturerLabel({ id: model.id.slice(model.id.lastIndexOf("/") + 1) })
@@ -196,9 +192,7 @@ export function InputArea() {
 	const modelMaterialColor = Object.hasOwn(COMPOSER_MODEL_COLORS, manufacturerKey)
 		? COMPOSER_MODEL_COLORS[manufacturerKey]
 		: undefined;
-	const fastModeActive = useModelStore(s => s.fastModeActive && supportsFastMode(s.model));
 	const modelPickerOpen = useUiStore(s => s.modelPickerOpen) && runtimeTabId === activeTabId;
-	/** Agent `stt.enabled` setting: microphone dictation button in the composer. */
 	const sttEnabled = useSettingsStore(s => s.sttEnabled);
 	/** Agent `paste.largeMenuThreshold` setting: line count that triggers the paste menu. */
 	const pasteMenuThreshold = useDisplayPreference("pasteMenuThreshold");
@@ -233,78 +227,7 @@ export function InputArea() {
 	/** Pending large-paste choice: the paste already happened, this picks the form. */
 	const [pasteMenu, setPasteMenu] = useState<{ content: string; lineCount: number } | null>(null);
 	const pasteMenuRef = useRef<HTMLDivElement>(null);
-	const [runSettingsOpen, setRunSettingsOpen] = useState(false);
-	const ownedRunSettingsClick = useRef<MouseEvent>(null);
-	const runSettingsTriggerRef = useRef<HTMLButtonElement>(null);
-	const runSettingsMenuRef = useRef<HTMLDivElement>(null);
-	const { mounted: runSettingsMounted, closing: runSettingsClosing } = useOverlayPresence(
-		runSettingsOpen,
-		runSettingsMenuRef,
-		"popover",
-	);
-	const runSettingsStyle = useComposerMenuPosition(runSettingsOpen, runSettingsTriggerRef, runSettingsMenuRef, 248);
-	const runSettingsReady = runSettingsStyle.visibility !== "hidden";
-	const composerToolbarRef = useRef<HTMLDivElement>(null);
-	const [compactRunSettings, setCompactRunSettings] = useState(false);
-	const approvalMode = useSettingsStore(s => s.approvalMode);
 	const planModeEnabled = useSessionStore(s => s.planModeEnabled);
-	const runSettingsActive = fastModeActive || planModeEnabled || approvalMode !== "yolo";
-	const sessionControlsOpen = useUiStore(state => state.modesOpen);
-	useEffect(() => {
-		if (sessionControlsOpen) setRunSettingsOpen(false);
-	}, [sessionControlsOpen]);
-
-	useLayoutEffect(() => {
-		const toolbar = composerToolbarRef.current;
-		if (!toolbar) return;
-		// Measure each pane independently to choose inline controls or overflow.
-		// Model names, queue indicators and translated labels never decide the layout.
-		const inlineMinWidth = isChat ? 420 : 560;
-		const measure = () => {
-			const measured = toolbar.clientWidth;
-			const width = Number.isFinite(measured) && measured > 0 ? measured : window.innerWidth;
-			const compact = width < inlineMinWidth;
-			setCompactRunSettings(compact);
-			if (!compact) setRunSettingsOpen(false);
-		};
-		measure();
-		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-		observer?.observe(toolbar);
-		if (!observer) window.addEventListener("resize", measure);
-		return () => {
-			observer?.disconnect();
-			if (!observer) window.removeEventListener("resize", measure);
-		};
-	}, [isChat]);
-
-	useEffect(() => {
-		if (!runSettingsOpen || !runSettingsReady) return;
-		runSettingsMenuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-	}, [runSettingsOpen, runSettingsReady]);
-
-	useEffect(() => {
-		if (!runSettingsOpen) return;
-		const onClick = (event: MouseEvent) => {
-			// React bubbles portalled children through their logical parent. Don't
-			// dismiss settings when a nested menu or confirmation handles a click.
-			if (ownedRunSettingsClick.current === event || isDevOverlayEvent(event)) return;
-			if (runSettingsTriggerRef.current?.contains(event.target as Node)) return;
-			setRunSettingsOpen(false);
-		};
-		const onKey = (event: globalThis.KeyboardEvent) => {
-			if (event.defaultPrevented) return;
-			onEscape(event, () => {
-				setRunSettingsOpen(false);
-				runSettingsTriggerRef.current?.focus();
-			});
-		};
-		document.addEventListener("click", onClick);
-		document.addEventListener("keydown", onKey);
-		return () => {
-			document.removeEventListener("click", onClick);
-			document.removeEventListener("keydown", onKey);
-		};
-	}, [runSettingsOpen]);
 
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const beforeInput = useRef<{ draft: string; start: number; end: number; inputType: string } | null>(null);
@@ -677,19 +600,15 @@ export function InputArea() {
 	// Mic dictation (stt.enabled): words appear while the user speaks and land at the
 	// caret as each phrase ends. Like the TUI composer mic, sending waits until the
 	// capture is over, unless stt.submitTrigger sends a spoken message itself.
-	const dictationEnabled = sttEnabled && routeReady && !!sessionId && !collabReadOnly;
+	const micAvailable = routeReady && !!sessionId && !collabReadOnly;
 	const dictation = useDictation({
 		rpc,
 		tabId: runtimeTabId,
 		sessionId,
-		enabled: dictationEnabled,
+		enabled: sttEnabled && micAvailable,
 		textareaRef,
 		send: draft => send(draft),
 	});
-	const dictationLanguage = dictation.language ? languageDetails(dictation.language) : undefined;
-	const dictationLanguageLabel = dictationLanguage
-		? t("voice.dictation.changeLanguage", { language: dictationLanguage.name })
-		: undefined;
 	const dictating = dictation.view !== null;
 	const dictationPhase = dictation.view?.phase;
 
@@ -749,42 +668,23 @@ export function InputArea() {
 				if (item) insertCompletion(item);
 				return;
 			}
-			if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
-				e.preventDefault();
-				const item = menu.items[menu.index];
-				if (item) insertCompletion(item);
-				return;
-			}
 			if (e.key === "Escape") {
 				e.preventDefault();
 				setMenu(null);
 				return;
 			}
 		}
-		// Plain Tab accepts the active completion when a menu is open (same as Enter);
-		// Otherwise Tab cycles reasoning; Shift+Tab toggles Plan on this composer’s session.
-		if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented) {
+		// Shift+Tab toggles Plan on this composer’s session.
+		if (e.key === "Tab" && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented) {
 			e.preventDefault();
-			if (e.shiftKey) {
-				if (e.repeat || isChat || !runtimeTabId || status !== "ready") return;
-				withSessionRuntime(runtimeTabId, () => {
-					const next = !useSessionStore.getState().planModeEnabled;
-					void runSessionCommand(rpc.setPlanMode(next), t("palette.failed"), data => {
-						const mode = data as { enabled?: boolean } | undefined;
-						useSessionStore.setState({ planModeEnabled: mode?.enabled ?? next });
-					});
+			if (e.repeat || isChat || !runtimeTabId || status !== "ready") return;
+			withSessionRuntime(runtimeTabId, () => {
+				const next = !useSessionStore.getState().planModeEnabled;
+				void runSessionCommand(rpc.setPlanMode(next), t("palette.failed"), data => {
+					const mode = data as { enabled?: boolean } | undefined;
+					useSessionStore.setState({ planModeEnabled: mode?.enabled ?? next });
 				});
-			} else {
-				void runSessionCommand(rpc.cycleThinkingLevel(), t("palette.failed"), data => {
-					if (!data || typeof data !== "object" || !("thinkingLevel" in data)) return;
-					const thinkingLevel = isThinkingLevel(data.thinkingLevel) ? data.thinkingLevel : undefined;
-					const configured = "thinkingConfigured" in data ? data.thinkingConfigured : undefined;
-					useModelStore.setState({
-						thinkingLevel,
-						thinkingConfigured: configured === "auto" || isThinkingLevel(configured) ? configured : undefined,
-					});
-				});
-			}
+			});
 			return;
 		}
 		// ⌃R unless remapped or turned off: history search overlay (TUI `app.history.search`).
@@ -885,7 +785,6 @@ export function InputArea() {
 
 	return (
 		<div className="omp-composer-region relative shrink-0 bg-transparent pb-1">
-			<DictationLanguageDialog dictation={dictation} />
 			<div className="omp-composer-shell relative w-full">
 				{pasteMenu && (
 					<div
@@ -1152,108 +1051,69 @@ export function InputArea() {
 								</span>
 							</div>
 						)}
-
 						<div
-							ref={composerToolbarRef}
 							aria-busy={!routeReady}
-							className="omp-composer-toolbar flex h-12 min-w-0 items-center gap-2 px-3 pb-2 pt-1"
+							className="omp-composer-toolbar flex min-h-12 min-w-0 items-end gap-2 px-3 pb-2 pt-1"
 							inert={!routeReady}
 						>
-							<div className="omp-composer-controls flex min-w-0 flex-1 items-center gap-2">
-								<button
-									type="button"
-									onClick={() => {
-										const ui = useUiStore.getState();
-										if (modelPickerOpen) ui.closeModelPicker();
-										else ui.openModelPicker();
-									}}
-									disabled={collabReadOnly}
-									aria-controls={modelPickerOpen ? "omp-model-picker" : undefined}
-									aria-expanded={modelPickerOpen}
-									data-model-picker-trigger={runtimeTabId ?? ""}
-									aria-label={`${t("input.model")}: ${modelName ?? t("input.chooseModel")}`}
-									// The label is the human name; the raw id stays in the tooltip so
-									// power users can still read the catalog key (issue: raw-id label).
-									title={
-										model && modelName
-											? `${t("input.model")}: ${modelName} (${model.id})`
-											: `${t("input.model")}: ${modelName ?? t("input.chooseModel")}`
-									}
-									className="omp-composer-model omp-pressable flex h-8 min-w-8 items-center gap-1.5 rounded-full px-2 text-omp-md font-medium text-[var(--omp-text-secondary)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
-								>
-									<ModelBrand size={18} className="shrink-0" />
-									<span className="omp-composer-model-label min-w-0 flex-1 truncate">
-										<bdi dir="auto">{modelName ?? t("input.chooseModel")}</bdi>
-									</span>
-									<ChevronDown aria-hidden="true" size={13} className="shrink-0 text-[var(--omp-dim)]" />
-								</button>
-
-								{compactRunSettings ? (
-									<div className="relative shrink-0">
-										<button
-											ref={runSettingsTriggerRef}
-											type="button"
-											aria-expanded={runSettingsOpen}
-											aria-haspopup="menu"
-											data-run-settings-overflow-trigger
-											data-tour="run-settings"
-											data-tour-approvals={!isChat ? "" : undefined}
-											disabled={collabReadOnly}
-											title={t("input.moreModes")}
-											aria-label={t("input.moreModes")}
-											onClick={() => setRunSettingsOpen(open => !open)}
-											className="omp-pressable relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
-										>
-											<SlidersHorizontal size={15} />
-											{runSettingsActive && (
-												<span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--omp-accent)]" />
-											)}
-										</button>
-										{runSettingsMounted &&
-											createPortal(
-												<div
-													ref={runSettingsMenuRef}
-													role="menu"
-													data-run-settings-menu
-													onClickCapture={event => {
-														ownedRunSettingsClick.current = event.nativeEvent;
-													}}
-													aria-hidden={runSettingsClosing || undefined}
-													inert={collabReadOnly || runSettingsClosing}
-													style={runSettingsStyle}
-													className={cx(
-														"omp-composer-menu fixed z-[100] flex flex-col items-stretch gap-1 overflow-y-auto rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] p-1.5 shadow-[var(--omp-shadow-md)]",
-														runSettingsClosing && "pointer-events-none",
-													)}
-												>
-													{!isChat && <AdvisorBadge />}
-													<ThinkingControl />
-													<FastModeControl menuItem />
-													{!isChat && <ApprovalControl />}
-												</div>,
-												document.body,
-											)}
-									</div>
-								) : (
-									<div
-										data-run-settings-inline
-										inert={collabReadOnly}
-										className="omp-composer-inline-settings flex min-w-0 shrink-0 items-center gap-1.5"
+							<div className="omp-composer-controls flex min-w-0 flex-1 flex-wrap-reverse items-center gap-x-2 gap-y-1">
+								<div className="omp-composer-primary flex max-w-full min-w-0 items-center gap-2">
+									<button
+										type="button"
+										onClick={() => {
+											const ui = useUiStore.getState();
+											if (modelPickerOpen) ui.closeModelPicker();
+											else ui.openModelPicker();
+										}}
+										disabled={collabReadOnly}
+										aria-controls={modelPickerOpen ? "omp-model-picker" : undefined}
+										aria-expanded={modelPickerOpen}
+										data-model-picker-trigger={runtimeTabId ?? ""}
+										aria-label={modelPickerLabel}
+										aria-description={localFastResponse ? t("localModels.fastResponse") : undefined}
+										title={
+											localFastResponse
+												? `${modelPickerTitle} · ${t("localModels.fastResponse")}`
+												: modelPickerTitle
+										}
+										className="omp-composer-model omp-pressable flex h-8 min-w-8 items-center gap-1.5 rounded-full px-2 text-omp-md font-medium text-[var(--omp-text-secondary)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
 									>
-										{!isChat && <AdvisorBadge />}
-										<ThinkingControl />
-										<FastModeControl />
-										{!isChat && <ApprovalControl />}
-									</div>
-								)}
-								{!isChat && (
-									<div className="shrink-0" inert={collabReadOnly}>
-										<ComposerModes />
-									</div>
-								)}
+										<ModelBrand size={18} className="shrink-0" />
+										<span className="omp-composer-model-label min-w-0 flex-1 truncate">
+											<bdi dir="auto">{modelName ?? t("input.chooseModel")}</bdi>
+										</span>
+										{localFastResponse && (
+											<span
+												aria-hidden
+												className="omp-local-fast-badge inline-grid size-[18px] shrink-0 place-items-center rounded-full bg-(--omp-warning)/15 text-(--omp-warning)"
+											>
+												<Zap size={11} fill="currentColor" />
+											</span>
+										)}
+										<ChevronDown aria-hidden="true" size={13} className="shrink-0 text-[var(--omp-dim)]" />
+									</button>
+
+									{!isChat && (
+										<div className="shrink-0" inert={collabReadOnly}>
+											<ComposerModes />
+										</div>
+									)}
+								</div>
+								<div
+									inert={collabReadOnly}
+									className="omp-composer-run-settings flex max-w-full min-w-0 flex-wrap items-center gap-1.5"
+								>
+									{!isChat && <AdvisorBadge />}
+									<ThinkingControl />
+									<FastModeControl />
+									{!isChat && <ApprovalControl />}
+								</div>
 							</div>
 
-							<div className="omp-composer-attachments flex shrink-0 items-center gap-1.5" data-tour="attachments">
+							<div
+								className="omp-composer-attachments flex shrink-0 items-center gap-1.5"
+								data-tour="attachments"
+							>
 								<button
 									type="button"
 									disabled={collabReadOnly}
@@ -1292,33 +1152,6 @@ export function InputArea() {
 										placement="above"
 										onClose={() => setAddMenu(null)}
 										items={[
-											...(compactRunSettings && sttEnabled && !dictating
-												? [
-														{
-															id: "composer-dictation",
-															label: t("voice.mic.start"),
-															disabled: !dictationEnabled,
-															icon: Mic,
-															onSelect: () => {
-																setAddMenu(null);
-																dictation.toggle();
-															},
-														},
-													]
-												: []),
-											...(compactRunSettings && dictationEnabled && !dictating && dictationLanguageLabel
-												? [
-														{
-															id: "composer-dictation-language",
-															label: dictationLanguageLabel,
-															icon: Languages,
-															onSelect: () => {
-																setAddMenu(null);
-																dictation.changeLanguage();
-															},
-														},
-													]
-												: []),
 											{
 												id: "composer-attach",
 												label: t("input.attach"),
@@ -1373,54 +1206,14 @@ export function InputArea() {
 									</button>
 								)}
 
-								{((sttEnabled && !compactRunSettings) || dictating) && (
-									<button
-										type="button"
-										onClick={dictation.toggle}
-										disabled={dictationPhase === "transcribing" || (!dictating && !dictationEnabled)}
-										aria-pressed={dictating}
-										aria-haspopup={!dictating && !dictationLanguage ? "dialog" : undefined}
-										title={
-											dictationPhase === "recording"
-												? t("voice.mic.stop")
-												: dictationPhase === "transcribing"
-													? t("voice.dictation.finishing")
-													: dictating
-														? t("voice.mic.cancelStart")
-														: t("voice.mic.start")
-										}
-										aria-label={dictating ? t("voice.mic.stop") : t("voice.mic.start")}
-										className={cx(
-											"omp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-											dictationPhase === "recording"
-												? "bg-[var(--omp-error-dim)] text-[var(--omp-error)]"
-												: dictating
-													? "bg-[var(--omp-selected-bg)] text-[var(--omp-text)]"
-													: "text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]",
-										)}
-									>
-										{dictationPhase === "recording" ? (
-											<Square size={12} fill="currentColor" />
-										) : dictating ? (
-											<Loader2 size={15} className="animate-spin" />
-										) : (
-											<Mic size={16} />
-										)}
-									</button>
-								)}
-								{!compactRunSettings && dictationEnabled && !dictating && dictationLanguage && (
-									<button
-										type="button"
-										onClick={dictation.changeLanguage}
-										aria-label={dictationLanguageLabel}
-										aria-haspopup="dialog"
-										title={dictationLanguageLabel}
-										className="omp-pressable -ml-1 flex h-7 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-omp-xs font-medium text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
-									>
-										{dictationLanguage.short}
-										<ChevronDown aria-hidden size={10} />
-									</button>
-								)}
+								<ComposerMicrophone
+									key={sessionId}
+									available={micAvailable}
+									dictation={dictation}
+									enabled={sttEnabled}
+									rpc={rpc}
+									tabId={runtimeTabId}
+								/>
 							</div>
 
 							<div className="omp-composer-send-cluster flex shrink-0 items-center gap-1">
@@ -1501,7 +1294,7 @@ export function InputArea() {
 	);
 }
 
-function FastModeControl({ menuItem = false }: { menuItem?: boolean }) {
+function FastModeControl() {
 	const t = useT();
 	const model = useModelStore(s => s.model);
 	const enabled = useModelStore(s => s.fastModeEnabled);
@@ -1515,7 +1308,13 @@ function FastModeControl({ menuItem = false }: { menuItem?: boolean }) {
 	const ultra = sidecarSupportsUltrafast && supportsUltrafastMode(model);
 	if (!priority && !ultra) return null;
 	const speedMenu = model?.provider === "openai-codex" || ultra;
-	const selected: ModelSpeed = !active ? "standard" : ultrafast && ultra ? "ultrafast" : priority ? "fast" : "standard";
+	const selected: ModelSpeed = !active
+		? "standard"
+		: ultrafast && ultra
+			? "ultrafast"
+			: priority
+				? "fast"
+				: "standard";
 	const speeds: ModelSpeed[] = ["standard"];
 	if (priority) speeds.push("fast");
 	if (ultra) speeds.push("ultrafast");
@@ -1531,32 +1330,10 @@ function FastModeControl({ menuItem = false }: { menuItem?: boolean }) {
 	const triggerTitle = speedMenu
 		? t("input.speed.title")
 		: `${enabled ? t("input.fast.on") : t("input.fast.off")}${active ? t("input.fast.active") : ""}`;
-	if (speedMenu && menuItem) {
-		return (
-			<div role="group" aria-label={t("input.speed.title")} className="flex flex-wrap gap-0.5 px-1 py-0.5">
-				{options.map(item => (
-					<button
-						key={item.id}
-						type="button"
-						role="menuitemradio"
-						aria-checked={item.id === selected}
-						onClick={item.onSelect}
-						className={cx(
-							"omp-pressable rounded-md px-2 py-1 text-omp-sm",
-							item.id === selected && "bg-(--omp-selected-bg) text-(--omp-accent)",
-						)}
-					>
-						{item.label}
-					</button>
-				))}
-			</div>
-		);
-	}
 	return (
 		<>
 			<button
 				type="button"
-				role={menuItem ? "menuitem" : undefined}
 				aria-pressed={speedMenu ? undefined : enabled}
 				aria-haspopup={speedMenu ? "menu" : undefined}
 				aria-expanded={speedMenu ? menu !== null : undefined}
@@ -1572,7 +1349,6 @@ function FastModeControl({ menuItem = false }: { menuItem?: boolean }) {
 				aria-label={triggerTitle}
 				className={cx(
 					"omp-pressable flex h-8 items-center gap-1.5 rounded-full px-2.5 text-omp-md font-medium hover:bg-[var(--omp-selected-bg)]",
-					menuItem && "w-full",
 					enabled ? "text-[var(--omp-accent)]" : "text-[var(--omp-muted)]",
 				)}
 			>

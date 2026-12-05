@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
-import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
+import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import type { AppPluginPackage } from "../src/shared/app-plugins";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import { COMMUNITY_BOARDS } from "../src/shared/skills-community";

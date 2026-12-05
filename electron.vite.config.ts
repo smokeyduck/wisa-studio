@@ -15,6 +15,7 @@ const MAIN_BUNDLED_DEPS = [
 	"chokidar",
 	"electron-store",
 	"electron-updater",
+	"linkedom",
 	"yaml",
 	"zod",
 ];
@@ -85,6 +86,7 @@ export default defineConfig({
 				input: {
 					index: resolve(__dirname, "src/main/index.ts"),
 					"conversation-search-worker": resolve(__dirname, "src/main/conversation-search-worker.ts"),
+					"vietnamese-speech-worker": resolve(__dirname, "src/main/vietnamese-speech-worker.ts"),
 				},
 				external: ["electron"],
 				// Main chunks resolve preload and renderer assets relative to this directory.

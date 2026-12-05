@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
@@ -166,6 +167,68 @@ test("automatic language, ten translations and readable Overview survive window 
 		expect(await page.evaluate(() => window.omp.initialLanguagePreference)).toBe("vi");
 	} finally {
 		if (running) await stop(running);
+		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+	}
+});
+
+test("Vietnamese sidebar labels stay readable at narrow widths", async () => {
+	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-narrow-sidebar-"));
+	const { userData } = appProfilePaths(profile, false);
+	await fs.mkdir(userData, { recursive: true });
+	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "vi", firstRunComplete: true }));
+	const { app, page } = await launch(profile);
+	try {
+		const main = await app.browserWindow(page);
+		const sidebar = page.locator(".omp-session-sidebar");
+		for (const zoom of [1, 1.4]) {
+			await main.evaluate((window, factor) => {
+				window.setContentSize(800, 907);
+				window.webContents.setZoomFactor(factor);
+			}, zoom);
+			await expect.poll(() => sidebar.evaluate(node => node.clientWidth)).toBeLessThanOrEqual(216 / zoom + 2);
+			for (const text of [
+				vi["sidebar.mode.code"],
+				vi["sidebar.mode.work"],
+				vi["titlebar.search"],
+				vi["security.title"],
+				vi["titlebar.memory"],
+				vi["sidebar.navigation.index"],
+				vi["titlebar.settings"],
+			]) {
+				const label = sidebar.getByText(text, { exact: true });
+				if (text !== vi["titlebar.settings"]) await label.scrollIntoViewIfNeeded();
+				await expect(label).toBeInViewport({ ratio: 0.99 });
+				await expect
+					.poll(
+						() =>
+							label.evaluate(node => {
+								const bounds = node.getBoundingClientRect();
+								const row = node.closest("button")?.getBoundingClientRect() ?? bounds;
+								const range = document.createRange();
+								range.selectNodeContents(node);
+								return Array.from(range.getClientRects()).every(
+									line =>
+										line.left >= bounds.left - 1 &&
+										line.right <= bounds.right + 1 &&
+										line.top >= row.top - 1 &&
+										line.bottom <= row.bottom + 1,
+								);
+							}),
+						{ message: `Full label fits without clipping: ${text} (${zoom}×)` },
+					)
+					.toBe(true);
+			}
+			if (zoom === 1) {
+				await sidebar.screenshot({ path: "test-results/sidebar-navigation-narrow-vi.png", animations: "disabled" });
+			}
+			const toolIndex = sidebar.locator("#sidebar-tool-index-trigger");
+			await toolIndex.click();
+			await expect(page.locator("#sidebar-tool-index")).toBeInViewport();
+			await page.keyboard.press("Escape");
+			await expect(toolIndex).toBeFocused();
+		}
+	} finally {
+		await stop(app);
 		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });

@@ -1,6 +1,6 @@
 /** Composer reasoning slider. Only the active model's verified selectors are offered. */
 
-import { Brain, ChevronDown } from "lucide-react";
+import { Activity, Brain, ChevronDown, Minus } from "lucide-react";
 import { type CSSProperties, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RpcThinkingLevelState, ThinkingLevel } from "../../../shared/rpc-types";
@@ -67,7 +67,11 @@ export function ThinkingControl() {
 			: (thinkingLevel ?? (configured === "inherit" ? modelDefault : configured));
 	const current = selected && options.includes(selected) ? selected : undefined;
 	const label = current ? t(`input.thinking.name.${current}`) : t("input.thinking.label");
-	const colorLevel = current && THEMED_LEVELS[current] ? current : "off";
+	const triggerTitle = current
+		? t("input.thinking", { level: label })
+		: supportsThinking
+			? label
+			: t("input.thinking.unsupported");
 
 	// Opening the menu re-reads the model state: the ladder belongs to the model,
 	// and a stale store (a switch whose event never arrived, a tab hydrated while
@@ -155,6 +159,7 @@ export function ThinkingControl() {
 	const preview = draft && options.includes(draft) ? draft : (current ?? options[0]);
 	const previewIndex = preview ? options.indexOf(preview) : 0;
 	const fixedEfforts = options.filter(level => level !== "auto" && level !== "off");
+	const currentEffort = current && current !== "auto" && current !== "off" ? fixedEfforts.indexOf(current) : -1;
 	// Auto is a policy, not the strongest effort on the model's ladder.
 	const previewStrength =
 		preview === "off"
@@ -232,19 +237,41 @@ export function ThinkingControl() {
 					gestureRef.current = undefined;
 					setOpen(value => !value);
 				}}
-				title={
-					current
-						? t("input.thinking", { level: label })
-						: supportsThinking
-							? label
-							: t("input.thinking.unsupported")
-				}
-				className="omp-pressable flex h-8 items-center gap-1.5 rounded-full px-2.5 text-omp-md font-medium hover:bg-[var(--omp-selected-bg)]"
-				style={{ color: `var(--omp-thinking-${colorLevel})` }}
+				aria-label={current ? triggerTitle : label}
+				title={triggerTitle}
+				className="omp-run-indicator omp-pressable rounded-full"
 			>
-				<Brain size={14} />
-				<span className="omp-composer-control-label hidden sm:inline">{label}</span>
-				<ChevronDown size={12} className="shrink-0 text-[var(--omp-dim)]" />
+				{current === "auto" ? (
+					<Activity aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+				) : current && fixedEfforts.length > 0 ? (
+					<svg
+						width="18"
+						height="12"
+						viewBox="0 0 24 16"
+						fill="none"
+						className="omp-effort-meter shrink-0"
+						aria-hidden="true"
+					>
+						<path d="M2 15h20" />
+						{fixedEfforts.map((level, index) => {
+							const x = 2 + (20 * (index + 0.5)) / fixedEfforts.length;
+							return (
+								<line
+									key={level}
+									x1={x}
+									x2={x}
+									y1={11 - (9 * (index + 1)) / fixedEfforts.length}
+									y2={11}
+									data-filled={index <= currentEffort}
+								/>
+							);
+						})}
+					</svg>
+				) : (
+					<Minus aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+				)}
+				<span className="min-w-0 truncate">{label}</span>
+				<ChevronDown aria-hidden size={13} className="shrink-0 text-(--omp-dim)" />
 			</button>
 
 			{mounted && pos
@@ -290,10 +317,7 @@ export function ThinkingControl() {
 							{preview ? (
 								<>
 									<div className="flex items-baseline justify-between gap-3">
-										<span
-											className="font-mono text-lg font-semibold"
-											style={{ color: previewColor }}
-										>
+										<span className="font-mono text-lg font-semibold" style={{ color: previewColor }}>
 											{t(`input.thinking.name.${preview}`)}
 										</span>
 										<span aria-hidden="true" className="font-mono text-omp-xs text-[var(--omp-dim)]">

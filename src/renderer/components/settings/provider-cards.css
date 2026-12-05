@@ -1,0 +1,103 @@
+.omp-provider-card-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+	align-items: start;
+	justify-items: stretch;
+	gap: 0.75rem;
+}
+
+.omp-provider-card-grid > .omp-provider-card {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	aspect-ratio: 1;
+	min-width: 0;
+	min-block-size: min-content;
+	padding: 1rem;
+	border-radius: 0.75rem;
+	background-color: var(--omp-bg-secondary);
+}
+
+.omp-provider-card-grid > .omp-provider-card[data-featured="wisa"] {
+	border-color: var(--omp-warning);
+	box-shadow: none;
+}
+
+.omp-provider-logo {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	inline-size: 20px;
+	block-size: 20px;
+	object-fit: contain;
+	color: var(--omp-text-secondary);
+}
+
+.omp-provider-logo-mask {
+	background-color: currentColor;
+	mask-position: center;
+	mask-repeat: no-repeat;
+	mask-size: contain;
+}
+
+.omp-provider-logo-raster {
+	filter: grayscale(1);
+	border-radius: 4px;
+}
+
+.omp-provider-logo[data-brand="litellm"] {
+	background: url("../../assets/provider-logos/vendor/litellm.svg") center / contain no-repeat;
+}
+
+:root[data-theme="light"] .omp-provider-logo[data-brand="litellm"] {
+	background-image: url("../../assets/provider-logos/vendor/litellm-blue.svg");
+}
+
+.omp-provider-card-grid .omp-provider-card-actions {
+	margin-block-start: auto;
+}
+
+.omp-provider-card-grid .omp-provider-card-actions > button {
+	max-inline-size: 100%;
+	block-size: auto;
+	min-block-size: 1.75rem;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.omp-provider-card-watermark {
+	display: none;
+}
+
+.omp-provider-card-grid .omp-provider-card-watermark {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	display: block;
+	overflow: clip;
+	border-radius: inherit;
+	pointer-events: none;
+	opacity: 0.12;
+}
+
+.omp-provider-card-watermark > .omp-provider-logo {
+	position: absolute;
+	inset-block-start: 10%;
+	inset-inline-end: -6%;
+	inline-size: 62%;
+	block-size: auto;
+	aspect-ratio: 1;
+	filter: blur(1px);
+	transform: rotate(-16deg);
+}
+
+.omp-provider-card-watermark > .omp-provider-logo-raster {
+	filter: grayscale(1) blur(1px);
+}
+
+/* LiteLLM permits its monogram on UI surfaces but not rotated or filtered. */
+.omp-provider-card-watermark > [data-brand="litellm"] {
+	display: none;
+}

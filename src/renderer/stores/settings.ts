@@ -35,7 +35,6 @@ export interface SettingsStore {
 	showProgress: boolean;
 	/** Agent `speech.enabled` setting: read replies to Voice Mode submissions. */
 	speechEnabled: boolean;
-	speechMode: "all" | "assistant" | "yield";
 	speechSpeed: number;
 	/** Agent `stt.enabled` setting: microphone input in the composer. */
 	sttEnabled: boolean;
@@ -80,7 +79,6 @@ const initialState = {
 	// Schema defaults: progress/speech/stt/tight/colorblind all off.
 	showProgress: false,
 	speechEnabled: false,
-	speechMode: "assistant" as const,
 	speechSpeed: 1,
 	sttEnabled: false,
 	// Schema default (settings-schema.ts paste.largeMenuThreshold): menu at 100 lines.
@@ -163,7 +161,6 @@ const PINNED_AGENTS_PATH = "display.pinnedAgents";
  * instead, applied once and never rewritten.
  */
 const SEED_DEFAULTS: ReadonlyArray<readonly [string, unknown]> = [
-	["stt.enabled", true],
 	// The emoji picker stays out of the composer until it is asked for.
 	["emojiAutocomplete", false],
 	// No emoji badge on the agent's bubble.
@@ -174,14 +171,7 @@ const SEED_DEFAULTS: ReadonlyArray<readonly [string, unknown]> = [
 const SEED_KEYS = SEED_DEFAULTS.map(([path]) => path);
 /** Every setting this sync needs: display reads plus the seed candidates, once each. */
 const SYNC_KEYS = [
-	...new Set([
-		...DISPLAY_SYNC_KEYS,
-		...DISPLAY_NUM_KEYS,
-		PINNED_AGENTS_PATH,
-		...SEED_KEYS,
-		"speech.mode",
-		"speech.speed",
-	]),
+	...new Set([...DISPLAY_SYNC_KEYS, ...DISPLAY_NUM_KEYS, PINNED_AGENTS_PATH, ...SEED_KEYS, "speech.speed"]),
 ];
 
 /**
@@ -219,8 +209,6 @@ async function syncDisplaySettings(
 				const value = values?.[path];
 				if (typeof value === "number") partial[field] = value;
 			}
-			const mode = values?.["speech.mode"];
-			if (mode === "all" || mode === "assistant" || mode === "yield") partial.speechMode = mode;
 			const speed = values?.["speech.speed"];
 			if (typeof speed === "number" && Number.isFinite(speed)) partial.speechSpeed = speed;
 			const pinnedAgents = values?.[PINNED_AGENTS_PATH];

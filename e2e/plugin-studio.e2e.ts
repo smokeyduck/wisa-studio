@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
-import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
+import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { AvailableCommand, RpcActiveToolsResult, RpcPluginsResult } from "../src/shared/rpc-types";
 

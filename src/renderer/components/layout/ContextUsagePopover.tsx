@@ -27,7 +27,7 @@ function approximateTokens(tokens: number): string {
 }
 
 /**
- * Compact context control in the context row under the composer. The idle surface is one icon; hover,
+ * Compact context control in the context row under the composer. Hover,
  * focus or click reveals the native provider-anchored token breakdown without
  * opening the full context-report modal. `autoCompactAt` is where the strategy
  * bar says compaction fires (null when it is off), so the buffer drawn here
@@ -162,10 +162,7 @@ export function ContextUsagePopover({ autoCompactAt = null }: { autoCompactAt?: 
 					<>
 						<UsageRing percent={percent} />
 						<span className="text-omp-xs tabular-nums">
-							{t("contextUsage.ofWindow", {
-								percent: Math.round(percent),
-								window: formatTokens(contextWindow ?? 0),
-							})}
+							{approximateTokens(usedTokens)} / {formatTokens(contextWindow)}
 						</span>
 					</>
 				) : (

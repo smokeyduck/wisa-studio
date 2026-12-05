@@ -4,20 +4,18 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
-import { DEFAULT_CATALOGS } from "../src/renderer/components/panels/plugins/catalog-model";
 import { vi } from "../src/renderer/locales/vi";
-import { IPC_COMMANDS } from "../src/shared/ipc-types";
+import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcCommand } from "../src/shared/rpc-types";
 
 const viewport = { width: 1536, height: 1088 };
-type ReadAloudCall = { text: string; language: string };
 
 function screenshot(page: Page, name: string) {
 	return page.screenshot({ path: `test-results/voice-${name}-1536x1088.png`, animations: "disabled", scale: "css" });
 }
 
-test("Voice Mode confirms the session language, sends dictated input, and keeps typed chat silent", async () => {
+test("Voice Mode configures the mic by right-click, captures dictation, and plays only the final spoken reply", async () => {
 	const profile = await fs.mkdtemp(path.join(tmpdir(), "wisa-voice-mode-"));
 	let app: ElectronApplication | undefined;
 	try {
@@ -32,7 +30,6 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 				language: "vi",
 				networkLookupEnabled: false,
 				pluginCatalogsOffered: DEFAULT_CATALOGS.map(catalog => catalog.source),
-				sttHostPrewarm: { done: true },
 			}),
 		);
 		const env = {
@@ -59,20 +56,21 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
 		expect(await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual(viewport);
 
-		// Exercise the real preloaded speech IPC without using speakers or native voice downloads.
-		await host.evaluate(({ ipcMain }, channel) => {
-			const calls: ReadAloudCall[] = [];
-			Object.assign(globalThis, { voiceFixtureCalls: calls });
-			ipcMain.removeHandler(channel);
-			ipcMain.handle(channel, (_event, { text, language }: ReadAloudCall) => {
-				calls.push({ text, language });
-				return { ok: true };
-			});
-		}, IPC_COMMANDS.SYSTEM_SPEAK);
 		// Use a non-silent 48 kHz input; exercise the real capture worklet and PCM bridge to Core.
 		await page.evaluate(() => {
 			const root = document.documentElement;
 			root.dataset.fixtureMicRequests = "0";
+			const play = HTMLAudioElement.prototype.play;
+			HTMLAudioElement.prototype.play = function () {
+				this.addEventListener(
+					"ended",
+					() => {
+						root.dataset.fixtureSpeechPlayed = String(Number(root.dataset.fixtureSpeechPlayed ?? 0) + 1);
+					},
+					{ once: true },
+				);
+				return play.call(this);
+			};
 			navigator.mediaDevices.getUserMedia = async () => {
 				root.dataset.fixtureMicRequests = String(Number(root.dataset.fixtureMicRequests) + 1);
 				const context = new AudioContext({ sampleRate: 48_000 });
@@ -90,7 +88,6 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 				return destination.stream;
 			};
 		});
-		const readAloud = () => host.evaluate(() => Reflect.get(globalThis, "voiceFixtureCalls") as ReadAloudCall[]);
 		const recorded = async () =>
 			(await fs.readFile(record, "utf8"))
 				.trim()
@@ -98,6 +95,10 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 				.filter(Boolean)
 				.map(line => JSON.parse(line) as RpcCommand);
 		const captures = async () => (await recorded()).filter(command => command.type === "host_dictation_start");
+		const readAloud = async () =>
+			(await recorded())
+				.filter(command => command.type === "synthesize_speech")
+				.map(({ text, language }) => ({ text, language }));
 		const hasAudio = async () => {
 			const commands = await recorded();
 			const start = commands.findLastIndex(command => command.type === "host_dictation_start");
@@ -107,13 +108,30 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 				return pcm.length === 3200 && pcm.some(byte => byte !== 0);
 			});
 		};
-		const mic = page.getByRole("button", { name: vi["voice.mic.start"], exact: true });
+		const mic = page.getByTestId("composer-mic");
+		const settings = page.getByRole("dialog", { name: vi["voice.mic.settings"], exact: true });
+		const enable = settings.getByRole("switch", { name: vi["voice.mic.enable"], exact: true });
 		const dialog = page.getByRole("dialog", { name: vi["voice.dictation.confirmTitle"], exact: true });
 		const language = dialog.getByRole("combobox", { name: vi["voice.dictation.language"] });
 		const recording = page.locator('.omp-dictation[data-phase="recording"]');
 		const composer = page.locator(".omp-composer-box textarea");
 		const dictated = "Vérifie le résultat";
 		const reply = page.getByText("Local fixture reply", { exact: true });
+
+		await expect(mic).toHaveAccessibleName(vi["voice.mic.off"]);
+		await mic.hover();
+		await expect(mic).toHaveAttribute("title", `${vi["voice.mic.off"]} · ${vi["voice.mic.settingsHint"]}`);
+		await mic.click();
+		await expect(dialog).toBeHidden();
+		expect(await captures()).toEqual([]);
+		await mic.click({ button: "right" });
+		await expect(enable).toHaveAttribute("aria-checked", "false");
+		await screenshot(page, "micro-settings");
+		await enable.click();
+		await expect(enable).toHaveAttribute("aria-checked", "true");
+		await settings.press("Escape");
+		await expect(settings).toBeHidden();
+		await expect(mic).toHaveAccessibleName(vi["voice.mic.start"]);
 
 		await mic.click();
 		await expect(language).toHaveValue("vi");
@@ -137,6 +155,7 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 		await composer.press("Enter");
 		await expect(reply).toHaveCount(1);
 		await expect.poll(readAloud).toEqual([{ text: "Local fixture reply", language: "fr" }]);
+		await expect(page.locator("html")).toHaveAttribute("data-fixture-speech-played", "1");
 		const sent = async (message: string) =>
 			(await recorded()).find(command => command.type === "prompt" && command.message === message);
 		expect(await sent(dictated)).toMatchObject({ voiceLanguage: "fr" });
@@ -168,6 +187,13 @@ test("Voice Mode confirms the session language, sends dictated input, and keeps 
 			.toBe("ready");
 		await tabs.last().click();
 		await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+		await expect(mic).toHaveAccessibleName(vi["voice.mic.off"]);
+		await mic.press("Shift+F10");
+		await expect(settings).toBeVisible();
+		await enable.click();
+		await expect(enable).toHaveAttribute("aria-checked", "true");
+		await settings.press("Escape");
+		await expect(settings).toBeHidden();
 		await mic.click();
 		await expect(language).toHaveValue("vi");
 		await dialog.getByRole("button", { name: vi["voice.dictation.cancel"], exact: true }).click();

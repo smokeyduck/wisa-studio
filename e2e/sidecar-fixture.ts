@@ -323,7 +323,7 @@ if (process.argv.includes("stats")) {
 		"security.enabled": false,
 		"task.judgeRouting": false,
 		"compaction.reserveTokens": 8192,
-		...(process.env.OMP_GUI_TEST_VOICE && { "stt.enabled": true, "speech.enabled": true }),
+		...(process.env.OMP_GUI_TEST_VOICE && { "stt.enabled": false, "speech.enabled": true }),
 	};
 	const stats = {
 		sessionId: state.sessionId,
@@ -561,6 +561,18 @@ if (process.argv.includes("stats")) {
 				break;
 			case "set_setting":
 				values[command.path] = command.value;
+				if (command.path === "fixture.compactionWarning" && typeof command.value === "string") {
+					const message: AgentMessage = {
+						role: "compactionSummary",
+						method: "handoff",
+						summary: "Context carried forward",
+						warning: command.value,
+						entryId: crypto.randomUUID(),
+					};
+					messages.push(message);
+					write({ type: "notice", level: "warning", source: "compaction", message: command.value });
+					write({ type: "auto_compaction_end", action: "handoff", result: {}, aborted: false, willRetry: false });
+				}
 				if (command.path === "fixture.missingModel") {
 					state.model = command.value ? null : model;
 					configWarnings = command.value
@@ -837,6 +849,25 @@ if (process.argv.includes("stats")) {
 				write({ type: "live_end" });
 				ok();
 				break;
+			case "synthesize_speech": {
+				// Short PCM16 WAV for the renderer's real playback path, without a model download.
+				const size = 3200;
+				const wav = Buffer.alloc(44 + size);
+				wav.write("RIFF", 0);
+				wav.writeUInt32LE(36 + size, 4);
+				wav.write("WAVEfmt ", 8);
+				wav.writeUInt32LE(16, 16);
+				wav.writeUInt16LE(1, 20);
+				wav.writeUInt16LE(1, 22);
+				wav.writeUInt32LE(16_000, 24);
+				wav.writeUInt32LE(32_000, 28);
+				wav.writeUInt16LE(2, 32);
+				wav.writeUInt16LE(16, 34);
+				wav.write("data", 36);
+				wav.writeUInt32LE(size, 40);
+				ok({ audioBase64: wav.toString("base64"), mimeType: "audio/wav" });
+				break;
+			}
 			case "host_dictation_start":
 				dictationHasAudio = false;
 				write({ type: "host_dictation_state", state: "recording" });

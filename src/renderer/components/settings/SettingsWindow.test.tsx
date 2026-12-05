@@ -183,6 +183,7 @@ describe("GUI settings visibility", () => {
 			"display.subagentLivePreview",
 			"tui.renderSvg",
 			"tui.autoGraph",
+			"speech.mode",
 		].map(path => entry({ path, tab: "terminal-display" }));
 		expect(unsupported.filter(item => isSettingVisibleInGui(item, {}))).toEqual([]);
 		const groups = buildSettingsNavGroups({

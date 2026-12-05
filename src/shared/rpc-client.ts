@@ -371,12 +371,6 @@ export function createSessionRpcClient(transport: RpcTransport): SessionRpcClien
 		setHostTools: (tools: unknown[]) => rpcCommand({ type: "set_host_tools", tools: tools as never }),
 		setHostUriSchemes: (schemes: unknown[]) =>
 			rpcCommand({ type: "set_host_uri_schemes", schemes: schemes as never }),
-		// Voice (speech in/out) — AgentVoice region; keep at the end of the rpc object.
-		// Generous timeouts: the first call on a fresh sidecar loads the STT/TTS
-		// model into the worker, far beyond the default 8s RPC timeout.
-		synthesizeSpeech: (text: string) => rpcCommand({ type: "synthesize_speech", text }, 60_000),
-		// The first call loads (and may download) the STT model into the worker.
-		transcribeSpeech: (audioBase64: string, mimeType = "audio/wav") =>
-			rpcCommand({ type: "transcribe_audio", audioBase64, mimeType }, 660_000),
+		synthesizeSpeech: (text, language) => rpcCommand({ type: "synthesize_speech", text, language }, 120_000),
 	};
 }
