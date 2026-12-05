@@ -179,7 +179,28 @@ function runProofs(tests, root, target) {
 	const env = { ...process.env, WISA_CORE_ROOT: root, WISA_RELEASE_CORE_SHA: target };
 	delete env.GH_TOKEN;
 	delete env.GITHUB_TOKEN;
-	const result = spawnSync("bun", ["x", "vitest", "run", ...tests], { cwd: guiRoot, env, stdio: "inherit" });
+	const platform = "src/main/core-platform-release.test.ts";
+	if (process.platform === "linux" && tests.includes(platform)) {
+		// Mount a private /proc for the mapped-addon proof before Bun or Vitest start.
+		// Run all test code at the caller's UID/GID, never as root.
+		const uid = process.getuid();
+		const gid = process.getgid();
+		if (uid === 0 || gid === 0) throw new Error("Run Core compatibility proofs as a non-root user");
+		const result = spawnSync("/usr/bin/sudo", [
+			"-n", "/usr/bin/unshare", "--pid", "--fork", "--mount-proc", "--kill-child", "--",
+			"/usr/bin/setpriv", "--reuid", String(uid), "--regid", String(gid), "--init-groups", "--no-new-privs", "--",
+			"/usr/bin/env", "-i", `PATH=${env.PATH}`, `HOME=${env.HOME}`, `WISA_CORE_ROOT=${root}`, `WISA_RELEASE_CORE_SHA=${target}`,
+			"/usr/bin/timeout", "--signal=KILL", "120s", "bun", "x", "vitest", "run", platform,
+		], { cwd: guiRoot, env, stdio: "inherit" });
+		assertProofResult(result);
+		tests = tests.filter(file => file !== platform);
+	}
+	if (tests.length) {
+		assertProofResult(spawnSync("bun", ["x", "vitest", "run", ...tests], { cwd: guiRoot, env, stdio: "inherit" }));
+	}
+}
+
+function assertProofResult(result) {
 	if (result.error) throw result.error;
 	if (result.status !== 0) throw new Error(`Core compatibility tests failed (${result.signal ?? result.status})`);
 }

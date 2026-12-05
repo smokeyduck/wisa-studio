@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
-import { homedir, tmpdir, userInfo } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import corePin from "../../sidecar-source.json";
@@ -31,7 +31,7 @@ export async function runCoreRegression(
 	file: string,
 	title: RegExp,
 	minimumPassed = 1,
-	{ tracksWorkspaceFiles = false, isolatesLinuxProcessTable = false } = {},
+	{ tracksWorkspaceFiles = false, timeoutMs = timeout } = {},
 ): Promise<void> {
 	if (!coreReleaseRoot) throw new Error("WISA_CORE_ROOT is required for Core regressions");
 	if (title.flags) throw new Error("Bun test-name patterns do not accept RegExp flags");
@@ -43,43 +43,10 @@ export async function runCoreRegression(
 	const home = await mkdtemp(join(homeRoot, ".wisa-core-regression-"));
 	try {
 		const env = { ...systemEnv(), HOME: home, USERPROFILE: home, NO_COLOR: "1" };
-		let command = "bun";
-		let args = ["--no-env-file", "test", `./${file}`, "-t", title.source];
-		if (isolatesLinuxProcessTable && process.platform === "linux") {
-			// Unrelated same-user processes can deny /proc/PID/maps, making the loader keep the cache.
-			// Mount a private process table, then drop privileges before starting the test.
-			const { uid, gid } = userInfo();
-			command = "/usr/bin/sudo";
-			args = [
-				"-n",
-				"/usr/bin/unshare",
-				"--pid",
-				"--fork",
-				"--mount-proc",
-				"--kill-child",
-				"--",
-				"/usr/bin/setpriv",
-				"--reuid",
-				String(uid),
-				"--regid",
-				String(gid),
-				"--init-groups",
-				"--no-new-privs",
-				"--",
-				"/usr/bin/env",
-				"-i",
-				...Object.entries(env).map(([key, value]) => `${key}=${value}`),
-				"/usr/bin/timeout",
-				"--signal=KILL",
-				"12s",
-				command,
-				...args,
-			];
-		}
-		const { stdout, stderr } = await exec(command, args, {
+		const { stdout, stderr } = await exec("bun", ["--no-env-file", "test", `./${file}`, "-t", title.source], {
 			cwd: coreReleaseRoot,
 			env,
-			timeout,
+			timeout: timeoutMs,
 			killSignal: "SIGKILL",
 		});
 		const output = `${stdout}\n${stderr}`;

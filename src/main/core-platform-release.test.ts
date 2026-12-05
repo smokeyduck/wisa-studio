@@ -247,8 +247,6 @@ console.log(JSON.stringify({ spaces: spaces.details.files, braces: braces.detail
 			runCoreRegression(
 				`${natives}/windows-staging.test.ts`,
 				/keeps an older addon until the process mapping it exits$/,
-				1,
-				{ isolatesLinuxProcessTable: true },
 			),
 		timeout,
 	);

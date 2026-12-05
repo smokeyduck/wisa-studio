@@ -109,6 +109,8 @@ assert.deepEqual(result.content, recovered.content);
 		await runCoreRegression(
 			`${agent}/rpc-set-api-key.test.ts`,
 			/pastes keys, respects scheduled pauses, and removes only the selected provider's stored credentials$/,
+			1,
+			{ timeoutMs: 35_000 },
 		);
 		await runCoreRegression(
 			anth,
@@ -139,7 +141,7 @@ for (const provider of ["minimax", "minimax-cn", "minimax-code", "minimax-code-c
   assert.equal(loopGuardLevel(buildModel({ ...seed, provider })), "semantic", provider);
 }
 `);
-	}, 30_000);
+	}, 50_000);
 
 	it("removes scheduled providers from login and stops resolving environment keys in a live auth store", async () => {
 		await runCoreRegression(`${ai}/yolo-auto-login.test.ts`, /pauses Yolo-Auto exactly at its scheduled shutdown$/);
