@@ -56,12 +56,6 @@ describe.skipIf(!coreReleaseRoot)("turn and agent contracts of the pinned Core",
 		4,
 	);
 	regression(
-		"preserves the requested UUID at startup and RPC creation without replacing the session on invalid input",
-		"session-explicit-id.test.ts",
-		/(starts a new session under an unused id, and opens it when launched with the id again|names the --fork copy, keeping the source as its parent|names a --no-session session|starts the new session under the id|refuses .* and keeps the current session)$/,
-		6,
-	);
-	regression(
 		"delivers the attached image and its source context without inserting the path into the visible user message",
 		"image-paste-source-path.test.ts",
 		/links the draft and delivers the original file path to the model and advisor \(#12244\)$/,

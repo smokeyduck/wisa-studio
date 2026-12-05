@@ -71,7 +71,15 @@ export async function runCoreRegression(
 	const homeRoot = tracksWorkspaceFiles ? await realpath(homedir()) : tmpdir();
 	const home = await mkdtemp(join(homeRoot, ".wisa-core-regression-"));
 	const daemonDir = join(home, "d");
-	const env = { ...systemEnv(), HOME: home, USERPROFILE: home, NO_COLOR: "1", OMP_DAEMON_DIR: daemonDir };
+	const env = {
+		...systemEnv(),
+		HOME: home,
+		USERPROFILE: home,
+		NO_COLOR: "1",
+		OMP_DAEMON_DIR: daemonDir,
+		// Core otherwise shares test leases across Bun processes, including fixed UUID fixtures.
+		PI_TEST_SESSION_OWNERS_DIR: join(home, "owners"),
+	};
 	try {
 		const { stdout, stderr } = await exec("bun", ["--no-env-file", "test", `./${file}`, "-t", title.source], {
 			cwd: coreReleaseRoot,
