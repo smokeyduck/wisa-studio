@@ -28,6 +28,23 @@ describe("benchmark runner contract", () => {
 			models: [],
 			failures: 0,
 		});
+		const metric = { mean: 1, min: 1, p50: 1, p95: 1, max: 1 };
+		const stats = {
+			ttftMs: metric,
+			durationMs: metric,
+			tokensPerSecond: metric,
+			generationTps: metric,
+			prefillTps: metric,
+			inputTokens: 1,
+			outputTokens: 1,
+			cost: 0,
+		};
+		const model = { selector: "test/model", model: "test/model", stats: null, results: [{ ok: true }] };
+		const report = { runs: 1, failures: 0, models: [model, { ...model, byChallenge: { prefill: stats } }] };
+		expect(parseBenchmarkSummary(JSON.stringify(report)).models.map(entry => entry.byChallenge)).toEqual([
+			{},
+			{ prefill: stats },
+		]);
 	});
 	it("rejects malformed nested reports before the results table can crash", () => {
 		expect(() =>

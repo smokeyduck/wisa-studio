@@ -35,6 +35,7 @@ Core source: `smokeyduck/oh-my-pi@0096868b5f47d394f9a555c5183e9836d0e3b90c` (ups
 - Use `/tmp` and Git for Windows directory aliases with Bash `cd` on Windows.
 - See related scan coordinators and reviewers in Agent Hub without offering controls that cannot manage them. Their usage counts toward the session’s subagent spend.
 - Show a retry failure if the model returns no usable reply and there is no message to show in the conversation.
+- Update the libraries that sanitize document previews and validate local-model and browser responses.
 
 ## [1.1.17] - 2026-12-03
 
