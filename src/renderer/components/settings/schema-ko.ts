@@ -2979,6 +2979,11 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"승인 요청에 응답하는 키입니다. 엄격 모드에서는 Enter가 아무 동작도 하지 않고 화살표 키는 편집기에 남습니다. 습관적으로 Enter를 눌러도 호출을 승인·거절하거나 미완성 초안을 보내지 않습니다. 클릭 또는 Ctrl+Enter로 승인하고 Esc로 거절합니다.",
 	},
+	"launch.ownerNotifications": {
+		label: "서비스 소유 세션에 알림 보내기",
+		description:
+			"이 세션이 시작하거나 인수한 서비스에 관한 알림을 받습니다. 꺼도 proc://에서 상태와 로그를 볼 수 있으며, 명시적으로 notify 패턴을 지정해 시작한 서비스는 계속 알림을 보냅니다.",
+	},
 	"lsp.projectConfig": {
 		label: "프로젝트 LSP 설정",
 		description:
@@ -3002,5 +3007,10 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 			"하위 에이전트가 서로 또는 주 에이전트에게 메시지를 보낼 수 있도록 합니다. 끄면 다른 에이전트 목록이 제공되지 않으며 최종 결과를 통해서만 보고할 수 있습니다.",
 	},
 	"task.maxEffortByModel": { label: "모델별 하위 에이전트 추론 강도 상한" },
+	"mcp.allowedServers": {
+		label: "허용된 MCP 서버",
+		description:
+			"구성된 MCP 서버 중 이름이 목록에 있는 서버만 불러옵니다. 목록을 비우면 이름으로 필터링하지 않습니다.",
+	},
 	"mcp.acpServers": { label: "ACP용 로컬 구성 MCP 서버" },
 };

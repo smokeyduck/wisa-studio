@@ -243,6 +243,13 @@ function InputDialog({
 						placeholder={request.placeholder}
 						value={request.secret ? undefined : value}
 						{...(request.secret
+							? {
+									ref: secretField,
+									type: "password",
+									autoComplete: "off",
+									autoCapitalize: "none",
+									spellCheck: false,
+								}
 							: undefined)}
 					/>
 				</div>

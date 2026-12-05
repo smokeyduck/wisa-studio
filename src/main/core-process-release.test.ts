@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
@@ -57,6 +58,29 @@ async function runFixture(script: string): Promise<string> {
 			throw new Error(typeof stderr === "string" && stderr ? stderr : String(error), { cause: error });
 		}
 	});
+}
+
+async function runTrackingRegression(file: string, title: RegExp, count: number, binary?: string): Promise<void> {
+	// Core never journals writes below system temp, even in a Git repository.
+	const home = await mkdtemp(join(await realpath(homedir()), ".wisa-tracking-"));
+	try {
+		await isolated(async (_dir, fixtureEnv) => {
+			const { stdout, stderr } = await exec(
+				"bun",
+				["--no-env-file", "test", `./${tests}/${file}`, "-t", title.source],
+				{
+					cwd: core,
+					env: { ...fixtureEnv, HOME: home, USERPROFILE: home, PI_TEST_OVNFS: binary },
+					timeout: binary ? 40_000 : 15_000,
+					killSignal: "SIGKILL",
+				},
+			);
+			const output = `${stdout}\n${stderr}`;
+			expect(output, output).toMatch(new RegExp(`^\\s*${count} pass\\s*$`, "m"));
+		});
+	} finally {
+		await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+	}
 }
 
 // Dispatch the real daemon on its normal selector. Only the model process and
@@ -136,6 +160,11 @@ describe.skipIf(!coreReleaseRoot)("pinned Core process lifecycles (isolated, off
 		expect(stdout.trim()).toBe(process.env.WISA_RELEASE_CORE_SHA ?? corePin.commit);
 	}, timeout);
 
+	it(
+		"drops a live embedding lease on timeout and reaps the orphaned init before a retry uses a fresh PID",
+		async () => {
+			await runFixture(
+				daemonFixture(`
 const model = "fast-bge-base-en-v1.5";
 const cache = join(dir, "embed-cache");
 const { MnemopiEmbedClient, mnemopiEmbedUnitKey } = await import(${source(`${coding}/src/mnemopi/embed-client.ts`)});
@@ -172,7 +201,17 @@ try {
 	await cleanup();
 	await daemon.exited;
 }
+`),
+			);
+		},
+		timeout,
+	);
 
+	it.skipIf(process.platform === "win32")(
+		"reconnects three attached clients without a competing daemon during re-exec or extra launches after exit",
+		async () => {
+			await runFixture(
+				daemonFixture(`
 const { IpcConnection } = await import(${source("packages/natives/native/index.js")});
 if (selector === "client") {
 	const client = await daemonClient();
@@ -271,7 +310,21 @@ if (selector === "client") {
 		await cleanup();
 	}
 }
+`),
+			);
+		},
+		timeout,
+	);
 
+	it(
+		"exits rpc-ui with code 1 and removes its real spool when the stdout client stops reading",
+		async () => {
+			await isolated(async (dir, fixtureEnv) => {
+				const preload = join(dir, "short-rpc-deadline.ts");
+				const failure = "RPC output delivery made no progress for 30000ms";
+				await writeFile(
+					preload,
+					`import { registerLogSink } from ${source("packages/utils/src/logger.ts")};
 registerLogSink(({ level, message, context }) => {
   if (level === "error" && message === "RPC output delivery failed") process.stderr.write(String(context?.error) + "\\n");
 });
@@ -281,15 +334,130 @@ globalThis.setTimeout = (fn, ms, ...args) => {
   const closeTimer = ms === 30_000 && new Error().stack?.includes("rpc-output.ts");
   return timer(fn, closeTimer ? 200 : ms, ...args);
 };`,
+				);
+				const child = spawn(
+					"bun",
+					[
+						"--no-env-file",
+						"--preload",
+						preload,
+						join(core, coding, "src/cli.ts"),
+						"--mode",
+						"rpc-ui",
+						"--offline",
+						"--no-session",
+						"--no-extensions",
+						"--no-skills",
+					],
+					{ cwd: dir, env: fixtureEnv, stdio: ["pipe", "pipe", "pipe"] },
+				);
+				const exit = once(child, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
+				const closed = once(child, "close");
+				const reader = createInterface({ input: child.stdout });
+				let stderr = "";
+				child.stderr.on("data", chunk => {
+					stderr += chunk.toString();
+				});
+				let healthy = false;
+				reader.on("line", line => {
+					const frame: unknown = JSON.parse(line);
+					if (!frame || typeof frame !== "object" || !("type" in frame)) return;
+					if (frame.type === "ready") child.stdin.write('{"type":"get_state","id":"healthy"}\n');
+					if ("id" in frame && frame.id === "healthy" && "success" in frame && frame.success === true) {
+						healthy = true;
+						reader.close();
+						child.stdout.pause();
+					}
+				});
+				const spools = async () => (await readdir(dir)).filter(name => name.startsWith("omp-rpc-output-"));
+				try {
+					await expect.poll(() => healthy, { timeout: 7000 }).toBe(true);
+					// Less than 2 MiB: enough for pipe backpressure, nowhere near the production disk cap.
+					const id = "x".repeat(192 * 1024);
+					for (let i = 0; i < 8; i++)
+						child.stdin.write(`${JSON.stringify({ type: "get_state", id: `${i}${id}` })}\n`);
+					await expect.poll(async () => (await spools()).length, { timeout: 5000 }).toBeGreaterThan(0);
+					child.stdin.end();
+					await expect.poll(() => child.exitCode, { timeout: 5000 }).toBe(1);
+					expect(await exit).toEqual([1, null]);
+					await expect.poll(() => stderr).toContain(failure);
+					expect(await spools()).toEqual([]);
+				} catch (error) {
+					throw new Error(`${String(error)}\nrpc-ui stderr:\n${stderr}`, { cause: error });
+				} finally {
 					reader.close();
+					child.kill("SIGKILL");
+					child.stdin.destroy();
+					child.stdout.destroy();
+					await closed;
 				}
 			});
+		},
+		timeout,
+	);
 
+	it(
+		"checks native tracking capability and enforces external Bash write capture on Linux",
+		async () => {
+			const stdout = await runFixture(`
 import { hasSeccompTracking } from ${source("packages/natives/native/index.js")};
 console.log(hasSeccompTracking());
 `);
+			expect(stdout.trim(), "the release's Linux host needs native seccomp user-notification support").toBe(
+				String(process.platform === "linux"),
+			);
+			if (process.platform !== "win32") {
+				const title =
+					process.platform === "linux"
+						? /attributes what a command's builtins and redirections wrote|uses the destination worktree's ignore rules|skips files Git leaves exactly as HEAD records them/
+						: /attributes what a command's builtins and redirections wrote|uses the destination worktree's ignore rules/;
+				await runTrackingRegression("commit-selective-shell.test.ts", title, process.platform === "linux" ? 3 : 2);
+			}
+		},
+		timeout,
+	);
 
+	it(
+		"journals eligible Eval text without including private, temporary or oversized files",
+		() =>
+			runTrackingRegression(
+				"eval/file-changes.test.ts",
+				/journals eligible repo text and skips loose datasets, credentials, artifacts and oversized rewrites$/,
+				1,
+			),
+		timeout,
+	);
 
+	it(
+		"keeps the optional fastembed CPU install policy and opts into CUDA only on request",
+		async () => {
+			await runCoreRegression(
+				"packages/mnemopi/test/fastembed-runtime.test.ts",
+				/installs an exact FastEmbed version with transitive ORT and arm64 tokenizer bindings|skips the CUDA download unless the user asks for it/,
+				2,
+			);
+		},
+		timeout,
+	);
+
+	it.skipIf(process.platform === "win32")(
+		"warns on a failed on-demand install and retries a partial runtime with no CUDA download",
+		async () => {
+			await isolated(async (dir, fixtureEnv) => {
+				const mnemopi = join(core, "packages/mnemopi");
+				const runtimeSource = "src/core/fastembed-runtime.ts";
+				// Relocate the unchanged module so its optional peer cannot resolve from the Core dev workspace.
+				await mkdir(join(dir, "src/core"), { recursive: true });
+				await mkdir(join(dir, "node_modules/@oh-my-pi"), { recursive: true });
+				await Promise.all([
+					copyFile(join(mnemopi, runtimeSource), join(dir, runtimeSource)),
+					copyFile(join(mnemopi, "package.json"), join(dir, "package.json")),
+					symlink(join(core, "packages/utils"), join(dir, "node_modules/@oh-my-pi/pi-utils"), "dir"),
+				]);
+				const entry = join(dir, "install.ts");
+				await writeFile(
+					entry,
+					`import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { getFastembedRuntimeDir, logger } from "@oh-my-pi/pi-utils";
@@ -341,6 +509,27 @@ try {
 	assert.deepEqual(calls, ["12", "skip"]);
 } finally { off(); Bun.spawn = spawn; }
 `,
+				);
+				try {
+					await exec("bun", ["--no-env-file", entry], { cwd: dir, env: fixtureEnv, timeout: 15_000 });
+				} catch (error) {
+					const stderr = error && typeof error === "object" && "stderr" in error ? error.stderr : undefined;
+					throw new Error(typeof stderr === "string" && stderr ? stderr : String(error), { cause: error });
+				}
+			});
+		},
+		timeout,
+	);
 
+	it("journals changes from a real ovnfs mount", async context => {
+		const binary = process.env.PI_TEST_OVNFS;
+		if (!binary) {
+			if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
+				throw new Error("The Linux release runner must provide a verified PI_TEST_OVNFS binary");
+			}
+			return context.skip("Set PI_TEST_OVNFS to an absolute path and enable local mounts to run this proof");
+		}
 		if (!isAbsolute(binary)) throw new Error("PI_TEST_OVNFS must be absolute");
+		await runTrackingRegression("eval/ovnfs-touch.integration.test.ts", /journals sh\(\) apply/, 1, binary);
+	}, 45_000);
 });

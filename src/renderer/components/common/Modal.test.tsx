@@ -149,7 +149,12 @@ describe("Modal", () => {
 			id: "approval",
 			method: "select" as const,
 			title: "Allow tool: read\ncat secret.txt",
-			options: ["Allow reads in /tmp/work for this session", "Always allow reads in /tmp/work", "Approve", "Deny"],
+			options: [
+				"Allow reads in /tmp/work for this session",
+				"Always allow reads in /tmp/work",
+				"Approve Once",
+				"Deny",
+			],
 		};
 		expect(isApprovalRequest(request)).toBe(true);
 		const respond = vi.fn();

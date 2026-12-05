@@ -574,6 +574,8 @@ export const zh: Record<string, string> = {
 	"input.bashFailed": "Shell 命令失败",
 	"input.evalFailed": "Python 执行失败",
 	"input.sendFailed": "消息未发送",
+	"input.secretsUsage":
+		"请单独发送 /secrets、/secrets list、/secrets add 或 /secrets rm。只在隐藏的输入框中输入密钥值。",
 	"input.secretsUnavailable": "此会话暂不支持密钥管理。请等待代理连接后重试。",
 	"input.attachmentAlt": "附件 {index}",
 	"input.removeAttachment": "移除",

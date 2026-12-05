@@ -568,6 +568,8 @@ export const ru: Record<string, string> = {
 	"input.paste.cancel": "Отменить",
 	"input.paste.saveFile": "Сохранить как файл",
 	"input.paste.saveFailed": "Не удалось сохранить вставленный текст в файл",
+	"input.paste.protectFailed":
+		"Текст не вставлен: Wisa не смогла защитить содержимое буфера обмена. Повторите попытку.",
 	"input.paste.moreLines": "… (ещё строк: {count})",
 	"input.clear.done": "Контекст очищен - удалено сообщений: {count}",
 	"input.history.title": "История",
@@ -2808,6 +2810,8 @@ export const ru: Record<string, string> = {
 	"approval.tier.exec": "выполнение",
 	"approval.noArgs": "Нет аргументов для предпросмотра.",
 	"approval.waiting": "Работа агента продолжится после твоего решения.",
+	"approval.strictKeysHint":
+		"Enter не выбирает ответ. Нажми Ctrl+Enter, чтобы разрешить один раз, или Esc, чтобы отказать.",
 	"settings.approvalKeys.description":
 		"По умолчанию Enter нажимает кнопку в фокусе. Кнопка подтверждения не получает фокус автоматически. В строгом режиме Enter игнорируется. В обоих режимах можно выбрать вариант мышью, нажать Ctrl+Enter для разового разрешения или Esc для отказа.",
 	"approval.deny": "Запретить",

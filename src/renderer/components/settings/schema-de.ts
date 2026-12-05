@@ -3092,6 +3092,11 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Tasten zum Beantworten einer Genehmigungsanfrage. Im strengen Modus wird Enter ignoriert und die Pfeiltasten bleiben beim Editor. Ein versehentliches Enter genehmigt oder verweigert also keinen Aufruf und sendet keinen unfertigen Entwurf. Per Klick oder Strg+Enter genehmigen, mit Esc verweigern.",
 	},
+	"launch.ownerNotifications": {
+		label: "Benachrichtigungen an die für den Dienst zuständige Sitzung",
+		description:
+			"Diese Sitzung über Dienste informieren, die sie startet oder übernimmt. Ist die Option aus, bleiben Status und Protokolle in proc:// verfügbar; Dienste mit einem ausdrücklich angegebenen notify-Muster senden weiterhin Benachrichtigungen.",
+	},
 	"lsp.projectConfig": {
 		label: "LSP-Konfiguration aus dem Projekt",
 		description:
@@ -3115,5 +3120,10 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 			"Erlaubt Subagenten, einander und dem Hauptagenten Nachrichten zu senden. Ist die Option deaktiviert, erhalten Subagenten keine Liste anderer Agenten und können nur über ihr Endergebnis berichten.",
 	},
 	"task.maxEffortByModel": { label: "Maximale Denktiefe für Subagenten je Modell" },
+	"mcp.allowedServers": {
+		label: "Zugelassene MCP-Server",
+		description:
+			"Nur konfigurierte MCP-Server laden, deren Namen in der Liste stehen. Eine leere Liste filtert nicht nach Namen.",
+	},
 	"mcp.acpServers": { label: "Lokal konfigurierte MCP-Server für ACP" },
 };

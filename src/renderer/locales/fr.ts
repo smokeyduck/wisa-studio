@@ -580,6 +580,8 @@ export const fr: Record<string, string> = {
 	"input.paste.cancel": "Annuler",
 	"input.paste.saveFile": "Enregistrer dans un fichier",
 	"input.paste.saveFailed": "Impossible d’enregistrer le contenu collé dans un fichier",
+	"input.paste.protectFailed":
+		"Le texte n’a pas été collé. Wisa n’a pas pu protéger le contenu du presse-papiers. Réessayez.",
 	"input.paste.moreLines": "… ({count} lignes supplémentaires)",
 	"input.clear.done": "Contexte effacé - {count} messages supprimés",
 	"input.history.title": "Historique",
@@ -2407,6 +2409,12 @@ export const fr: Record<string, string> = {
 	"providerCfg.form.idSlug":
 		"Commencez par une lettre ou un chiffre ; utilisez uniquement des lettres minuscules, des chiffres, des tirets et des traits de soulignement",
 	"providerCfg.form.idExists": "Un fournisseur portant cet identifiant existe déjà",
+	"providerCfg.form.endpointType": "Moteur du serveur ou passerelle",
+	"providerCfg.form.endpointTypeAuto": "Automatique",
+	"providerCfg.form.endpointTypeHint":
+		"En mode automatique, Core déduit ou détecte le serveur. Un type explicite applique ses règles de modèles ; le protocole API reste réglable séparément.",
+	"providerCfg.form.endpointTypeConflict":
+		"La méthode de découverte choisie nécessite {type}. Choisissez {type} ou Automatique.",
 	"providerCfg.form.api": "Protocole (API)",
 	"providerCfg.form.apiAuto": "Par défaut ({api})",
 	"providerCfg.form.apiAutoHint":
@@ -2879,6 +2887,8 @@ export const fr: Record<string, string> = {
 	"approval.tier.exec": "exécution",
 	"approval.noArgs": "Aucun argument à prévisualiser.",
 	"approval.waiting": "L’agent attend votre décision.",
+	"approval.strictKeysHint":
+		"Entrée ne répond pas. Appuyez sur Ctrl+Entrée pour approuver une fois ou sur Échap pour refuser.",
 	"settings.approvalKeys.description":
 		"Par défaut, Entrée active le bouton sélectionné, mais l’approbation ne reçoit jamais le focus automatiquement. Le mode strict ignore Entrée. Dans les deux modes, cliquez sur un choix, appuyez sur Ctrl+Entrée pour approuver une fois ou sur Échap pour refuser.",
 	"approval.deny": "Refuser",

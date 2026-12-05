@@ -72,6 +72,11 @@ export function BtwAnswer({ turn, recordId, activity, inject, injectDraft, onBra
 				variant="secondary"
 			>
 				{t(
+					inject === "sending"
+						? "btw.injectSending"
+						: injectDraft === null
+							? "btw.injectSendQuestion"
+							: "btw.injectSend",
 				)}
 			</Button>
 		)

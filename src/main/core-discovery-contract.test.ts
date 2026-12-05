@@ -37,6 +37,11 @@ function chat(response: ServerResponse, request: Request, thinks = false): void 
 		{ choices: [{ index: 0, delta: { role: "assistant", content: answer } }] },
 		{
 			choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+			usage: {
+				prompt_tokens: 12,
+				completion_tokens: 6,
+				completion_tokens_details: { reasoning_tokens: thinks ? 3 : 0 },
+			},
 		},
 	];
 	response.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -96,9 +101,19 @@ async function profile() {
 	const tmp = path.join(home, "tmp");
 	const preload = path.join(home, "loopback.mjs");
 	await Promise.all([agent, cwd, tmp].map(dir => fs.mkdir(dir, { recursive: true })));
+	await fs.writeFile(
+		preload,
+		`
 const fetchImpl = globalThis.fetch;
 globalThis.fetch = (input, init) => {
 	const url = new URL(input instanceof Request ? input.url : input);
+	const ollamaOrigin = process.env.WISA_FIXTURE_OLLAMA_ORIGIN;
+	if (ollamaOrigin && url.origin === "http://127.0.0.1:11434") {
+		return Bun.file(process.env.WISA_FIXTURE_OLLAMA_READY).exists().then(ready => {
+			if (!ready) throw Object.assign(new TypeError("Connection refused"), { code: "ECONNREFUSED" });
+			return fetchImpl(new URL(url.pathname + url.search, ollamaOrigin), { ...init, redirect: "error" });
+		});
+	}
 	if (url.hostname !== "127.0.0.1" || !process.env.WISA_FIXTURE_ORIGINS.split(",").includes(url.origin)) {
 		return Promise.reject(new TypeError("Network is not part of this fixture: " + url.origin));
 	}
@@ -106,11 +121,31 @@ globalThis.fetch = (input, init) => {
 };
 const now = Date.now;
 Date.now = () => now() + Number(process.env.WISA_FIXTURE_CLOCK_OFFSET);
+`,
+	);
 	return {
 		writeProviders: (providers: Body) => fs.writeFile(path.join(agent, "models.yml"), stringify({ providers })),
+		startOllama: () => fs.writeFile(path.join(home, "ollama-ready"), ""),
+		async launch(origins: string[], offset = 0, ollamaOrigin?: string) {
 			const inherited = Object.fromEntries(
+				["PATH", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "LD_LIBRARY_PATH"].map(key => [
+					key,
+					process.env[key],
+				]),
 			);
 			const args = [
+				"--preload",
+				preload,
+				coreCli,
+				"--mode",
+				"rpc-ui",
+				"--no-tools",
+				"--no-auto-resume",
+				"--no-judge",
+				"--no-spotlight",
+				"--no-prewalk",
+				"--no-session",
+				"--no-title",
 			];
 			const child = spawn("bun", args, {
 				cwd,
@@ -136,6 +171,8 @@ Date.now = () => now() + Number(process.env.WISA_FIXTURE_CLOCK_OFFSET);
 					WISA_STUDIO_DEFAULTS: "1",
 					WISA_FIXTURE_ORIGINS: origins.join(","),
 					WISA_FIXTURE_CLOCK_OFFSET: String(offset),
+					WISA_FIXTURE_OLLAMA_ORIGIN: ollamaOrigin,
+					WISA_FIXTURE_OLLAMA_READY: path.join(home, "ollama-ready"),
 				},
 			});
 			const reader = createInterface({ input: child.stdout });
@@ -263,6 +300,9 @@ function expectReply(content: unknown, thinks: boolean): void {
 		expect(content).not.toEqual(thought);
 		return;
 	}
+	expect(content).toEqual(
+		expect.arrayContaining([expect.objectContaining({ type: "thinking", thinking: reasoning })]),
+	);
 }
 
 describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core gateway discovery via rpc-ui", () => {
@@ -273,6 +313,30 @@ describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core ga
 			process.env.WISA_RELEASE_CORE_SHA ?? corePin.commit,
 		);
 	});
+
+	it("rediscovers a newly started optional local model on a forced catalog read", async () => {
+		const id = "just-started:latest";
+		await using server = await gateway((request, response) => {
+			if (request.path === "/api/tags") return json(response, { models: [{ name: id }] });
+			json(response, {}, 404);
+		});
+		await using fixture = await profile();
+		await using rpc = await fixture.launch([server.origin], 0, server.origin);
+		const read = () => rpc.command({ type: "get_available_models" });
+		const unavailable = expect.objectContaining({ provider: "ollama", optional: true, status: "unavailable" });
+		await expect.poll(read).toMatchObject({
+			refreshPending: false,
+			discoveryStates: expect.arrayContaining([unavailable]),
+		});
+		await fixture.startOllama();
+		expect(await read()).toMatchObject({ discoveryStates: expect.arrayContaining([unavailable]) });
+		expect(server.requests).toEqual([]);
+		expect(await rpc.command({ type: "get_available_models", forceRefresh: true })).toMatchObject({
+			models: expect.arrayContaining([expect.objectContaining({ provider: "ollama", id })]),
+		});
+		expect(server.requests.filter(request => request.path === "/api/tags")).toHaveLength(1);
+	}, 15_000);
+
 	it("keeps the gateway's effort dial for a catalog ID from an unrelated host across all discovery protocols", async () => {
 		const types = ["openai-models-list", "proxy", "litellm"] as const;
 		await using server = await gateway((request, response) => {
@@ -284,6 +348,14 @@ describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core ga
 			json(response, {}, 404);
 		});
 		await using fixture = await profile();
+		await fixture.writeProviders(
+			Object.fromEntries(
+				types.map(type => [
+					`gateway-${type}-test`,
+					provider(`${server.origin}/${type}/v1`, { discovery: { type }, compat: { thinkingFormat: "openai" } }),
+				]),
+			),
+		);
 		await using rpc = await fixture.launch([server.origin]);
 		for (const type of types) {
 			const name = `gateway-${type}-test`;
@@ -361,12 +433,46 @@ describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core ga
 	it("fingerprints endpoints with authenticated GETs, respects overrides, and expires positive and negative cache entries independently", async () => {
 		await using positive = await gateway((request, response) => {
 			if (request.method === "POST") return chat(response, request);
+			const data = [
+				{ id: deepseek, object: "model", created: 1, owned_by: "vllm", root: deepseek, max_model_len: 131072 },
+			];
 			json(response, { object: "list", data });
 		});
+		await using unknown = await gateway((_request, response) => json(response, { detail: "Not Found" }, 404));
 		await using fixture = await profile();
+		const write = (positiveSuffix = "") =>
+			fixture.writeProviders({
+				"gpu-box": provider(`${positive.origin}${positiveSuffix}/v1`, {
+					apiKey: "alpha-credential",
+					headers: { "x-discovery-fixture": "alpha-header" },
+					models: [{ id: deepseek }],
+				}),
+				"relay-box": provider(`${unknown.origin}/v1`, {
+					apiKey: "beta-credential",
+					headers: { "x-discovery-fixture": "beta-header" },
+					models: [{ id: deepseek }],
+				}),
+				"explicit-box": provider(`${unknown.origin}/typed/v1`, {
+					api: undefined,
+					type: "sglang",
+					apiKey: "unused-credential",
+					models: [{ id: deepseek }],
+				}),
+			});
 		const refresh = async (offset: number, turn = false) => {
 			await using rpc = await fixture.launch([positive.origin, unknown.origin], offset);
+			expect(await rpc.command({ type: "get_available_models", forceRefresh: true })).toMatchObject({
+				refreshPending: false,
+			});
+			expect(await rpc.select("gpu-box", deepseek)).toMatchObject({
+				api: "openai-completions",
+				providerType: "vllm",
+			});
 			expect(await rpc.select("relay-box", deepseek)).not.toHaveProperty("providerType");
+			expect(await rpc.select("explicit-box", deepseek)).toMatchObject({
+				api: "openai-completions",
+				providerType: "sglang",
+			});
 			if (turn) {
 				await rpc.select("gpu-box", deepseek);
 				expectReply(await rpc.turn("off"), false);
@@ -401,6 +507,9 @@ describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core ga
 		expect(unknown.requests).toEqual([]);
 		await refresh(day + hour);
 		expect(positive.requests).toEqual([]);
+		expect(unknown.requests.map(request => request.path).sort()).toEqual(
+			initialNegative.map(request => request.path).sort(),
+		);
 		await refresh(7 * day - hour);
 		expect(positive.requests).toEqual([]);
 		await refresh(7 * day + hour);
@@ -412,10 +521,41 @@ describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core ga
 
 	it("learns both thinking directions for an untyped hosted model and uses cached controls on the wire", async () => {
 		const otherModel = "deepseek-ai/DeepSeek-V4-Pro";
+		const serveThinking = (disableMode: string) =>
+			gateway((request, response) => {
+				if (!request.path.endsWith("/chat/completions")) return json(response, { detail: "Not Found" }, 404);
+				const body = request.body;
+				const effort = body.reasoning_effort ?? (body.chat_template_kwargs as Body | undefined)?.reasoning_effort;
+				if (effort === "medium" || effort === "max") {
+					return json(
+						response,
+						{
+							error: {
+								type: "invalid_request_error",
+								message: "reasoning effort not supported; allowed levels: low, high",
+							},
+						},
+						400,
+					);
+				}
+				chat(response, request, offEncoding(body) !== disableMode);
+			});
 		await using hosted = await serveThinking("template");
 		await using another = await serveThinking("none");
 		const origins = [hosted.origin, another.origin];
 		await using fixture = await profile();
+		const write = (origin: string) =>
+			fixture.writeProviders({
+				"contract-host": provider(`${origin}/v1`, { models: [{ id: deepseek }, { id: otherModel }] }),
+				"contract-explicit": provider(`${hosted.origin}/explicit/v1`, {
+					type: "sglang",
+					models: [{ id: deepseek }],
+				}),
+				"contract-compat": provider(`${another.origin}/compat/v1`, {
+					compat: { reasoningDisableMode: "none-effort" },
+					models: [{ id: deepseek }],
+				}),
+			});
 		await write(hosted.origin);
 		{
 			await using rpc = await fixture.launch(origins);
@@ -440,6 +580,10 @@ describe.skipIf(!coreRoot && !process.env.WISA_RELEASE_CORE_SHA)("pinned Core ga
 			const repeat = hosted.requests.length;
 			expectReply(await rpc.turn("off"), false);
 			expect(payloads(hosted.requests.slice(repeat)).map(offEncoding)).toEqual(["template"]);
+			const configured = [
+				["contract-explicit", hosted, "template"],
+				["contract-compat", another, "none"],
+			] as const;
 			for (const [name, server, mode] of configured) {
 				await rpc.select(name, deepseek);
 				const skip = server.requests.length;

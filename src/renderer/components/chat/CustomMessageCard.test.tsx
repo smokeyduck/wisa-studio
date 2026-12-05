@@ -48,6 +48,13 @@ describe("async-result card", () => {
 		const root = parseHTML(
 			html(
 				asyncResult(
+					{
+						jobs: [
+							{ jobId: "broken-build", type: "bash", status: "failed" },
+							{ jobId: "stopped-audit", type: "task", label: "Review", status: "cancelled" },
+							{ jobId: "clean-build", type: "bash", status: "completed" },
+						],
+					},
 					"",
 				),
 			),

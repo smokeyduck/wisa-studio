@@ -16,6 +16,9 @@ const env = Object.fromEntries(
 );
 const cargoEnv = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) =>
+		/^(HOME|USERPROFILE|CARGO_HOME|CARGO_TARGET_DIR|RUSTUP_HOME|TMPDIR|TMP|TEMP|MACOSX_DEPLOYMENT_TARGET)$/i.test(
+			key,
+		),
 	),
 );
 const cargoTimeout = 120_000;
@@ -108,6 +111,7 @@ try {
 }
 `;
 
+const forkBeforeExec = `
 #include <errno.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -143,6 +147,7 @@ int finish_exec(int child) {
 }
 `;
 
+const unixFileLock = `
 import { dlopen, FFIType, suffix } from "bun:ffi";
 import { join } from "node:path";
 import { FileLock } from "./packages/natives/native/index.js";
@@ -208,6 +213,7 @@ if (exitCode !== 0) throw new Error(output);
 console.log(JSON.stringify(output.trim().split(/\r?\n/)));
 `;
 
+const windowsRedirectLabel = `
 import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { PipeStreams, Shell } from "./packages/natives/native/index.js";
@@ -220,6 +226,7 @@ console.log(JSON.stringify({ exitCode, label: file?.consumer, expected: join(cwd
   data: file && streams.read(file.id)?.data.toString(), open: file?.open }));
 `;
 
+const redirectionGuard = `
 import { dlopen, FFIType, ptr } from "bun:ffi";
 const kernel = dlopen("kernel32.dll", {
   SetProcessMitigationPolicy: { args: [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i32 },
@@ -347,14 +354,121 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 		if (!coreReleaseRoot || !isAbsolute(coreReleaseRoot)) throw new Error("WISA_CORE_ROOT must be absolute");
 		const { stdout } = await exec("git", ["-C", coreReleaseRoot, "rev-parse", "HEAD"], { env, timeout: 5_000 });
 		expect(stdout.trim()).toBe(process.env.WISA_RELEASE_CORE_SHA ?? corePin.commit);
+		const addon = join(
+			coreReleaseRoot,
+			"packages",
+			"natives",
+			"native",
+			`pi_natives.${process.platform}-${process.arch}.node`,
+		);
 		expect((await stat(addon)).size).toBeGreaterThan(0);
 	});
 
+	it(
+		"discards partial stdin commands and here-docs at the Bash input limit",
+		() => {
+			return runRustRegression(
+				"omp-shell",
+				"testkit::suites::input_limit::overlong_stdin_discards_pending_script_commands_but_eof_does_not",
+			);
+		},
+		cargoTimeout + 2_000,
+	);
 
+	it.skipIf(!macos)(
+		"does not expose text in the macOS Screen Sharing modifier refusal",
+		() => {
+			return runRustRegression(
+				"omp-natives",
+				"desktop::macos::input::tests::remote_takeover_presses_modifier_keys_and_background_refuses_without_quoting",
+			);
+		},
+		cargoTimeout + 2_000,
+	);
 
+	it.skipIf(!macos)(
+		"opens a macOS fixture app by its unmarked display name",
+		async () => {
+			const { expected, marker, ...opened } = (await probe(macosApplicationName)) as {
+				expected: { listed: string; opened: string; path: string };
+				marker: string;
+			};
+			expect(opened).toEqual(expected);
+			expect(marker).toBe("started");
+		},
+		probeTimeout,
+	);
 
+	it.skipIf(!unix)(
+		"releases the Unix file lock before an inheriting child execs",
+		async () => {
+			expect(await probe(unixFileLock)).toEqual({
+				heldBeforeRelease: true,
+				heldAfterRelease: false,
+				reacquiredBeforeExec: true,
+			});
+		},
+		probeTimeout,
+	);
 
+	it.skipIf(!windows)(
+		"explains Windows input refusal when the target integrity token is unreadable",
+		() => {
+			return runRustRegression(
+				"omp-natives",
+				"desktop::win32::window::tests::refuses_input_when_target_integrity_token_is_unreadable",
+			);
+		},
+		cargoTimeout + 2_000,
+	);
 
+	it.skipIf(!windows)(
+		"uses Git Bash paths and executable suffixes in the Windows Bash tool",
+		async () => {
+			expect(await probe(windowsShellPaths)).toEqual(["java", "git-env", "shebang", "host-temp"]);
+		},
+		probeTimeout,
+	);
 
+	it.skipIf(!windows)(
+		"labels a redirected file using Windows path separators",
+		async () => {
+			const result = (await probe(windowsRedirectLabel)) as { label?: string; expected: string };
+			expect(result).toEqual({
+				exitCode: 0,
+				label: result.expected,
+				expected: result.expected,
+				data: "release-note",
+				open: false,
+			});
+		},
+		probeTimeout,
+	);
 
+	it.skipIf(!windows)(
+		"warns and starts RPC despite a junction refused by Windows",
+		async () => {
+			const { commands, warnings } = (await probe(windowsPluginStartup)) as {
+				commands: string[];
+				warnings: unknown[];
+			};
+			expect(commands).toContain("wisa-readable-pack");
+			expect(commands).not.toContain("wisa-denied-pack");
+			expect(warnings).toContainEqual(expect.objectContaining({ name: "wisa-denied-pack", code: "EUNKNOWN" }));
+			expect(warnings).not.toContainEqual(expect.objectContaining({ name: "wisa-readable-pack" }));
+		},
+		probeTimeout,
+	);
+
+	it.skipIf(!windows)(
+		"does not launch Store aliases even when they are the only Windows Python candidates",
+		() => {
+			return runCoreRegression(
+				"packages/coding-agent/test/core/python-kernel-env.test.ts",
+				/excludes Microsoft Store aliases without hiding installed Pythons|reports no interpreter when only Microsoft Store aliases are present/,
+				2,
+			);
+		},
+		20_000,
+	);
 });

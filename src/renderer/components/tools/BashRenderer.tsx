@@ -66,6 +66,7 @@ const BACKGROUND_NOTICE_RE = /\n?Backgrounded as job [^\n]*; result will be deli
 const EXIT_CODE_NOTICE_RE = /\n?Command exited with code -?\d+\s*$/;
 const WALL_TIME_NOTICE_RE = /\n?Wall time: \d+(?:\.\d+)? seconds/;
 
+const OUTPUT_INCOMPLETE_NOTICE = String.raw`\[output incomplete: the shell stopped delivering output before the command finished, later output was lost(?:; exit code -?\d+ is still the command's own)?\]`;
 const OUTPUT_INCOMPLETE_LEAD_RE = new RegExp(String.raw`^(\[exit code -?\d+\]\n)?${OUTPUT_INCOMPLETE_NOTICE}(?:\n|$)`);
 const OUTPUT_INCOMPLETE_TRAILER_RE = new RegExp(
 	String.raw`\n${OUTPUT_INCOMPLETE_NOTICE}(?=(?:\n+\[(?:next call: [^\n]*|shell busy; state not kept|jobs invisible to later calls|exit code -?\d+|timed out(?: after \d+s)?)\])*\s*$)`,

@@ -51,6 +51,7 @@ import {
 } from "./CustomMessageCard";
 import { matchTodoReminder, transcriptMessageContent } from "./chat-stream-utils";
 import { ThinkingBlock } from "./ThinkingBlock";
+import { AssistantTranscriptMarkdown, AuthoredTranscriptMarkdown } from "./TranscriptAtoms";
 import { projectAuthoredTranscript } from "./transcript-atoms";
 import { copyTranscriptMessage } from "./transcript-clipboard";
 import { useReadOnlyTranscript } from "./transcript-mode";
@@ -528,6 +529,10 @@ export const MessageBubble = memo(function MessageBubble({
 	const tabId = useRuntimeTabId();
 	const [copied, setCopied] = useState(false);
 	const [branching, setBranching] = useState(false);
+	const authored = useMemo(
+		() => (message.role === "user" ? projectAuthoredTranscript(message) : undefined),
+		[message],
+	);
 	const switchPending = useSessionStore(state => state.switchPending !== null);
 	const isStreaming = useSessionStore(state => state.isStreaming);
 	// A subagent page: copy stays, edit and branch would act on the main session.
@@ -813,7 +818,13 @@ export const MessageBubble = memo(function MessageBubble({
 		flushThinking();
 		switch (block.type) {
 			case "text": {
-				blocks.push(<MarkdownRenderer key={blocks.length} content={block.text} />);
+				blocks.push(
+					isAssistant ? (
+						<AssistantTranscriptMarkdown key={blocks.length} content={block.text} />
+					) : (
+						<MarkdownRenderer key={blocks.length} content={block.text} />
+					),
+				);
 				sawNonToolBlock = true;
 				thinkingOnly = false;
 				break;

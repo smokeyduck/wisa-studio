@@ -601,6 +601,10 @@ export const en: Record<string, string> = {
 	"input.bashFailed": "Shell command failed",
 	"input.evalFailed": "Python eval failed",
 	"input.sendFailed": "Message not sent",
+	"input.secretsUsage":
+		"Use /secrets, /secrets list, /secrets add, or /secrets rm by itself. Enter values only in the hidden field.",
+	"input.secretsUnavailable":
+		"Secret management is not available in this session. Wait for the agent to connect, then try again.",
 	"input.attachmentAlt": "attachment {index}",
 	"input.removeAttachment": "Remove",
 	"input.chooseModel": "Choose model",

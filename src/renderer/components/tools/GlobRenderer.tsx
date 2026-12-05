@@ -20,8 +20,19 @@ export function GlobRenderer({ args, result, isPartial, partialResult }: ToolRen
 	const listedPaths = Array.isArray(details?.files) ? details.files.map(String) : undefined;
 	const rawText = listedPaths?.length ? "" : resultText(effective);
 	const showNotice =
+		listedPaths?.length === 0 ||
+		/^No files found matching pattern\r?\n`path` was split into \d+ entries:/.test(rawText);
 	const paths = showNotice
 		? []
+		: (
+				listedPaths ??
+				rawText
+					.split("\n")
+					.map(line => line.trim())
+					.filter(Boolean)
+			).slice(0, GLOB_PREVIEW_PATHS);
+	const totalCount =
+		typeof details?.fileCount === "number" ? details.fileCount : (listedPaths?.length ?? paths.length);
 	const notice = showNotice ? sanitizeToolText(rawText.slice(0, PREVIEW_TEXT_CHARS)).trim() : "";
 
 	return (

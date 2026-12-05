@@ -54,10 +54,12 @@ test.beforeAll(async () => {
 	page.on("pageerror", error => errors.push(error.message));
 	await page.waitForFunction(() => window.omp?.rpc != null);
 	await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
-	await expect.poll(() => page.evaluate(() => window.omp.rpc.getState())).toMatchObject({
-		success: true,
-		data: { cwd: project },
-	});
+	await expect
+		.poll(() => page.evaluate(() => window.omp.rpc.getState()))
+		.toMatchObject({
+			success: true,
+			data: { cwd: project },
+		});
 	await page.screenshot({ path: "test-results/desktop-start.png", scale: "css", animations: "disabled" });
 });
 
@@ -611,7 +613,11 @@ test("adjacent background updates and reasoning share one activity summary with 
 	await expect(activity).toHaveAccessibleName("Tasks: 1 failed - 2 steps · Background events: 3");
 	await expect(activity).toHaveCount(1);
 	await expect(page.getByText("The desktop build is running.")).toHaveCount(0);
-	await page.screenshot({ path: "test-results/background-activity-summary.png", scale: "css", animations: "disabled" });
+	await page.screenshot({
+		path: "test-results/background-activity-summary.png",
+		scale: "css",
+		animations: "disabled",
+	});
 	await activity.click();
 	await expect(page.getByText("The desktop build is running.")).toBeVisible();
 	const group = page.locator(".omp-execution-group").filter({ has: activity });
@@ -743,6 +749,10 @@ test("security distinguishes unavailable, disabled, unscanned, running, failed a
 	};
 	for (const [state, expected] of Object.entries(states)) {
 		await page.evaluate(value => window.omp.rpc.bash(`fixture:security:${value}`), state);
+		await page
+			.getByRole("complementary")
+			.getByRole("button", { name: /^Security Center/ })
+			.click();
 		const security = page.getByRole("region", { name: "Security Center", exact: true });
 		await expect(security).toContainText(expected);
 		if (state !== "clear") await expect(security).not.toContainText("No findings in this scan");

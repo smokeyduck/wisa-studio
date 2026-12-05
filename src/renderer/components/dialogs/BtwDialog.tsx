@@ -210,6 +210,11 @@ export function BtwDialog() {
 					{!latest && <p className="mt-2 text-omp-xs text-(--omp-dim)">{t("btw.scopeHint")}</p>}
 					<div className="mt-2 flex flex-wrap items-center justify-end gap-2">
 						<div className="mr-auto">
+							<BtwInjectSelect
+								disabled={pending || branching}
+								onChange={setInjectOverride}
+								value={injectOverride}
+							/>
 						</div>
 						{running ? (
 							<Button onClick={stop} size="sm" variant="secondary">

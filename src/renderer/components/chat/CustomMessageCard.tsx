@@ -208,7 +208,11 @@ function CompletionRow({
 	return (
 		<details className={cx("group", frameClass)} onToggle={event => setExpanded(event.currentTarget.open)}>
 			<summary
-				className={cx("omp-pressable w-full cursor-pointer list-none", rowClass, framed && "focus-visible:-outline-offset-2")}
+				className={cx(
+					"omp-pressable w-full cursor-pointer list-none",
+					rowClass,
+					framed && "focus-visible:-outline-offset-2",
+				)}
 			>
 				{content}
 				<ChevronRight

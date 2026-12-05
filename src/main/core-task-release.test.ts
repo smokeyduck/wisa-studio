@@ -9,6 +9,16 @@ function regression(summary: string, file: string, title: RegExp, passed = 1): v
 }
 
 describe.skipIf(!coreReleaseRoot)("inherited task and session behavior of the pinned Core", () => {
+	it(
+		"signals running work cooperatively for a peer IRC message in wait mode",
+		async () => {
+			await runCoreRegression(
+				"packages/agent/test/agent-loop.test.ts",
+				/raises the cooperative signal for a peer IRC in wait mode so running work steps aside$/,
+			);
+		},
+		timeout,
+	);
 
 	regression(
 		"releases a parked per-call session even under the offline model guard",
@@ -42,6 +52,16 @@ describe.skipIf(!coreReleaseRoot)("inherited task and session behavior of the pi
 		"internal-urls/agent-protocol-nested.test.ts",
 		/(does not list peer instances to a subagent with peer messaging off|leaves out the messaging guidance when the session cannot message other agents) \(#20963\)$/,
 		2,
+	);
+	regression(
+		"shows the advertised work directory, session and activity in the inherited peer resource",
+		"internal-urls/agent-protocol-nested.test.ts",
+		/shows the advertised peer working directory, persisted session, and activity in both formats$/,
+	);
+	regression(
+		"honors a worker's memory opt-out without modifying the parent session policy",
+		"task/executor-pass-through.test.ts",
+		/keeps recall and memory writes unavailable to a worker whose frontmatter disables memory$/,
 	);
 	regression(
 		"hides a skill from the listing without removing it from the loadable set",

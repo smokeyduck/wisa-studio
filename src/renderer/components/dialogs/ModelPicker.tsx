@@ -113,7 +113,9 @@ type ModelRow = { key: string; group: number } & (
 const MAX_NORMAL_ROWS = 40;
 
 function manufacturerRank(manufacturer: string): number {
-	return MANUFACTURER_PRIORITY.get(manufacturer.toLowerCase().replace(/[^a-z0-9]+/g, "")) ?? MANUFACTURER_PRIORITY.size;
+	return (
+		MANUFACTURER_PRIORITY.get(manufacturer.toLowerCase().replace(/[^a-z0-9]+/g, "")) ?? MANUFACTURER_PRIORITY.size
+	);
 }
 
 export function ModelPicker() {
@@ -325,9 +327,15 @@ export function ModelPicker() {
 					title,
 					manufacturer,
 					connection,
-					terms: [model.id, model.provider, model.name ?? "", title, model.description ?? "", connection, manufacturer].map(
-						term => term.toLowerCase(),
-					),
+					terms: [
+						model.id,
+						model.provider,
+						model.name ?? "",
+						title,
+						model.description ?? "",
+						connection,
+						manufacturer,
+					].map(term => term.toLowerCase()),
 					score: model.int != null && Number.isFinite(model.int) ? model.int : -Infinity,
 				};
 			})
@@ -622,7 +630,9 @@ export function ModelPicker() {
 					<Search className="shrink-0 text-(--omp-dim)" size={14} />
 					<input
 						aria-activedescendant={
-							active?.kind === "model" && (!windowed || virtualItems.length > 0) ? optionId(active.option) : undefined
+							active?.kind === "model" && (!windowed || virtualItems.length > 0)
+								? optionId(active.option)
+								: undefined
 						}
 						aria-autocomplete="list"
 						aria-controls={options.length > 0 ? listboxId : undefined}
@@ -719,7 +729,11 @@ export function ModelPicker() {
 													aria-expanded={expanded}
 													className="omp-pressable flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-(--omp-bg-tertiary)"
 													id={headerId(groupIndex)}
-													onBlur={() => setFocusedKey(key => key === rows[headers[groupIndex]].key ? undefined : key)}
+													onBlur={() =>
+														setFocusedKey(key =>
+															key === rows[headers[groupIndex]].key ? undefined : key,
+														)
+													}
 													onClick={() => toggleGroup(label)}
 													onFocus={() => setFocusedKey(rows[headers[groupIndex]].key)}
 													onKeyDown={event => onGroupKeyDown(event, groupIndex)}
@@ -736,8 +750,15 @@ export function ModelPicker() {
 													<BrandIcon className="shrink-0 text-(--omp-text)" size={16} />
 													<span className="truncate text-omp-md font-bold text-(--omp-text)">{label}</span>
 													{!expanded &&
-														entries.some(({ model }) => current?.provider === model.provider && current.id === model.id) && (
-															<Check aria-hidden="true" className="shrink-0 text-(--omp-accent)" size={12} />
+														entries.some(
+															({ model }) =>
+																current?.provider === model.provider && current.id === model.id,
+														) && (
+															<Check
+																aria-hidden="true"
+																className="shrink-0 text-(--omp-accent)"
+																size={12}
+															/>
 														)}
 													<span className="text-omp-xxs font-normal tabular-nums text-(--omp-dim)">
 														{entries.length}
@@ -805,7 +826,10 @@ export function ModelPicker() {
 																			</Badge>
 																		)}
 																		{model.isNew && (
-																			<Badge className="px-1.5 text-omp-xxs leading-3" variant="info">
+																			<Badge
+																				className="px-1.5 text-omp-xxs leading-3"
+																				variant="info"
+																			>
 																				{t("modelPicker.badge.new")}
 																			</Badge>
 																		)}
@@ -849,7 +873,9 @@ export function ModelPicker() {
 																	<span className="shrink-0 text-omp-xxs tabular-nums text-(--omp-dim)">
 																		{t("modelPicker.speed", {
 																			value:
-																				model.tps >= 10 ? Math.round(model.tps) : model.tps.toFixed(1),
+																				model.tps >= 10
+																					? Math.round(model.tps)
+																					: model.tps.toFixed(1),
 																		})}
 																	</span>
 																)}
@@ -868,7 +894,9 @@ export function ModelPicker() {
 																	</span>
 																)}
 																{switching === key && <Spinner size="sm" />}
-																{isCurrent && <Check className="shrink-0 text-(--omp-accent)" size={13} />}
+																{isCurrent && (
+																	<Check className="shrink-0 text-(--omp-accent)" size={13} />
+																)}
 															</button>
 															{provider === LOCAL_MODEL_PROVIDER && (
 																<LocalFastResponseSwitch
@@ -902,7 +930,11 @@ export function ModelPicker() {
 																			type="button"
 																			aria-label={`${t("providers.login")} · ${connection}`}
 																			className="rounded px-1.5 py-0.5 text-omp-xxs font-medium text-(--omp-accent) hover:bg-(--omp-selected-bg)"
-																			onBlur={() => setFocusedKey(focused => focused === key ? undefined : focused)}
+																			onBlur={() =>
+																				setFocusedKey(focused =>
+																					focused === key ? undefined : focused,
+																				)
+																			}
 																			onFocus={() => setFocusedKey(key)}
 																			onClick={() => {
 																				close();

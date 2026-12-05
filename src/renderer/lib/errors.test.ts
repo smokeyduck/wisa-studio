@@ -253,6 +253,9 @@ describe("describeError", () => {
 			`${describeProviderError(failure)} The current context was too large for these fallback models: openai/gpt-4o-mini, wisa/small.v2.`,
 		);
 		vi.stubGlobal("localStorage", { getItem: () => "zh", setItem: () => {} });
+		expect(describeProviderError(reported)).toContain(
+			"当前上下文对以下备用模型而言过大：openai/gpt-4o-mini, wisa/small.v2。",
+		);
 	});
 
 	it("reads the message off an Error", () => {

@@ -459,6 +459,9 @@ export class SessionIndex {
 						const { provider, model } = message;
 						lastModel =
 							typeof provider === "string" && provider && typeof model === "string" && model
+								? stripVTControlCharacters(`${provider}/${model}`)
+										.replace(/[\p{Cc}\p{Cf}]/gu, "")
+										.trim() || undefined
 								: undefined;
 					}
 				}

@@ -3600,6 +3600,8 @@ export const ko: Record<string, string> = {
 	"tools.bash.exit": "종료 코드 {code}",
 	"tools.bash.running": "실행 중…",
 	"tools.bash.failed": "명령 실패",
+	"tools.bash.outputIncomplete":
+		"출력을 끝까지 수집하지 못했습니다. 표준 출력 및 표준 오류의 끝부분이 유실되었습니다.",
 	"tools.edit.failed": "편집 실패",
 	"tools.edit.applied": "편집 적용됨",
 	"tools.edit.applying": "편집 중…",

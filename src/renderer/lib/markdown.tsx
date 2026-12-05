@@ -805,6 +805,18 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 	renderTranscriptToken,
 	transcriptTokenLabel,
 }: MarkdownRendererProps) {
+	const remarkPlugins = renderTranscriptToken
+		? singleDollarTextMath
+			? REMARK_PLUGINS_TRANSCRIPT
+			: REMARK_PLUGINS_TRANSCRIPT_LITERAL_SINGLE_DOLLAR
+		: singleDollarTextMath
+			? REMARK_PLUGINS
+			: REMARK_PLUGINS_LITERAL_SINGLE_DOLLAR;
+	const rehypePlugins: Options["rehypePlugins"] = transcriptTokenLabel
+		? [...REHYPE_SANITIZING_PLUGINS, [rehypeTranscriptTokens, transcriptTokenLabel], rehypeKatex]
+		: renderTranscriptToken
+			? REHYPE_PLUGINS_TRANSCRIPT
+			: REHYPE_PLUGINS;
 	return (
 		<div className="markdown-body text-[1em] leading-[1.5]">
 			<StreamingContent.Provider value={streaming}>

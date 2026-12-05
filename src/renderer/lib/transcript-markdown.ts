@@ -83,6 +83,16 @@ function splitInlineText(
 			if (!allowChips && value === undefined) continue;
 			replacement ??= [];
 			if (match.index > start) replacement.push({ type: "text", value: node.value.slice(start, match.index) });
+			replacement.push(
+				value === undefined
+					? {
+							type: "element",
+							tagName: "span",
+							properties: { dataTranscriptToken: match[0] },
+							children: [{ type: "text", value: match[0] }],
+						}
+					: { type: "text", value },
+			);
 			start = match.index + match[0].length;
 		}
 		if (!replacement) continue;

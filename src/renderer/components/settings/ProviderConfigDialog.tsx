@@ -576,6 +576,8 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 							)}
 							{CUSTOM_PROVIDER_ENDPOINT_TYPES.map(type => (
 								<option key={type} value={type}>
+									{type}
+								</option>
 							))}
 						</select>
 						<p className="mt-1 text-omp-sm text-(--omp-dim)">{t("providerCfg.form.endpointTypeHint")}</p>

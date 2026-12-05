@@ -574,6 +574,8 @@ export const ja: Record<string, string> = {
 	"input.paste.cancel": "キャンセル",
 	"input.paste.saveFile": "ファイルとして保存",
 	"input.paste.saveFailed": "貼り付けた内容をファイルに保存できませんでした",
+	"input.paste.protectFailed":
+		"クリップボードの内容を保護できなかったため、貼り付けませんでした。もう一度お試しください。",
 	"input.paste.moreLines": "…（残り {count} 行）",
 	"input.clear.done": "コンテキストをクリアしました - {count} 件のメッセージを削除",
 	"input.history.title": "履歴",
@@ -2352,6 +2354,12 @@ export const ja: Record<string, string> = {
 	"providerCfg.form.idSlug":
 		"先頭は英字または数字とし、小文字の英字、数字、ハイフン、アンダースコアのみ使用してください",
 	"providerCfg.form.idExists": "このIDのプロバイダーは既に存在します",
+	"providerCfg.form.endpointType": "配信エンジンまたはゲートウェイ",
+	"providerCfg.form.endpointTypeAuto": "自動",
+	"providerCfg.form.endpointTypeHint":
+		"自動では Core がサーバーを推定または検出します。種類を指定するとそのモデルルールが適用され、API プロトコルは別に変更できます。",
+	"providerCfg.form.endpointTypeConflict":
+		"選択した検出方法には {type} が必要です。{type} または「自動」を選んでください。",
 	"providerCfg.form.api": "プロトコル（API）",
 	"providerCfg.form.apiAuto": "デフォルト（{api}）",
 	"providerCfg.form.apiAutoHint":

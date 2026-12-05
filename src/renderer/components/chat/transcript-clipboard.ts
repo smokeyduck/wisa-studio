@@ -50,6 +50,12 @@ export function encodeTranscriptClipboard(message: AgentMessage): { text: string
 					if (typeof n === "number" && Number.isSafeInteger(n) && n > 0) {
 						const children = collect(content, currentDepth + 1);
 						parts.push({
+							atom: {
+								type,
+								n,
+								wrapped: wrapped === true,
+								content: children.map(part => part.atom ?? part.plain),
+							},
 							plain: children.map(part => part.plain).join(""),
 						});
 					}
@@ -72,6 +78,12 @@ export function encodeTranscriptClipboard(message: AgentMessage): { text: string
 					break;
 				case "mention":
 					if (
+						typeof url === "string" &&
+						MENTION.test(url) &&
+						typeof label === "string" &&
+						INLINE.test(label) &&
+						typeof category === "string" &&
+						/^[^\s\x00-\x1f\x7f-\x9f]+$/u.test(category)
 					) {
 						parts.push({ atom: { type, url, label, category }, plain: url });
 					}
@@ -93,6 +105,8 @@ export function encodeTranscriptClipboard(message: AgentMessage): { text: string
 	};
 	const parts = collect(source);
 	if (!parts.some(part => part.atom)) return;
+	const escapeXml = (value: string) => value.replace(ESCAPE_XML, char => XML_ENTITIES[char]!);
+	const htmlText = (value: string) => escapeXml(value).replaceAll("\n", "<br>");
 	let text = "";
 	let html = '<div style="white-space: pre-wrap">';
 	for (const { atom, plain } of parts) {
@@ -101,6 +115,7 @@ export function encodeTranscriptClipboard(message: AgentMessage): { text: string
 			html += htmlText(plain);
 			continue;
 		}
+		const attribute = `data-omp-atom="${escapeXml(JSON.stringify(atom))}"`;
 		if ((atom.type === "image" || atom.type === "video") && typeof atom.n === "number") {
 			const src = transcriptRasterSource(images[atom.n - 1]);
 			if (src) {

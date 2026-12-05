@@ -29,6 +29,11 @@ export function hasSecretsCommand(message: string): boolean {
 /** Only fixed operation names cross the prompt boundary. Never pass user arguments through. */
 export function canonicalSecretsCommand(message: string): string | undefined {
 	if (!isSecretsCommand(message)) return undefined;
+	const args = message
+		.trimStart()
+		.slice(SECRETS_COMMAND.length + 1)
+		.trim()
+		.toLowerCase();
 	switch (args) {
 		case "":
 		case "list":

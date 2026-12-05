@@ -42,6 +42,11 @@ test("MCP settings distinguish a server skipped on this operating system from a 
 			env: { ...env, WISA_PROFILE_ROOT: profile },
 		});
 		const page = await app.firstWindow();
+		await expect
+			.poll(() => page.evaluate(() => window.omp.sidecar.getStatus()), { timeout: 25_000 })
+			.toMatchObject({
+				status: "ready",
+			});
 		await page
 			.getByRole("dialog", { name: "Welcome to Wisa", exact: true })
 			.getByRole("button", { name: "Close", exact: true })
@@ -54,6 +59,9 @@ test("MCP settings distinguish a server skipped on this operating system from a 
 		const servers = page.getByRole("region", { name: "Configured servers", exact: true });
 		await expect(servers.getByText("other-os", { exact: true })).toBeVisible();
 		await expect(servers.getByText("Other platforms", { exact: true })).toBeVisible();
+		await expect(
+			servers.getByText(`configured for ${platform}, not ${process.platform}`, { exact: true }),
+		).toBeVisible();
 	} finally {
 		if (app && app.process().exitCode === null) {
 			const exited = once(app.process(), "exit");

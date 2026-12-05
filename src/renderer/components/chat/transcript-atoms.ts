@@ -15,6 +15,12 @@ export type TranscriptAtom = Atom;
 
 const MAX_NESTING = 64;
 const MODEL_AGENT = /^m([1-9]\d*)$/;
+const RASTER_MIME: Record<string, true> = {
+	"image/png": true,
+	"image/jpeg": true,
+	"image/gif": true,
+	"image/webp": true,
+};
 
 function object(value: unknown): Record<string, unknown> | undefined {
 	return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -73,6 +79,11 @@ function pastePreview(document: unknown): string {
 			return;
 		}
 		const plain =
+			typeof part === "string"
+				? part
+				: value?.type === "md" && typeof value.data === "string"
+					? value.data
+					: (readAtom(value, [], false)?.label ?? "");
 		const remaining = limit - text.length;
 		text += plain.slice(0, remaining);
 		clipped = plain.length > remaining;
@@ -81,6 +92,11 @@ function pastePreview(document: unknown): string {
 	return clipped ? `${text}…` : text;
 }
 
+function readAtom(
+	value: Record<string, unknown> | undefined,
+	images: readonly ImageContent[],
+	preview = true,
+): Atom | undefined {
 	switch (value?.type) {
 		case "image":
 		case "video": {
@@ -106,6 +122,12 @@ function pastePreview(document: unknown): string {
 		}
 		case "model": {
 			if (typeof value.name !== "string" || typeof value.selector !== "string") return;
+			return {
+				kind: "model",
+				label: value.name || value.selector,
+				preview: value.selector,
+				reference: modelReference(value.agent),
+			};
 		}
 		case "skill":
 			return typeof value.name === "string" ? { kind: "skill", label: value.name } : undefined;
@@ -114,6 +136,12 @@ function pastePreview(document: unknown): string {
 		case "secret":
 			return {
 				kind: "secret",
+				label:
+					value.ephemeral !== true && typeof value.id === "string" && /^[a-z\d][a-z\d._-]{0,63}$/.test(value.id)
+						? value.id
+						: positiveInteger(value.n)
+							? `#${value.n}`
+							: "",
 			};
 	}
 }
@@ -156,6 +184,10 @@ export function indexTranscriptAtoms(
 		if (message.optimistic && !message.optimisticDelivered) continue;
 		if (message.role === "custom" && message.attribution === "user" && message.display === false) {
 			const kind =
+				message.customType === "image-attachment"
+					? "image"
+					: message.customType === "video-attachment"
+						? "video"
 						: undefined;
 			const details = kind && object(message.details);
 			if (kind && details && positiveInteger(details.index) && positiveInteger(details.ref)) {
@@ -218,6 +250,8 @@ export function projectAuthoredTranscript(message: AgentMessage): AuthoredTransc
 	for (const part of parts) {
 		if (typeof part !== "string" || !part.includes("\uE000")) continue;
 		for (const match of part.matchAll(/\uE000(\d+):/g)) {
+			occupiedSeeds ??= new Set();
+			occupiedSeeds.add(match[1]!);
 		}
 	}
 	let seed = 0;

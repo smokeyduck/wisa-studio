@@ -32,8 +32,20 @@ const notice =
 	"No files found matching pattern\n`path` was split into 2 entries: `*.missing`, `*.absent`; to match a space inside one name, use `?`";
 const files = ["No files found matching pattern", "folder with spaces/note.txt", "file{tag}.md"];
 
+it.each([{ content: [{ type: "text", text: notice }], details: { fileCount: 0, files: [] } }, notice])(
+	"displays an empty glob's split notice without offering it as a file link",
+	async result => {
+		const container = await render(result);
+		expect(container.textContent).toContain("`path` was split into 2 entries: `*.missing`, `*.absent`");
+		expect(container.querySelector("button")).toBeNull();
+	},
+);
 
 it.each([
+	{
+		content: [{ type: "text", text: "# folder with spaces/\nnote.txt" }],
+		details: { fileCount: files.length, files },
+	},
 	files.join("\n"),
 ])("keeps spaced and braced paths as file links", async result => {
 	const container = await render(result);

@@ -380,16 +380,101 @@ function loginButtons(): HTMLButtonElement[] {
 }
 
 describe("ProvidersWindow", () => {
+	it("saves a MiniMax China key directly and shows the refreshed connection", async () => {
+		const miniMax = row("minimax-cn", {
+			name: "MiniMax (China)",
+			authenticated: false,
+			loginAvailable: true,
+			apiKeyLogin: true,
+		});
+		getProviders
+			.mockResolvedValueOnce(providersResponse(snapshot([miniMax])))
+			.mockResolvedValue(
+				providersResponse(snapshot([{ ...miniMax, authenticated: true, modelCount: 1 }], { generation: 2 })),
+			);
+		useSessionStore.setState({ status: "ready" });
+		useUiStore.getState().openProviders();
+		await mountWindow();
+
+		const useKey = buttonWithLabel(translate("providers.apiKey.use"));
+		expect(useKey).toBeDefined();
+		await act(async () => useKey?.click());
+		const input = document.body.querySelector('input[type="password"]');
+		expect(input).not.toBeNull();
+		await act(async () => reactProps(input).onChange({ target: { value: "test-cn-key" } }));
+		const form = input?.closest("form");
+		expect(form).toBeDefined();
+		await act(async () => reactProps(form).onSubmit({ preventDefault() {} }));
+
+		expect(setApiKey).toHaveBeenCalledExactlyOnceWith("minimax-cn", "test-cn-key");
+		expect(login).not.toHaveBeenCalled();
+		expect(document.body.querySelector('[data-provider="minimax-cn"]')?.getAttribute("data-ready")).toBe("true");
+		expect(document.body.querySelector('input[type="password"]')).toBeNull();
+	});
+
+	it("moves a provider paused by Core out of the connected and available groups but leaves stored-key removal", async () => {
+		const yolo = row("yolo-auto", { name: "Yolo-Auto", loginAvailable: true, apiKeyLogin: true, modelCount: 1 });
+		getProviders.mockResolvedValue(providersResponse(snapshot([yolo])));
+		listProviders.mockResolvedValue([config("yolo-auto", true)]);
+		useSessionStore.setState({ status: "ready" });
+		useUiStore.getState().openProviders();
+		await mountWindow();
+		const card = () => document.body.querySelector('[data-provider="yolo-auto"]');
+		expect(card()?.getAttribute("data-ready")).toBe("true");
+		expect(buttonWithLabel(translate("providers.apiKey.use"))).toBeDefined();
+		// Removing only the stored key while models.yml supplies the live key would not sign out.
+		expect(buttonWithLabel(translate("providers.logout"))).toBeUndefined();
+
+		const pausedReason = "Yolo-Auto shut down on 2026-12-18.";
+		await act(async () => {
+			useModelStore.getState().applyCatalogUpdate({
+				type: "model_catalog_update",
+				...snapshot(
+					[
+						row("yolo-auto", {
+							name: yolo.name,
+							authenticated: false,
+							pausedReason,
+							hasStoredCredentials: true,
+						}),
+					],
+					{ generation: 2 },
+				),
+			});
+		});
+
+		expect(card()?.hasAttribute("data-ready")).toBe(false);
+		expect(card()?.textContent).toContain(pausedReason);
+		expect(card()?.parentElement?.previousElementSibling?.textContent).toContain(translate("providers.paused"));
+		expect(buttonWithLabel(translate("providers.apiKey.use"))).toBeUndefined();
+		expect(buttonWithLabel(translate("providers.login"))).toBeUndefined();
+		const signOut = buttonWithLabel(translate("providers.logout"));
+		expect(signOut?.closest('[data-provider="yolo-auto"]')).toBe(card());
+		await act(async () => signOut?.click());
+		expect(text()).toContain(translate("providers.logoutTitle", { provider: yolo.name }));
 		expect(logout).not.toHaveBeenCalled();
 		await act(async () => buttonWithLabel(translate("providers.logoutConfirm"))?.click());
 		expect(logout).toHaveBeenCalledExactlyOnceWith("yolo-auto", 1);
 		expect(login).not.toHaveBeenCalled();
 		expect(setApiKey).not.toHaveBeenCalled();
+	});
+
 	it("refreshes an open provider window at Core's announced pause without polling between deadlines", async () => {
 		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 		try {
 			const id = "yolo-auto";
+			const live = row(id, {
+				name: "Yolo-Auto",
+				loginAvailable: true,
+				apiKeyLogin: true,
+				scheduledPauseAt: Date.now() + 60_000,
+			});
 			const pausedReason = "Yolo-Auto shut down.";
+			getProviders
+				.mockResolvedValueOnce(providersResponse(snapshot([live])))
+				.mockResolvedValue(
+					providersResponse(snapshot([row(id, { authenticated: false, pausedReason })], { generation: 2 })),
+				);
 			useSessionStore.setState({ status: "ready" });
 			useUiStore.getState().openProviders();
 			await mountWindow();

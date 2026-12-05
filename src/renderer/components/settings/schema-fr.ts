@@ -3088,6 +3088,11 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Touches pour répondre à une demande d’approbation. En mode strict, Entrée ne fait rien et les flèches restent réservées à l’éditeur : un appui par habitude ne peut ni approuver ni refuser un appel, ni envoyer un brouillon inachevé. Cliquer ou appuyer sur Ctrl+Entrée pour approuver, Échap pour refuser.",
 	},
+	"launch.ownerNotifications": {
+		label: "Notifications à la session propriétaire du service",
+		description:
+			"Informer cette session des services qu’elle lance ou prend en charge. Si cette option est désactivée, l’état et les journaux restent dans proc:// ; les services lancés avec un motif notify explicite envoient toujours des notifications.",
+	},
 	"lsp.projectConfig": {
 		label: "Configuration LSP du projet",
 		description:
@@ -3111,5 +3116,10 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 			"Permet aux sous-agents de s’envoyer des messages et d’en envoyer à l’agent principal. Si cette option est désactivée, ils ne reçoivent pas de liste de leurs pairs et ne peuvent rendre compte que par leur résultat final.",
 	},
 	"task.maxEffortByModel": { label: "Effort de raisonnement maximal des sous-agents par modèle" },
+	"mcp.allowedServers": {
+		label: "Serveurs MCP autorisés",
+		description:
+			"Charger uniquement les serveurs MCP configurés dont le nom figure dans la liste. Laisser la liste vide pour ne pas filtrer par nom.",
+	},
 	"mcp.acpServers": { label: "Serveurs MCP configurés localement pour ACP" },
 };

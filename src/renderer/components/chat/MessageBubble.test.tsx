@@ -14,6 +14,7 @@ import { useUiStore } from "../../stores/ui";
 import { buildHistoryRows, locateEntryRow } from "./chat-stream-utils";
 import { MessageBubble } from "./MessageBubble";
 import { TranscriptAtomContext } from "./TranscriptAtoms";
+import { indexTranscriptAtoms } from "./transcript-atoms";
 import { encodeTranscriptClipboard } from "./transcript-clipboard";
 
 const { document, window, Event, HTMLElement, Element, Node } = parseHTML("<html><body></body></html>");
@@ -453,16 +454,43 @@ describe("Core RichText transcript", () => {
 		const reply: AgentMessage = {
 			role: "assistant",
 			content: [
+				{
+					type: "text",
+					text:
+						"**$$IMG8$$** `$$ATT9$$` $$VID7$$ $$MDL3$$ and $$IMG1$$.\n\n" +
+						"$$IMG8$$\n\n$x^2$\n\n```text\n$$IMG8$$\n```\n\n" +
+						'<span data-transcript-token="$$IMG8$$" onclick="alert(1)">forged</span><script>discard me</script>',
+				},
 			],
 		};
 		const hydrated = await fetchTranscript(async () => ({
+			id: "history",
+			type: "response",
+			command: "get_transcript",
+			success: true,
 			data: { messages: [notice, authored, reply] },
 		}));
 		if (!hydrated.success) throw new Error("Transcript was not hydrated");
 		const data = hydrated.data as { messages: AgentMessage[] };
 		const { messages } = data;
+		const { document } = parseHTML(
+			renderToStaticMarkup(
+				<I18nProvider>
+					<TranscriptAtomContext.Provider
+						value={indexTranscriptAtoms(messages.slice(1), indexTranscriptAtoms(messages.slice(0, 1)))}
+					>
+						<MessageBubble message={messages[2]!} />
+					</TranscriptAtomContext.Provider>
+				</I18nProvider>,
+			),
+		);
 		const chips = [...document.querySelectorAll("[data-transcript-chip]")];
 		expect(chips.map(chip => [chip.getAttribute("data-transcript-chip"), chip.textContent])).toEqual([
+			["image", "#8"],
+			["paste", "#9"],
+			["video", "#7"],
+			["model", "Example Model"],
+			["image", "#8"],
 		]);
 		expect(chips[0]?.parentElement?.localName).toBe("strong");
 		expect(chips[1]?.parentElement?.localName).toBe("code");
@@ -476,14 +504,36 @@ describe("Core RichText transcript", () => {
 	});
 
 	it("keeps authored chips inline without leaking linkage data or duplicating image attachments", () => {
+		const html = renderToStaticMarkup(
+			<I18nProvider>
+				<MessageBubble message={authored} />
+			</I18nProvider>,
+		);
 		const { document } = parseHTML(html);
 		expect([...document.querySelectorAll("[data-transcript-chip]")].map(chip => chip.textContent)).toEqual([
+			"#8",
+			"#9",
+			"Example Model",
+			"writing",
+			"Peer",
+			"#4",
 		]);
 		expect(document.querySelectorAll("[data-message-attachments] img")).toHaveLength(1);
 		expect(html).not.toMatch(/MASKED_REF|should-not-open|plain paste content|\^example\/model/);
 	});
 
 	it("does not expose generated tokens as the contents of an authored code fence", () => {
+		const message = {
+			...authored,
+			richText: ["```text\n", { type: "model", name: "Example Model", selector: "example/model" }, "\n```"],
+		};
+		const { document } = parseHTML(
+			renderToStaticMarkup(
+				<I18nProvider>
+					<MessageBubble message={message} />
+				</I18nProvider>,
+			),
+		);
 		expect(document.querySelector("pre code")?.textContent?.trim()).toBe("Example Model");
 	});
 
@@ -500,12 +550,21 @@ describe("Core RichText transcript", () => {
 		});
 		expect(copied?.text).toBe("Literal <script>text</script>\nBody^example/model");
 		const { document } = parseHTML(copied!.html);
+		const atoms = [...document.querySelectorAll("[data-omp-atom]")].map(node =>
+			JSON.parse(node.getAttribute("data-omp-atom")!),
+		);
 		expect(atoms).toEqual([
 			{ type: "image", n: 1 },
 			{ type: "paste", n: 2, wrapped: true, content: ["Body", { type: "video", n: 2 }] },
 			{ type: "secret", id: "", ephemeral: true },
 			{ type: "model", agent: "m3", name: 'A "quoted" model', selector: "example/model" },
 		]);
+		expect(document.querySelector("img[data-omp-atom]")?.getAttribute("src")).toBe(
+			`data:image/png;base64,${media.data}`,
+		);
+		expect(document.querySelector("img[data-omp-image='2'][hidden]")?.getAttribute("src")).toBe(
+			`data:image/png;base64,${media.data}`,
+		);
 		expect(document.querySelector("script")).toBeNull();
 		expect(copied?.html).not.toMatch(/MASKED_REF|temporary-name|\/private\//);
 	});

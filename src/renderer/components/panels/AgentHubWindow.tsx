@@ -688,9 +688,7 @@ const HubRow = memo(function HubRow({
 			<div className="flex items-center gap-2 px-3 pb-2 text-omp-xs">
 				<span className="min-w-16 shrink-0 font-medium text-(--omp-muted)">{agent.agent}</span>
 				{agent.agentSource && <Badge variant="muted">{sourceLabel(t, agent.agentSource)}</Badge>}
-				<Badge variant="muted">
-					{agent.kind === "advisor" ? t("agentHub.hub.readOnly") : t("agentHub.hub.kind.sub")}
-				</Badge>
+				<Badge variant="muted">{readOnly ? t("agentHub.hub.readOnly") : t("agentHub.hub.kind.sub")}</Badge>
 				{model && (
 					<span className="min-w-0 truncate font-mono text-(--omp-dim)" title={model}>
 						{model}

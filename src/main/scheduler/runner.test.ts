@@ -329,7 +329,9 @@ describe("run outcomes", () => {
 		const gone = await run(config({ cwd: "/gone" }), () => {});
 		expect(gone.result.state).toBe("blocked_config");
 		expect(gone.sidecar).toBeNull();
-		const noModel = await run(config(), () => {}, { get_state: () => ({ sessionFile: null, model: null }) });
+		const noModel = await run(config(), () => {}, {
+			get_state: (_, fake) => ({ ...sessionState(fake), model: null }),
+		});
 		expect(noModel.result).toMatchObject({ state: "blocked_config", error: { kind: "config" } });
 		expect(noModel.sidecar.fired.some(cmd => cmd.type === "prompt")).toBe(false);
 	});
@@ -567,7 +569,14 @@ describe("worktree runs", () => {
 
 	it("cleans up a newly created worktree from its base when Core refuses the run UUID", async () => {
 		const cleanupCwds: string[] = [];
+		const { result, sidecar } = await run(config({ tools: "workspace" }), fake => fake.finishPrompt(), {
+			...worktreeHandlers([]),
+			open_session: () => ({ cancelled: true, resumed: false }),
+			bash: (_, fake) => {
+				cleanupCwds.push(fake.restartedTo ?? fake.spec.cwd);
+				return { output: "", exitCode: 0 };
 			},
+		});
 		expect(result).toMatchObject({ state: "blocked_config", worktree: { path: "/wt/run", removed: true } });
 		expect(result.sessionPath).toBeUndefined();
 		expect(cleanupCwds).toEqual(["/work/repo"]);

@@ -117,9 +117,9 @@ describe("deriveThinkingSelectors", () => {
 	it("uses the native marker and authoritative selectors instead of broad catalog efforts", () => {
 		const adaptive = { ...minimax, thinking: { mode: "anthropic-adaptive", efforts: ["low", "high"] } };
 		store = createModelStore();
-		store.getState().setFromState(
-			state(adaptive, { thinkingAutoMode: "provider", thinkingLevels: ["off", "auto", "low"] }),
-		);
+		store
+			.getState()
+			.setFromState(state(adaptive, { thinkingAutoMode: "provider", thinkingLevels: ["off", "auto", "low"] }));
 		expect(store.getState().availableThinkingSelectors).toEqual(["off", "auto", "low"]);
 		store.getState().setFromState(state(minimax, { thinkingLevels: ["off", "inherit", "high"] }));
 		expect(store.getState().availableThinkingSelectors).toEqual(["off", "high"]);
@@ -253,11 +253,13 @@ describe("model catalog reads", () => {
 
 describe("model store speed actions", () => {
 	it("does not send Fast RPCs for compatible routes that do not advertise the tier", async () => {
-		const command = vi.fn(async (): Promise<RpcResponse> => ({
-			type: "response",
-			command: "set_fast_mode",
-			success: true,
-		}));
+		const command = vi.fn(
+			async (): Promise<RpcResponse> => ({
+				type: "response",
+				command: "set_fast_mode",
+				success: true,
+			}),
+		);
 		store = createModelStore(command);
 		store.getState().setFromState(state({ provider: "wisa", id: "gpt-5-fast", api: "openai-completions" }));
 		await store.getState().toggleFastMode();

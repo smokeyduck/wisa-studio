@@ -38,6 +38,17 @@ afterEach(() => {
 
 describe("tab interaction settings", () => {
 	it("reads effective approval and interrupt settings separately for each tab, including reverts", async () => {
+		const effectiveSettings =
+			(approvalKeys: string, confirmInterrupt: boolean): TabCommand =>
+			async command => {
+				if (command.type !== "get_settings") throw new Error(`unexpected write: ${command.type}`);
+				const values: Record<string, unknown> = {
+					"tools.approvalKeys": approvalKeys,
+					"input.confirmInterrupt": confirmInterrupt,
+				};
+				return success(
+					Object.fromEntries(Object.entries(values).filter(([path]) => command.paths?.includes(path))),
+				);
 			};
 		const commandA = vi.fn(effectiveSettings("strict", true));
 		const commandB = effectiveSettings("default", false);

@@ -16,6 +16,7 @@ import { isRenderableMessageText, messageText } from "../../lib/messages";
 import { toast } from "../../stores/toast";
 import { MessageBubble } from "../chat/MessageBubble";
 import { TranscriptAtomContext } from "../chat/TranscriptAtoms";
+import { indexTranscriptAtoms } from "../chat/transcript-atoms";
 import { ReadOnlyTranscriptContext } from "../chat/transcript-mode";
 import { Button, Spinner } from "../common";
 import { registerTranscriptToolCalls } from "./subagent-graph";
@@ -117,6 +118,10 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 		};
 	}, [load]);
 
+	const transcriptAtoms = useMemo(
+		() => (conversationOnly ? indexTranscriptAtoms(state.messages) : undefined),
+		[conversationOnly, state.messages],
+	);
 	const rows = state.messages.map((message, index) => {
 		if (conversationOnly) {
 			const visible = conversationMessage(message);

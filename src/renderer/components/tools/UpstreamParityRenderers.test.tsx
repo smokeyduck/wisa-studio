@@ -114,6 +114,13 @@ describe("Eval file changes", () => {
 					details: {
 						isError: true,
 						changes: [
+							{
+								tool: "write",
+								mode: "execute",
+								exitCode: 0,
+								args: { path, content },
+								inner: { resolvedPath: path },
+							},
 						],
 					},
 				}}

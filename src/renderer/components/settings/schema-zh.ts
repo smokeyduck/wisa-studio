@@ -1095,7 +1095,8 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	},
 	"secrets.enabled": {
 		label: "隐藏密钥",
-		description: "发送给 AI 提供商前，混淆已配置的密钥并对凭据形态的 token 脱敏",
+		description:
+			"auto：隐藏粘贴的密钥和 @s: 引用的密钥；on：还扫描环境变量、secrets.yml 和内置凭据模式；off：关闭保护。",
 	},
 	"providers.ollama-cloud.maxConcurrency": {
 		label: "Ollama Cloud 最大并发",

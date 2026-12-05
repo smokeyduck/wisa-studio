@@ -377,6 +377,12 @@ describe("Settings with Core-shaped RPC responses", () => {
 					return ok({ values: { ...values } });
 				case "set_setting": {
 					if (options?.rejectedWrite && request.value === options.rejectedWrite.value) {
+						return {
+							type: "response",
+							command: request.type,
+							success: false,
+							error: options.rejectedWrite.error,
+						};
 					}
 					values[request.path] = request.value;
 					return ok({ value: request.value, provenance: { layers: ["global"], globalValue: request.value } });
@@ -447,6 +453,10 @@ describe("Settings with Core-shaped RPC responses", () => {
 	// Linkedom input events do not reach React's controlled onChange handler.
 	async function change(control: object, value: string) {
 		const key = Object.getOwnPropertyNames(control).find(name => name.startsWith("__reactProps$"));
+		const props = key
+			? (Reflect.get(control, key) as { onChange?: (event: { target: { value: string } }) => void })
+			: undefined;
+		if (!props?.onChange) throw new Error("Missing Settings change handler");
 		await act(async () => props.onChange?.({ target: { value } }));
 	}
 
@@ -455,11 +465,17 @@ describe("Settings with Core-shaped RPC responses", () => {
 		const settings = await openSettings([entry({ path, value: true, default: true, advanced: true })], "advanced", {
 			query: "owning session",
 		});
+		const result = [...settings.document.querySelectorAll("button")].find(button =>
+			button.textContent?.includes(path),
+		);
 		await settings.click(result);
 		const row = settings.row(path);
 		expect(row.textContent).toContain("status and logs remain in proc://");
 		expect(row.textContent).toContain("explicit notify pattern still send notifications");
 		await settings.click(row.querySelector('[role="switch"][aria-checked="true"]'));
+		expect(settings.command).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "set_setting", path, value: false }),
+		);
 		await settings.reopen();
 		expect(settings.row(path).querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
 	});
@@ -476,6 +492,9 @@ describe("Settings with Core-shaped RPC responses", () => {
 		if (!input) throw new Error("Missing numeric timeout");
 		await change(input, "2500");
 		await settings.blur(input);
+		expect(settings.command).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "set_setting", path, value: 2500 }),
+		);
 		await change(input, "0");
 		await settings.blur(input);
 		expect(settings.row(path).querySelector('[role="alert"]')?.textContent).toBe(error);
@@ -490,11 +509,72 @@ describe("Settings with Core-shaped RPC responses", () => {
 		["task.peerMessaging", "tasks", "Subagents", true, undefined],
 		["thinkingProgressUpdates", "model", "Thinking", false, undefined],
 		["providers.anthropic.cacheKeepalive", "model", "Retry & Fallback", false, undefined],
+	] as const)(
+		"edits the effective %s switch in its settings group",
+		async (path, tab, group, defaultValue, condition) => {
+			// Candidate RPC exposes the operator value and drops project provenance for LSP.
+			const initial = condition ? false : defaultValue;
+			const settings = await openSettings(
+				[
+					entry({
+						path,
+						tab,
+						group,
+						condition,
+						default: defaultValue,
+						value: initial,
+						provenance: condition ? { layers: ["global"], globalValue: initial } : { layers: [] },
+					}),
+				],
+				tab,
+			);
+			const selector = `[role="switch"][aria-checked="${initial}"]`;
+			await settings.click(settings.row(path).querySelector(selector));
+			expect(settings.command).toHaveBeenCalledWith(
+				expect.objectContaining({ type: "set_setting", path, value: !initial }),
+			);
+			expect(settings.row(path).querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe(
+				String(!initial),
+			);
+		},
+	);
 
 	it.each([
 		["mcp.allowedServers", "documentation", "notes"],
 		["eval.envPassthrough.names", "PROJECT_MODE", "PROJECT_REGION"],
 		["eval.envPassthrough.prefixes", "DEMO_", "BUILD_"],
+	] as const)(
+		"edits %s as an array and saves an empty list when the final chip is removed",
+		async (path, first, second) => {
+			const settings = await openSettings(
+				[
+					entry({ path, type: "array", value: [first], default: [], advanced: true }),
+					entry({ path: "mcp.acpServers", type: "array", value: ["AcP-Test"], default: [], advanced: true }),
+				],
+				"advanced",
+			);
+			const row = settings.row(path);
+			if (path === "mcp.allowedServers") {
+				expect(row.textContent).toContain("Leave the list empty to load all configured servers");
+			}
+			expect(settings.document.getElementById("setting-mcp.acpServers")).toBeNull();
+			const input = row.querySelector("input");
+			if (!input) throw new Error("Missing array chip editor");
+			await change(input, second);
+			await settings.blur(input);
+			expect(settings.command).toHaveBeenCalledWith(
+				expect.objectContaining({ type: "set_setting", path, value: [first, second] }),
+			);
+			await settings.click(row.querySelector(`button[aria-label="Remove ${first}"]`));
+			expect(row.textContent).not.toContain(first);
+			await settings.click(row.querySelector(`button[aria-label="Remove ${second}"]`));
+			expect(settings.command).toHaveBeenLastCalledWith(
+				expect.objectContaining({ type: "set_setting", path, value: [] }),
+			);
+			await settings.reopen();
+			expect(settings.row(path).querySelector('button[aria-label^="Remove "]')).toBeNull();
+		},
+	);
 
 	it("saves a model-specific subagent effort without dropping the other ceiling", async () => {
 		const path = "task.maxEffortByModel";
@@ -554,6 +634,9 @@ describe("Settings with Core-shaped RPC responses", () => {
 		if (!select) throw new Error("Missing settings mode selector");
 		expect([...select.querySelectorAll("option")].map(option => option.value)).toEqual(modes);
 		await change(select, next);
+		expect(settings.command).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "set_setting", path, value: next }),
+		);
 		await settings.reopen();
 		expect(settings.row(path).querySelector("select")?.value).toBe(next);
 	});

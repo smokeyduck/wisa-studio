@@ -3082,6 +3082,11 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Teclas para responder a una solicitud de aprobación. En el modo estricto, Intro no hace nada y las flechas se reservan para el editor: pulsar Intro por error no aprueba ni rechaza llamadas ni envía un borrador a medias. Aprueba con un clic o Ctrl+Intro; rechaza con Esc.",
 	},
+	"launch.ownerNotifications": {
+		label: "Notificaciones a la sesión propietaria del servicio",
+		description:
+			"Notificar a esta sesión sobre los servicios que inicia o adopta. Si se desactiva, el estado y los registros siguen en proc://; los servicios iniciados con un patrón notify explícito siguen enviando notificaciones.",
+	},
 	"lsp.projectConfig": {
 		label: "Configuración de LSP del proyecto",
 		description:
@@ -3105,5 +3110,10 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 			"Permite que los subagentes se envíen mensajes entre sí y al agente principal. Si se desactiva, no reciben una lista de otros agentes y solo pueden informar mediante su resultado final.",
 	},
 	"task.maxEffortByModel": { label: "Límite de razonamiento de los subagentes por modelo" },
+	"mcp.allowedServers": {
+		label: "Servidores MCP permitidos",
+		description:
+			"Cargar solo los servidores MCP configurados cuyos nombres estén en la lista. Dejarla vacía para no filtrar por nombre.",
+	},
 	"mcp.acpServers": { label: "Servidores MCP configurados localmente para ACP" },
 };

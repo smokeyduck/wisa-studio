@@ -81,6 +81,7 @@ import { TranscriptAtomContext } from "./TranscriptAtoms";
 import { TranscriptFindBar } from "./TranscriptFindBar";
 import { TranscriptLoading } from "./TranscriptLoading";
 import { TranscriptQuoteAction } from "./TranscriptQuoteAction";
+import { indexTranscriptAtoms } from "./transcript-atoms";
 import { findRangesInRow, findTranscriptMatches, paintFindHighlights } from "./transcript-find";
 import { useReadOnlyTranscript } from "./transcript-mode";
 import { WelcomeScenes } from "./WelcomeScenes";
@@ -210,7 +211,10 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		if (historyStart === null && messageCount > 0) setHistoryStart(windowStart);
 	}, [historyStart, messageCount, windowStart]);
 	// A live append should copy at most the admitted past, never the unseen transcript.
-	const historyTail = useMemo(() => (windowStart === 0 ? history : history.slice(windowStart)), [history, windowStart]);
+	const historyTail = useMemo(
+		() => (windowStart === 0 ? history : history.slice(windowStart)),
+		[history, windowStart],
+	);
 	const windowMessages = useMemo(() => {
 		if (liveMessages.length === 0) return historyTail;
 		if (windowStart >= history.length) return liveMessages.slice(windowStart - history.length);

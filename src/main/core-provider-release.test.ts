@@ -150,8 +150,11 @@ console.log(JSON.stringify(seen));`,
 		);
 	}, 25_000);
 
+	it("keeps default local discovery failures silent and bypasses cooldown on explicit refreshes", async () => {
 		await runCoreRegression(
 			`${agentTests}/model-discovery.test.ts`,
+			/(implicit local probes share an in-flight reservation and retry after the offline cooldown|an explicit targeted refresh bypasses the implicit local cooldown and clears it on recovery|an explicit catalog refresh rediscovers a local server before the offline cooldown ends|warns with the env var only when an env-redirected implicit endpoint fails discovery)$/,
+			4,
 		);
 	}, 20_000);
 
@@ -161,6 +164,7 @@ console.log(JSON.stringify(seen));`,
 			/(resolves the configured first available model and calls completeSimple with that model|tries the role's chain entry after the role model's completeSimple rejects|matches a model-keyed fallback chain at the effort the role configures)$/,
 			3,
 		);
+		await runCoreRegression(`${agentTests}/model-resolver.test.ts`, /task with roles .*?,.*\}$/, 2);
 	}, 25_000);
 
 	it("picks up newly served models after the discovery cache ages out for configured and extension providers", async () => {

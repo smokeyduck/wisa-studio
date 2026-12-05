@@ -3014,6 +3014,11 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Các phím dùng để trả lời yêu cầu phê duyệt. Chế độ Nghiêm ngặt bỏ qua Enter và giữ các phím mũi tên cho khung soạn, để tránh vô tình phê duyệt, từ chối hoặc gửi bản nháp còn dang dở. Nhấp hoặc nhấn Ctrl+Enter để phê duyệt; nhấn Esc để từ chối.",
 	},
+	"launch.ownerNotifications": {
+		label: "Thông báo cho phiên sở hữu dịch vụ",
+		description:
+			"Thông báo cho phiên này về các dịch vụ do phiên khởi chạy hoặc tiếp quản. Khi tắt, vẫn xem được trạng thái và nhật ký trong proc://; dịch vụ khởi chạy với mẫu notify riêng vẫn gửi thông báo.",
+	},
 	"lsp.projectConfig": {
 		label: "Cấu hình LSP từ dự án",
 		description:
@@ -3037,5 +3042,10 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 			"Cho phép tác nhân con nhắn tin cho nhau và cho tác nhân chính. Khi tắt, tác nhân con không nhận danh sách tác nhân khác và chỉ có thể báo cáo qua kết quả cuối cùng.",
 	},
 	"task.maxEffortByModel": { label: "Giới hạn mức suy luận của tác nhân con theo mô hình" },
+	"mcp.allowedServers": {
+		label: "Máy chủ MCP được phép",
+		description:
+			"Chỉ tải máy chủ MCP đã cấu hình có tên trong danh sách. Để trống danh sách nếu không muốn lọc theo tên.",
+	},
 	"mcp.acpServers": { label: "Máy chủ MCP cấu hình cục bộ cho ACP" },
 };

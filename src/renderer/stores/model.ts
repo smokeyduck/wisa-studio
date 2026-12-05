@@ -108,10 +108,18 @@ export const createModelStore = (command: TabCommand = activeTabCommand) =>
 				let { providers, models } = snapshot;
 				if (snapshot.refreshPending) {
 					// An auth-policy pause is already authoritative even while the rest of discovery is incomplete.
+					let paused: Map<string, ProviderInfo> | undefined;
 					for (const provider of providers ?? []) {
+						if (!provider.pausedReason) continue;
+						paused ??= new Map();
+						paused.set(provider.id, provider);
 					}
 					if (models) {
 						const cached = state.availableModels;
+						models = mergePendingModels(
+							paused ? cached.filter(model => !paused.has(model.provider)) : cached,
+							models,
+						);
 					}
 					if (state.providers.length) {
 						providers = paused

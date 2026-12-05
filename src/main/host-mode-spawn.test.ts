@@ -169,7 +169,9 @@ it("lets Work disable built-ins, the agent terminal tool, and interactive host t
 		write(line: string) {
 			const command = JSON.parse(line) as { id: string; type: string };
 			commands.push(command);
-			stdout.write(`${JSON.stringify({ type: "response", id: command.id, command: command.type, success: true })}\n`);
+			stdout.write(
+				`${JSON.stringify({ type: "response", id: command.id, command: command.type, success: true })}\n`,
+			);
 		},
 	};
 	fixture.spawn.mockImplementationOnce(() => Object.assign(new EventEmitter(), { kill: vi.fn(), stdin, stdout }));
@@ -185,13 +187,15 @@ it("lets Work disable built-ins, the agent terminal tool, and interactive host t
 	expect(fixture.spawn.mock.lastCall?.[2].env.WISA_BTW_WORKSPACE_READ).toBe("0");
 	expect(sidecar.allowsInteractiveHostTools).toBe(false);
 	const ready = once(sidecar, "status");
-	stdout.write(`${JSON.stringify({
-		type: "ready",
-		protocolVersion: 2,
-		supportedProtocolVersions: [1, 2],
-		maxFrameBytes: RPC_MAX_FRAME_BYTES,
-		maxReassembledFrameBytes: RPC_MAX_REASSEMBLED_BYTES,
-	})}\n`);
+	stdout.write(
+		`${JSON.stringify({
+			type: "ready",
+			protocolVersion: 2,
+			supportedProtocolVersions: [1, 2],
+			maxFrameBytes: RPC_MAX_FRAME_BYTES,
+			maxReassembledFrameBytes: RPC_MAX_REASSEMBLED_BYTES,
+		})}\n`,
+	);
 	await ready;
 	expect(commands).toContainEqual(expect.objectContaining({ type: "terminal_configure", agentTools: false }));
 	stdout.end();

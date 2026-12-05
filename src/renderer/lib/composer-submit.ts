@@ -185,6 +185,8 @@ export function planComposerSubmit(input: {
 		// literals to a model; require this tab to advertise the local builtin.
 		if (
 			!input.commands.some(
+				command =>
+					command.name === "secrets" && command.source === "builtin" && command.textModeExecutable === true,
 			)
 		) {
 			toast({ variant: "warning", message: translate("input.secretsUnavailable") });

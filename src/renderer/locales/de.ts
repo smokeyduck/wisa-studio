@@ -582,6 +582,8 @@ export const de: Record<string, string> = {
 	"input.paste.cancel": "Abbrechen",
 	"input.paste.saveFile": "Als Datei speichern",
 	"input.paste.saveFailed": "Eingefügter Inhalt konnte nicht als Datei gespeichert werden",
+	"input.paste.protectFailed":
+		"Einfügen abgebrochen: Der Inhalt konnte nicht geschützt werden. Bitte erneut versuchen.",
 	"input.paste.moreLines": "… ({count} weitere Zeilen)",
 	"input.clear.done": "Kontext geleert – {count} Nachrichten entfernt",
 	"input.history.title": "Verlauf",
@@ -2404,6 +2406,12 @@ export const de: Record<string, string> = {
 	"providerCfg.form.idSlug":
 		"Mit einem Buchstaben oder einer Ziffer beginnen; nur Kleinbuchstaben, Ziffern, Bindestriche und Unterstriche verwenden",
 	"providerCfg.form.idExists": "Ein Anbieter mit dieser ID ist bereits vorhanden",
+	"providerCfg.form.endpointType": "Server-Engine oder Gateway",
+	"providerCfg.form.endpointTypeAuto": "Automatisch",
+	"providerCfg.form.endpointTypeHint":
+		"Core leitet den Servertyp ab oder erkennt ihn automatisch. Ein fester Typ wendet seine Modellregeln an; das API-Protokoll bleibt separat einstellbar.",
+	"providerCfg.form.endpointTypeConflict":
+		"Die gewählte Erkennungsmethode benötigt {type}. Wähle {type} oder Automatisch.",
 	"providerCfg.form.api": "Protokoll (API)",
 	"providerCfg.form.apiAuto": "Standard ({api})",
 	"providerCfg.form.apiAutoHint":

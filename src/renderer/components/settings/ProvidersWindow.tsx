@@ -206,6 +206,9 @@ export function ProviderRow({
 					<span className="wrap-anywhere text-omp-lg font-semibold text-(--omp-text)">
 						{customConfig ? provider.name || provider.id : displayProviderName(provider)}
 					</span>
+					{!provider.pausedReason && (
+						<AuthBadge provider={provider} keyless={customConfig?.auth === "none"} t={t} />
+					)}
 					{(provider.disabled || provider.pausedReason) && (
 						<Badge variant="warning">{t("providers.badge.disabled")}</Badge>
 					)}
@@ -407,6 +410,10 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 		return () => clearInterval(timer);
 	}, [open, localModelsOpen, refreshPending, load, pollMs]);
 
+	const nextPause = providers.reduce(
+		(next, provider) => Math.min(next, provider.scheduledPauseAt ?? Infinity),
+		Infinity,
+	);
 	useEffect(() => {
 		if (!open || localModelsOpen || providerConfigOpen || !sidecarReady || nextPause === Infinity) return;
 		let timer: ReturnType<typeof setTimeout>;

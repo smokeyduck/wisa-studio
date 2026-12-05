@@ -179,12 +179,7 @@ function notifyOnAgentEnd(tabId: string, event: Extract<AgentSessionEvent, { typ
 			: detail
 				? translate("events.notificationErrorDetail", { error: describeProviderError(detail).slice(0, 120) })
 				: translate("events.notificationError");
-	void maybeNotify(
-		outcome.tone === "failed" ? "error" : "completion",
-		title || "Wisa",
-		body,
-		runtime.command,
-	);
+	void maybeNotify(outcome.tone === "failed" ? "error" : "completion", title || "Wisa", body, runtime.command);
 }
 
 /**

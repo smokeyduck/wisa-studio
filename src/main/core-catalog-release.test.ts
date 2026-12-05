@@ -174,6 +174,10 @@ try {
 			/(SGLang DeepSeek|vLLM Qwen 3\.8|gpt-oss keeps Harmony's top-level|turns DeepSeek thinking off with a top-level|mistral\.rs clamps|koboldcpp keeps|xinference toggles|sends DeepSeek thinking and effort inside)/,
 			16,
 		);
+		await runCoreRegression(
+			`${ai}/openai-tool-choice.test.ts`,
+			/sends no tool_choice, forced or named, and keeps every tool$/,
+		);
 		await probeCore(`
 import { buildModel } from "./packages/catalog/src/build.ts";
 import { simplePayload } from "./packages/ai/test/helpers/uai4.ts";
@@ -241,6 +245,11 @@ for (const [id, maxTokens, cacheWrite, efforts] of [
 			`${ai}/openai-completions-compat.test.ts`,
 			/gives Zhipu GLM-5\.4 the GLM-5\.2 dialect: tool streaming and the full output cap$/,
 		);
+		await runCoreRegression(
+			`${catalog}/generated-policies.test.ts`,
+			/pins (zai|zhipu-coding-plan) glm-5\.3(-flash)?$/,
+			4,
+		);
 		await probeCore(`
 import { buildModel } from "./packages/catalog/src/build.ts";
 import { simplePayload } from "./packages/ai/test/helpers/uai4.ts";
@@ -305,6 +314,13 @@ for (const id of ["gpt-6.2-sol-healthcare", "gpt-6.2-astra-healthcare", "gpt-6.1
 		try {
 			const cards = usageAtThreshold.map(usage =>
 				renderToStaticMarkup(
+					createElement(
+						I18nProvider,
+						null,
+						createElement(UsageRow, {
+							message: { role: "assistant", model: "gpt-6.2-sol-healthcare", usage },
+						}),
+					),
 				),
 			);
 			expect(cards[0]).toContain("$0.55");

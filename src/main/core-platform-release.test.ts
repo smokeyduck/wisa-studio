@@ -36,6 +36,7 @@ async function probe(script: string): Promise<unknown> {
 	}
 }
 
+const gitFixture = `
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { mkdir, realpath } from "node:fs/promises";
@@ -73,6 +74,9 @@ describe.skipIf(!coreReleaseRoot)("pinned Core platform and tool behavior", () =
 	);
 
 	it("keeps independently staged content when a selective rename is ambiguous", async () => {
+		const results = await probe(
+			gitFixture +
+				String.raw`
 import { vcsGitDiscover } from "./packages/natives/native/index.js";
 const results = [];
 for (const mode of ["unique", "two-sources", "two-destinations"]) {
@@ -105,6 +109,8 @@ for (const mode of ["unique", "two-sources", "two-destinations"]) {
     staged: git(cwd, "show", ":new.txt"),
   });
 }
+console.log(JSON.stringify(results));`,
+		);
 		expect(results).toEqual([
 			{ indexNotes: [], committed: "selected content\n", staged: "selected content\n" },
 			{
@@ -137,6 +143,9 @@ for (const mode of ["unique", "two-sources", "two-destinations"]) {
 	);
 
 	it("tracks discarded edits and new commits, not changes exactly from Git moving HEAD", async () => {
+		const result = await probe(
+			gitFixture +
+				String.raw`
 import { TouchSession } from "./packages/natives/native/index.js";
 const cwd = await repo("touch");
 const file = join(cwd, "notes.txt");
@@ -157,6 +166,8 @@ const move = await record(() => git(cwd, "switch", "-q", "--detach", "HEAD~1"));
 await write("uncommitted");
 const discard = await record(() => git(cwd, "restore", "notes.txt"));
 const committed = await record(() => commit("third", "agent edit"));
+console.log(JSON.stringify({ move, discard, committed }));`,
+		);
 		expect(result).toEqual({
 			move: [],
 			discard: [["uncommitted\n", "first\n"]],
@@ -218,6 +229,11 @@ console.log(JSON.stringify({ spaces: spaces.details.files, braces: braces.detail
 	);
 	it.skipIf(windows)(
 		"keeps an old mapped addon until its process exits",
+		() =>
+			runCoreRegression(
+				`${natives}/windows-staging.test.ts`,
+				/keeps an older addon until the process mapping it exits$/,
+			),
 		timeout,
 	);
 
@@ -270,6 +286,7 @@ console.log(JSON.stringify([await run(false), await run(true)]));`);
 	);
 
 	it("uses the full hours-and-minutes retry hint in HTTP retry decisions", async () => {
+		const result = await probe(`
 import { extractRetryHint, fetchWithRetry } from "./packages/utils/src/fetch-retry.ts";
 const body = "Your limit will reset in 9 hours 45 minutes";
 let requests = 0;

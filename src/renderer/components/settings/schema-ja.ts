@@ -3005,6 +3005,11 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"承認リクエストに応答するキーです。厳格モードでは Enter は何もせず、矢印キーは引き続きエディターで使えます。誤って Enter を押しても呼び出しを承認・拒否したり、書きかけの下書きを送信したりしません。承認はクリックまたは Ctrl+Enter、拒否は Esc です。",
 	},
+	"launch.ownerNotifications": {
+		label: "サービスの所有セッションへの通知",
+		description:
+			"このセッションが起動または引き継いだサービスの通知を受け取ります。無効にしても proc:// で状態とログを確認でき、明示的な notify パターンを指定して起動したサービスからは引き続き通知が届きます。",
+	},
 	"lsp.projectConfig": {
 		label: "プロジェクトの LSP 設定",
 		description:
@@ -3028,5 +3033,10 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 			"サブエージェント同士やメインエージェントへのメッセージ送信を許可します。無効にすると、サブエージェントには他のエージェントの一覧が渡されず、最終結果でのみ報告できます。",
 	},
 	"task.maxEffortByModel": { label: "モデル別のサブエージェントの推論強度上限" },
+	"mcp.allowedServers": {
+		label: "許可する MCP サーバー",
+		description:
+			"構成済みの MCP サーバーのうち、リストに名前があるものだけを読み込みます。空欄の場合は名前で絞り込みません。",
+	},
 	"mcp.acpServers": { label: "ACP で使うローカル設定済み MCP サーバー" },
 };

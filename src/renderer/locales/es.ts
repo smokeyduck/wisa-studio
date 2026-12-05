@@ -581,6 +581,8 @@ export const es: Record<string, string> = {
 	"input.paste.cancel": "Cancelar",
 	"input.paste.saveFile": "Guardar como archivo",
 	"input.paste.saveFailed": "No se pudo guardar el texto pegado en un archivo",
+	"input.paste.protectFailed":
+		"No se pegó el texto. Wisa no pudo proteger el contenido del portapapeles. Inténtalo de nuevo.",
 	"input.paste.moreLines": "… ({count} líneas más)",
 	"input.clear.done": "Contexto borrado - {count} mensajes eliminados",
 	"input.history.title": "Historial",
@@ -2386,6 +2388,12 @@ export const es: Record<string, string> = {
 	"providerCfg.form.idSlug":
 		"Empieza con una letra o un dígito; usa solo letras minúsculas, dígitos, guiones y guiones bajos",
 	"providerCfg.form.idExists": "Ya existe un proveedor con este ID",
+	"providerCfg.form.endpointType": "Motor de servicio o pasarela",
+	"providerCfg.form.endpointTypeAuto": "Automático",
+	"providerCfg.form.endpointTypeHint":
+		"En modo automático, Core deduce o detecta el servidor. Al elegir un tipo se aplican sus reglas de modelos; el protocolo de API se puede cambiar por separado.",
+	"providerCfg.form.endpointTypeConflict":
+		"El método de descubrimiento elegido requiere {type}. Elige {type} o Automático.",
 	"providerCfg.form.api": "Protocolo (API)",
 	"providerCfg.form.apiAuto": "Predeterminado ({api})",
 	"providerCfg.form.apiAutoHint":
@@ -2854,6 +2862,8 @@ export const es: Record<string, string> = {
 	"approval.tier.exec": "ejecución",
 	"approval.noArgs": "No hay argumentos para previsualizar.",
 	"approval.waiting": "El agente esperará hasta que decidas.",
+	"approval.strictKeysHint":
+		"Intro no elige ninguna opción. Pulsa Ctrl+Intro para aprobar una vez o Esc para denegar.",
 	"settings.approvalKeys.description":
 		"De forma predeterminada, Intro activa el botón enfocado; las opciones de aprobación no reciben el foco automáticamente. El modo estricto ignora Intro. En ambos modos, haz clic en una opción, pulsa Ctrl+Intro para aprobar una vez o Esc para denegar.",
 	"approval.deny": "Denegar",

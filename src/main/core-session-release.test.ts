@@ -66,4 +66,27 @@ describe.skipIf(!coreReleaseRoot)("inherited behavior of the pinned Core session
 			2,
 		);
 	}, 20_000);
+
+	it("opens a caller-owned session UUID, continues its existing transcript, and rejects ambiguous or invalid ids", async () => {
+		await runCoreRegression(
+			`${sessionTests}rpc-open-session.test.ts`,
+			/(starts an unused id in sessionDir, then treats reopening it as a no-op|treats the active session started under the id, not yet written, as open|resumes the saved session carrying the id from another project|refuses .* before any session change)$/,
+			5,
+		);
+	}, 20_000);
+
+	it("supports explicit UUIDs on the CLI and in RPC new_session, rejecting collisions", async () => {
+		await runCoreRegression(
+			`${sessionTests}session-explicit-id.test.ts`,
+			/(starts a new session under an unused id, and opens it when launched with the id again|names the --fork copy, keeping the source as its parent|names a --no-session session|reopens another project's id unless an explicit directory excludes it|starts the new session under the id|refuses .* and keeps the current session)$/,
+			7,
+		);
+	}, 20_000);
+
+	it("applies supported tier suffixes and rejects an unsupported tier without switching models", async () => {
+		await runCoreRegression(
+			`${sessionTests}acp-builtins.test.ts`,
+			/set a :speed after switching, refusing one the model cannot run$/,
+		);
+	}, 20_000);
 });

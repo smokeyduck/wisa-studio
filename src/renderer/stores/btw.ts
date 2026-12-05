@@ -77,7 +77,14 @@ function mergeRecord(local: BtwTopic | undefined, incoming: BtwTopic, live = fal
 	if (!localRunning) {
 		// The command snapshot can predate a live send-state update for this answer.
 		const inject = live ? newest.inject : (local.inject ?? newest.inject);
-		return newest.inject === inject ? newest : { ...newest, inject };
+		// Snapshots and send-state updates omit the draft. Never borrow one from an older turn.
+		const injectDraft =
+			typeof incoming.injectDraft === "string" || local.injectDraft === undefined
+				? incoming.injectDraft
+				: local.injectDraft;
+		return newest.inject === inject && newest.injectDraft === injectDraft
+			? newest
+			: { ...newest, inject, injectDraft };
 	}
 	// Deltas do not carry timestamps. Keep the text we already streamed unless
 	// the snapshot extends it, leaving updatedAt for comparison of Core snapshots.

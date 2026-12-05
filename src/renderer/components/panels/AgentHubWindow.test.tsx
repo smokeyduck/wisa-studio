@@ -244,12 +244,32 @@ describe("AgentHubWindow definitions", () => {
 describe("AgentHubWindow hub tab", () => {
 	it("shows related coordinator and reviewer entries without transcript or lifecycle actions", async () => {
 		installOmpMock({
+			getSubagents: vi.fn(async () =>
+				ok({
+					subagents: [
+						snap({ id: "coord", agent: "coordinator", task: "Coordinate a review", rosterOnly: true }),
+						snap({
+							id: "review",
+							agent: "reviewer",
+							task: "Review the result",
+							status: "parked",
+							rosterOnly: true,
+						}),
+					],
+				}),
+			),
 		});
 		useSessionStore.getState().setStatus("ready", "/repo");
 		await useSubagentsStore.getState().refresh();
 		await mount(<AgentHubWindow initialTab="hub" onClose={() => {}} open />);
 		expect(bodyText()).toContain("Coordinate a review");
 		expect(bodyText()).toContain("Review the result");
+		expect(
+			queryAll('button[title="View messages"], button[title="Abort agent"], button[title="Revive agent"]'),
+		).toHaveLength(0);
+		expect(
+			queryAll("button").some(button => /Coordinate a review|Review the result/.test(button.textContent ?? "")),
+		).toBe(false);
 		expect(useSubagentsStore.getState().subagents.size).toBe(0);
 	});
 
