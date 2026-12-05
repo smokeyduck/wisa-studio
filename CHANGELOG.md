@@ -9,7 +9,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [1.1.18] - 2026-12-05
 
-Core source: `smokeyduck/oh-my-pi@9c2a3c15dc8a5c5f2e00a18474d5ba420c47f2f0` (upstream `v19.4.4` with Wisa patches).
+Core source: `smokeyduck/oh-my-pi@0096868b5f47d394f9a555c5183e9836d0e3b90c` (upstream `v19.4.4` with Wisa patches).
 
 - Keep navigation labels readable in narrow sidebars and show the current reasoning and tool approval levels in compact composer buttons.
 - Keep the composer controls on one row in split panes when they fit, without hiding the current reasoning and approval levels.

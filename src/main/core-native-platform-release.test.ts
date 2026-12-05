@@ -5,7 +5,7 @@ import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { beforeAll, describe, expect, it } from "vitest";
 import corePin from "../../sidecar-source.json";
-import { coreReleaseRoot, runCoreRegression } from "./core-release-test-utils";
+import { coreReleaseRoot, runCoreRegression, stopFixtureDaemon } from "./core-release-test-utils";
 
 const exec = promisify(execFile);
 const windows = process.platform === "win32";
@@ -36,27 +36,34 @@ async function runRustRegression(pkg: string, title: string): Promise<void> {
 }
 
 async function probe(script: string, timeout = probeTimeout): Promise<unknown> {
+	if (!coreReleaseRoot) throw new Error("WISA_CORE_ROOT is required for Core regressions");
 	const home = await mkdtemp(join(tmpdir(), "wisa-core-native-"));
+	const fixtureEnv = {
+		...env,
+		HOME: home,
+		USERPROFILE: home,
+		APPDATA: join(home, "appData"),
+		LOCALAPPDATA: join(home, "localAppData"),
+		TMPDIR: home,
+		TMP: home,
+		TEMP: home,
+		NO_COLOR: "1",
+		OMP_DAEMON_DIR: join(home, "d"),
+	};
 	try {
 		const { stdout } = await exec("bun", ["--no-env-file", "-e", script], {
 			cwd: coreReleaseRoot,
-			env: {
-				...env,
-				HOME: home,
-				USERPROFILE: home,
-				APPDATA: join(home, "appData"),
-				LOCALAPPDATA: join(home, "localAppData"),
-				TMPDIR: home,
-				TMP: home,
-				TEMP: home,
-				NO_COLOR: "1",
-			},
+			env: fixtureEnv,
 			timeout: timeout - 2_000,
 			killSignal: "SIGKILL",
 		});
 		return JSON.parse(stdout);
 	} finally {
-		await rm(home, { recursive: true, force: true });
+		try {
+			await stopFixtureDaemon(coreReleaseRoot, fixtureEnv);
+		} finally {
+			await rm(home, { recursive: true, force: true, maxRetries: 5 });
+		}
 	}
 }
 
@@ -465,7 +472,7 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 			expect(warnings).toContainEqual(expect.objectContaining({ name: "wisa-denied-pack", code: "EUNKNOWN" }));
 			expect(warnings).not.toContainEqual(expect.objectContaining({ name: "wisa-readable-pack" }));
 		},
-		pluginProbeTimeout,
+		pluginProbeTimeout + 17_000,
 	);
 
 	it.skipIf(!windows)(

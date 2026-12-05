@@ -27,8 +27,8 @@ async function verifyCore(root: string): Promise<void> {
 	if (!(await stat(addon)).size) throw new Error(`Source-built Core addon is empty: ${addon}`);
 }
 
-async function stopFixtureDaemon(root: string, env: NodeJS.ProcessEnv, daemonDir: string): Promise<void> {
-	if (!existsSync(join(daemonDir, "token"))) return;
+export async function stopFixtureDaemon(root: string, env: NodeJS.ProcessEnv): Promise<void> {
+	if (!env.OMP_DAEMON_DIR || !existsSync(env.OMP_DAEMON_DIR)) return;
 	// The daemon outlives the test subprocess. Windows will not unlink its open SQLite database.
 	await exec(
 		"bun",
@@ -36,22 +36,33 @@ async function stopFixtureDaemon(root: string, env: NodeJS.ProcessEnv, daemonDir
 			"--no-env-file",
 			"-e",
 			`
+import { existsSync } from "node:fs";
 import { FileLock } from "./packages/natives/native/index.js";
 import { probeDaemon } from "./packages/coding-agent/src/daemon/client.ts";
-import { daemonLockPath } from "./packages/coding-agent/src/daemon/paths.ts";
-const client = await probeDaemon();
+import { daemonLaunchClaimPath, daemonLockPath } from "./packages/coding-agent/src/daemon/paths.ts";
+import { isPidAlive } from "./packages/utils/src/index.ts";
+const lock = daemonLockPath();
+const readyDeadline = performance.now() + 5000;
+let client = await probeDaemon();
+// A detached daemon may still be starting when the test subprocess exits.
+if (existsSync(daemonLaunchClaimPath()) || FileLock.isHeld(lock)) {
+	while (!client && performance.now() < readyDeadline) {
+		await Bun.sleep(25);
+		client = await probeDaemon();
+	}
+}
+const pid = client?.welcome.daemon.pid;
 if (client) {
 	try { await client.request({ op: "shutdown" }, AbortSignal.timeout(2000)); }
 	finally { client.close(); }
 }
-const lock = daemonLockPath();
 const deadline = performance.now() + 5000;
-while (FileLock.isHeld(lock)) {
-	if (performance.now() >= deadline) throw new Error("Fixture daemon kept its lock after shutdown");
+while ((pid !== undefined && isPidAlive(pid)) || FileLock.isHeld(lock)) {
+	if (performance.now() >= deadline) throw new Error("Fixture daemon did not exit after shutdown");
 	await Bun.sleep(25);
 }`,
 		],
-		{ cwd: root, env, timeout: 12_000, killSignal: "SIGKILL" },
+		{ cwd: root, env, timeout: 15_000, killSignal: "SIGKILL" },
 	);
 }
 
@@ -95,7 +106,7 @@ export async function runCoreRegression(
 		}
 	} finally {
 		try {
-			await stopFixtureDaemon(coreReleaseRoot, env, daemonDir);
+			await stopFixtureDaemon(coreReleaseRoot, env);
 		} finally {
 			await rm(home, { recursive: true, force: true, maxRetries: 5 });
 		}
