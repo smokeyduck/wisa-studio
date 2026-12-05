@@ -356,6 +356,49 @@ describe("ModelPicker full catalog", () => {
 		).toEqual(["wisa/qwen3.8-flash", "wisa/qwen3.8-max"]);
 	});
 
+	it("groups Venice MiMo models by maker without changing where selection routes", async () => {
+		const key = "venice/xiaomi-mimo-v2-5";
+		useModelStore.setState({ catalogRefreshPending: true });
+		await openPicker();
+		await act(async () => {
+			useModelStore.getState().applyCatalogUpdate({
+				type: "model_catalog_update",
+				models: [...CATALOG, named("venice", "xiaomi-mimo-v2-5", "Xiaomi MiMo V2.5")],
+				providers: [],
+				discoveryStates: [],
+				refreshPending: false,
+				generation: 2,
+			});
+		});
+		await typeQuery("mimo");
+
+		expect(renderedOwnership()).toEqual([{ key, maker: "MiMo" }]);
+		await clickRow(key);
+		expect(setModelCalls()).toEqual([{ provider: "venice", modelId: "xiaomi-mimo-v2-5" }]);
+	});
+
+	it("shows an ai& catalog model name separately from its searchable description", async () => {
+		const id = "openai/gpt-oss-120b";
+		const name = "GPT OSS 120B";
+		const description = "Open GPT reasoning model for self-hosted agents";
+		await openPicker();
+		await act(async () => {
+			useModelStore.getState().applyCatalogUpdate({
+				type: "model_catalog_update",
+				models: [...CATALOG, { provider: "aiand", id, name, description }],
+				providers: [],
+				discoveryStates: [],
+				refreshPending: false,
+				generation: 2,
+			});
+		});
+		await typeQuery("self-hosted agents");
+
+		const row = rowFor(`aiand/${id}`);
+		expect(row.querySelector(`span[title="${id}"]`)?.textContent).toBe(name);
+		expect(row.querySelector(`span[title="${description}"]`)?.textContent).toBe(description);
+	});
+
 	it("finds a model that arrives after the user starts searching", async () => {
 		useModelStore.setState({ availableModels: [], catalogRefreshPending: true, catalogGeneration: 1 });
 		await openPicker();

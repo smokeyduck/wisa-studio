@@ -6,19 +6,23 @@ import { formatClock } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { MarkdownRenderer } from "../../lib/markdown";
 import { useBtwStore } from "../../stores/btw";
+import { useSessionStore } from "../../stores/session";
 import { useRuntimeTabId } from "../../stores/session-runtime-context";
 import { toast } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { Button, Modal, Spinner, TextArea } from "../common";
 import { BtwAnswer } from "../panels/BtwAnswer";
+import { BtwInjectSelect } from "../panels/BtwInjectSelect";
 
 export function BtwDialog() {
 	const t = useT();
 	const tabId = useRuntimeTabId();
+	const sessionId = useSessionStore(state => state.sessionId);
 	const generation = useRef(0);
 	const threadRef = useRef<HTMLDivElement>(null);
 	const followRef = useRef(true);
 	const [draft, setDraft] = useState("");
+	const [injectOverride, setInjectOverride] = useState<boolean>();
 	const question = useUiStore(state => state.btwRequest);
 	const close = useUiStore(state => state.closeBtw);
 	const records = useBtwStore(state => state.records);
@@ -39,7 +43,7 @@ export function BtwDialog() {
 	const busy = pending || runningRecord !== undefined;
 	const canBranch = !busy && recordId !== null && branchableId === recordId && latest?.status === "complete";
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: a tab switch invalidates the local topic id even when the question string is unchanged.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a tab or session switch invalidates the local topic and draft.
 	useEffect(() => {
 		generation.current++;
 		followRef.current = true;
@@ -47,7 +51,8 @@ export function BtwDialog() {
 		setError(null);
 		setBranching(false);
 		setDraft(question ?? "");
-	}, [question, tabId]);
+		setInjectOverride(undefined);
+	}, [question, tabId, sessionId]);
 
 	useEffect(() => {
 		void refresh();
@@ -57,7 +62,16 @@ export function BtwDialog() {
 	useEffect(() => {
 		const element = threadRef.current;
 		if (element && followRef.current) element.scrollTop = element.scrollHeight;
-	}, [record?.id, record?.activity, record?.inject, latest?.answer, latest?.status, latest?.createdAt, canBranch]);
+	}, [
+		record?.id,
+		record?.activity,
+		record?.inject,
+		record?.injectDraft,
+		latest?.answer,
+		latest?.status,
+		latest?.createdAt,
+		canBranch,
+	]);
 
 	const closeDialog = (): void => {
 		// Closing is not a cancel: the answer keeps streaming into the sidebar's
@@ -73,10 +87,11 @@ export function BtwDialog() {
 		followRef.current = true;
 		setError(null);
 		try {
-			const started = await ask(draft.trim(), recordId ?? undefined);
+			const started = await ask(draft.trim(), recordId ?? undefined, undefined, injectOverride);
 			if (generation.current !== version) return;
 			setRecordId(started.id);
 			setDraft("");
+			setInjectOverride(undefined);
 		} catch (cause) {
 			if (generation.current === version) setError(describeError(cause));
 		}
@@ -149,6 +164,7 @@ export function BtwDialog() {
 									turn={latest}
 									activity={record.activity}
 									inject={record.inject}
+									injectDraft={record.injectDraft}
 									onBranch={canBranch ? () => void branchNow() : undefined}
 									branching={branching}
 									recordId={record.id}
@@ -193,6 +209,8 @@ export function BtwDialog() {
 					/>
 					{!latest && <p className="mt-2 text-omp-xs text-(--omp-dim)">{t("btw.scopeHint")}</p>}
 					<div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+						<div className="mr-auto">
+						</div>
 						{running ? (
 							<Button onClick={stop} size="sm" variant="secondary">
 								{t("btw.cancel")}

@@ -4,6 +4,7 @@ import { cx, extractImageDataUrls, resultText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { PREVIEW_SCROLL_SM } from "../../lib/preview";
 import { CodeBlock } from "../chat/CodeBlock";
+import { FileChangesRenderer } from "./FileChangesRenderer";
 import { ResultImages } from "./ResultImages";
 import type { ToolRendererProps } from "./ToolCard";
 
@@ -54,6 +55,7 @@ export function EvalRenderer({ args, result, isError, isPartial, partialResult }
 			{isPartial && !output && images.length === 0 && (
 				<div className="text-omp-sm italic text-[var(--omp-accent)]">{t("tools.eval.evaluating")}</div>
 			)}
+			{!isPartial && <FileChangesRenderer result={result} />}
 		</div>
 	);
 }

@@ -362,7 +362,8 @@ test("settings expose direct navigation, translated search and independent displ
 	const settings = page.getByRole("dialog");
 	const nav = settings.getByRole("navigation");
 	await expect(nav.locator("[aria-expanded]")).toHaveCount(0);
-	await expect(nav.getByRole("button", { name: "Security Center", exact: true })).toBeAttached();
+	await expect(nav.getByRole("button", { name: "Security Center", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("complementary").getByRole("button", { name: /^Security Center/ })).toBeVisible();
 	await nav.getByRole("button", { name: "General", exact: true }).click();
 	await expect(settings).toContainText("Choose GUI theme");
 	await page.screenshot({ path: "test-results/01-settings.png", scale: "css", animations: "disabled" });
@@ -742,15 +743,11 @@ test("security distinguishes unavailable, disabled, unscanned, running, failed a
 	};
 	for (const [state, expected] of Object.entries(states)) {
 		await page.evaluate(value => window.omp.rpc.bash(`fixture:security:${value}`), state);
-		await page.getByRole("button", { name: "Settings", exact: true }).click();
-		const modal = page.getByRole("dialog");
-		const security = modal.getByRole("button", { name: "Security Center", exact: true });
-		await security.click();
-		await expect(modal).toContainText(expected);
-		if (state !== "clear") await expect(modal).not.toContainText("No findings in this scan");
-		await page.screenshot({ path: `test-results/security-${state}.png`, scale: "css", animations: "disabled" });
-		await page.keyboard.press("Escape");
-		await expect(modal).toHaveCount(0);
+		const security = page.getByRole("region", { name: "Security Center", exact: true });
+		await expect(security).toContainText(expected);
+		if (state !== "clear") await expect(security).not.toContainText("No findings in this scan");
+		await security.getByRole("button", { name: "Back to chat", exact: true }).click();
+		await expect(security).toHaveCount(0);
 	}
 });
 

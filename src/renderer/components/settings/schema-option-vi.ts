@@ -1409,4 +1409,13 @@ export const VI_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Default; 5s, then 4m back-to-back": "Mặc định; 5 giây, rồi 4 phút cho các lần chờ liên tiếp",
 	"Block until a job or service finishes, or a message arrives":
 		"Chặn cho đến khi một tác vụ hoặc dịch vụ hoàn tất, hoặc có tin nhắn đến",
+	double: "Nhấn hai lần",
+	confirm: "Hỏi xác nhận",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"Không ngăn máy ngủ ngoài thiết lập `power.sleepPrevention` áp dụng trong lượt của tác nhân",
+	"Keep the system awake (macOS `caffeinate -i`)": "Giữ hệ thống thức (macOS `caffeinate -i`)",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"Enter chọn mục đang được tô sáng. Nếu có bản nháp, Enter gửi bản nháp và từ chối các lệnh gọi đang chờ.",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"Chỉ có thể trả lời bằng cách nhấp, nhấn phím phê duyệt (Ctrl+Enter) hoặc Esc. Enter không làm gì và các phím mũi tên vẫn dùng để di chuyển trong khung soạn.",
 };

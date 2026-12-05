@@ -1396,4 +1396,13 @@ export const KO_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Default; 5s, then 4m back-to-back": "기본값: 5초 대기 후 4분씩 연속 대기",
 	"Block until a job or service finishes, or a message arrives":
 		"작업이나 서비스가 완료되거나 메시지가 도착할 때까지 대기",
+	double: "두 번 누르기",
+	confirm: "확인 요청",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"에이전트의 턴 중 적용되는 `power.sleepPrevention` 외에는 절전을 방지하지 않습니다",
+	"Keep the system awake (macOS `caffeinate -i`)": "시스템 절전을 방지합니다(macOS `caffeinate -i`)",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"Enter로 강조된 항목을 선택합니다. 초안이 있으면 Enter로 초안을 전송하고 대기 중인 호출을 거절합니다.",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"클릭, 승인 키(Ctrl+Enter), Esc로만 응답할 수 있습니다. Enter는 아무 동작도 하지 않고 화살표 키는 계속 편집기에서 사용합니다.",
 };

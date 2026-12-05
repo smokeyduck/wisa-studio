@@ -78,6 +78,9 @@ const TERMINAL_DISPLAY_SETTINGS = new Set([
 	// Consumed only by the TUI input controller; GUI submission goes through RPC.
 	"input.bareExitOnEmptySession",
 	"input.bareSlashCommands",
+	"input.confirmExit",
+	"input.confirmClear",
+	"tui.titlePrefix",
 	// Rendered only by TUI transcript widgets; the GUI renders its own
 	// thinking blocks and subagent rows.
 	"expandThinkingBlocks",
@@ -106,9 +109,17 @@ const TERMINAL_DISPLAY_SETTINGS = new Set([
 	"speech.mode",
 ]);
 
+/** Only the ACP server loads this list; Studio uses Core's RPC transport. */
+const ACP_SERVERS_SETTING = "mcp.acpServers";
+
 export function isSettingSupportedInGui(entry: { path?: string; tuiOnly?: boolean }): boolean {
 	const path = entry.path ?? "";
-	return entry.tuiOnly !== true && !path.startsWith("browser.") && !TERMINAL_DISPLAY_SETTINGS.has(path);
+	return (
+		entry.tuiOnly !== true &&
+		path !== ACP_SERVERS_SETTING &&
+		!path.startsWith("browser.") &&
+		!TERMINAL_DISPLAY_SETTINGS.has(path)
+	);
 }
 
 export function isSettingVisibleInGui(entry: SettingEntry, values: Record<string, unknown>): boolean {

@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { TaskRun } from "../../../shared/scheduler-types";
 import { I18nProvider } from "../../lib/i18n";
+import { en } from "../../locales/en";
 import { RunDetail } from "./RunDetail";
 
 const failedRun = {
@@ -34,5 +35,23 @@ describe("RunDetail", () => {
 		expect(sentence).not.toContain("Exit code");
 		expect(details).toContain("Technical details");
 		expect(details).toContain("unknown option --foo");
+	});
+
+	it("shows the incomplete-output warning outside the log even when verification passes", () => {
+		const html = renderToStaticMarkup(
+			<I18nProvider>
+				<RunDetail
+					run={{
+						...failedRun,
+						state: "succeeded",
+						error: undefined,
+						verification: { state: "passed", exitCode: 0, outputIncomplete: true, outputTail: "Tests passed" },
+					}}
+				/>
+			</I18nProvider>,
+		);
+		const [summary, output] = html.split("<pre");
+		expect(summary).toContain(en["tools.bash.outputIncomplete"]);
+		expect(output).toContain("Tests passed");
 	});
 });

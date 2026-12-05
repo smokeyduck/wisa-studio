@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { rankSessions } from "../renderer/lib/session-search";
 import type { SessionInfo } from "../shared/ipc-types";
 import { SessionIndex } from "./session-index";
 
@@ -57,6 +58,21 @@ describe("SessionIndex session kind", () => {
 		expect(await index.kindFor(agentFile)).toBe("agent");
 		expect(await index.kindFor(path.join(dir, "missing.jsonl"))).toBe("agent");
 	});
+});
+
+it("searches provider/model by the newest assistant reply, not earlier replies or user messages", async () => {
+	const { index, dir } = await makeIndex();
+	const file = await writeSession(dir, "audit");
+	const reply = (role: string, provider?: string, model?: string) =>
+		`${JSON.stringify({ type: "message", message: { role, provider, model } })}\n`;
+	await fs.appendFile(file, reply("assistant", "old-route", "large") + reply("assistant", "local-route", "compact"));
+	await fs.appendFile(file, reply("user", "fake", "model"));
+	const sessions = await index.list("global");
+	expect(rankSessions(sessions, "local-route/compact").map(session => session.id)).toEqual(["audit"]);
+	expect(rankSessions(sessions, "old-route/large")).toEqual([]);
+	expect(rankSessions(sessions, "fake/model")).toEqual([]);
+	await fs.appendFile(file, reply("assistant"));
+	expect(rankSessions(await index.list("global"), "local-route/compact")).toEqual([]);
 });
 
 describe("SessionIndex cache scope", () => {

@@ -12,6 +12,7 @@ import {
 	sessionRuntimeStore,
 	setFocusedSessionRuntime,
 } from "../../stores/session-runtime-context";
+import type { SettingsStore } from "../../stores/settings";
 import { createTabRuntime } from "../../stores/tab-runtime";
 import { ComposerQuestions, ExtensionDialog } from "./ExtensionDialog";
 
@@ -93,6 +94,19 @@ async function click(element: TestElement): Promise<void> {
 		element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
 	});
 	await flush();
+}
+
+async function pressKey(
+	target: TestElement,
+	key: string,
+	options: Partial<Pick<KeyboardEvent, "ctrlKey" | "repeat" | "isComposing">> = {},
+): Promise<boolean> {
+	const event = new Event("keydown", { bubbles: true, cancelable: true });
+	Object.assign(event, { key, ...options });
+	await act(async () => {
+		target.dispatchEvent(event);
+	});
+	return event.defaultPrevented;
 }
 
 /** Set a controlled input's value and drive its React onChange contract. */
@@ -222,6 +236,25 @@ describe("ExtensionDialog select", () => {
 			value: "Subscription",
 		});
 	});
+});
+
+it("masks secret input and returns its value only in the targeted UI response", async () => {
+	await mount();
+	await push({ type: "extension_ui_request", id: "secret", method: "input", title: "Secret value", secret: true });
+	const input = document.querySelector('input[aria-label="Secret value"]');
+	const form = input?.closest("form");
+	expect(input?.getAttribute("type")).toBe("password");
+	expect(input?.getAttribute("autocomplete") ?? input?.getAttribute("autoComplete")).toBe("off");
+	if (!input || !form) throw new Error("missing secret input");
+	await typeInto(input as unknown as TestElement, "synthetic-private-value");
+	expect(document.body.textContent).not.toContain("synthetic-private-value");
+	await submit(form as unknown as TestElement);
+	expect(respondExtensionUi).toHaveBeenCalledExactlyOnceWith({
+		type: "extension_ui_response",
+		id: "secret",
+		value: "synthetic-private-value",
+	});
+	expect(document.querySelector('input[aria-label="Secret value"]')).toBeNull();
 });
 
 describe("ExtensionDialog form", () => {
@@ -451,6 +484,52 @@ describe("ExtensionDialog non-dialog mutations", () => {
 });
 
 describe("ExtensionDialog cross-tab requests", () => {
+	it("uses the pending approval’s tab policy and answers the exact cached one-time choice", async () => {
+		createTabRuntime("tab-fg");
+		createTabRuntime("tab-bg");
+		setFocusedSessionRuntime("tab-fg");
+		const bg = sessionRuntimeStore<ExtensionUiStore>("tab-bg", "extensionUi")!;
+		const bgSettings = sessionRuntimeStore<SettingsStore>("tab-bg", "settings")!;
+		const clock = vi.spyOn(performance, "now").mockReturnValue(1_000);
+		await mount();
+		await act(async () => {
+			bg.getState().pushRequest({
+				type: "extension_ui_request",
+				id: "bg-approval",
+				method: "select",
+				title: "Allow tool: bash\nCommand: git status",
+				options: ["Approve", "Always Approve", "Approve Once", "Deny"],
+			});
+			bgSettings.setState({ approvalKeys: "strict" });
+		});
+		const approve = buttonWithText("Approve once")!;
+		expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Command: git status");
+		expect(await pressKey(approve, "Enter")).toBe(true);
+		expect(await pressKey(approve, " ")).toBe(true);
+		expect(await pressKey(approve, "Enter", { ctrlKey: true })).toBe(true);
+		expect(respondExtensionUi).not.toHaveBeenCalled();
+
+		clock.mockReturnValue(1_600);
+		await pressKey(approve, "Enter", { ctrlKey: true, repeat: true });
+		await pressKey(approve, "Enter", { ctrlKey: true, isComposing: true });
+		expect(respondExtensionUi).not.toHaveBeenCalled();
+
+		// Live changes from the request's owner, not the focused tab, change Enter handling.
+		await act(async () => bgSettings.setState({ approvalKeys: "default" }));
+		expect(await pressKey(approve, "Enter")).toBe(false);
+		await act(async () => bgSettings.setState({ approvalKeys: "strict" }));
+		expect(await pressKey(document.body as unknown as TestElement, "Enter", { ctrlKey: true })).toBe(true);
+		expect(respondExtensionUi).not.toHaveBeenCalled();
+
+		await pressKey(approve, "Enter", { ctrlKey: true });
+		expect(respondExtensionUi).toHaveBeenCalledExactlyOnceWith({
+			type: "extension_ui_response",
+			id: "bg-approval",
+			value: "Approve Once",
+		});
+		expect(bg.getState().pendingRequests).toEqual([]);
+	});
+
 	it("keeps background questions out of the active chat and restores their draft on remount", async () => {
 		createTabRuntime("tab-fg");
 		createTabRuntime("tab-bg");

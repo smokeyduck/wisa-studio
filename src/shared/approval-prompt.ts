@@ -9,25 +9,26 @@
 import type { ExtensionUIRequest } from "./rpc-types";
 
 export const APPROVAL_TITLE_PREFIX = "Allow tool: ";
-export const APPROVAL_APPROVE = "Approve";
+const APPROVAL_APPROVE = "Approve";
+const APPROVAL_APPROVE_ONCE = "Approve Once";
 export const APPROVAL_DENY = "Deny";
 
 export type ApprovalSelect = Extract<ExtensionUIRequest, { method: "select" }>;
 
+/** Read the exact RPC choice, including the "Approve Once" used alongside cached grants. */
+export function approvalOnceOption(request: ApprovalSelect): string | undefined {
+	// Bare Approve can itself be a grant when an Approve Once choice is present.
+	if (request.options.includes(APPROVAL_APPROVE_ONCE)) return APPROVAL_APPROVE_ONCE;
+	if (request.options.includes(APPROVAL_APPROVE)) return APPROVAL_APPROVE;
+}
+
 export function isApprovalRequest(request: ExtensionUIRequest): request is ApprovalSelect {
 	if (request.method !== "select" || !request.title.startsWith(APPROVAL_TITLE_PREFIX)) return false;
-	const { options } = request;
-	// Grants shift "Approve" off index 0; its presence anywhere plus a "Deny"
-	// tail is the approval shape.
-	return options.includes("Approve") && options.at(-1) === APPROVAL_DENY;
+	// Grants can precede the one-time approval; the last option is always Deny.
+	return approvalOnceOption(request) !== undefined && request.options.at(-1) === APPROVAL_DENY;
 }
 
-/** Tool name (empty when the title has none) and the detail lines under it. */
-/** The tool an approval prompt asks about; null for any other request. */
-export function approvalToolName(request: ExtensionUIRequest): string | null {
-	return isApprovalRequest(request) ? parseApprovalTitle(request.title).toolName : null;
-}
-
+/** The tool name (empty when the title has none) and the operation details. */
 export function parseApprovalTitle(title: string): { toolName: string; body: string } {
 	const lines = title.split("\n");
 	const first = lines[0] ?? "";

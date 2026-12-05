@@ -1445,4 +1445,13 @@ export const DE_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Default; 5s, then 4m back-to-back": "Standard; 5 s, dann jeweils 4 min direkt hintereinander",
 	"Block until a job or service finishes, or a message arrives":
 		"Warten, bis ein Auftrag oder Dienst beendet ist oder eine Nachricht eintrifft",
+	double: "Zweimal drücken",
+	confirm: "Bestätigung anfordern",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"Über `power.sleepPrevention` während der Agentendurchläufe hinaus keinen Ruhezustand verhindern",
+	"Keep the system awake (macOS `caffeinate -i`)": "System wach halten (macOS `caffeinate -i`)",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"Enter übernimmt die markierte Auswahl. Liegt ein Entwurf vor, sendet Enter ihn und verweigert die ausstehenden Aufrufe.",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"Nur ein Klick, die Genehmigungstaste (Strg+Enter) oder Esc beantworten die Anfrage. Enter tut nichts und die Pfeiltasten bleiben beim Editor.",
 };

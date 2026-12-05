@@ -363,6 +363,9 @@ export function RunDetail({ run, taskTitle, actions }: { run: TaskRun; taskTitle
 					>
 						{t(`tasks.run.verify.${run.verification.state}`, { code: run.verification.exitCode ?? "-" })}
 					</p>
+					{run.verification.outputIncomplete && (
+						<p className="text-omp-sm text-(--omp-warning)">{t("tools.bash.outputIncomplete")}</p>
+					)}
 					{run.verification.outputTail && (
 						<pre className="mt-2 max-h-64 overflow-auto rounded-lg border border-(--omp-border-muted) px-3 py-2 font-mono text-omp-sm leading-relaxed whitespace-pre-wrap text-(--omp-muted)">
 							{run.verification.outputTail}

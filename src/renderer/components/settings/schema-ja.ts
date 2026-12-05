@@ -560,7 +560,7 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 	"model.loopGuard.toolCallReminder": {
 		label: "ループ時にツール呼び出しを促す",
 		description:
-			"Gemini の推論ストリームでツールを呼び出さずに計画の見出しが連続して生成された場合、ストリームを中断し、ツール呼び出しを促すメッセージを追加します（ループ防止が必要）",
+			"Gemini がツールを呼び出さずに計画の見出しを何度も続けて出力した場合、推論を切り上げ、ツール呼び出しを促して同じリクエストを続けます（ループ防止が必要）。",
 	},
 	"model.toolCallLoopGuard.enabled": {
 		label: "ツール呼び出しのループ防止",
@@ -1546,7 +1546,8 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.reminders": {
 		label: "タスクのリマインダー",
-		description: "停止する前にタスクを完了するようエージェントに促します。",
+		description:
+			"実行中と停止前に未完了のタスクをエージェントに通知します。オフにすると実行中の通知も無効になります。",
 	},
 	"todo.remindersMax": {
 		label: "タスクリマインダーの上限",
@@ -2345,7 +2346,7 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 	"secrets.enabled": {
 		label: "機密情報のマスキング",
 		description:
-			"AI プロバイダーへの送信前に、設定済みの機密情報をマスクし、認証情報に類似したトークンを削除します。",
+			"auto: 貼り付けた機密情報と @s: 参照を隠します。on: 環境変数、secrets.yml、組み込みの認証情報パターンも検査します。off: 保護を無効にします。",
 	},
 	"stt.enabled": {
 		label: "音声の文字起こし",
@@ -2759,7 +2760,8 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.midRunNudges": {
 		label: "実行中の TODO 更新リマインダー",
-		description: "長時間の実行中、変更作業を続ける際に TODO リストの更新を促す頻度。",
+		description:
+			"タスクのリマインダーを有効にする必要があります。長時間の実行中に TODO リストの更新を促す頻度を設定します。",
 	},
 	"tools.restrictedFolders": {
 		label: "制限対象フォルダー",
@@ -2958,4 +2960,73 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"新しい通知がないときに、`wait` がエージェント自身のバックグラウンドタスクやサービスを待ってブロックする時間です。この時間を過ぎると、実行中の状態のスナップショットを返します。「段階的」では最初に5秒、連続する待機では4分待ちます。特定の時間を指定した場合は毎回同じ時間待ちます。「無制限」では、タスクやサービスの完了、メッセージ、新しい指示、または中断操作があった場合にのみ待機を終了します。回答待ちでは引き続き段階的な待機を使用します。",
 	},
+	"tui.titlePrefix": {
+		label: "ターミナルタイトルの接頭辞",
+		description:
+			"omp のターミナルタイトルの前に付けるテキストです。例として、プロファイルごとに絵文字を付けられます（🔵 π > project）。空欄なら何も付けません。拡張機能が設定したタイトルはそのまま表示されます。",
+	},
+	"input.confirmExit": {
+		label: "終了前の確認",
+		description:
+			"エディターが空の状態で Ctrl+D を押したときの動作です。すぐに終了する、短時間内にもう一度押して終了する、または確認を求める、のいずれかを選びます。",
+	},
+	"input.confirmClear": {
+		label: "入力を消去する前の確認",
+		description:
+			"入力欄にテキストがある状態で Ctrl+C を押したときの動作です。すぐに消去する、短時間内にもう一度押して消去する、または確認を求める、のいずれかを選びます。",
+	},
+	"input.confirmInterrupt": {
+		label: "ターンを停止する前の確認",
+		description:
+			"メインエージェントの実行中に Esc を押すと、ターンを停止する前に確認します。停止ボタンは引き続き即座に停止します。",
+	},
+	"prewalk.escalateTimeoutMs": {
+		label: "Escalate モードの判定待ち時間",
+		description:
+			"Auto Prewalk の Escalate モードがセットアップ前に判定モデルを待つ時間（ミリ秒、既定値は 1000）。応答が間に合わなければ、使用中のモデルでタスクを続行します。判定に通常 1 秒以上かかる場合は、この値を増やしてください。",
+	},
+	thinkingProgressUpdates: {
+		label: "思考の要約の代わりに進捗を表示",
+		description:
+			"思考の要約の代わりに、モデルがツール呼び出しの合間に書く短い進捗メモを表示します（Claude Fable 5、Mythos 5.1+、Opus 5.5、Sonnet 5.5）。",
+	},
+	"providers.anthropic.cacheKeepalive": {
+		label: "Anthropic キャッシュの有効期限を延長",
+		description:
+			"利用中は、Claude のサブスクリプションセッションで、有効期間が 1 時間のプロンプトキャッシュを 30 秒ごとに更新します（アカウントが Anthropic のベータ機能 `cache-keepalive-2026-09-03` に対応している場合）。更新を使うと、最終リクエストの 1 時間後ではなく、最後の更新から約 5 分後にキャッシュの有効期限が切れます。",
+	},
+	"live.sleepPrevention": {
+		label: "Live 通話中はスリープを防止",
+		description:
+			"Live 通話がつながっている間は、聞き取り中やターンの合間も端末をスリープさせません。手動でロックすることはできます。",
+	},
+	"tools.approvalKeys": {
+		label: "承認の操作キー",
+		description:
+			"承認リクエストに応答するキーです。厳格モードでは Enter は何もせず、矢印キーは引き続きエディターで使えます。誤って Enter を押しても呼び出しを承認・拒否したり、書きかけの下書きを送信したりしません。承認はクリックまたは Ctrl+Enter、拒否は Esc です。",
+	},
+	"lsp.projectConfig": {
+		label: "プロジェクトの LSP 設定",
+		description:
+			"プロジェクトから言語サーバー定義を読み込みます（作業ディレクトリの lsp.json/.lsp.*、.omp/ や .claude/ などのプロジェクト設定ディレクトリにある lsp.*、プロジェクトのプラグイン）。無効にするとユーザー設定だけが適用されます。この項目はプロジェクト設定では変更できません。",
+	},
+	"lsp.localBinaries": {
+		label: "プロジェクト内の LSP 実行ファイル",
+		description:
+			"PATH より先にプロジェクト内のディレクトリ（node_modules/.bin、.venv/bin、venv/bin、vendor/bundle/bin、bin など）から言語サーバーの実行ファイルを探します。無効にすると PATH のみを検索します。この項目はプロジェクト設定では変更できません。",
+	},
+	"lsp.workspaceDiagnostics": {
+		label: "ワークスペース診断",
+		description:
+			'ファイル名 "*" を使った LSP 診断で、プロジェクトの検査ツール（cargo check、npx tsc --noEmit、go build、pyright）の実行を許可します。検査ツールはプロジェクト側で管理されるコードを実行し、同じくプロジェクト側で管理される設定を使用します。この項目はプロジェクト設定では変更できません。',
+	},
+	"eval.envPassthrough.names": { label: "Python に引き継ぐ環境変数名" },
+	"eval.envPassthrough.prefixes": { label: "Python に引き継ぐ環境変数名の接頭辞" },
+	"task.peerMessaging": {
+		label: "サブエージェント間のメッセージ",
+		description:
+			"サブエージェント同士やメインエージェントへのメッセージ送信を許可します。無効にすると、サブエージェントには他のエージェントの一覧が渡されず、最終結果でのみ報告できます。",
+	},
+	"task.maxEffortByModel": { label: "モデル別のサブエージェントの推論強度上限" },
+	"mcp.acpServers": { label: "ACP で使うローカル設定済み MCP サーバー" },
 };

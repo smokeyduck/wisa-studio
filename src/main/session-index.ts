@@ -12,6 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { open, readdir, rm, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { type FSWatcher, watch } from "chokidar";
 import type { SessionInfo, SessionKind } from "../shared/ipc-types";
 import { agentDir } from "./agent-paths";
@@ -381,7 +382,7 @@ export class SessionIndex {
 			const tailStart = Math.max(0, size - TAIL_BYTES);
 			const tailBuf = tailStart === 0 ? headBuf : Buffer.alloc(size - tailStart);
 			if (tailStart !== 0) await fh.read(tailBuf, 0, tailBuf.length, tailStart);
-			const { status, messageCount } = this.#parseTail(tailBuf.toString("utf-8"));
+			const { status, messageCount, lastModel } = this.#parseTail(tailBuf.toString("utf-8"));
 			const firstMessage = this.#parseFirstMessage(headBuf.toString("utf-8"));
 
 			const id = header?.id ?? filePath.split("/").pop()?.replace(".jsonl", "") ?? "unknown";
@@ -402,6 +403,7 @@ export class SessionIndex {
 				parentSessionPath: header?.parentSession,
 				continuationOf: header?.continuationOf,
 				firstMessage,
+				lastModel,
 			};
 
 			return info;
@@ -439,17 +441,27 @@ export class SessionIndex {
 		return "";
 	}
 
-	#parseTail(tail: string): { status: SessionStatus; messageCount: number } {
+	#parseTail(tail: string): { status: SessionStatus; messageCount: number; lastModel?: string } {
 		const lines = tail.split("\n").filter(line => line.trim().length > 0);
 		let messageCount = 0;
 		let status: SessionStatus = "unknown";
 		let lastEntry: Record<string, unknown> | null = null;
+		let lastModel: string | undefined;
 
 		for (const line of lines) {
 			try {
 				const entry = JSON.parse(line) as Record<string, unknown>;
 				lastEntry = entry;
-				if (entry.type === "message") messageCount++;
+				if (entry.type === "message") {
+					messageCount++;
+					const message = entry.message as { role?: string; provider?: unknown; model?: unknown } | undefined;
+					if (message?.role === "assistant") {
+						const { provider, model } = message;
+						lastModel =
+							typeof provider === "string" && provider && typeof model === "string" && model
+								: undefined;
+					}
+				}
 			} catch {
 				// Tail reads can begin or end in the middle of a JSON line.
 			}
@@ -473,7 +485,7 @@ export class SessionIndex {
 			}
 		}
 
-		return { status, messageCount };
+		return { status, messageCount, lastModel };
 	}
 
 	#notifyChange(): void {

@@ -10,6 +10,8 @@ export type PinnedAgentsMode = "off" | "collapsed" | "full";
 const PINNED_AGENTS_MODES = new Set<string>(["off", "collapsed", "full"]);
 export interface SettingsStore {
 	approvalMode: ApprovalMode;
+	approvalKeys: "default" | "strict";
+	confirmInterrupt: boolean;
 	steeringMode: "all" | "one-at-a-time";
 	followUpMode: "all" | "one-at-a-time";
 	interruptMode: "immediate" | "wait";
@@ -46,7 +48,7 @@ export interface SettingsStore {
 	pinnedAgents: PinnedAgentsMode;
 	setFromState: (state: RpcSessionState) => void;
 	setApprovalMode: (mode: ApprovalMode) => Promise<void>;
-	/** Re-read the live display settings via get_settings. */
+	/** Re-read live display and interaction settings via get_settings. */
 	syncDisplaySettings: () => Promise<void>;
 	/** Re-read the live tools.approvalMode into the store (config_update / TUI edits). */
 	syncApproval: () => Promise<void>;
@@ -63,6 +65,8 @@ export interface SettingsStore {
 
 const initialState = {
 	approvalMode: "yolo" as ApprovalMode,
+	approvalKeys: "default" as const,
+	confirmInterrupt: false,
 	steeringMode: "one-at-a-time" as const,
 	followUpMode: "one-at-a-time" as const,
 	interruptMode: "immediate" as const,
@@ -154,6 +158,8 @@ const DISPLAY_NUM_MAP: Record<string, "pasteMenuThreshold"> = {
 	"paste.largeMenuThreshold": "pasteMenuThreshold",
 };
 const DISPLAY_NUM_KEYS = Object.keys(DISPLAY_NUM_MAP);
+const APPROVAL_KEYS_PATH = "tools.approvalKeys";
+const CONFIRM_INTERRUPT_PATH = "input.confirmInterrupt";
 const PINNED_AGENTS_PATH = "display.pinnedAgents";
 /**
  * Defaults seeded for a profile that has never chosen (see seedSettingDefaults).
@@ -172,12 +178,13 @@ const SEED_KEYS = SEED_DEFAULTS.map(([path]) => path);
 /** Every setting this sync needs: display reads plus the seed candidates, once each. */
 const SYNC_KEYS = [
 	...new Set([...DISPLAY_SYNC_KEYS, ...DISPLAY_NUM_KEYS, PINNED_AGENTS_PATH, ...SEED_KEYS, "speech.speed"]),
+	APPROVAL_KEYS_PATH,
+	CONFIRM_INTERRUPT_PATH,
 ];
 
 /**
- * Read the live display config settings into the store. Re-run on session
- * hydration and on every config_update push so edits from either the
- * TUI or the GUI settings window apply to rendering immediately.
+ * Read live display and interaction settings into the store. Re-run on session
+ * hydration and config_update so edits apply to the owning session immediately.
  */
 async function syncDisplaySettings(
 	set: (partial: Partial<SettingsStore>) => void,
@@ -201,6 +208,10 @@ async function syncDisplaySettings(
 			if (!isCurrent()) return;
 			if (values) Object.assign(values, seeded);
 			const partial: Partial<SettingsStore> = {};
+			const approvalKeys = values?.[APPROVAL_KEYS_PATH];
+			if (approvalKeys === "default" || approvalKeys === "strict") partial.approvalKeys = approvalKeys;
+			const confirmInterrupt = values?.[CONFIRM_INTERRUPT_PATH];
+			if (typeof confirmInterrupt === "boolean") partial.confirmInterrupt = confirmInterrupt;
 			for (const [path, field] of Object.entries(DISPLAY_BOOL_MAP)) {
 				const value = values?.[path];
 				if (typeof value === "boolean") partial[field] = value;

@@ -229,6 +229,56 @@ describe("ProviderConfigDialog", () => {
 		expect(upsertProvider.mock.calls[0]?.[0]?.api).toBeUndefined();
 	});
 
+	it("loads a saved engine and returns it to Auto without changing an explicit protocol", async () => {
+		useUiStore.getState().openProviderConfig({ ...mockProvider(), type: "sglang", api: "openai-responses" });
+		await mountDialog();
+		const endpoint = `select[aria-label="${translate("providerCfg.form.endpointType")}"]`;
+		expect(document.querySelector(`${endpoint} option[selected]`)?.getAttribute("value")).toBe("sglang");
+		await change(endpoint, "");
+		await click(translate("providerCfg.form.save"));
+		expect(upsertProvider.mock.calls[0]?.[0]).toMatchObject({ type: null, api: "openai-responses", auth: "none" });
+	});
+
+	it("blocks an engine that conflicts with discovery and saves a compatible engine without pinning an API", async () => {
+		useUiStore.getState().openProviderConfig({
+			...mockProvider(),
+			api: undefined,
+			discovery: { type: "litellm" },
+		});
+		await mountDialog();
+		const endpoint = `select[aria-label="${translate("providerCfg.form.endpointType")}"]`;
+		await change(endpoint, "sglang");
+		await click(translate("providerCfg.form.save"));
+		expect(upsertProvider).not.toHaveBeenCalled();
+		expect(text()).toContain(translate("providerCfg.form.endpointTypeConflict", { type: "litellm" }));
+
+		await change(endpoint, "litellm");
+		await click(translate("providerCfg.form.save"));
+		const saved = upsertProvider.mock.calls[0]?.[0];
+		expect(saved).toMatchObject({ type: "litellm", discovery: { type: "litellm" }, auth: "none" });
+		expect(saved?.api).toBeUndefined();
+		expect(saved?.models[0]?.api).toBeUndefined();
+	});
+
+	it("does not reuse the old engine's inherited API after switching to Auto", async () => {
+		useUiStore.getState().openProviderConfig({
+			...mockProvider(),
+			api: undefined,
+			type: "sglang",
+			baseUrl: "https://api.anthropic.com/v1",
+		});
+		useModelStore.setState({
+			availableModels: [{ provider: "mock", id: "mock-1", api: "openai-completions" }],
+		});
+		await mountDialog();
+		await change(`select[aria-label="${translate("providerCfg.form.endpointType")}"]`, "");
+		await click(translate("providerCfg.form.save"));
+		expect(upsertProvider.mock.calls[0]?.[0]).toMatchObject({
+			type: null,
+			models: [{ id: "mock-1", api: "anthropic-messages" }],
+		});
+	});
+
 	it.each([
 		["https://api.openai.com/v1", "openai-responses"],
 		["https://api.anthropic.com/v1", "anthropic-messages"],

@@ -580,7 +580,7 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 	"model.loopGuard.toolCallReminder": {
 		label: "Rappeler d’appeler un outil en cas de boucle",
 		description:
-			"Si le flux de raisonnement de Gemini génère plusieurs titres de planification consécutifs sans appeler d’outil, interrompre le flux et ajouter un rappel d’appel d’outil (nécessite la protection contre les boucles)",
+			"Si Gemini génère de nombreux titres de planification consécutifs sans appeler d’outil, couper le raisonnement et poursuivre la même requête en lui rappelant d’appeler un outil (nécessite la protection contre les boucles).",
 	},
 	"model.toolCallLoopGuard.enabled": {
 		label: "Protection contre les boucles d’appels d’outils",
@@ -1598,7 +1598,8 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.reminders": {
 		label: "Rappels de tâches",
-		description: "Rappeler à l’agent de terminer les tâches avant de s’arrêter",
+		description:
+			"Rappelle à l’agent les tâches en attente en cours d’exécution et avant l’arrêt. Désactiver ce réglage coupe aussi les rappels en cours d’exécution.",
 	},
 	"todo.remindersMax": {
 		label: "Limite des rappels de tâches",
@@ -2420,7 +2421,7 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 	"secrets.enabled": {
 		label: "Masquer les secrets",
 		description:
-			"Masquer les secrets configurés et supprimer les jetons ressemblant à des identifiants avant l’envoi au fournisseur d’IA",
+			"auto : masquer les secrets collés ou référencés via @s: ; on : analyser aussi les variables d’environnement, secrets.yml et les motifs d’identifiants intégrés ; off : désactiver la protection.",
 	},
 	"stt.enabled": {
 		label: "Transcription vocale",
@@ -2840,7 +2841,7 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 	"todo.midRunNudges": {
 		label: "Rappels de tâches en cours d’exécution",
 		description:
-			"Fréquence à laquelle une exécution longue reçoit un rappel pour mettre à jour la liste des tâches pendant qu’elle poursuit ses modifications",
+			"Nécessite les rappels de tâches. Définit la fréquence des rappels de mise à jour de la liste pendant une exécution longue.",
 	},
 	"tools.restrictedFolders": {
 		label: "Dossiers à accès restreint",
@@ -3042,4 +3043,73 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Durée pendant laquelle `wait` reste bloqué en attendant les tâches et services en arrière-plan de l’agent lui-même, en l’absence de nouvelles informations, avant de renvoyer un instantané de leur état toujours en cours d’exécution. Attente progressive : 5 secondes, puis 4 minutes pour les attentes consécutives. Durée fixe : utilise la même durée à chaque fois. Sans limite : l’attente ne se termine que lorsqu’une tâche ou un service se termine, qu’un message ou une nouvelle instruction arrive, ou qu’une interruption est déclenchée. L’attente d’une réponse utilise toujours le mécanisme d’attente progressive.",
 	},
+	"tui.titlePrefix": {
+		label: "Préfixe du titre du terminal",
+		description:
+			"Texte placé devant le titre du terminal d’omp, par exemple un emoji par profil : « 🔵 π > project ». Laisser vide pour n’ajouter aucun préfixe. Les titres définis par des extensions sont affichés tels quels.",
+	},
+	"input.confirmExit": {
+		label: "Confirmer avant de quitter",
+		description:
+			"Comportement de Ctrl+D lorsque l’éditeur est vide : quitter immédiatement, exiger un second appui rapide ou demander confirmation.",
+	},
+	"input.confirmClear": {
+		label: "Confirmer avant d’effacer la saisie",
+		description:
+			"Comportement de Ctrl+C lorsque la zone de saisie contient du texte : effacer immédiatement, exiger un second appui rapide ou demander confirmation.",
+	},
+	"input.confirmInterrupt": {
+		label: "Confirmer l’arrêt d’un tour",
+		description:
+			"Appuyer sur Échap pendant un tour de l’agent principal demande confirmation avant de l’arrêter. Le bouton d’arrêt agit toujours immédiatement.",
+	},
+	"prewalk.escalateTimeoutMs": {
+		label: "Délai d’attente de l’évaluateur en mode Escalate",
+		description:
+			"Durée en millisecondes pendant laquelle le mode Escalate d’Auto Prewalk attend l’évaluateur avant la préparation (1000 par défaut). Si la réponse tarde, la tâche reste sur le modèle actif. Augmenter ce délai si l’évaluateur met régulièrement plus d’une seconde à répondre.",
+	},
+	thinkingProgressUpdates: {
+		label: "Notes d’avancement à la place des résumés de raisonnement",
+		description:
+			"Affiche les brèves notes d’avancement écrites par le modèle entre les appels d’outils, à la place des résumés de raisonnement (Claude Fable 5, Mythos 5.1+, Opus 5.5, Sonnet 5.5).",
+	},
+	"providers.anthropic.cacheKeepalive": {
+		label: "Renouvellement du cache Anthropic",
+		description:
+			"Renouvelle toutes les 30 secondes, tant que vous êtes actif, le cache des instructions de la session Claude avec abonnement, initialement valable une heure (bêta Anthropic `cache-keepalive-2026-09-03`, si votre compte y a accès). Le cache expire alors environ 5 minutes après le dernier renouvellement, au lieu d’une heure après la dernière requête.",
+	},
+	"live.sleepPrevention": {
+		label: "Empêcher la mise en veille pendant un appel Live",
+		description:
+			"Empêche l’appareil de se mettre en veille tant que l’appel Live est connecté, y compris pendant l’écoute et entre les tours. Le verrouillage manuel reste possible.",
+	},
+	"tools.approvalKeys": {
+		label: "Touches d’approbation",
+		description:
+			"Touches pour répondre à une demande d’approbation. En mode strict, Entrée ne fait rien et les flèches restent réservées à l’éditeur : un appui par habitude ne peut ni approuver ni refuser un appel, ni envoyer un brouillon inachevé. Cliquer ou appuyer sur Ctrl+Entrée pour approuver, Échap pour refuser.",
+	},
+	"lsp.projectConfig": {
+		label: "Configuration LSP du projet",
+		description:
+			"Charge les définitions des serveurs de langage à partir du projet (lsp.json/.lsp.* dans le répertoire de travail, lsp.* dans .omp/, .claude/ et les autres répertoires de configuration du projet, ainsi que les extensions propres au projet). Désactivé : seule la configuration utilisateur s’applique. Le projet ne peut pas modifier ce réglage.",
+	},
+	"lsp.localBinaries": {
+		label: "Exécutables LSP du projet",
+		description:
+			"Recherche les exécutables des serveurs de langage d’abord dans les répertoires du projet (node_modules/.bin, .venv/bin, venv/bin, vendor/bundle/bin, bin, etc.), puis dans PATH. Désactivé : recherche uniquement dans PATH. Le projet ne peut pas modifier ce réglage.",
+	},
+	"lsp.workspaceDiagnostics": {
+		label: "Diagnostics de l’espace de travail",
+		description:
+			'Autorise les diagnostics LSP avec le nom de fichier "*" à lancer les vérificateurs du projet (cargo check, npx tsc --noEmit, go build, pyright), qui exécutent du code et utilisent une configuration contrôlés par le projet. Le projet ne peut pas modifier ce réglage.',
+	},
+	"eval.envPassthrough.names": { label: "Noms des variables d’environnement transmises à Python" },
+	"eval.envPassthrough.prefixes": { label: "Préfixes des noms de variables d’environnement transmises à Python" },
+	"task.peerMessaging": {
+		label: "Messagerie entre sous-agents",
+		description:
+			"Permet aux sous-agents de s’envoyer des messages et d’en envoyer à l’agent principal. Si cette option est désactivée, ils ne reçoivent pas de liste de leurs pairs et ne peuvent rendre compte que par leur résultat final.",
+	},
+	"task.maxEffortByModel": { label: "Effort de raisonnement maximal des sous-agents par modèle" },
+	"mcp.acpServers": { label: "Serveurs MCP configurés localement pour ACP" },
 };

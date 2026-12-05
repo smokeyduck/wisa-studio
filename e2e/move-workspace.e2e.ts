@@ -30,12 +30,11 @@ test("moving an existing conversation changes its project and preserves its hist
 	});
 	try {
 		const page = await app.firstWindow();
-		const welcome = page.getByRole("dialog", { name: "Welcome to omp", exact: true });
+		const welcome = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
 		await page.addLocatorHandler(welcome, dialog =>
 			dialog.getByRole("button", { name: "Close", exact: true }).click(),
 		);
-		const control = page.getByRole("button", { name: "Workspace: source", exact: true });
-		await expect(control).toBeEnabled({ timeout: 60000 });
+		await expect(page.getByRole("tab", { name: /^Ready source\b/ })).toBeVisible({ timeout: 60_000 });
 		const original = await page.evaluate(async () => {
 			const rpc = window.omp.rpc;
 			for (const response of [
@@ -55,8 +54,10 @@ test("moving an existing conversation changes its project and preserves its hist
 				return { canceled: false, filePaths: [folder] };
 			};
 		}, target);
-		await control.click();
-		await expect(page.getByRole("button", { name: "Workspace: destination", exact: true })).toBeVisible();
+		await page.getByRole("button", { name: /^Commands\b/ }).click();
+		const palette = page.getByRole("dialog", { name: "Search commands", exact: true });
+		await palette.getByRole("textbox", { name: "Search commands", exact: true }).fill("Move Session");
+		await palette.locator('button[data-command-name="move"]').click();
 		await expect(
 			page.locator(`[data-session-group="${target}"]`).getByText("Workspace move fixture", { exact: true }),
 		).toBeVisible();

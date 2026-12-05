@@ -140,7 +140,27 @@ const wired = (name: string): CommandAffordance => {
 	return item.affordance;
 };
 
+it("offers provider unpin as the Core session command, distinct from sidebar pinning", () => {
+	expect(wired("session unpin")).toMatchObject({ kind: "prompt", text: "/session unpin" });
+});
+
 describe("one-shot action wiring", () => {
+	it("reports a skipped manual compaction without claiming the transcript changed", async () => {
+		const error = "Nothing to compact (session too small)";
+		ctx.rpc.compact = async () => ({
+			type: "response",
+			command: "compact",
+			success: false,
+			code: "compaction_skipped",
+			error,
+		});
+		const affordance = wired("compact");
+		if (affordance.kind !== "action") throw new Error("compact is not an action");
+		await affordance.run();
+		expect(lastToast()).toMatchObject({ variant: "warning", message: error });
+		expect(hydrateSession).not.toHaveBeenCalled();
+	});
+
 	it("binds notch customization to its originating tab and handles off without injecting prompt text", async () => {
 		const customize = vi.fn(async (_tabId: string, enabled: boolean) => ({ enabled }));
 		Object.assign(window.omp, { notchApps: { customize } });

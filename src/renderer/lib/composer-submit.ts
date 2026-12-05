@@ -15,7 +15,10 @@ import { buildCurrentCommandMenu, type CommandAffordance, withGuiNativeCommands 
 import { translate } from "./i18n";
 import { parseComposerMode } from "./input-modes";
 import { isOfficeDesignCommand, OFFICE_DESIGN_COMMAND } from "./office-design-request";
+import { canonicalSecretsCommand, hasSecretsCommand } from "./secrets-command";
 import type { TabRpc } from "./tab-rpc";
+
+export { hasQueuedSecretsCommand, isSecretsCommand } from "./secrets-command";
 
 export type ComposerSendMode = "prompt" | "steer" | "followUp";
 
@@ -113,6 +116,13 @@ function findGuiOnlyBuiltin(message: string, commands: AvailableCommand[]): Avai
 		if (command?.textModeExecutable === true && management) return undefined;
 		return command ?? { name, source: "builtin", description: name, textModeExecutable: false };
 	}
+	if ((name === "model" || name === "models" || name === "switch") && (!command || command.source === "builtin")) {
+		// The desktop owns the argument-free picker; Core owns selector grammar,
+		// including aliases, reasoning, tier, and session-only /switch semantics.
+		if (!/^\/[a-z]+\s+\S/i.test(message.trim()) || command?.textModeExecutable !== true) {
+			return command ?? { name, source: "builtin", description: name };
+		}
+	}
 	if (GUI_CONFIRMATION_COMMANDS.has(name) && (!command || command.source === "builtin")) {
 		return command ?? { name, source: "builtin", description: name, textModeExecutable: false };
 	}
@@ -138,6 +148,15 @@ function runGuiOnlyBuiltin(message: string, commands: AvailableCommand[]): boole
 		toast({ variant: "warning", message: translate("unavailable.tuiOnly") });
 		return false;
 	}
+	if (args && (item.name === "model" || item.name === "switch")) {
+		// A selector is never a request to open the picker. Keep the draft when
+		// command discovery has not confirmed that Core can handle it locally.
+		toast({
+			variant: "warning",
+			message: translate(wireCommand.textModeExecutable === false ? "unavailable.tuiOnly" : "common.notConnected"),
+		});
+		return false;
+	}
 	if (item.name === "computer" && item.affordance.kind === "submenu" && args?.toLowerCase() === "status") {
 		const status = item.affordance.items.find(candidate => candidate.name === "computer status");
 		if (status) return runGuiAffordance(status.affordance);
@@ -156,6 +175,23 @@ export function planComposerSubmit(input: {
 	rpc?: Pick<TabRpc, "compact" | "followUp" | "prompt" | "steer">;
 }): ComposerSubmit {
 	const { message, wireMessage = message, images, isStreaming, mode, rpc = window.omp.rpc } = input;
+	if (hasSecretsCommand(message) || (wireMessage !== message && hasSecretsCommand(wireMessage))) {
+		const local = canonicalSecretsCommand(message);
+		if (!local || canonicalSecretsCommand(wireMessage) !== local || images.length > 0) {
+			toast({ variant: "warning", message: translate("input.secretsUsage") });
+			return { kind: "blocked" };
+		}
+		// Older or not-yet-discovered Core versions may send even the fixed
+		// literals to a model; require this tab to advertise the local builtin.
+		if (
+			!input.commands.some(
+			)
+		) {
+			toast({ variant: "warning", message: translate("input.secretsUnavailable") });
+			return { kind: "blocked" };
+		}
+		return { kind: "send", request: () => rpc.prompt(local) };
+	}
 	const commands = withGuiNativeCommands(input.commands);
 	const shortcut = parseComposerMode(message);
 	if (shortcut?.mode === "btw") {

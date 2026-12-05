@@ -16,6 +16,8 @@ export type SubagentNode = SubagentSnapshot;
 
 export interface SubagentsStore {
 	subagents: Map<string, SubagentNode>;
+	/** Session-related entries Core exposes for display in Agent Hub, not as manageable children. */
+	rosterOnly: readonly SubagentNode[];
 	/** Latest live reply per agent, including relays Core does not persist. */
 	replyTimes: ReadonlyMap<string, number>;
 	noteReply: (id: string) => void;
@@ -84,10 +86,13 @@ function mergeFetchedSnapshot(fresh: SubagentNode, prev: SubagentNode): Subagent
 	};
 }
 
+const EMPTY_ROSTER_ONLY: readonly SubagentNode[] = [];
+
 export const createSubagentsStore = (command: TabCommand = activeTabCommand) => {
 	let refreshVersion = 0;
 	return createStore<SubagentsStore>()((set, get) => ({
 		subagents: new Map(),
+		rosterOnly: EMPTY_ROSTER_ONLY,
 		replyTimes: new Map(),
 		noteReply: id => set(state => ({ replyTimes: new Map(state.replyTimes).set(id, Date.now()) })),
 		error: null,
@@ -157,11 +162,15 @@ export const createSubagentsStore = (command: TabCommand = activeTabCommand) => 
 		setSnapshots: snapshots => {
 			refreshVersion++;
 			const subagents = new Map<string, SubagentNode>();
+			let rosterOnly: SubagentNode[] | undefined;
 			for (const snap of snapshots) {
 				const normalized = normalizeSnapshot(snap);
-				subagents.set(normalized.id, normalized);
+				if (normalized.rosterOnly) {
+					rosterOnly ??= [];
+					rosterOnly.push(normalized);
+				} else subagents.set(normalized.id, normalized);
 			}
-			set({ subagents });
+			set({ subagents, rosterOnly: rosterOnly ?? EMPTY_ROSTER_ONLY });
 		},
 		refresh: async options => {
 			const version = ++refreshVersion;
@@ -183,9 +192,13 @@ export const createSubagentsStore = (command: TabCommand = activeTabCommand) => 
 				}
 				const current = get().subagents;
 				const fetched = new Map<string, SubagentNode>();
+				let rosterOnly: SubagentNode[] | undefined;
 				for (const snap of data.subagents) {
 					const normalized = normalizeSnapshot(snap);
-					fetched.set(normalized.id, normalized);
+					if (normalized.rosterOnly) {
+						rosterOnly ??= [];
+						rosterOnly.push(normalized);
+					} else fetched.set(normalized.id, normalized);
 				}
 				// Known rows keep their place: the roster reads this map's order as
 				// spawn order, and a poll must not reshuffle it. New rows follow in
@@ -199,7 +212,7 @@ export const createSubagentsStore = (command: TabCommand = activeTabCommand) => 
 					else if (!LIVE_STATUSES[node.status] || node !== before.get(id)) subagents.set(id, node);
 				}
 				for (const [id, fresh] of fetched) if (!subagents.has(id)) subagents.set(id, fresh);
-				set({ subagents, error: null });
+				set({ subagents, rosterOnly: rosterOnly ?? EMPTY_ROSTER_ONLY, error: null });
 			} catch (cause) {
 				// Best-effort poll: frames + hydration remain authoritative. The
 				// failure is still recorded so the empty roster can name it.
@@ -209,7 +222,7 @@ export const createSubagentsStore = (command: TabCommand = activeTabCommand) => 
 		},
 		reset: () => {
 			refreshVersion++;
-			set({ subagents: new Map(), replyTimes: new Map(), error: null });
+			set({ subagents: new Map(), rosterOnly: EMPTY_ROSTER_ONLY, replyTimes: new Map(), error: null });
 		},
 	}));
 };

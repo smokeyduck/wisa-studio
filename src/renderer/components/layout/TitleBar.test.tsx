@@ -2,6 +2,7 @@ import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionStats } from "../../../shared/rpc-types";
 import { I18nProvider } from "../../lib/i18n";
 import * as windowChrome from "../../lib/window-chrome";
 import { en } from "../../locales/en";
@@ -37,7 +38,7 @@ const sessions = {
 const events = {
 	onSessionsChanged: vi.fn(() => () => {}),
 };
-const getSessionStats = vi.fn(async () => ({
+const defaultSessionStats = (): { type: "response"; command: string; success: true; data: SessionStats } => ({
 	type: "response" as const,
 	command: "get_session_stats",
 	success: true as const,
@@ -52,7 +53,8 @@ const getSessionStats = vi.fn(async () => ({
 		premiumRequests: 0,
 		cost: 0.1234,
 	},
-}));
+});
+const getSessionStats = vi.fn(async () => defaultSessionStats());
 (
 	window as unknown as {
 		omp: { sessions: typeof sessions; events: typeof events; rpc: { getSessionStats: typeof getSessionStats } };
@@ -147,6 +149,24 @@ describe("TitleBar", () => {
 		expect(metrics?.getAttribute("title")).toContain("50.0% · 200");
 		expect(metrics?.getAttribute("title")).toContain("25.0% · 100");
 		expect(getSessionStats).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows tree-inclusive cost even before the host records any tokens", async () => {
+		useSessionStore.setState({ status: "ready", sessionId: "session-1", cwd: "/tmp/project" });
+		const baseline = defaultSessionStats();
+		getSessionStats.mockResolvedValueOnce({
+			...baseline,
+			data: {
+				...baseline.data,
+				tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				cost: 0,
+				spend: { own: 0, subagents: 0.75 },
+			},
+		});
+		await mount();
+		const metrics = container.querySelectorAll(".omp-session-metrics")[0] as unknown as HTMLElement | undefined;
+		expect(metrics?.textContent).toContain("$0.7500");
+		expect(metrics?.getAttribute("title")).toContain("$0.7500");
 	});
 
 	it("isolates live ticks and ignores payload deltas while reacting to tool timing changes", async () => {

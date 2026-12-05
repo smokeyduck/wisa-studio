@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { app, ipcMain, Notification, powerMonitor } from "electron";
-import { APPROVAL_APPROVE, approvalToolName } from "../../shared/approval-prompt";
+import { approvalOnceOption, isApprovalRequest, parseApprovalTitle } from "../../shared/approval-prompt";
 import { IPC_COMMANDS, IPC_EVENTS } from "../../shared/ipc-types";
 import type {
 	AvailableModelsResult,
@@ -142,8 +142,8 @@ export class SchedulerHost {
 	 * and runs stay read-only, so the prompt is answered here.
 	 */
 	answerToolPrompt(sidecar: TabSidecar, request: ExtensionUIRequest): boolean {
-		if (!SCHEDULER_TOOLS.has(approvalToolName(request) ?? "")) return false;
-		sidecar.sendSideChannel({ type: "extension_ui_response", id: request.id, value: APPROVAL_APPROVE });
+		if (!isApprovalRequest(request) || !SCHEDULER_TOOLS.has(parseApprovalTitle(request.title).toolName)) return false;
+		sidecar.sendSideChannel({ type: "extension_ui_response", id: request.id, value: approvalOnceOption(request) });
 		return true;
 	}
 

@@ -537,14 +537,18 @@ export function ModelPicker() {
 			// TUI parity: picking a model whose context window is smaller than the
 			// live session usage compacts with the CURRENT model first, then
 			// switches. The row carries the over-context warning before the pick.
-			const overContext = isOverContext(target);
-			if (overContext) {
+			let compacted = false;
+			if (isOverContext(target)) {
 				const compactRes = await tabRpc.compact();
-				if (!compactRes.success) {
+				if (compactRes.success) {
+					compacted = true;
+					toast({ variant: "info", message: t("modelPicker.compactedSwitching") });
+				} else if (compactRes.code === "compaction_skipped") {
+					toast({ variant: "warning", title: t("input.compactNotRun"), message: compactRes.error });
+				} else {
 					toast({ variant: "error", title: t("modelPicker.compactFailed"), message: compactRes.error });
 					return;
 				}
-				toast({ variant: "info", message: t("modelPicker.compactedSwitching") });
 			}
 			const response = await tabRpc.setModel(provider, modelId);
 			if (!response.success) {
@@ -561,7 +565,7 @@ export function ModelPicker() {
 			rememberModelPick(provider, modelId);
 			// Compaction rewrote the transcript — rehydrate so the chat and the
 			// context bar reflect the compacted session, not just the new model.
-			if (overContext) await hydrateSession();
+			if (compacted) await hydrateSession();
 			dismiss();
 		} catch (cause) {
 			toast({ variant: "error", title: t("modelPicker.failed"), message: String(cause) });

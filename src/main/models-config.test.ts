@@ -127,7 +127,7 @@ describe("models-config", () => {
 				],
 			} satisfies CustomProviderInput;
 			upsertModelsProvider(input);
-			const saved = listModelsProviders().find(provider => provider.id === input.id)!;
+			const { type: _type, ...saved } = listModelsProviders().find(provider => provider.id === input.id)!;
 			upsertModelsProvider(saved);
 			expect(listModelsProviders().find(provider => provider.id === input.id)?.models).toEqual(input.models);
 		});
@@ -145,6 +145,103 @@ describe("models-config", () => {
 			const raw = parse(readFileSync(modelsPath(), "utf8")).providers["auto-endpoint"];
 			expect(raw.api).toBeUndefined();
 			expect(raw.models[0].api).toBe("openai-responses");
+		});
+
+		test("inherits Core's typed provider default without writing an API override", () => {
+			upsertModelsProvider({
+				id: "typed-endpoint",
+				type: "litellm",
+				baseUrl: "https://api.anthropic.com/v1",
+				auth: "none",
+				discovery: { type: "litellm" },
+				models: [{ id: "inherited" }, { id: "overridden", api: "anthropic-messages" }],
+			});
+			const provider = parse(readFileSync(modelsPath(), "utf8")).providers["typed-endpoint"];
+			expect(provider).not.toHaveProperty("api");
+			expect(provider.models).toEqual([{ id: "inherited" }, { id: "overridden", api: "anthropic-messages" }]);
+		});
+
+		test("re-reads an explicit endpoint type and deletes only that setting on returning to Auto", () => {
+			const path = modelsPath();
+			const original = `providers:
+  private-gateway:
+    api: openai-responses
+    baseUrl: https://api.example.com/v1
+    auth: apiKey
+    apiKey: sk-original-key
+    discovery:
+      type: openai-models-list
+      injectV1: true
+      timeoutMs: 5000
+    compat:
+      supportsStore: false
+    modelOverrides:
+      model-a:
+        maxTokens: 1024
+    models:
+      - id: model-a
+  other-provider:
+    baseUrl: https://other.example.com/v1
+`;
+			writeFileSync(path, original);
+			const config = parse(original);
+			const [first] = listModelsProviders();
+			expect(first?.id).toBe("private-gateway");
+			expect(first?.type).toBeUndefined();
+			upsertModelsProvider({ ...first!, type: "sglang" });
+			const [explicit] = listModelsProviders();
+			expect(explicit).toMatchObject({ type: "sglang", api: "openai-responses", auth: "apiKey", hasApiKey: true });
+			const expected = { ...config.providers["private-gateway"], type: "sglang" };
+			expect(parse(readFileSync(path, "utf8"))).toEqual({
+				providers: { ...config.providers, "private-gateway": expected },
+			});
+			// A credential-only or other non-form caller can omit the field entirely.
+			const { type: _type, ...otherFields } = explicit!;
+			upsertModelsProvider({ ...otherFields, apiKey: "sk-rotated-key" });
+			expect(listModelsProviders()[0]?.type).toBe("sglang");
+			upsertModelsProvider({ ...otherFields, type: null });
+			expect(listModelsProviders()[0]?.type).toBeUndefined();
+			config.providers["private-gateway"].apiKey = "sk-rotated-key";
+			expect(parse(readFileSync(path, "utf8"))).toEqual(config);
+		});
+
+		test("keeps an existing legacy endpoint spelling for Core to normalize", () => {
+			const path = modelsPath();
+			writeFileSync(
+				path,
+				`providers:
+  custom:
+    type: aphrodite
+    baseUrl: http://localhost:8000/v1
+    auth: none
+    models:
+      - id: m1
+`,
+			);
+			const [saved] = listModelsProviders();
+			expect(saved?.type).toBe("aphrodite");
+			const { type: _type, ...fields } = saved!;
+			upsertModelsProvider({ ...fields, headers: { "X-Test": "edited" } });
+			expect(parse(readFileSync(path, "utf8")).providers.custom).toMatchObject({
+				type: "aphrodite",
+				headers: { "X-Test": "edited" },
+				models: [{ id: "m1" }],
+			});
+		});
+
+		test("does not save an explicit type that conflicts with discovery", () => {
+			const input: CustomProviderInput = {
+				id: "local-provider",
+				type: "ollama",
+				baseUrl: "http://localhost:11434/v1",
+				auth: "none",
+				discovery: { type: "ollama" },
+				models: [],
+			};
+			upsertModelsProvider(input);
+			const previous = readFileSync(modelsPath(), "utf8");
+			expect(() => upsertModelsProvider({ ...input, type: "sglang" })).toThrow(/discovery requires "ollama"/);
+			expect(readFileSync(modelsPath(), "utf8")).toBe(previous);
 		});
 
 		test("creates new provider with minimal fields", () => {

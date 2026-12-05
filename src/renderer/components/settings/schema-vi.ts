@@ -564,7 +564,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	"model.loopGuard.toolCallReminder": {
 		label: "Nhắc gọi công cụ khi bị lặp",
 		description:
-			"Nếu luồng suy luận của Gemini tạo ra nhiều tiêu đề lập kế hoạch liên tiếp mà không gọi công cụ, ngắt luồng và thêm nhắc nhở gọi công cụ (cần bảo vệ chống lặp)",
+			"Nếu Gemini tạo nhiều tiêu đề lập kế hoạch liên tiếp mà không gọi công cụ, dừng phần suy luận và tiếp tục cùng yêu cầu với lời nhắc gọi công cụ (cần bật bảo vệ chống lặp).",
 	},
 	"model.toolCallLoopGuard.enabled": {
 		label: "Bảo vệ chống lặp lệnh gọi công cụ",
@@ -1553,7 +1553,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.reminders": {
 		label: "Nhắc nhở tác vụ",
-		description: "Nhắc tác nhân hoàn thành tác vụ trước khi dừng",
+		description: "Nhắc Agent về tác vụ chưa xong trong lượt và trước khi dừng. Tắt mục này cũng tắt nhắc giữa lượt.",
 	},
 	"todo.remindersMax": {
 		label: "Giới hạn nhắc nhở tác vụ",
@@ -2357,7 +2357,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	"secrets.enabled": {
 		label: "Ẩn bí mật",
 		description:
-			"Che các bí mật đã cấu hình và xóa các token giống thông tin xác thực trước khi gửi đến nhà cung cấp AI",
+			"auto: che bí mật được dán hoặc được tham chiếu bằng @s:; on: quét thêm biến môi trường, secrets.yml và các mẫu thông tin xác thực có sẵn; off: tắt bảo vệ.",
 	},
 	"stt.enabled": {
 		label: "Chuyển giọng nói thành văn bản",
@@ -2769,7 +2769,8 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.midRunNudges": {
 		label: "Nhắc nhở todo giữa lượt chạy",
-		description: "Tần suất một lượt dài được nhắc cập nhật danh sách todo trong khi nó tiếp tục thay đổi mọi thứ",
+		description:
+			"Cần bật Nhắc nhở tác vụ. Điều chỉnh tần suất nhắc Agent cập nhật danh sách tác vụ trong một lượt dài.",
 	},
 	"tools.restrictedFolders": {
 		label: "Thư mục bị hạn chế",
@@ -2968,4 +2969,73 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Khoảng thời gian `wait` chặn để đợi các tác vụ và dịch vụ nền của chính tác nhân khi không có tin mới, trước khi trả về ảnh chụp trạng thái vẫn đang chạy. Tăng bậc: 5 giây, rồi 4 phút cho các lần chờ liên tiếp. Một khoảng thời gian cụ thể: dùng cùng khoảng đó mỗi lần. Không giới hạn: chỉ kết thúc khi có tác vụ hoặc dịch vụ hoàn tất, tin nhắn, chỉ dẫn mới hoặc thao tác ngắt. Chờ câu trả lời vẫn dùng cơ chế tăng bậc",
 	},
+	"tui.titlePrefix": {
+		label: "Tiền tố tiêu đề terminal",
+		description:
+			"Văn bản đứng trước tiêu đề terminal của omp, ví dụ dùng emoji riêng cho mỗi hồ sơ: ‘🔵 π > project’. Để trống nếu không cần tiền tố. Tiêu đề do tiện ích đặt được giữ nguyên.",
+	},
+	"input.confirmExit": {
+		label: "Xác nhận khi thoát",
+		description:
+			"Cách Ctrl+D hoạt động khi khung soạn trống: thoát ngay, yêu cầu nhấn lần hai trong chốc lát hoặc hỏi xác nhận.",
+	},
+	"input.confirmClear": {
+		label: "Xác nhận khi xóa nội dung soạn",
+		description:
+			"Cách Ctrl+C hoạt động khi khung soạn còn nội dung: xóa ngay, yêu cầu nhấn lần hai trong chốc lát hoặc hỏi xác nhận.",
+	},
+	"input.confirmInterrupt": {
+		label: "Xác nhận khi dừng lượt",
+		description:
+			"Nhấn Esc khi tác nhân chính đang chạy một lượt sẽ hỏi xác nhận trước khi dừng. Nút Dừng vẫn dừng ngay.",
+	},
+	"prewalk.escalateTimeoutMs": {
+		label: "Thời gian chờ bộ đánh giá ở chế độ Escalate",
+		description:
+			"Số mili giây chế độ Escalate của Auto Prewalk chờ bộ đánh giá trước khi thiết lập (mặc định 1000). Nếu phản hồi đến muộn, tác vụ vẫn dùng mô hình đang hoạt động. Tăng giá trị nếu bộ đánh giá thường mất hơn một giây để trả lời.",
+	},
+	thinkingProgressUpdates: {
+		label: "Cập nhật tiến độ thay cho tóm tắt suy luận",
+		description:
+			"Hiện các cập nhật tiến độ ngắn mà mô hình viết giữa các lần gọi công cụ thay cho tóm tắt suy luận (Claude Fable 5, Mythos 5.1+, Opus 5.5, Sonnet 5.5).",
+	},
+	"providers.anthropic.cacheKeepalive": {
+		label: "Gia hạn bộ nhớ đệm Anthropic",
+		description:
+			"Khi bạn đang hoạt động, gia hạn bộ nhớ đệm câu lệnh có thời hạn 1 giờ của phiên Claude dùng gói đăng ký sau mỗi 30 giây (bản beta `cache-keepalive-2026-09-03` của Anthropic, nếu tài khoản được hỗ trợ). Khi dùng tính năng này, bộ nhớ đệm hết hạn khoảng 5 phút sau lần gia hạn cuối, thay vì 1 giờ sau yêu cầu cuối.",
+	},
+	"live.sleepPrevention": {
+		label: "Ngăn máy ngủ trong cuộc gọi Live",
+		description:
+			"Giữ máy thức trong suốt cuộc gọi Live còn kết nối, kể cả khi đang nghe và giữa các lượt. Bạn vẫn có thể khóa máy thủ công.",
+	},
+	"tools.approvalKeys": {
+		label: "Phím trả lời yêu cầu phê duyệt",
+		description:
+			"Các phím dùng để trả lời yêu cầu phê duyệt. Chế độ Nghiêm ngặt bỏ qua Enter và giữ các phím mũi tên cho khung soạn, để tránh vô tình phê duyệt, từ chối hoặc gửi bản nháp còn dang dở. Nhấp hoặc nhấn Ctrl+Enter để phê duyệt; nhấn Esc để từ chối.",
+	},
+	"lsp.projectConfig": {
+		label: "Cấu hình LSP từ dự án",
+		description:
+			"Tải định nghĩa máy chủ ngôn ngữ từ dự án (lsp.json/.lsp.* trong thư mục làm việc, lsp.* trong .omp/, .claude/ và các thư mục cấu hình dự án khác, cùng các tiện ích cấp dự án). Khi tắt, chỉ dùng cấu hình người dùng. Cấu hình dự án không thể đặt tùy chọn này.",
+	},
+	"lsp.localBinaries": {
+		label: "Tệp thực thi LSP trong dự án",
+		description:
+			"Ưu tiên tệp thực thi máy chủ ngôn ngữ trong thư mục dự án (node_modules/.bin, .venv/bin, venv/bin, vendor/bundle/bin, bin, …) trước PATH. Khi tắt, chỉ tìm qua PATH. Cấu hình dự án không thể đặt tùy chọn này.",
+	},
+	"lsp.workspaceDiagnostics": {
+		label: "Chẩn đoán không gian làm việc",
+		description:
+			'Cho phép chẩn đoán LSP với tên tệp "*" chạy các trình kiểm tra của dự án (cargo check, npx tsc --noEmit, go build, pyright). Những trình này có thể thực thi mã và dùng cấu hình do dự án kiểm soát. Cấu hình dự án không thể đặt tùy chọn này.',
+	},
+	"eval.envPassthrough.names": { label: "Tên biến môi trường được truyền vào Python" },
+	"eval.envPassthrough.prefixes": { label: "Tiền tố tên biến môi trường được truyền vào Python" },
+	"task.peerMessaging": {
+		label: "Nhắn tin giữa các tác nhân con",
+		description:
+			"Cho phép tác nhân con nhắn tin cho nhau và cho tác nhân chính. Khi tắt, tác nhân con không nhận danh sách tác nhân khác và chỉ có thể báo cáo qua kết quả cuối cùng.",
+	},
+	"task.maxEffortByModel": { label: "Giới hạn mức suy luận của tác nhân con theo mô hình" },
+	"mcp.acpServers": { label: "Máy chủ MCP cấu hình cục bộ cho ACP" },
 };

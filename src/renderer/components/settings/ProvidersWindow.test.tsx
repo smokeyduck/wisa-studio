@@ -298,12 +298,20 @@ const listProviders = vi.fn(async (): Promise<CustomProviderView[]> => []);
 const login = vi.fn(
 	async (_providerId: string): Promise<RpcResponse> => ({ type: "response", command: "login", success: true }),
 );
+const setApiKey = vi.fn(
+	async (providerId: string, _apiKey: string): Promise<RpcResponse> => ({
+		type: "response",
+		command: "set_api_key",
+		success: true,
+		data: { providerId },
+	}),
+);
 
 const openExternal = vi.fn(async (_url: string): Promise<void> => {});
 
 Object.assign(window as unknown as Record<string, unknown>, {
 	omp: {
-		rpc: { getProviders, getLogoutAccounts, logout, login },
+		rpc: { getProviders, getLogoutAccounts, logout, login, setApiKey },
 		models: { listProviders },
 		localModels: { search: async () => ({ families: [] }) },
 		system: { openExternal },
@@ -318,6 +326,13 @@ function buttonWithLabel(label: string): HTMLButtonElement | undefined {
 	return Array.from(document.body.querySelectorAll("button")).find(
 		button => (button.textContent ?? "").trim() === label,
 	) as HTMLButtonElement | undefined;
+}
+
+// linkedom cannot dispatch the controlled input change through React.
+function reactProps(element: unknown): Record<string, (event: object) => void | Promise<void>> {
+	const record = element as Record<string, unknown>;
+	const key = Object.getOwnPropertyNames(record).find(name => name.startsWith("__reactProps$"));
+	return (key ? record[key] : {}) as Record<string, (event: object) => void | Promise<void>>;
 }
 
 async function mountWindow(pollMs?: number): Promise<void> {
@@ -355,6 +370,7 @@ afterEach(async () => {
 	logout.mockClear();
 	login.mockReset();
 	login.mockResolvedValue({ type: "response", command: "login", success: true });
+	setApiKey.mockClear();
 });
 
 function loginButtons(): HTMLButtonElement[] {
@@ -364,6 +380,34 @@ function loginButtons(): HTMLButtonElement[] {
 }
 
 describe("ProvidersWindow", () => {
+		expect(logout).not.toHaveBeenCalled();
+		await act(async () => buttonWithLabel(translate("providers.logoutConfirm"))?.click());
+		expect(logout).toHaveBeenCalledExactlyOnceWith("yolo-auto", 1);
+		expect(login).not.toHaveBeenCalled();
+		expect(setApiKey).not.toHaveBeenCalled();
+	it("refreshes an open provider window at Core's announced pause without polling between deadlines", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		try {
+			const id = "yolo-auto";
+			const pausedReason = "Yolo-Auto shut down.";
+			useSessionStore.setState({ status: "ready" });
+			useUiStore.getState().openProviders();
+			await mountWindow();
+			const card = () => document.body.querySelector(`[data-provider="${id}"]`);
+			expect(buttonWithLabel(translate("providers.apiKey.use"))?.closest("[data-provider]")).toBe(card());
+			await act(async () => vi.advanceTimersByTimeAsync(59_999));
+			expect(getProviders).toHaveBeenCalledTimes(1);
+			await act(async () => vi.advanceTimersByTimeAsync(1));
+			expect(getProviders).toHaveBeenCalledTimes(2);
+			expect(card()?.textContent).toContain(pausedReason);
+			expect(buttonWithLabel(translate("providers.apiKey.use"))).toBeUndefined();
+			await act(async () => vi.advanceTimersByTimeAsync(60_000));
+			expect(getProviders).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("orders familiar brands ahead of large catalogs within each connection group", async () => {
 		getProviders.mockResolvedValue(
 			providersResponse(
@@ -680,10 +724,7 @@ describe("ProvidersWindow", () => {
 
 		const search = document.body.querySelector(`input[aria-label="${translate("providers.search")}"]`);
 		if (!search) throw new Error("no search box");
-		const record = search as unknown as Record<string, unknown>;
-		const propsKey = Object.getOwnPropertyNames(record).find(key => key.startsWith("__reactProps$"));
-		const props = propsKey ? (record[propsKey] as { onChange: (event: object) => void }) : undefined;
-		await act(async () => props?.onChange({ target: { value: "zeta" } }));
+		await act(async () => reactProps(search).onChange({ target: { value: "zeta" } }));
 
 		expect(text()).toContain("Zeta Cloud");
 		expect(text()).not.toContain("Foxtrot");

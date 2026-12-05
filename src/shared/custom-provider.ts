@@ -2,7 +2,28 @@
  * Rules for models.yml provider entries that both the main process (which
  * writes the file) and the renderer form (which validates before saving) apply.
  */
-import { CUSTOM_MEDIA_APIS, CUSTOM_PROVIDER_APIS, type CustomProviderApi } from "./ipc-types";
+import {
+	CUSTOM_MEDIA_APIS,
+	CUSTOM_PROVIDER_APIS,
+	type CustomProviderApi,
+	type CustomProviderEndpointType,
+} from "./ipc-types";
+import { CUSTOM_PROVIDER_ENDPOINT_TYPES } from "./provider-endpoint-types.generated";
+
+export function asCustomProviderEndpointType(value: unknown): CustomProviderEndpointType | undefined {
+	return CUSTOM_PROVIDER_ENDPOINT_TYPES.find(type => type === value);
+}
+
+/** An explicit type and the engine implied by discovery must agree (Core's provider validation). */
+export function conflictingProviderDiscovery(type: string | undefined, discovery: string | undefined) {
+	const implied = asCustomProviderEndpointType(discovery);
+	return asCustomProviderEndpointType(type) && implied !== type ? implied : undefined;
+}
+
+/** Core defaults `api` to Chat Completions for an explicit type. Let Core normalize legacy spellings. */
+export function endpointTypeDefaultApi(type: string | undefined): CustomProviderApi | undefined {
+	return type ? "openai-completions" : undefined;
+}
 
 export function isMediaModelApi(api: unknown): api is (typeof CUSTOM_MEDIA_APIS)[number] {
 	return CUSTOM_MEDIA_APIS.some(candidate => candidate === api);

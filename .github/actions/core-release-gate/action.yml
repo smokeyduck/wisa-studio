@@ -1,5 +1,10 @@
 name: OMP Core release compatibility
-description: Compare the resolved Core against the latest public Studio release and run the required GUI proofs.
+description: Validate the desktop compatibility review before building or promoting a release candidate.
+
+outputs:
+  proofs_needed:
+    description: Whether the native build jobs must execute focused compatibility proofs.
+    value: ${{ steps.review.outputs.proofs_needed }}
 
 runs:
   using: composite
@@ -9,17 +14,3 @@ runs:
       shell: bash
       working-directory: gui-pin
       run: node scripts/check-core-release.mjs
-
-    - name: Set up Bun for focused compatibility tests
-      if: steps.review.outputs.proofs_needed == 'true'
-      uses: oven-sh/setup-bun@v2
-      with:
-        bun-version-file: oh-my-pi/package.json
-
-    - name: Run the GUI proofs from the release review
-      if: steps.review.outputs.proofs_needed == 'true'
-      shell: bash
-      working-directory: gui-pin
-      run: |
-        bun install --frozen-lockfile
-        node scripts/check-core-release.mjs --prove

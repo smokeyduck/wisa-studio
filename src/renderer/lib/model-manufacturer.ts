@@ -8,6 +8,7 @@ const FAMILY_PREFIXES: readonly [RegExp, string][] = [
 	[/^glm(?=[-\d.]|$)/, "Z.ai"],
 	[/^kimi(?=[-\d.]|$)/, "Moonshot"],
 	[/^minimax(?=[-\d.]|$)/, "MiniMax"],
+	[/^(?:xiaomi-)?mimo(?=[-\d.]|$)/, "MiMo"],
 	[/^nemotron(?=[-\d.]|$)/, "NVIDIA"],
 	[/^step-?\d/, "StepFun"],
 	[/^qwen(?=[-\d.]|$)/, "Qwen"],

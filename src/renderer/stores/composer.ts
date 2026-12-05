@@ -78,6 +78,7 @@ export interface ComposerStore {
 	draftVoiceRanges: readonly DraftVoiceRange[];
 	sending: boolean;
 	submissionUncertain: boolean;
+	protectingPaste: symbol | null;
 	setSending: (value: boolean) => void;
 	setSubmissionUncertain: (value: boolean) => void;
 	images: ComposerImage[];
@@ -100,6 +101,7 @@ export const createComposerStore = () =>
 		draftVoiceRanges: [],
 		sending: false,
 		submissionUncertain: false,
+		protectingPaste: null,
 		setSending: sending => set({ sending }),
 		setSubmissionUncertain: submissionUncertain => set({ submissionUncertain }),
 		images: [],
@@ -148,6 +150,7 @@ export const createComposerStore = () =>
 				files: [],
 				sending: false,
 				submissionUncertain: false,
+				protectingPaste: null,
 				pendingImageReads: 0,
 				imageReadEpoch: state.imageReadEpoch + 1,
 			})),

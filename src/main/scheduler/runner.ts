@@ -1,12 +1,14 @@
 /**
  * Executes one scheduled run on its own headless sidecar (plan/23 §3): spawn
- * with the task's policy flags, optionally move into a fresh worktree, prompt,
+ * with the task's policy flags, optionally move into a fresh worktree, bind the run's session, prompt,
  * answer every prompt the agent raises with "no", collect the report, usage
  * and changes, verify, commit or clean the worktree, and exit. The sidecar
  * lives exactly as long as the run and never belongs to a window.
  */
 
-import { APPROVAL_APPROVE, APPROVAL_DENY, isApprovalRequest, parseApprovalTitle } from "../../shared/approval-prompt";
+import { realpath } from "node:fs/promises";
+import { dirname, relative } from "node:path";
+import { APPROVAL_DENY, approvalOnceOption, isApprovalRequest, parseApprovalTitle } from "../../shared/approval-prompt";
 import type { FlagDenylist } from "../../shared/launch-profile";
 import {
 	type AgentSessionEvent,
@@ -17,7 +19,9 @@ import {
 	type RpcActiveToolsResult,
 	type RpcCommand,
 	type RpcGitChanges,
+	type RpcOpenSessionResult,
 	type RpcResponse,
+	type RpcSessionState,
 	type SessionStats,
 	type SidecarStatus,
 	type SidecarStatusPayload,
@@ -281,22 +285,88 @@ async function command<T>(sidecar: RunSidecar, cmd: RpcCommand, timeoutMs = COMM
 	return response.data as T;
 }
 
+type RunSessionState = Pick<RpcSessionState, "cwd" | "model" | "sessionFile" | "sessionId">;
+interface OpenedRunSession {
+	state: RunSessionState;
+	resumed: boolean;
+}
+
+function requireRunConnection(sidecar: RunSidecar, client: RunSidecar["rpcClient"]): void {
+	if (!client || sidecar.rpcClient !== client) {
+		throw new RunStop("failed", "The agent disconnected from the run session", "transient");
+	}
+}
+
+async function requireRunCwd(expected: string, actual: string): Promise<void> {
+	if (relative(expected, actual) === "") return;
+	// A spawned process may report the real path of a symlinked workspace.
+	const [root, current] = await Promise.all([realpath(expected), realpath(actual)]).catch(() => []);
+	if (root && current && relative(root, current) === "") return;
+	throw new RunStop("blocked_config", `The run session does not belong to ${expected}`, "config");
+}
+
+async function openRunSession(
+	sidecar: RunSidecar,
+	client: RunSidecar["rpcClient"],
+	cwd: string,
+	sessionId: string,
+	modelPinned: boolean,
+): Promise<OpenedRunSession> {
+	requireRunConnection(sidecar, client);
+	const startup = await command<RunSessionState>(sidecar, { type: "get_state" });
+	await requireRunCwd(cwd, startup.cwd);
+	if (!startup.sessionFile) throw new RunStop("blocked_config", "The run needs a persistent session", "config");
+	const sessionDir = dirname(startup.sessionFile);
+	const pinned = modelPinned ? startup.model : null;
+	// Without the current project bucket, Core may resolve the UUID in a different project.
+	requireRunConnection(sidecar, client);
+	let opened: RpcOpenSessionResult;
+	try {
+		opened = await command<RpcOpenSessionResult>(sidecar, {
+			type: "open_session",
+			sessionId,
+			sessionDir,
+			...(pinned && { provider: pinned.provider, modelId: pinned.id }),
+		});
+	} catch (error) {
+		requireRunConnection(sidecar, client);
+		const message = error instanceof Error ? error.message : String(error);
+		throw new RunStop("blocked_config", `Could not open the run session: ${message}`, "config");
+	}
+	if (opened.cancelled) throw new RunStop("blocked_config", "Opening the run session was cancelled", "config");
+	requireRunConnection(sidecar, client);
+	const state = await command<RunSessionState>(sidecar, { type: "get_state" });
+	await requireRunCwd(cwd, state.cwd);
+	if (state.sessionId !== sessionId || !state.sessionFile || relative(sessionDir, dirname(state.sessionFile)) !== "") {
+		throw new RunStop("blocked_config", "Core did not open the requested run session", "config");
+	}
+	requireRunConnection(sidecar, client);
+	return { state, resumed: opened.resumed };
+}
+
 interface BashOutcome {
 	output: string;
 	exitCode: number | undefined;
 	timedOut: boolean;
+	outputIncomplete?: true;
 }
 
 async function bash(sidecar: RunSidecar, script: string, timeoutMs: number): Promise<BashOutcome> {
 	const client = sidecar.rpcClient;
 	if (!client) throw new Error("The agent is not connected");
 	try {
-		const data = await command<{ output?: string; exitCode?: number; timedOut?: boolean; cancelled?: boolean }>(
-			sidecar,
-			{ type: "bash", command: script, excludeFromContext: true },
-			timeoutMs,
-		);
-		return { output: data.output ?? "", exitCode: data.exitCode, timedOut: data.timedOut === true };
+		const data = await command<{
+			output?: string;
+			exitCode?: number;
+			timedOut?: boolean;
+			outputIncomplete?: boolean;
+		}>(sidecar, { type: "bash", command: script, excludeFromContext: true }, timeoutMs);
+		return {
+			output: data.output ?? "",
+			exitCode: data.exitCode,
+			timedOut: data.timedOut === true,
+			...(data.outputIncomplete === true && { outputIncomplete: true }),
+		};
 	} catch (error) {
 		if (error instanceof Error && error.message.startsWith("RPC timeout")) {
 			client.fire({ type: "abort_bash" });
@@ -319,6 +389,8 @@ type PromptEnd =
 export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<RunResult> {
 	const startedAt = deps.now();
 	const { config } = input;
+	// Only scheduled runs have a durable caller-owned UUID; project audits are in-memory.
+	const runSessionId = input.readTools ? undefined : input.runId;
 	const blocked: RunResult["blocked"] = [];
 	let report: RunReport | undefined;
 	/** The report filed in the round under way, if any. */
@@ -330,6 +402,7 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 	let lastTool: string | null = null;
 	let progressTimer: NodeJS.Timeout | null = null;
 	let sidecar: RunSidecar | null = null;
+	let runClient: RunSidecar["rpcClient"] = null;
 	let worktree: RunWorktree | undefined;
 	let sessionPath: string | undefined;
 	let model: string | undefined;
@@ -364,7 +437,11 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 				!input.signal.aborted &&
 				(toolName === TASK_REPORT_TOOL || input.readTools?.some(tool => tool.definition.name === toolName))
 			) {
-				target.sendSideChannel({ type: "extension_ui_response", id: request.id, value: APPROVAL_APPROVE });
+				target.sendSideChannel({
+					type: "extension_ui_response",
+					id: request.id,
+					value: approvalOnceOption(request),
+				});
 				return;
 			}
 			const firstLine = body.split("\n").find(line => line.trim() !== "");
@@ -478,6 +555,11 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 			sidecar.restart(created.path);
 			await waitForReady(sidecar, input.signal);
 		}
+		let opened: OpenedRunSession | undefined;
+		if (runSessionId) {
+			runClient = sidecar.rpcClient;
+			opened = await openRunSession(sidecar, runClient, worktree?.path ?? config.cwd, runSessionId, !!config.model);
+		}
 
 		const tools = [TASK_REPORT_TOOL_DEFINITION, ...(input.readTools?.map(tool => tool.definition) ?? [])];
 		await command(sidecar, { type: "set_host_tools", tools });
@@ -488,10 +570,8 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 				throw new RunStop("blocked_config", "Core did not apply the project review tool allowlist", "config");
 			}
 		}
-		const state = await command<{ sessionFile?: string | null; model?: { provider: string; id: string } | null }>(
-			sidecar,
-			{ type: "get_state" },
-		);
+		if (runSessionId) requireRunConnection(sidecar, runClient);
+		const state = opened?.state ?? (await command<RunSessionState>(sidecar, { type: "get_state" }));
 		sessionPath = state.sessionFile ?? undefined;
 		if (sessionPath) input.onSession?.(sessionPath);
 		if (state.model) model = `${state.model.provider}/${state.model.id}`;
@@ -514,11 +594,13 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 		// so a quick round can end before its tool events do.
 		const sessionToolCalls = async (target: RunSidecar) =>
 			(await command<SessionStats>(target, { type: "get_session_stats" }).catch(() => null))?.toolCalls ?? null;
-		let callsBefore = 0;
+		// A resumed transcript's earlier tool calls do not count as progress this run.
+		let callsBefore = opened?.resumed ? await sessionToolCalls(sidecar) : 0;
 		for (;;) {
 			roundReport = null;
 			reportCalls = 0;
 			try {
+				if (runSessionId) requireRunConnection(sidecar, runClient);
 				end = await promptAndWait(sidecar, message, deadline - deps.now(), input.signal);
 			} catch (error) {
 				// A later round that runs out of time leaves the earlier rounds' report standing.
@@ -529,7 +611,7 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 			if (end.kind !== "result" || end.status !== "completed") break;
 			// A round whose only tool call was its report made no progress.
 			const callsAfter = await sessionToolCalls(sidecar);
-			const progressed = callsAfter !== null && callsAfter - callsBefore > reportCalls;
+			const progressed = callsAfter !== null && callsBefore !== null && callsAfter - callsBefore > reportCalls;
 			callsBefore = callsAfter ?? callsBefore;
 			const next = nextRound(config.depth, round, { report: roundReport, progressed });
 			if (!next || deadline - deps.now() < MIN_ROUND_MS) break;
@@ -545,6 +627,7 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 
 		// Whatever happened, read what the session holds before the sidecar goes.
 		await collect();
+		if (runSessionId) requireRunConnection(sidecar, runClient);
 
 		// A later round cut short by time or an error: the work so far stands, unfinished.
 		const cutShort =
@@ -584,6 +667,7 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 							? "failed"
 							: "error",
 				exitCode: result.exitCode,
+				outputIncomplete: result.outputIncomplete,
 				outputTail: outputTail(result.output),
 			};
 		}
@@ -594,24 +678,35 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 			error instanceof RunStop
 				? error
 				: new RunStop("failed", error instanceof Error ? error.message : String(error), "other");
-		if (sidecar && (stop.state === "timed_out" || stop.state === "cancelled" || stop.state === "failed")) {
+		if (worktree && runSessionId && !sessionPath) {
+			// Binding may have failed because the sidecar is in another project. Remove only
+			// the worktree we just created, from its base rather than through that connection.
+			disposeSidecar();
+			const removed = await runMaintenanceScript(deps, worktree.baseCwd, worktreeRemovalScript(worktree, true));
+			if (removed === 0) worktree = { ...worktree, removed: true };
+		} else if (sidecar && (stop.state === "timed_out" || stop.state === "cancelled" || stop.state === "failed")) {
 			await collect().catch(() => {});
 			await settleWorktree().catch(() => {});
 		}
 		return finish(stop.state, { message: stop.message, kind: stop.kind });
 	} finally {
 		if (progressTimer) clearTimeout(progressTimer);
-		if (sidecar) {
-			sidecar.off("events", onEvents);
-			sidecar.off("extensionUi", onUi);
-			sidecar.off("hostToolCall", onHostTool);
-			sidecar.dispose();
-		}
+		disposeSidecar();
+	}
+
+	function disposeSidecar(): void {
+		if (!sidecar) return;
+		sidecar.off("events", onEvents);
+		sidecar.off("extensionUi", onUi);
+		sidecar.off("hostToolCall", onHostTool);
+		sidecar.dispose();
+		sidecar = null;
 	}
 
 	async function collect(): Promise<void> {
 		const target = sidecar;
 		if (target?.status !== "ready") return;
+		if (runSessionId && (!sessionPath || target.rpcClient !== runClient)) return;
 		const stats = await command<SessionStats>(target, { type: "get_session_stats" }).catch(() => null);
 		if (stats) {
 			usage = { inputTokens: stats.tokens.input, outputTokens: stats.tokens.output, costUsd: stats.cost, turns };
@@ -627,6 +722,7 @@ export async function executeRun(input: RunInput, deps: RunnerDeps): Promise<Run
 	async function settleWorktree(): Promise<void> {
 		const target = sidecar;
 		if (!target || !worktree || target.status !== "ready") return;
+		if (runSessionId && target.rpcClient !== runClient) return;
 		if (changedFiles.length > 0) {
 			const message = shellQuote(`omp task: ${clip(config.title, 60)} (run ${input.runId})`);
 			const result = await bash(

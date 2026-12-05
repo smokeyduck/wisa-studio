@@ -2,7 +2,13 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StoreApi } from "zustand/vanilla";
-import { deriveThinkingSelectors, type ModelInfo, type RpcResponse, type RpcSessionState } from "../../shared/rpc-types";
+import {
+	deriveThinkingSelectors,
+	type ModelInfo,
+	type ProviderInfo,
+	type RpcResponse,
+	type RpcSessionState,
+} from "../../shared/rpc-types";
 import { createModelStore, type ModelStore } from "./model";
 
 let store: StoreApi<ModelStore>;
@@ -190,6 +196,43 @@ describe("model catalog reads", () => {
 			data: { models: [nonReasoning], generation: 1, refreshPending: true },
 		});
 		expect(await read).toMatchObject({ models: [minimax], generation: 2, refreshPending: false });
+	});
+
+	it("removes models for a provider paused during discovery without dropping other cached providers", async () => {
+		const mercury: ModelInfo = { provider: "inception", id: "mercury-3" };
+		const inception: ProviderInfo = {
+			id: "inception",
+			name: "Inception",
+			authenticated: true,
+			loginAvailable: true,
+			disabled: false,
+			modelCount: 1,
+		};
+		const openai = { ...inception, id: "openai", name: "OpenAI" };
+		const paused = {
+			...inception,
+			authenticated: false,
+			loginAvailable: false,
+			modelCount: 0,
+			pausedReason: "Inception shut down the Mercury API after 2026-12-28.",
+		};
+		store = createModelStore(async () => ({
+			type: "response",
+			command: "get_providers",
+			success: true,
+			data: { models: [], providers: [paused], discoveryStates: [], refreshPending: true, generation: 2 },
+		}));
+		store.getState().applyCatalogUpdate({
+			type: "model_catalog_update",
+			models: [mercury, nonReasoning],
+			providers: [inception, openai],
+			discoveryStates: [],
+			refreshPending: false,
+			generation: 1,
+		});
+		const result = await store.getState().refreshProviders();
+		expect(result.models).toEqual([nonReasoning]);
+		expect(result.providers).toEqual([openai, paused]);
 	});
 
 	it("does not resurrect an old sidecar's catalog after the tab runtime resets", async () => {

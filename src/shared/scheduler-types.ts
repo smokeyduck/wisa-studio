@@ -95,6 +95,7 @@ export interface RunReport {
 export interface RunVerification {
 	state: "none" | "passed" | "failed" | "error";
 	exitCode?: number;
+	outputIncomplete?: true;
 	outputTail?: string;
 }
 

@@ -364,6 +364,7 @@ interface AsyncJob {
 	jobId?: string;
 	type?: string;
 	label?: string;
+	status?: string;
 	durationMs?: number;
 }
 
@@ -376,6 +377,7 @@ function asyncJobs(details: Record<string, unknown> | undefined): AsyncJob[] {
 			jobId: str(job.jobId),
 			type: str(job.type),
 			label: str(job.label),
+			status: str(job.status),
 			durationMs: num(job.durationMs),
 		}));
 }
@@ -430,8 +432,10 @@ function AsyncResultCard({ message, inProcess }: { message: AgentMessage; inProc
 			{jobs.map((job, index) => {
 				const id = job.jobId ?? "unknown";
 				const bash = job.type === "bash";
+				const status =
+					job.status === "failed" || job.status === "cancelled" ? t(`jobs.status.${job.status}`) : undefined;
 				const meta = [
-					bash ? id : t("chat.custom.asyncDone"),
+					bash ? id : (status ?? t("chat.custom.asyncDone")),
 					`[${job.type ?? "job"}]`,
 					!bash && job.label ? id : undefined,
 					job.durationMs != null ? formatDuration(job.durationMs) : undefined,
@@ -440,10 +444,10 @@ function AsyncResultCard({ message, inProcess }: { message: AgentMessage; inProc
 					.join(" - ");
 				return (
 					<CompletionRow
-						failed={false}
+						failed={status !== undefined}
 						framed
 						key={job.jobId ?? index}
-						label={bash ? t("chat.custom.asyncDone") : (job.label ?? id)}
+						label={bash ? (status ?? t("chat.custom.asyncDone")) : (job.label ?? id)}
 						meta={meta}
 						output={bash ? [job.label, results.get(id)].filter(Boolean).join("\n\n") : results.get(id)}
 					/>

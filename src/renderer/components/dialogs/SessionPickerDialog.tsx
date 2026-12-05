@@ -1,7 +1,7 @@
 /**
  * Resume-session picker: searchable list of on-disk sessions. Search mirrors
  * the TUI session-selector — literal matches first (recency order), then
- * subsequence fuzzy matches over title/firstMessage/cwd, then full-transcript
+ * subsequence fuzzy matches over title/firstMessage/cwd/model, then full-transcript
  * content hits from the main-process session-file grep. Scope toggles between
  * this folder and all projects (TUI Tab parity); sort and path display are
  * user options. Selection calls rpc.switchSession and rehydrates the renderer
@@ -386,6 +386,7 @@ export function SessionPickerDialog() {
 												{effectiveShowPath && session.cwd ? session.cwd : basename(session.cwd)} -{" "}
 												{t("sessionPicker.messageCount", { count: session.messageCount })} -{" "}
 												{formatTimeAgo(session.modified)}
+												{session.lastModel && ` · ${session.lastModel}`}
 											</span>
 										</span>
 										{index >= ranked.length && (

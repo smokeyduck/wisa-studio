@@ -253,7 +253,7 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	"model.loopGuard.toolCallReminder": {
 		label: "循环守卫工具调用提醒",
 		description:
-			"当 Gemini 推理流连续输出多个规划标题却不调用工具时，中断它并注入一条要求发起工具调用的提醒（需启用循环守卫）",
+			"当 Gemini 连续输出多个规划标题却不调用工具时，结束推理部分，提醒模型调用工具并继续同一个请求（需启用循环守卫）。",
 	},
 	"model.toolCallLoopGuard.enabled": {
 		label: "工具调用循环守卫",
@@ -834,8 +834,15 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		description: "输出溢出为 artifact 时保留内联的最大尾部行数",
 	},
 	"todo.enabled": { label: "待办", description: "启用 todo 工具进行任务跟踪" },
-	"todo.reminders": { label: "待办提醒", description: "提醒 Agent 在停止前完成待办" },
+	"todo.reminders": {
+		label: "待办提醒",
+		description: "在运行期间和停止前提醒 Agent 处理未完成的待办。关闭后也不再发送运行中提醒。",
+	},
 	"todo.remindersMax": { label: "待办提醒上限", description: "放弃前的最大待办提醒次数" },
+	"todo.midRunNudges": {
+		label: "运行中待办提醒",
+		description: "需要开启待办提醒。设置长时间运行时提醒 Agent 更新待办列表的频率。",
+	},
 	"todo.eager": { label: "自动创建待办", description: "首条消息后推动自动创建待办列表的力度" },
 	"glob.enabled": { label: "Glob", description: "启用 glob 工具进行 glob 模式文件查找" },
 	"grep.enabled": { label: "Grep", description: "启用 grep 工具进行正则内容搜索" },
@@ -1634,7 +1641,8 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	"act.enabled": { label: "Act（由评估模型辅助操作）", description: "允许评估模型根据描述选择元素或检查屏幕状态。" },
 	"find.enabled": {
 		label: "Find（语义搜索）",
-		description: "按语义查找文件和行号，而不是像 grep 一样只匹配文本。自动模式仅在 judge 角色的首个可用候选使用原生评判后端（例如 TypeSafe Jev）时启用。",
+		description:
+			"按语义查找文件和行号，而不是像 grep 一样只匹配文本。自动模式仅在 judge 角色的首个可用候选使用原生评判后端（例如 TypeSafe Jev）时启用。",
 	},
 	"loop.conditionTimeoutMs": {
 		label: "循环条件超时（毫秒）",
@@ -2047,4 +2055,77 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 		label: "跨实例代理消息",
 		description: "允许同一文件夹中的其他 omp 实例读取代理输出，并发送可唤醒代理的消息",
 	},
+	"tui.titlePrefix": {
+		label: "终端标题前缀",
+		description:
+			"添加到 omp 终端标题前的文本，例如为每个配置使用不同的表情符号（🔵 π > project）。留空则不添加前缀，扩展设置的标题保持原样。",
+	},
+	"input.confirmExit": {
+		label: "退出确认",
+		description: "编辑器为空时按 Ctrl+D 的行为：立即退出、短时间内再按一次才退出，或询问确认。",
+	},
+	"input.confirmClear": {
+		label: "清空输入确认",
+		description: "输入框不为空时按 Ctrl+C 的行为：立即清空、短时间内再按一次才清空，或询问确认。",
+	},
+	"input.confirmInterrupt": {
+		label: "停止当前轮次前确认",
+		description: "主代理运行期间按 Esc 会询问是否停止当前轮次；停止按钮仍会立即停止。",
+	},
+	"prewalk.escalateTimeoutMs": {
+		label: "Escalate 模式的评判等待时限",
+		description:
+			"自动 Prewalk 的 Escalate 模式在设置前等待评判模型的毫秒数（默认 1000）。如果未及时收到答复，任务将继续使用当前模型。若评判模型通常需要超过一秒才能答复，可调高此值。",
+	},
+	thinkingProgressUpdates: {
+		label: "用进度更新替代思考摘要",
+		description:
+			"显示模型在工具调用之间写下的简短进度说明，取代思考摘要（Claude Fable 5、Mythos 5.1+、Opus 5.5、Sonnet 5.5）。",
+	},
+	"providers.anthropic.cacheKeepalive": {
+		label: "Anthropic 缓存续期",
+		description:
+			"使用 Claude 订阅会话时，只要你保持活跃，就每 30 秒为原本有效期为 1 小时的提示词缓存续期（需账户支持 Anthropic 的 `cache-keepalive-2026-09-03` 测试功能）。启用续期后，缓存将在最后一次续期后约 5 分钟过期，而不是在最后一次请求后 1 小时过期。",
+	},
+	"live.sleepPrevention": {
+		label: "实时通话期间防止休眠",
+		description: "只要实时通话仍连接，就让设备保持唤醒，包括聆听时和轮次之间。仍可手动锁定设备。",
+	},
+	"tools.approvalKeys": {
+		label: "审批按键",
+		description:
+			"用于响应审批请求的按键。严格模式忽略 Enter，方向键仍用于编辑，因此不会误按 Enter 批准或拒绝调用，也不会发送未完成的草稿。可点击或按 Ctrl+Enter 批准，按 Esc 拒绝。",
+	},
+	"launch.ownerNotifications": {
+		label: "向服务所属会话发送通知",
+		description:
+			"通知当前会话它启动或接管的服务。关闭后仍可在 proc:// 查看状态和日志；启动时显式指定 notify 模式的服务仍会发送通知。",
+	},
+	"lsp.projectConfig": {
+		label: "项目 LSP 配置",
+		description:
+			"加载项目中的语言服务器定义（工作目录中的 lsp.json/.lsp.*，.omp/、.claude/ 等项目配置目录中的 lsp.*，以及项目级插件）。关闭后仅使用用户配置。项目设置不能更改此选项。",
+	},
+	"lsp.localBinaries": {
+		label: "优先使用项目内的 LSP 可执行文件",
+		description:
+			"优先从项目目录（node_modules/.bin、.venv/bin、venv/bin、vendor/bundle/bin、bin 等）查找语言服务器可执行文件，然后才查找 PATH。关闭后仅从 PATH 查找。项目设置不能更改此选项。",
+	},
+	"lsp.workspaceDiagnostics": {
+		label: "工作区诊断",
+		description:
+			'允许 LSP 诊断在文件名为 "*" 时运行项目的检查工具（cargo check、npx tsc --noEmit、go build、pyright）。这些工具会执行由项目控制的代码并使用项目控制的配置。项目设置不能更改此选项。',
+	},
+	"eval.envPassthrough.names": { label: "传给 Python 的环境变量名称" },
+	"eval.envPassthrough.prefixes": { label: "传给 Python 的环境变量名称前缀" },
+	"task.peerMessaging": {
+		label: "子代理消息",
+		description: "允许子代理向彼此和主代理发送消息。关闭后，子代理不会获得同伴名单，只能通过最终结果汇报。",
+	},
+	"task.maxEffortByModel": { label: "按模型设置子代理推理强度上限" },
+	"mcp.allowedServers": {
+		label: "允许的 MCP 服务器",
+		description: "只加载已配置且名称在列表中的 MCP 服务器。留空则不按名称筛选。",
+	},
+	"mcp.acpServers": { label: "供 ACP 使用的本地配置 MCP 服务器" },
 };

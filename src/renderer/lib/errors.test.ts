@@ -246,6 +246,15 @@ describe("describeError", () => {
 		expect(describeError(describeProviderError("401 Unauthorized"))).toContain("provider's settings");
 	});
 
+	it("keeps the skipped model names outside the provider's JSON error and reason limit", () => {
+		const failure = `429 {"error":{"message":"${"limit ".repeat(100)}"}}`;
+		const reported = `${failure}\n\nFallback skipped for context fit: openai/gpt-4o-mini, wisa/small.v2.`;
+		expect(describeProviderError(reported)).toBe(
+			`${describeProviderError(failure)} The current context was too large for these fallback models: openai/gpt-4o-mini, wisa/small.v2.`,
+		);
+		vi.stubGlobal("localStorage", { getItem: () => "zh", setItem: () => {} });
+	});
+
 	it("reads the message off an Error", () => {
 		expect(describeError(new Error("socket hang up"))).toBe(en["errors.net.dropped"]);
 	});

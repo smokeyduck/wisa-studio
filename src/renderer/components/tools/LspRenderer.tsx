@@ -36,8 +36,8 @@ interface SymbolItem {
 
 type LspResult =
 	| { kind: "hover"; lang: string; code: string; before: string; after: string }
-	| { kind: "diagnostics"; errors: number; warnings: number; items: DiagItem[] }
-	| { kind: "references"; noun: string; count: number; groups: RefGroup[] }
+	| { kind: "diagnostics"; errors: number; warnings: number; items: DiagItem[]; notes: string[] }
+	| { kind: "references"; noun: string; count: number; groups: RefGroup[]; notes: string[] }
 	| { kind: "symbols"; file: string; symbols: SymbolItem[] }
 	| { kind: "generic" };
 
@@ -45,6 +45,7 @@ const DIAG_NOUNS: Record<string, true> = { error: true, warning: true, info: tru
 const MAX_ITEMS = 50;
 
 const FLAT_DIAG_RE = /^(.*):(\d+):(\d+)\s+\[(\w+)\]\s*(.*)$/;
+const DIAG_SUMMARY_RE = /\b\d+\s+(?:error|warning|info|hint)\(s\)/;
 const GROUPED_DIAG_RE = /^(\d+):(\d+)\s+\[(\w+)\]\s*(.*)$/;
 const GROUP_HEADER_RE = /^(#+)\s+(.+)$/;
 const REF_LINE_RE = /^(.+):(\d+):(\d+)$/;
@@ -55,7 +56,7 @@ function countMatch(text: string, noun: string): number {
 	return m ? Number.parseInt(m[1], 10) : 0;
 }
 
-function parseDiagnosticItems(lines: string[]): DiagItem[] {
+function parseDiagnosticItems(lines: string[], notes: string[]): DiagItem[] {
 	const items: DiagItem[] = [];
 	const dirParts: string[] = [];
 	let currentFile: string | undefined;
@@ -73,6 +74,7 @@ function parseDiagnosticItems(lines: string[]): DiagItem[] {
 		if (!line) continue;
 		const flat = line.match(FLAT_DIAG_RE);
 		if (flat) {
+			if (items.length >= MAX_ITEMS) continue;
 			items.push({
 				file: flat[1] || currentFile,
 				line: Number.parseInt(flat[2], 10),
@@ -84,6 +86,7 @@ function parseDiagnosticItems(lines: string[]): DiagItem[] {
 		}
 		const grouped = line.match(GROUPED_DIAG_RE);
 		if (grouped) {
+			if (items.length >= MAX_ITEMS) continue;
 			items.push({
 				file: currentFile,
 				line: Number.parseInt(grouped[1], 10),
@@ -91,8 +94,9 @@ function parseDiagnosticItems(lines: string[]): DiagItem[] {
 				severity: grouped[3].toLowerCase(),
 				message: grouped[4],
 			});
+		} else if (!DIAG_SUMMARY_RE.test(line)) {
+			notes.push(line);
 		}
-		if (items.length >= MAX_ITEMS) break;
 	}
 	return items;
 }
@@ -112,21 +116,29 @@ function parseLspText(text: string): LspResult {
 
 	const foundMatch = text.match(/(\d+)\s+((?:\w+\s+)?\w+)\(s\)/);
 	if (foundMatch && DIAG_NOUNS[foundMatch[2]]) {
+		const notes: string[] = [];
 		return {
 			kind: "diagnostics",
 			errors: countMatch(text, "error"),
 			warnings: countMatch(text, "warning"),
-			items: parseDiagnosticItems(text.split("\n")),
+			items: parseDiagnosticItems(text.split("\n"), notes),
+			notes,
 		};
 	}
 	if (foundMatch) {
 		const byFile = new Map<string, Array<{ line: number; col: number }>>();
+		const notes: string[] = [];
 		// One global budget across files: a symbol referenced once in thousands
 		// of files previously created thousands of groups despite MAX_ITEMS.
 		let remaining = MAX_ITEMS;
 		for (const raw of text.split("\n")) {
-			if (remaining <= 0) break;
-			const loc = raw.trim().match(REF_LINE_RE);
+			const line = raw.trim();
+			if (line.startsWith("note: ")) {
+				notes.push(line.slice(6));
+				continue;
+			}
+			if (remaining <= 0) continue;
+			const loc = line.match(REF_LINE_RE);
 			if (!loc) continue;
 			const list = byFile.get(loc[1]) ?? [];
 			list.push({ line: Number.parseInt(loc[2], 10), col: Number.parseInt(loc[3], 10) });
@@ -138,6 +150,7 @@ function parseLspText(text: string): LspResult {
 			noun: foundMatch[2],
 			count: Number.parseInt(foundMatch[1], 10),
 			groups: [...byFile.entries()].map(([file, locs]) => ({ file, locs })),
+			notes,
 		};
 	}
 
@@ -231,6 +244,13 @@ export function LspRenderer({ args, result, isError, isPartial, partialResult }:
 				{requestSymbol && <span className="truncate text-[var(--omp-text)]">{requestSymbol}</span>}
 				<span className="ml-auto shrink-0 text-omp-xs text-[var(--omp-dim)]">{countLabel}</span>
 			</div>
+			{(parsed.kind === "references" ||
+				(parsed.kind === "diagnostics" && (parsed.errors > 0 || parsed.warnings > 0))) &&
+				parsed.notes.length > 0 && (
+					<div className="whitespace-pre-wrap break-words text-omp-sm text-[var(--omp-warning)]">
+						{parsed.notes.join("\n")}
+					</div>
+				)}
 
 			{parsed.kind === "hover" && (
 				<div className="flex flex-col gap-1">

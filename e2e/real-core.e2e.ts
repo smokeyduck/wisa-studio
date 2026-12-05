@@ -108,7 +108,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			expect(runtime.isPackaged).toBe(true);
 			expect(runtime.sidecarOverride).toBeNull();
 		}
-		await closeWelcome("Welcome to omp", "Close");
+		await closeWelcome("Welcome to Wisa", "Close");
 		// The file input creates a real Electron File with a local path.
 		await page.evaluate(() => {
 			const input = document.createElement("input");
@@ -187,7 +187,15 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			};
 		});
 		try {
-			await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+			const visibleAfterClose = await app.evaluate(({ BrowserWindow }) => {
+				const win = BrowserWindow.getAllWindows()[0];
+				win.close();
+				const visible = win.isVisible();
+				win.show();
+				return visible;
+			});
+			expect(visibleAfterClose).toBe(false);
+			await expect(editor).toContainText("my unsaved draft");
 			await app.evaluate(({ app }) => app.quit());
 			await page.evaluate(() => window.omp.app.quit());
 			await app.evaluate(({ BrowserWindow, Menu }) => {
@@ -202,7 +210,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 				.poll(() =>
 					app.evaluate(() => (Reflect.get(globalThis, "fileDraftDialog") as { messages: string[] }).messages),
 				)
-				.toEqual(Array(5).fill("Files have unsaved changes"));
+				.toEqual(Array(4).fill("Files have unsaved changes"));
 			await expect(editor).toContainText("my unsaved draft");
 			expect((await page.evaluate(() => window.omp.rpc.getState())).success).toBe(true);
 			await editor.fill("saved by OMP\n");
@@ -214,7 +222,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			});
 			expect(
 				await app.evaluate(() => (Reflect.get(globalThis, "fileDraftDialog") as { messages: string[] }).messages),
-			).toHaveLength(5);
+			).toHaveLength(4);
 			await editor.fill("my unsaved draft");
 		} finally {
 			await app.evaluate(({ dialog }) => {
@@ -268,21 +276,23 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		await expect(tree).toBeVisible();
 		const rightPanel = page.locator(".omp-inspector");
 		const resizeHandle = page.getByRole("separator", { name: "Resize right panel" });
-		const viewportWidth = await page.evaluate(() => window.innerWidth);
+		const pane = await rightPanel.locator("..").boundingBox();
+		if (!pane) throw new Error("Missing the right panel's host pane");
 		const handle = await resizeHandle.boundingBox();
 		if (!handle) throw new Error("Missing the right panel resize handle");
 		const handleY = handle.y + handle.height / 2;
 		await page.mouse.move(handle.x + handle.width / 2, handleY);
 		await page.mouse.down();
-		await page.mouse.move(0, handleY, { steps: 10 });
+		await page.mouse.move(Math.floor(pane.x), handleY, { steps: 10 });
 		await page.mouse.up();
-		await expect(rightPanel).toHaveCSS("width", `${viewportWidth}px`);
-		await expect.poll(async () => (await rightPanel.boundingBox())?.x).toBe(0);
+		await expect(rightPanel).toHaveAttribute("data-layout", "overlay");
+		await expect(rightPanel).toHaveCSS("width", `${pane.width}px`);
+		await expect.poll(async () => (await rightPanel.boundingBox())?.x).toBe(pane.x);
 		await expect(tree).toBeVisible();
 		await expect(preview).toBeVisible();
-		await page.mouse.move(3, handleY);
+		await page.mouse.move(pane.x + 3, handleY);
 		await page.mouse.down();
-		await page.mouse.move(viewportWidth - 460, handleY, { steps: 10 });
+		await page.mouse.move(pane.x + pane.width - 460, handleY, { steps: 10 });
 		await page.mouse.up();
 		await expect(rightPanel).toHaveCSS("width", "460px");
 		await rightPanel.locator("header").getByRole("button", { name: "Close", exact: true }).click();
@@ -332,7 +342,6 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		await loadImage.click();
 		await expect(transcript.getByRole("status").filter({ hasText: "Image failed to load" })).toBeVisible();
 		expect(imageRequests).toBe(0);
-		await page.screenshot({ path: "test-results/conversation-layout.png", scale: "css", animations: "disabled" });
 
 		// Drive the real Add Project action with a deterministic native-picker result.
 		await app.evaluate(({ dialog }, folder) => {
@@ -367,14 +376,18 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			marketplace,
 		);
 		expect(addedMarketplace).toMatchObject({ success: true, data: { ok: true } });
-		await page.getByRole("button", { name: /^Scheduled tasks/i }).click();
+		const toolIndexToggle = page.getByRole("button", { name: "Tool index", exact: true });
+		const toolIndex = page.getByRole("region", { name: "Tool index", exact: true });
+		await toolIndexToggle.click();
+		await toolIndex.getByRole("button", { name: /^Scheduled tasks/i }).click();
 		const workspacePage = page.locator("[data-workspace-page]");
 		const tasksPane = workspacePage.getByRole("region", { name: "Scheduled Tasks", exact: true });
 		await expect(tasksPane).toBeVisible();
 		await expect(composer).toBeHidden();
 		await expect(page.locator(".omp-inspector")).toHaveCount(0);
 		await expect(page.getByRole("dialog")).toHaveCount(0);
-		await page.getByRole("button", { name: "Agent Packs", exact: true }).click();
+		await toolIndexToggle.click();
+		await toolIndex.getByRole("button", { name: "Agent Packs", exact: true }).click();
 		const pluginsPane = workspacePage.getByRole("region", { name: "Agent Packs", exact: true });
 		await expect(pluginsPane).toBeVisible();
 		const catalog = pluginsPane.getByRole("combobox", { name: "Catalog", exact: true });
@@ -387,10 +400,20 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		const pluginBounds = await pluginsPane.boundingBox();
 		expect(sidebarBounds).not.toBeNull();
 		expect(pluginBounds?.x).toBeCloseTo((sidebarBounds?.x ?? 0) + (sidebarBounds?.width ?? 0));
+		const viewportWidth = await page.evaluate(() => window.innerWidth);
 		expect((pluginBounds?.x ?? 0) + (pluginBounds?.width ?? 0)).toBeCloseTo(viewportWidth);
 		await pluginsPane.getByRole("button", { name: "Back to chat", exact: true }).click();
 		await expect(composer).toBeVisible();
 		await expect(composer).toHaveValue("unsent conversation draft");
+		await composer.fill("");
+		const clipboardSecret = "TEST_API_TOKEN=Qxz7vp31Ct0Ur1gdHzFj24";
+		await composer.focus();
+		await composer.evaluate((node, text) => {
+			const clipboard = new DataTransfer();
+			clipboard.setData("text/plain", text);
+			node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: clipboard }));
+		}, clipboardSecret);
+		await expect(composer).toHaveValue(/^TEST_API_TOKEN=\$\$SECRET1_/);
 		await composer.fill("");
 
 		await fs.writeFile("test-results/runtime-selection.json", JSON.stringify(runtime, null, 2));
@@ -456,9 +479,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		);
 		const exportPage = await exportWindow;
 		await expect(exportPage.locator("#messages")).toContainText("arm audit ok", { timeout: 60_000 });
-		await exportPage.screenshot({ path: "test-results/exported-session.png", scale: "css", animations: "disabled" });
 		await exportPage.close();
-		await page.screenshot({ path: "test-results/04-real-core.png", scale: "css", animations: "disabled" });
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		const original = evidence.saved.data as RpcSessionState;
 		await page.locator("textarea").first().fill("/new");
@@ -476,10 +497,9 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		}, original.sessionFile!);
 		await page.reload();
 		await expect(page.locator("[data-transcript-kind]")).toContainText(["arm audit ok"]);
-		await closeWelcome("Welcome to omp", "Close");
-		// App-wide tools live in the sidebar's "More" menu.
-		await page.getByRole("button", { name: "Show more navigation", exact: true }).click();
-		await page.getByRole("menuitem", { name: /^Session stats/ }).click();
+		await closeWelcome("Welcome to Wisa", "Close");
+		await toolIndexToggle.click();
+		await toolIndex.getByRole("button", { name: "Session stats", exact: true }).click();
 		const stats = page.locator("[data-workspace-page]").getByRole("region");
 		await expect(stats).toBeVisible();
 		for (const label of [
@@ -497,7 +517,6 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			await stats.locator("nav").getByRole("button", { name: label, exact: true }).click();
 			await expect(stats.getByText("Loading stats…", { exact: true })).toHaveCount(0, { timeout: 30000 });
 			await expect(stats).not.toContainText("Stats unavailable", { timeout: 15000 });
-			await page.screenshot({ path: `test-results/stats-${label}.png`, scale: "css", animations: "disabled" });
 		}
 		await page.keyboard.press("Escape");
 		await page.evaluate(async () => {
@@ -505,11 +524,18 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		});
 		await page.reload();
 		await expect(page.getByRole("button", { name: "设置", exact: true })).toBeVisible();
-		await closeWelcome("欢迎使用 omp", "关闭");
+		await closeWelcome("欢迎使用 Wisa", "关闭");
+		await page
+			.getByRole("complementary")
+			.getByRole("button", { name: /^安全中心/ })
+			.click();
+		const security = page.getByRole("region", { name: "安全中心", exact: true });
+		await expect(security).toBeVisible();
+		await security.getByRole("button", { name: "返回对话", exact: true }).click();
 		await page.getByRole("button", { name: "设置", exact: true }).click();
 		const settings = page.getByRole("dialog");
 		const settingsNav = settings.getByRole("navigation");
-		await expect(settingsNav.getByRole("button", { name: "安全中心", exact: true })).toBeAttached();
+		await expect(settingsNav.getByRole("button", { name: "安全中心", exact: true })).toHaveCount(0);
 		for (const name of ["界面", "外观", "交互"]) {
 			await expect(settingsNav.getByRole("button", { name, exact: true })).toHaveCount(0);
 		}
@@ -528,11 +554,6 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			await expect(content).not.toContainText("Word Autocomplete (macOS)");
 			await expect(content).not.toContainText("Autocorrect (macOS)");
 			settingsPages.push({ page: pageName, text: (await content.textContent()) ?? "" });
-			await page.screenshot({
-				path: `test-results/settings-${pageIndex}.png`,
-				scale: "css",
-				animations: "disabled",
-			});
 		}
 		await settingsNav.getByRole("button", { name: "常规", exact: true }).click();
 		await expect(settings.locator('[id="setting-autoResume"]')).toBeAttached();
@@ -567,23 +588,17 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			.toMatchObject({ success: true, data: { values: { "bash.patterns": [] } } });
 		await page.getByRole("dialog").getByRole("button", { name: "常规", exact: true }).click();
 		await expect(page.getByRole("dialog")).toContainText("选择 GUI 主题");
-		await page.screenshot({ path: "test-results/05-packaged-zh.png", scale: "css", animations: "disabled" });
 		await page.keyboard.press("Escape");
 		const backgrounds: string[] = [];
-		for (const theme of ["瓷白", "石墨"]) {
+		for (const theme of ["WISA 浅色", "WISA 深色"]) {
 			await page.getByRole("button", { name: "选择主题", exact: true }).click();
 			const picker = page.getByRole("dialog", { name: "选择主题", exact: true });
 			await picker.getByPlaceholder("搜索主题…").fill(theme);
-			await picker.locator("button[aria-pressed]").filter({ hasText: theme }).click();
+			await picker.getByRole("button", { name: theme, exact: true }).click();
 			await expect(picker).toHaveCount(0);
 			backgrounds.push(
 				await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--omp-bg-primary")),
 			);
-			await page.screenshot({
-				path: `test-results/packaged-theme-${theme}.png`,
-				scale: "css",
-				animations: "disabled",
-			});
 		}
 		expect(backgrounds[0]).not.toBe(backgrounds[1]);
 		// Delay the real IPC boot snapshot while the user makes a newer choice.
@@ -606,11 +621,11 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		await expect.poll(() => app.evaluate(() => Reflect.get(globalThis, "auditPrefsRequested"))).toBe(true);
 		await expect(page.getByRole("button", { name: "选择主题", exact: true })).toBeVisible();
 		// Preferences are held below, so startup can still be in either locale.
-		await closeWelcome(/^(Welcome to omp|欢迎使用 omp)$/, /^(Close|关闭)$/);
+		await closeWelcome(/^(Welcome to Wisa|欢迎使用 Wisa)$/, /^(Close|关闭)$/);
 		await page.getByRole("button", { name: "选择主题", exact: true }).click();
 		const freshPicker = page.getByRole("dialog", { name: "选择主题", exact: true });
-		await freshPicker.getByPlaceholder("搜索主题…").fill("瓷白");
-		await freshPicker.locator("button[aria-pressed]").filter({ hasText: "瓷白" }).click();
+		await freshPicker.getByPlaceholder("搜索主题…").fill("WISA 浅色");
+		await freshPicker.getByRole("button", { name: "WISA 浅色", exact: true }).click();
 		await expect(freshPicker).toHaveCount(0);
 		const chosenBackground = await page.evaluate(() =>
 			getComputedStyle(document.documentElement).getPropertyValue("--omp-bg-primary"),

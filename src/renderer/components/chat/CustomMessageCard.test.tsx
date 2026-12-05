@@ -44,6 +44,19 @@ describe("async-result card", () => {
 		expect(markup).toContain("[task]");
 	});
 
+	it("labels failures and cancellations in a mixed batch instead of marking them completed", () => {
+		const root = parseHTML(
+			html(
+				asyncResult(
+					"",
+				),
+			),
+		).document;
+		expect(root.documentElement.textContent).toContain("failedbroken-build");
+		expect(root.documentElement.textContent).toContain("Reviewcancelled");
+		expect(root.documentElement.textContent).toContain("Background job completedclean-build");
+	});
+
 	it("folds legacy delivery text without inventing a job ID", () => {
 		const markup = html(asyncResult({ meta: { source: "background job delivery" } }, "Nothing to report."));
 

@@ -7,6 +7,10 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+## [1.1.18] - 2026-12-05
+
+Core source: `smokeyduck/oh-my-pi@c1f7fe081603d1079301ccc04c6f33a2b13200ff` (upstream `v19.4.4` with Wisa patches).
+
 - Keep navigation labels readable in narrow sidebars and show the current reasoning and tool approval levels in compact composer buttons.
 - Keep the composer controls on one row in split panes when they fit, without hiding the current reasoning and approval levels.
 - In the session workspace, Tab only cycles the current model’s reasoning level without moving focus or inserting suggestions. Enter still accepts a suggestion.
@@ -15,8 +19,21 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Open Local Models from Providers to compare requirements, download official Ollama models and switch the current session to local inference in one step.
 - Local Models shows other downloadable versions even after you install one. Wisa preloads the selected local model when the runtime is free and keeps it available for 15 idle minutes; Faster response extends that to 30 minutes for the selected version.
 - Remove a downloaded version from Local Models to free disk space without deleting conversations. Switch any open chat using that version to a different model first.
+- See when a local reply reused cached context, and stop a slow local turn directly from the waiting indicator.
 - Browse providers in a responsive grid of square cards, with translated model counts and connection controls.
 - In Work, the Agent uses absolute paths for requested files outside the Work folder and uses the built-in browser for page interactions. System permissions and tool approvals still apply.
+- Expand reasoning while the model is thinking and collapse it when the model moves on. The thinking indicator is translated.
+- Choose whether a `/btw` question may prepare a reply for the main conversation. Review the draft before sending it.
+- Manage saved secrets with `/secrets` and protect pasted credentials before they enter the composer.
+- Honor per-session approval keyboard settings, optional confirmation when Escape stops a turn, and the sleep-prevention setting during a Live call.
+- When a conversation is too short to compact, show a warning. An approved plan still runs on the intended execution model, and a compact-first model switch can continue.
+- See which fallback models were skipped because the conversation needed a larger context window.
+- Use `/sampling` to inspect, set, or clear sampling overrides for the current conversation.
+- Open the picker with `/model` or `/switch`, or supply a model selector with a reasoning level and service tier directly.
+- Sign in to MiniMax China with an API key and see why a provider is unavailable when its service shuts down.
+- See when an MCP server is configured for another operating system instead of mistaking it for a failed connection.
+- See related scan coordinators and reviewers in Agent Hub without offering controls that cannot manage them. Their usage counts toward the session’s subagent spend.
+- Show a retry failure if the model returns no usable reply and there is no message to show in the conversation.
 
 ## [1.1.17] - 2026-12-03
 

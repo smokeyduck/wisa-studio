@@ -366,6 +366,40 @@ describe("tool commands dispatched through bash", () => {
 	});
 });
 
+describe("LSP result cards", () => {
+	it.each([
+		{
+			action: "diagnostics",
+			output:
+				"1 error(s):\n# src/example.ts\n  4:2 [error] Unknown name\n⚠ src/example.ts: tsserver is still indexing (30%); diagnostics may be incomplete, retry once it finishes",
+			resultText: "Unknown name",
+			note: "tsserver is still indexing (30%); diagnostics may be incomplete",
+		},
+		{
+			action: "references",
+			output:
+				"1 reference(s)\nsrc/example.ts:4:2\nnote: tsserver indexes /project only and cannot load the checkout /other",
+			resultText: "src/example.ts",
+			note: "tsserver indexes /project only and cannot load the checkout /other",
+		},
+	])("keeps the server's caveat visible alongside $action", async ({ action, output, resultText, note }) => {
+		const args = { action, file: "src/example.ts" };
+		useToolsStore.getState().applyEvents([
+			{ type: "tool_execution_start", toolCallId: "lsp-result", toolName: "lsp", args },
+			{
+				type: "tool_execution_end",
+				toolCallId: "lsp-result",
+				toolName: "lsp",
+				result: { content: [{ type: "text", text: output }], details: { action, success: true } },
+				isError: false,
+			},
+		]);
+		await mountCard("lsp-result", "lsp", args);
+		expect(bodyText()).toContain(resultText);
+		expect(bodyText()).toContain(note);
+	});
+});
+
 describe("device call headers", () => {
 	it("reads as the tool that ran instead of the device url", () => {
 		expect(

@@ -13,6 +13,7 @@ import type { ModelInfo, RpcResponse } from "../../../shared/rpc-types";
 import { I18nProvider, translate } from "../../lib/i18n";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
+import { useToastStore } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { ModelPicker } from "./ModelPicker";
 
@@ -107,6 +108,8 @@ afterEach(async () => {
 	container?.remove();
 	useUiStore.getState().closeModelPicker();
 	useModelStore.getState().reset();
+	useSessionStore.getState().reset();
+	useToastStore.setState({ toasts: [] });
 	command.mockClear();
 });
 
@@ -177,6 +180,37 @@ describe("ModelPicker vendor groups", () => {
 			});
 		});
 	});
+
+	it.each(["compaction_skipped", "request_failed"])(
+		"switches after a compaction no-op, not a failure (%s)",
+		async code => {
+			const target = { provider: "wisa", id: "small", name: "Small model", contextWindow: 4_096 };
+			const current = { ...CATALOG[0], contextWindow: 32_768 };
+			const availableModels = [current, target];
+			command.mockResolvedValueOnce({
+				type: "response",
+				command: "get_available_models",
+				success: true,
+				data: { models: availableModels, providers: [], discoveryStates: [], generation: 1 },
+			});
+			useModelStore.setState({ model: current, availableModels });
+			useSessionStore.setState({ contextUsage: { tokens: 5_000, contextWindow: 32_768, percent: 15 } });
+			await openPicker();
+			const message = code === "compaction_skipped" ? "Already compacted" : "Summarizer unavailable";
+			command.mockResolvedValueOnce({ type: "response", command: "compact", success: false, code, error: message });
+			const row = [...(panel()?.querySelectorAll('[role="option"]') ?? [])].find(option =>
+				option.textContent?.includes(target.name),
+			);
+			if (!row) throw new Error("missing smaller model row");
+			await act(async () => row.dispatchEvent(new Event("click", { bubbles: true })));
+			expect(command.mock.calls.some(([request]) => request.type === "set_model")).toBe(
+				code === "compaction_skipped",
+			);
+			expect(useToastStore.getState().toasts).toContainEqual(
+				expect.objectContaining({ variant: code === "compaction_skipped" ? "warning" : "error", message }),
+			);
+		},
+	);
 
 	it("shows cached rows immediately and keeps them through a bounded refresh", async () => {
 		const pending = Promise.withResolvers<RpcResponse>();

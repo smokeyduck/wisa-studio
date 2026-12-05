@@ -1453,4 +1453,13 @@ export const FR_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Default; 5s, then 4m back-to-back": "Par défaut ; 5 s, puis 4 min à la suite",
 	"Block until a job or service finishes, or a message arrives":
 		"Bloquer jusqu’à ce qu’une tâche ou un service se termine, ou qu’un message arrive",
+	double: "Appuyer deux fois",
+	confirm: "Demander confirmation",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"Ne pas empêcher la mise en veille au-delà de ce que prévoit `power.sleepPrevention` pendant les tours de l’agent",
+	"Keep the system awake (macOS `caffeinate -i`)": "Empêcher la mise en veille du système (macOS `caffeinate -i`)",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"Entrée valide l’option en surbrillance. S’il y a un brouillon, Entrée l’envoie et refuse les appels en attente.",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"Seuls un clic, la touche d’approbation (Ctrl+Entrée) ou Échap permettent de répondre. Entrée ne fait rien et les flèches restent réservées à l’éditeur.",
 };

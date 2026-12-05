@@ -1,6 +1,6 @@
 /**
  * Tool-approval dialog. The sidecar routes tool approval through a plain
- * `select` extension-UI request ending in ["Approve"?, <session>?, "Deny"] —
+ * `select` extension-UI request ending in [<approve once>, <session>?, "Deny"] —
  * under `always-ask-cached` the same request also leads with grant options
  * ("remember this file/folder" choices, rendered here as extra rows) — and a
  * title of the form "Allow tool: <name>\n<details>". This component gives that
@@ -10,14 +10,22 @@
  */
 
 import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { useMemo } from "react";
-import { type ApprovalSelect, parseApprovalTitle } from "../../../shared/approval-prompt";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	APPROVAL_DENY,
+	type ApprovalSelect,
+	approvalOnceOption,
+	parseApprovalTitle,
+} from "../../../shared/approval-prompt";
 import { useT } from "../../lib/i18n";
+import { isImeKeyEvent } from "../../lib/ime";
+import { useSettingsStore } from "../../stores/settings";
 import { Badge, type BadgeVariant, Button, Modal } from "../common";
+import { isTopmostDialog } from "../common/dialog-layer";
 
 const SESSION_OPTION = /^Approve (.+) for this session$/;
-
-export type ApprovalResponse = { value: string } | { confirmed: boolean } | { cancelled: true };
+// Match Core's arming window so a composer chord already in flight cannot approve.
+const APPROVE_ARM_MS = 500;
 
 /** The "approve for this session" option and the subject it names, when the prompt offers one. */
 function sessionOption(request: ApprovalSelect): { value: string; subject: string } | undefined {
@@ -28,9 +36,9 @@ function sessionOption(request: ApprovalSelect): { value: string; subject: strin
 	return undefined;
 }
 
-/** Grant ("remember") options: every option that is not Approve/session/Deny. */
-function grantOptions(request: ApprovalSelect, sessionValue: string | undefined): string[] {
-	return request.options.filter(option => option !== "Approve" && option !== "Deny" && option !== sessionValue);
+/** Grant ("remember") options: every option that is not one-time approval, session approval or denial. */
+function grantOptions(request: ApprovalSelect, once: string | undefined, session: string | undefined): string[] {
+	return request.options.filter(option => option !== once && option !== session && option !== APPROVAL_DENY);
 }
 
 const READ_TOOLS = new Set([
@@ -73,8 +81,30 @@ export function ApprovalDialog({
 	onRespond,
 }: {
 	request: ApprovalSelect;
-	onRespond: (response: ApprovalResponse) => void;
+	onRespond: (response: { value: string }) => void;
 }) {
+	const strict = useSettingsStore(state => state.approvalKeys === "strict");
+	const bodyRef = useRef<HTMLDivElement>(null);
+	const [openedAt] = useState(() => performance.now());
+	const approve = approvalOnceOption(request);
+	useLayoutEffect(() => {
+		const panel = bodyRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null;
+		const onKey = (event: KeyboardEvent) => {
+			const enter = event.key === "Enter";
+			const approveChord =
+				event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && (enter || event.key === "q");
+			const strictActivation = strict && (enter || event.key === " ");
+			if (!(approveChord || strictActivation) || !isTopmostDialog(panel) || isImeKeyEvent(event)) return;
+			const canAnswer = !event.defaultPrevented && event.target instanceof Node && panel?.contains(event.target);
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (approveChord && canAnswer && !event.repeat && approve && performance.now() - openedAt >= APPROVE_ARM_MS) {
+				onRespond({ value: approve });
+			}
+		};
+		document.addEventListener("keydown", onKey, true);
+		return () => document.removeEventListener("keydown", onKey, true);
+	}, [approve, onRespond, openedAt, strict]);
 	const t = useT();
 	const { toolName, body } = useMemo(() => {
 		const { toolName: name, body: rest } = parseApprovalTitle(request.title);
@@ -83,12 +113,12 @@ export function ApprovalDialog({
 
 	const tier = tierFor(toolName);
 	const session = sessionOption(request);
-	const grants = grantOptions(request, session?.value);
-	const deny = () => onRespond({ value: "Deny" });
+	const grants = grantOptions(request, approve, session?.value);
+	const deny = () => onRespond({ value: APPROVAL_DENY });
 
 	return (
 		<Modal onClose={deny} open size="md" title={t("approval.title")}>
-			<div className="flex flex-col">
+			<div className="flex flex-col" ref={bodyRef}>
 				<div className="flex items-center gap-2.5">
 					<ShieldAlert className="shrink-0 text-(--omp-warning)" size={18} />
 					<span className="min-w-0 flex-1 truncate font-mono text-omp-md font-semibold text-(--omp-text)">
@@ -123,7 +153,9 @@ export function ApprovalDialog({
 					</div>
 				)}
 				<div className="mt-4 flex items-center justify-between gap-2">
-					<span className="text-omp-xs text-(--omp-dim)">{t("approval.waiting")}</span>
+					<span className="text-omp-xs text-(--omp-dim)">
+						{strict && approve ? t("approval.strictKeysHint") : t("approval.waiting")}
+					</span>
 					<div className="flex gap-2">
 						<Button onClick={deny} size="md" variant="danger">
 							{t("approval.deny")}
@@ -139,14 +171,17 @@ export function ApprovalDialog({
 								<span className="truncate">{t("approval.approveSession", { subject: session.subject })}</span>
 							</Button>
 						) : null}
-						<Button
-							variant="primary"
-							size="md"
-							icon={<ShieldCheck size={13} />}
-							onClick={() => onRespond({ value: "Approve" })}
-						>
-							{t("approval.approve")}
-						</Button>
+						{approve && (
+							<Button
+								aria-keyshortcuts="Control+Enter Control+Q"
+								variant="primary"
+								size="md"
+								icon={<ShieldCheck size={13} />}
+								onClick={() => onRespond({ value: approve })}
+							>
+								{t(grants.length > 0 ? "approval.approveOnce" : "approval.approve")}
+							</Button>
+						)}
 					</div>
 				</div>
 			</div>

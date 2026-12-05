@@ -38,7 +38,6 @@
   "stats.requests.detail.api",
   "chat.exec.python",
   "chat.exec.shell",
-  "chat.thinking.live",
   "tools.bash.exit",
   "tools.coordination.exit",
   "tools.astgrep.fallback",

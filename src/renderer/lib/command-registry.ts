@@ -595,6 +595,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 				// /session delete + /session pin stay forwarded · need dedicated RPC (P1).
 				sub("session delete", "/session delete"),
 				sub("session pin", "/session pin ", "[account]"),
+				sub("session unpin", "/session unpin"),
 			],
 		},
 	});
@@ -889,7 +890,11 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 			kind: "action",
 			run: async () => {
 				const res = await ctx.rpc.compact();
-				if (!res.success) throw new Error(res.error);
+				if (!res.success) {
+					if (res.code !== "compaction_skipped") throw new Error(res.error);
+					toast({ variant: "warning", title: t("input.compactNotRun"), message: res.error });
+					return;
+				}
 				await ctx.hydrateSession();
 				toast({ variant: "success", title: t("command.compactedTitle"), message: t("command.compactedMessage") });
 			},

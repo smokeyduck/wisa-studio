@@ -556,7 +556,7 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 	"model.loopGuard.toolCallReminder": {
 		label: "반복 시 도구 호출 알림",
 		description:
-			"Gemini의 추론 스트림이 도구를 호출하지 않고 계획 제목을 연속해서 여러 개 생성하면 스트림을 중단하고 도구 호출 알림을 추가합니다(반복 방지 기능 필요)",
+			"Gemini가 도구 호출 없이 계획 제목을 여러 번 연속 출력하면 추론을 끊고 도구 호출을 안내하며 같은 요청을 이어갑니다(반복 방지 기능 필요).",
 	},
 	"model.toolCallLoopGuard.enabled": {
 		label: "도구 호출 반복 방지",
@@ -1535,7 +1535,7 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.reminders": {
 		label: "작업 알림",
-		description: "중지하기 전에 작업을 완료하도록 에이전트에게 알림",
+		description: "작업 도중과 중지하기 전에 에이전트에게 남은 작업을 알립니다. 끄면 실행 중 알림도 꺼집니다.",
 	},
 	"todo.remindersMax": {
 		label: "작업 알림 제한",
@@ -2327,7 +2327,8 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"secrets.enabled": {
 		label: "비밀 정보 숨기기",
-		description: "AI 제공자에게 전송하기 전에 구성된 비밀 정보를 가리고 자격 증명으로 보이는 토큰을 제거합니다.",
+		description:
+			"auto: 붙여넣거나 @s:로 참조한 비밀 정보를 숨깁니다. on: 환경 변수, secrets.yml, 기본 자격 증명 패턴도 검사합니다. off: 보호를 끕니다.",
 	},
 	"stt.enabled": {
 		label: "음성을 텍스트로 변환",
@@ -2738,7 +2739,7 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.midRunNudges": {
 		label: "실행 중 할 일 업데이트 알림",
-		description: "장시간 실행되는 턴에서 작업을 계속 변경하는 동안 할 일 목록을 업데이트하도록 알리는 빈도입니다",
+		description: "작업 알림을 켜야 합니다. 긴 턴에서 할 일 목록을 업데이트하도록 알리는 빈도를 설정합니다.",
 	},
 	"tools.restrictedFolders": {
 		label: "제한된 디렉터리",
@@ -2933,4 +2934,73 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"새 소식이 없을 때 `wait`가 해당 에이전트의 작업과 백그라운드 서비스를 기다리며 차단되는 시간입니다. 시간이 지나면 여전히 실행 중인 상태의 스냅샷을 반환합니다. 단계적 증가: 처음에는 5초, 이후 연속 대기에는 4분을 적용합니다. 고정 시간: 매번 같은 시간을 사용합니다. 무제한: 작업 또는 서비스 완료, 메시지, 새 지시 또는 중단이 있을 때만 종료합니다. 답변 대기에는 계속 단계적 증가 방식을 사용합니다",
 	},
+	"tui.titlePrefix": {
+		label: "터미널 제목 접두사",
+		description:
+			"omp의 터미널 제목 앞에 붙는 텍스트입니다. 예를 들어 프로필마다 이모지를 넣을 수 있습니다(🔵 π > project). 비워 두면 접두사를 넣지 않습니다. 확장 기능이 지정한 제목은 그대로 표시됩니다.",
+	},
+	"input.confirmExit": {
+		label: "종료 전 확인",
+		description:
+			"편집기가 비어 있을 때 Ctrl+D의 동작을 정합니다. 즉시 종료하거나, 잠시 안에 한 번 더 눌러 종료하거나, 확인을 요청합니다.",
+	},
+	"input.confirmClear": {
+		label: "입력 지우기 전 확인",
+		description:
+			"입력란에 내용이 있을 때 Ctrl+C의 동작을 정합니다. 즉시 지우거나, 잠시 안에 한 번 더 눌러 지우거나, 확인을 요청합니다.",
+	},
+	"input.confirmInterrupt": {
+		label: "턴 중지 전 확인",
+		description:
+			"주 에이전트가 실행 중인 턴에서 Esc를 누르면 중지하기 전에 확인을 요청합니다. 중지 버튼은 여전히 즉시 중지합니다.",
+	},
+	"prewalk.escalateTimeoutMs": {
+		label: "Escalate 모드의 평가 모델 대기 시간",
+		description:
+			"Auto Prewalk의 Escalate 모드가 설정 전에 평가 모델을 기다리는 시간입니다(밀리초, 기본값 1000). 답변이 늦으면 현재 모델로 작업을 이어갑니다. 평가 모델이 응답하는 데 보통 1초 넘게 걸리면 이 값을 높이세요.",
+	},
+	thinkingProgressUpdates: {
+		label: "추론 요약 대신 진행 상황 표시",
+		description:
+			"모델이 도구 호출 사이에 작성한 짧은 진행 상황 메모를 추론 요약 대신 표시합니다(Claude Fable 5, Mythos 5.1+, Opus 5.5, Sonnet 5.5).",
+	},
+	"providers.anthropic.cacheKeepalive": {
+		label: "Anthropic 캐시 갱신",
+		description:
+			"Claude 구독 세션을 사용하는 동안 유효 기간이 한 시간인 프롬프트 캐시를 30초마다 갱신합니다(계정이 Anthropic의 `cache-keepalive-2026-09-03` 베타 기능을 지원해야 함). 갱신하는 동안 캐시는 마지막 요청 한 시간 후가 아니라 마지막 갱신 약 5분 후에 만료됩니다.",
+	},
+	"live.sleepPrevention": {
+		label: "Live 통화 중 절전 방지",
+		description:
+			"Live 통화에 연결되어 있는 동안 장치를 절전 모드로 전환하지 않습니다. 듣는 중이나 턴 사이에도 적용되며 수동으로 잠글 수 있습니다.",
+	},
+	"tools.approvalKeys": {
+		label: "승인 요청 응답 키",
+		description:
+			"승인 요청에 응답하는 키입니다. 엄격 모드에서는 Enter가 아무 동작도 하지 않고 화살표 키는 편집기에 남습니다. 습관적으로 Enter를 눌러도 호출을 승인·거절하거나 미완성 초안을 보내지 않습니다. 클릭 또는 Ctrl+Enter로 승인하고 Esc로 거절합니다.",
+	},
+	"lsp.projectConfig": {
+		label: "프로젝트 LSP 설정",
+		description:
+			"프로젝트에서 언어 서버 정의를 불러옵니다(작업 디렉터리의 lsp.json/.lsp.*, .omp/, .claude/ 등 프로젝트 설정 디렉터리의 lsp.*, 프로젝트 플러그인). 끄면 사용자 설정만 적용됩니다. 프로젝트 설정으로는 이 옵션을 바꿀 수 없습니다.",
+	},
+	"lsp.localBinaries": {
+		label: "프로젝트 내 LSP 실행 파일",
+		description:
+			"PATH보다 프로젝트 디렉터리(node_modules/.bin, .venv/bin, venv/bin, vendor/bundle/bin, bin 등)의 언어 서버 실행 파일을 우선합니다. 끄면 PATH에서만 찾습니다. 프로젝트 설정으로는 이 옵션을 바꿀 수 없습니다.",
+	},
+	"lsp.workspaceDiagnostics": {
+		label: "작업 공간 진단",
+		description:
+			'파일 이름이 "*"인 LSP 진단에서 프로젝트의 검사 도구(cargo check, npx tsc --noEmit, go build, pyright)를 실행하도록 허용합니다. 이러한 도구는 프로젝트가 제어하는 코드를 실행하고 설정을 사용합니다. 프로젝트 설정으로는 이 옵션을 바꿀 수 없습니다.',
+	},
+	"eval.envPassthrough.names": { label: "Python에 전달할 환경 변수 이름" },
+	"eval.envPassthrough.prefixes": { label: "Python에 전달할 환경 변수 이름의 접두사" },
+	"task.peerMessaging": {
+		label: "하위 에이전트 메시지",
+		description:
+			"하위 에이전트가 서로 또는 주 에이전트에게 메시지를 보낼 수 있도록 합니다. 끄면 다른 에이전트 목록이 제공되지 않으며 최종 결과를 통해서만 보고할 수 있습니다.",
+	},
+	"task.maxEffortByModel": { label: "모델별 하위 에이전트 추론 강도 상한" },
+	"mcp.acpServers": { label: "ACP용 로컬 구성 MCP 서버" },
 };

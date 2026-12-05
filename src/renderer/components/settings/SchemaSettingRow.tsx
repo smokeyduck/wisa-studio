@@ -186,7 +186,9 @@ function SchemaSettingRow({
 	const description =
 		entry.path === "tui.renderMermaid"
 			? t("settings.gui.allowMermaidDesc")
-			: (localizedEntry?.description ?? entry.description);
+			: entry.path === "tools.approvalKeys"
+				? t("settings.approvalKeys.description")
+				: (localizedEntry?.description ?? entry.description);
 	const baseDraft = draftFor(entry, value);
 	const dirty = draft !== null && draft !== baseDraft;
 
@@ -564,7 +566,9 @@ function SchemaSettingRow({
 							<option
 								key={option.value}
 								title={
-									entry.path !== "display.pinnedAgents" && option.description
+									entry.path !== "display.pinnedAgents" &&
+									entry.path !== "tools.approvalKeys" &&
+									option.description
 										? schemaOptionText(lang, option.description)
 										: undefined
 								}

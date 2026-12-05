@@ -174,9 +174,12 @@ function isGuiFile(file) {
 	return statSync(path.join(guiRoot, file), { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
-function runProofs(tests) {
+function runProofs(tests, root, target) {
 	if (!tests.length) return;
-	const result = spawnSync("bun", ["x", "vitest", "run", ...tests], { cwd: guiRoot, stdio: "inherit" });
+	const env = { ...process.env, WISA_CORE_ROOT: root, WISA_RELEASE_CORE_SHA: target };
+	delete env.GH_TOKEN;
+	delete env.GITHUB_TOKEN;
+	const result = spawnSync("bun", ["x", "vitest", "run", ...tests], { cwd: guiRoot, env, stdio: "inherit" });
 	if (result.error) throw result.error;
 	if (result.status !== 0) throw new Error(`Core compatibility tests failed (${result.signal ?? result.status})`);
 }
@@ -188,7 +191,7 @@ function main() {
 	const target = requireSha(process.env.WISA_RELEASE_CORE_SHA ?? guiPin, "candidate");
 	const baseline = publishedBaseline();
 	const base = baseline.coreSha;
-	const root = process.env.WISA_CORE_ROOT ?? path.resolve(guiRoot, "../..");
+	const root = path.resolve(process.env.WISA_CORE_ROOT ?? path.join(guiRoot, "../.."));
 	if (base !== target) {
 		git(root, ["cat-file", "-e", `${target}^{commit}`]);
 		if (spawnSync("git", ["cat-file", "-e", `${base}^{commit}`], { cwd: root, stdio: "ignore" }).status !== 0) {
@@ -203,8 +206,14 @@ function main() {
 	console.log(JSON.stringify(report, null, 2));
 	if (values.report) return;
 	if (errors.length) throw new Error("Unresolved Core compatibility changes. Implement missing GUI support and rerun check:core-release.");
-	if (values.prove) runProofs(proofs);
-	else if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `proofs_needed=${proofs.length > 0}\n`);
+	if (values.prove && proofs.length) {
+		if (git(root, ["rev-parse", "HEAD"]).trim() !== target) {
+			throw new Error(`Compatibility proofs require a Core checkout at ${target}`);
+		}
+		runProofs(proofs, root, target);
+	} else if (!values.prove && process.env.GITHUB_OUTPUT) {
+		appendFileSync(process.env.GITHUB_OUTPUT, `proofs_needed=${proofs.length > 0}\n`);
+	}
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

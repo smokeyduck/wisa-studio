@@ -102,6 +102,37 @@ describe("omp 18.1.9 renderer parity", () => {
 	});
 });
 
+describe("Eval file changes", () => {
+	it("shows the recorded new file after a failed cell without inferring changes from stdout", async () => {
+		const path = "/workspace/created.txt";
+		const content = "created before the cell failed\n";
+		await mount(
+			<EvalRenderer
+				args={{ code: "await write('created.txt', value); throw new Error('cell failed');", language: "js" }}
+				result={{
+					content: [{ type: "text", text: "wrote /workspace/unrecorded.txt\n\ncell failed\n\n[exit code 1]" }],
+					details: {
+						isError: true,
+						changes: [
+						],
+					},
+				}}
+				isError
+			/>,
+		);
+		expect(container.textContent).toContain("wrote /workspace/unrecorded.txt");
+		expect(container.textContent).toContain("[exit code 1]");
+		expect(container.querySelector('button[title^="/workspace/unrecorded.txt"]')).toBeNull();
+		expect(container.querySelector('button[title^="/workspace/created.txt"]')?.textContent).toBe(
+			"created.txt /workspace",
+		);
+		const previewToggle = container.querySelector('button[aria-expanded="false"]');
+		expect(container.textContent).not.toContain(content.trim());
+		await act(async () => previewToggle?.dispatchEvent(new Event("click", { bubbles: true })));
+		expect(container.textContent).toContain(content.trim());
+	});
+});
+
 describe("omp 18.2.8 renderer parity", () => {
 	it("previews every picture a generate_image call produced", async () => {
 		// The tool's payload is `{data, mimeType}` pairs plus the saved files, not

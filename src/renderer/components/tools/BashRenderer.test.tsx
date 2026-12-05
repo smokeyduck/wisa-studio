@@ -39,6 +39,10 @@ function bashResult(text: string, details: Record<string, unknown> = {}) {
 	return { content: [{ type: "text", text }], details };
 }
 
+const incompleteNotice = (code: number) =>
+	`[output incomplete: the shell stopped delivering output before the command finished, later output was lost; exit code ${code} is still the command's own]`;
+const incompleteWarning = "Output capture was incomplete: the end of stdout/stderr was lost.";
+
 describe("BashRenderer", () => {
 	it("renders SGR-colored output as styled spans instead of raw escapes", async () => {
 		await mount(
@@ -65,6 +69,105 @@ describe("BashRenderer", () => {
 		expect(container.textContent).not.toContain("Command exited with code 1");
 		expect(container.textContent).toContain("Wall: 0.42s");
 		expect(container.textContent).toContain("Exit: 1");
+	});
+
+	it.each([
+		{ name: "exit 0 with a leading notice", text: `${incompleteNotice(0)}\ncaptured output`, details: {} },
+		{
+			name: "nonzero exit with an appended notice and a raw artifact",
+			text: `captured output\n\n${incompleteNotice(7)}\n[next call: set -e off]\n\n[exit code 7]\n[raw output: local://42.log]`,
+			details: { exitCode: 7, artifactId: "42" },
+		},
+		{
+			name: "shaped output retaining the notice after its exit header",
+			text: `[exit code 0]\n${incompleteNotice(0)}\ncaptured output\n\n${incompleteNotice(0)}`,
+			details: {},
+		},
+		{
+			name: "a retained output excerpt without the notice",
+			text: "captured output\n\n[Showing lines 10-12 of 12]",
+			details: { meta: { truncation: { totalLines: 12, outputLines: 3, shownRange: { start: 10, end: 12 } } } },
+		},
+	])("shows one capture warning outside the terminal for $name", async ({ text, details }) => {
+		await mount(
+			<BashRenderer
+				args={{ command: "emit-output" }}
+				result={bashResult(text, { ...details, outputIncomplete: true })}
+				isError={details.exitCode === 7}
+			/>,
+		);
+		const preview = container.querySelector(".overflow-auto");
+		const warning = container.querySelector('[role="status"]');
+		expect(preview?.textContent).toContain("captured output");
+		expect(preview?.textContent).not.toContain("[output incomplete:");
+		expect(warning?.textContent).toBe(incompleteWarning);
+		expect(warning?.closest(".overflow-auto")).toBeNull();
+		expect(container.textContent?.split(incompleteWarning)).toHaveLength(2);
+	});
+
+	it("keeps the capture warning and shows recorded edits even when Bash exits nonzero", async () => {
+		const deleted = "/workspace/long-line.txt";
+		const rewritten = "/workspace/rewrite.txt";
+		const edited = "/workspace/small.txt";
+		await mount(
+			<BashRenderer
+				args={{ command: "edit-and-exit" }}
+				result={bashResult(`${incompleteNotice(7)}\ncaptured output`, {
+					exitCode: 7,
+					outputIncomplete: true,
+					changes: [
+						{
+							tool: "edit",
+							mode: "execute",
+							exitCode: 0,
+							args: { path: deleted, op: "delete" },
+							inner: { path: deleted, op: "delete", diff: "", diffOmitted: true },
+						},
+						{
+							tool: "edit",
+							mode: "execute",
+							exitCode: 0,
+							args: { path: rewritten },
+							inner: { path: rewritten, diff: "", diffOmitted: true },
+						},
+						{
+							tool: "edit",
+							mode: "execute",
+							exitCode: 0,
+							args: { path: edited },
+							inner: { path: edited, diff: " 1|a\n-2|old paragraph\n+2|new paragraph", firstChangedLine: 2 },
+						},
+					],
+				})}
+				isError
+			/>,
+		);
+		expect(container.querySelector('[role="status"]')?.textContent).toBe(incompleteWarning);
+		expect(container.textContent).toContain("captured output");
+		expect(container.textContent).not.toContain("[output incomplete:");
+		const fileLinks = [...container.querySelectorAll('button[title^="/workspace/"]')];
+		expect(fileLinks.map(link => link.textContent)).toEqual(["long-line.txt", "rewrite.txt", "small.txt:2"]);
+		expect(container.textContent).toContain("Deletelong-line.txt");
+		expect(container.textContent?.match(/Diff preview omitted:/g)).toHaveLength(2);
+		expect(container.textContent).not.toContain("No changes were made");
+		expect(container.textContent).toContain("old paragraph");
+		expect(container.textContent).toContain("new paragraph");
+	});
+
+	it("does not infer lost output from a notice printed by the command", async () => {
+		const text = `${incompleteNotice(0)}\nnormal output`;
+		await mount(<BashRenderer args={{ command: "emit-output" }} result={bashResult(text)} />);
+		expect(container.querySelector('[role="status"]')).toBeNull();
+		expect(container.querySelector(".overflow-auto")?.textContent).toBe(text);
+	});
+
+	it("keeps notice-like stdout after the confirmed leading notice", async () => {
+		const text = `${incompleteNotice(0)}\n${incompleteNotice(0)}`;
+		await mount(
+			<BashRenderer args={{ command: "emit-output" }} result={bashResult(text, { outputIncomplete: true })} />,
+		);
+		expect(container.querySelector('[role="status"]')?.textContent).toBe(incompleteWarning);
+		expect(container.querySelector(".overflow-auto")?.textContent).toBe(incompleteNotice(0));
 	});
 
 	it("states the output minimizer's rewrite on one plain line", async () => {

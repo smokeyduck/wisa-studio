@@ -23,6 +23,7 @@ import type { NetworkStatus } from "./network-status";
 import type { NotchAppsApi } from "./notch-apps";
 import type { PluginEffects } from "./plugin-effects";
 import type { PluginStudioApi } from "./plugin-studio";
+import type { CUSTOM_PROVIDER_ENDPOINT_TYPES } from "./provider-endpoint-types.generated";
 import type { RunReport } from "./scheduler-types";
 import type {
 	IpcSkillsCommunityCatalogResult,
@@ -740,6 +741,8 @@ export interface CustomProviderModelCost {
 	cacheWrite?: number;
 }
 
+export type CustomProviderEndpointType = (typeof CUSTOM_PROVIDER_ENDPOINT_TYPES)[number];
+
 export type CustomProviderDiscoveryType =
 	| "ollama"
 	| "llama.cpp"
@@ -776,7 +779,9 @@ export interface CustomProviderModelInput {
 
 export interface CustomProviderInput {
 	id: string;
-	/** Omitted = Auto; each explicit model is saved with its effective protocol. */
+	/** A canonical engine/gateway id; null = Auto (delete `type`), omitted = leave it unchanged. */
+	type?: CustomProviderEndpointType | null;
+	/** Independent wire protocol override. */
 	api?: CustomProviderApi;
 	baseUrl: string;
 	apiKey?: string;
@@ -799,6 +804,8 @@ export interface CustomProviderInput {
 /** A provider entry as shown in the GUI (apiKey masked, never the real value). */
 export interface CustomProviderView {
 	id: string;
+	/** Raw YAML value; Core may normalize a legacy alias or spelling. */
+	type?: string;
 	api?: CustomProviderApi;
 	baseUrl: string;
 	hasApiKey: boolean;
@@ -1350,6 +1357,8 @@ export interface SessionInfo {
 	/** A subagent's transcript, found in a session's artifact directory. */
 	subagent?: boolean;
 	firstMessage: string;
+	/** Provider/model of the newest assistant reply visible in the indexed tail. */
+	lastModel?: string;
 }
 
 // ============================================================================
@@ -1454,6 +1463,7 @@ export interface OmpApi {
 		abortSubagent(agentId: string): Promise<RpcResponse>;
 		reviveSubagent(agentId: string): Promise<RpcResponse>;
 		writeLocalPaste(content: string): Promise<RpcResponse>;
+		protectPaste(sessionId: string, text: string): Promise<RpcResponse>;
 		getActiveTools(): Promise<RpcResponse>;
 		setPrewalk(enabled: boolean): Promise<RpcResponse>;
 		fresh(): Promise<RpcResponse>;

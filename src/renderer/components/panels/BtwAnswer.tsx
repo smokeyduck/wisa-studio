@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Copy, CornerDownLeft, GitBranch } from "lucide-react";
-import { type BtwHistoryRecord, type BtwHistoryTurn, splitBtwInject } from "../../../shared/rpc-types";
+import type { BtwHistoryRecord, BtwHistoryTurn } from "../../../shared/rpc-types";
 import { copyText, cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { MarkdownRenderer } from "../../lib/markdown";
@@ -18,19 +18,31 @@ interface BtwAnswerProps {
 	recordId: string;
 	activity?: BtwHistoryRecord["activity"];
 	inject?: BtwHistoryRecord["inject"];
+	injectDraft?: string | null;
 	onBranch?: () => void;
 	branching?: boolean;
 }
 
+/** Place the Core preview where the model's last closed draft block was. */
+function answerAroundDraft(answer: string): { before: string; after: string } {
+	const openTag = "<inject>";
+	const closeTag = "</inject>";
+	const lastClose = answer.lastIndexOf(closeTag);
+	const open = lastClose < openTag.length ? -1 : answer.lastIndexOf(openTag, lastClose - openTag.length);
+	if (open === -1) return { before: answer, after: "" };
+	const close = answer.indexOf(closeTag, open + openTag.length);
+	return { before: answer.slice(0, open), after: answer.slice(close + closeTag.length) };
+}
+
 /** The turn's own answer and actions; activity and send state belong to the latest turn only. */
-export function BtwAnswer({ turn, recordId, activity, inject, onBranch, branching }: BtwAnswerProps) {
+export function BtwAnswer({ turn, recordId, activity, inject, injectDraft, onBranch, branching }: BtwAnswerProps) {
 	const t = useT();
 	const sendToMain = useBtwStore(state => state.inject);
 	const { answer, status } = turn;
 	const hasAnswer = Boolean(answer.trim());
 	const running = status === "running";
 	const canSend = status === "complete" && inject !== undefined;
-	const parts = canSend ? splitBtwInject(answer) : undefined;
+	const parts = canSend && typeof injectDraft === "string" ? answerAroundDraft(answer) : undefined;
 	const sent = inject === "sent";
 	if (!hasAnswer && !running && !canSend && !onBranch) return null;
 
@@ -59,7 +71,8 @@ export function BtwAnswer({ turn, recordId, activity, inject, onBranch, branchin
 				size="sm"
 				variant="secondary"
 			>
-				{t(inject === "sending" ? "btw.injectSending" : parts ? "btw.injectSend" : "btw.injectSendQuestion")}
+				{t(
+				)}
 			</Button>
 		)
 	) : null;
@@ -111,7 +124,7 @@ export function BtwAnswer({ turn, recordId, activity, inject, onBranch, branchin
 						)}
 					>
 						<div className="mb-1 text-omp-xs font-medium text-(--omp-dim)">{t("btw.injectLabel")}</div>
-						<div className="whitespace-pre-wrap break-words text-omp-md text-(--omp-text)">{parts.inject}</div>
+						<div className="whitespace-pre-wrap break-words text-omp-md text-(--omp-text)">{injectDraft}</div>
 						<div className="mt-2 flex items-center">{sendControl}</div>
 					</div>
 					{parts.after.trim() ? <MarkdownRenderer content={parts.after} /> : null}

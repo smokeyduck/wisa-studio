@@ -578,7 +578,7 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 	"model.loopGuard.toolCallReminder": {
 		label: "Bei Schleifen an Werkzeugaufrufe erinnern",
 		description:
-			"Wenn der Denkstrom von Gemini mehrere Planungsüberschriften hintereinander ohne Werkzeugaufruf erzeugt, den Datenstrom unterbrechen und eine Erinnerung an einen Werkzeugaufruf hinzufügen (erfordert den Schleifenschutz)",
+			"Wenn Gemini viele Planungsüberschriften hintereinander ohne Werkzeugaufruf erzeugt, die weitere Ausgabe von Überlegungen beenden und dieselbe Anfrage mit einer Erinnerung an den Werkzeugaufruf fortsetzen (erfordert den Schleifenschutz).",
 	},
 	"model.toolCallLoopGuard.enabled": {
 		label: "Schleifenschutz für Werkzeugaufrufe",
@@ -1599,7 +1599,8 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"todo.reminders": {
 		label: "Aufgabenerinnerungen",
-		description: "Erinnert den Agenten daran, Aufgaben vor dem Beenden abzuschließen",
+		description:
+			"Erinnert den Agenten während der Ausführung und vor dem Beenden an offene Aufgaben. Ausschalten deaktiviert auch Erinnerungen während der Ausführung.",
 	},
 	"todo.remindersMax": {
 		label: "Maximale Anzahl an Aufgabenerinnerungen",
@@ -2425,7 +2426,7 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 	"secrets.enabled": {
 		label: "Geheimnisse verbergen",
 		description:
-			"Konfigurierte Geheimnisse maskieren und Token, die wie Zugangsdaten aussehen, vor dem Senden an den KI-Anbieter entfernen",
+			"auto: eingefügte und per @s: referenzierte Geheimnisse verbergen; on: zusätzlich Umgebungsvariablen, secrets.yml und eingebaute Zugangsdatenmuster prüfen; off: Schutz deaktivieren.",
 	},
 	"stt.enabled": {
 		label: "Sprache in Text umwandeln",
@@ -2844,7 +2845,7 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 	"todo.midRunNudges": {
 		label: "Aufgabenerinnerungen während der Ausführung",
 		description:
-			"Wie häufig ein langer Durchgang daran erinnert wird, die Aufgabenliste zu aktualisieren, während er weitere Änderungen vornimmt.",
+			"Setzt Aufgabenerinnerungen voraus. Legt fest, wie oft der Agent bei längeren Durchgängen an die Aktualisierung der Aufgabenliste erinnert wird.",
 	},
 	"tools.restrictedFolders": {
 		label: "Geschützte Ordner",
@@ -3046,4 +3047,73 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 		description:
 			"Zeitraum, in dem `wait` ohne neue Meldungen auf die eigenen Hintergrundaufgaben und -dienste des Agenten wartet, bevor eine Statusaufnahme mit weiterhin laufenden Vorgängen zurückgegeben wird. Gestaffelt: zunächst 5 Sekunden, dann 4 Minuten bei aufeinanderfolgenden Wartevorgängen. Feste Dauer: verwendet jedes Mal denselben Zeitraum. Unbegrenzt: endet nur, wenn eine Aufgabe oder ein Dienst abgeschlossen wird, eine Nachricht oder eine neue Anweisung eintrifft oder der Vorgang unterbrochen wird. Beim Warten auf Antworten wird weiterhin die gestaffelte Wartezeit verwendet.",
 	},
+	"tui.titlePrefix": {
+		label: "Präfix für den Terminaltitel",
+		description:
+			"Text vor dem Terminaltitel von omp, etwa ein Emoji pro Profil: „🔵 π > project“. Leer lassen, um kein Präfix anzuzeigen. Von Erweiterungen gesetzte Titel bleiben unverändert.",
+	},
+	"input.confirmExit": {
+		label: "Beenden bestätigen",
+		description:
+			"Legt fest, was Strg+D im leeren Editor bewirkt: sofort beenden, innerhalb kurzer Zeit erneut drücken oder nachfragen.",
+	},
+	"input.confirmClear": {
+		label: "Leeren der Eingabe bestätigen",
+		description:
+			"Legt fest, was Strg+C bei nicht leerer Eingabe bewirkt: sofort leeren, innerhalb kurzer Zeit erneut drücken oder nachfragen.",
+	},
+	"input.confirmInterrupt": {
+		label: "Abbruch eines Durchlaufs bestätigen",
+		description:
+			"Esc fragt während eines laufenden Durchlaufs des Hauptagenten nach, bevor er abgebrochen wird. Die Stopp-Schaltfläche stoppt weiterhin sofort.",
+	},
+	"prewalk.escalateTimeoutMs": {
+		label: "Wartezeit auf das Bewertungsmodell im Escalate-Modus",
+		description:
+			"Wie viele Millisekunden der Escalate-Modus von Auto Prewalk vor der Einrichtung auf das Bewertungsmodell wartet (Standard: 1000). Kommt die Antwort später, bleibt die Aufgabe beim aktiven Modell. Erhöhen, wenn das Bewertungsmodell regelmäßig länger als eine Sekunde braucht.",
+	},
+	thinkingProgressUpdates: {
+		label: "Fortschrittsmeldungen statt Denkzusammenfassungen",
+		description:
+			"Zeigt kurze Fortschrittsmeldungen an, die das Modell zwischen Werkzeugaufrufen schreibt, statt seine Überlegungen zusammenzufassen (Claude Fable 5, Mythos 5.1+, Opus 5.5, Sonnet 5.5).",
+	},
+	"providers.anthropic.cacheKeepalive": {
+		label: "Anthropic-Cache verlängern",
+		description:
+			"Verlängert in einer Sitzung mit Claude-Abonnement bei aktiver Nutzung alle 30 Sekunden den ursprünglich eine Stunde gültigen Prompt-Cache (Anthropic-Beta `cache-keepalive-2026-09-03`, sofern für das Konto verfügbar). Bei aktiver Verlängerung läuft der Cache etwa 5 Minuten nach der letzten Verlängerung statt eine Stunde nach der letzten Anfrage ab.",
+	},
+	"live.sleepPrevention": {
+		label: "Ruhezustand während Live-Anrufen verhindern",
+		description:
+			"Hält den Rechner während des gesamten verbundenen Live-Anrufs wach, auch beim Zuhören und zwischen Durchläufen. Manuelles Sperren bleibt möglich.",
+	},
+	"tools.approvalKeys": {
+		label: "Tasten für Genehmigungen",
+		description:
+			"Tasten zum Beantworten einer Genehmigungsanfrage. Im strengen Modus wird Enter ignoriert und die Pfeiltasten bleiben beim Editor. Ein versehentliches Enter genehmigt oder verweigert also keinen Aufruf und sendet keinen unfertigen Entwurf. Per Klick oder Strg+Enter genehmigen, mit Esc verweigern.",
+	},
+	"lsp.projectConfig": {
+		label: "LSP-Konfiguration aus dem Projekt",
+		description:
+			"Lädt Sprachserverdefinitionen aus dem Projekt (lsp.json/.lsp.* im Arbeitsordner, lsp.* in .omp/, .claude/ und weiteren Projektkonfigurationsordnern sowie projektbezogene Plugins). Aus: Nur die Benutzerkonfiguration gilt. Nicht über Projekteinstellungen änderbar.",
+	},
+	"lsp.localBinaries": {
+		label: "Ausführbare LSP-Dateien aus dem Projekt",
+		description:
+			"Bevorzugt ausführbare Sprachserverdateien aus Projektordnern (node_modules/.bin, .venv/bin, venv/bin, vendor/bundle/bin, bin usw.) gegenüber PATH. Aus: Suche nur in PATH. Nicht über Projekteinstellungen änderbar.",
+	},
+	"lsp.workspaceDiagnostics": {
+		label: "Arbeitsbereichsdiagnose",
+		description:
+			'Erlaubt der LSP-Diagnose mit Dateiname "*", Prüfprogramme des Projekts (cargo check, npx tsc --noEmit, go build, pyright) auszuführen. Diese führen vom Projekt kontrollierten Code aus und nutzen dessen Konfiguration. Nicht über Projekteinstellungen änderbar.',
+	},
+	"eval.envPassthrough.names": { label: "Namen der an Python weitergegebenen Umgebungsvariablen" },
+	"eval.envPassthrough.prefixes": { label: "Namenspräfixe der an Python weitergegebenen Umgebungsvariablen" },
+	"task.peerMessaging": {
+		label: "Nachrichten zwischen Subagenten",
+		description:
+			"Erlaubt Subagenten, einander und dem Hauptagenten Nachrichten zu senden. Ist die Option deaktiviert, erhalten Subagenten keine Liste anderer Agenten und können nur über ihr Endergebnis berichten.",
+	},
+	"task.maxEffortByModel": { label: "Maximale Denktiefe für Subagenten je Modell" },
+	"mcp.acpServers": { label: "Lokal konfigurierte MCP-Server für ACP" },
 };

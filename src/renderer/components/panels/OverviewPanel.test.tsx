@@ -147,6 +147,30 @@ describe("OverviewPanel", () => {
 		expect(rows("MCP servers")).toEqual(["github12 toolsConnected", "slackError", "localOff"]);
 	});
 
+	it("reports a skipped MCP server in Overview and Settings without showing a connection error", async () => {
+		const reason = "configured for another test platform";
+		rpc.getMcpServers.mockResolvedValueOnce(
+			ok("get_mcp_servers", {
+				servers: [
+					{
+						name: "elsewhere",
+						transport: "stdio",
+						status: "disconnected",
+						toolCount: 0,
+						enabled: true,
+						authed: false,
+						platformSkipReason: reason,
+					},
+				],
+			}),
+		);
+		await mount("agent", true);
+		expect(rows("MCP servers")).toEqual(["elsewhereOther platforms"]);
+		expect(card("MCP servers")?.querySelector("li")?.getAttribute("title")).toBe(reason);
+		expect(card("Configured servers")?.textContent).toContain("Other platforms");
+		expect(card("Configured servers")?.textContent).toContain(reason);
+	});
+
 	it("keeps all MCP rows and error details available when the list overflows", async () => {
 		const servers = Array.from({ length: 24 }, (_, index) => ({
 			name: `server-${index}`,

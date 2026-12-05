@@ -1049,7 +1049,7 @@ describe("useRpcEvents non-transcript frames", () => {
 		await mount(<RpcEventsProbe />);
 
 		await act(async () => {
-			emitCommandOutput({ type: "command_output", text: "Enabled models: gpt-5.6" });
+			emitCommandOutput({ type: "command_output", text: "temperature: 0, top_p: provider default, top_k: 32" });
 			emitCommandOutput({ type: "command_output", text: "Compaction complete." });
 			emitCommandOutput({
 				type: "command_output",
@@ -1059,7 +1059,7 @@ describe("useRpcEvents non-transcript frames", () => {
 		});
 
 		expect(useMessagesStore.getState().messages.map(message => message.content)).toEqual([
-			[{ type: "text", text: "Enabled models: gpt-5.6" }],
+			[{ type: "text", text: "temperature: 0, top_p: provider default, top_k: 32" }],
 			[{ type: "text", text: "Compaction failed: model unavailable" }],
 		]);
 	});
@@ -1393,7 +1393,12 @@ describe("failure toasts", () => {
 		const failure: AgentSessionEvent[] = [
 			{ type: "agent_start", sessionId: "s1" },
 			{ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 5000, errorMessage: "boom" },
-			{ type: "auto_retry_end", success: false, attempt: 3, finalError: "boom" },
+			{
+				type: "auto_retry_end",
+				success: false,
+				attempt: 3,
+				finalError: "429 Rate limit exceeded\n\nFallback skipped for context fit: openai/gpt-4o-mini.",
+			},
 			{
 				type: "agent_end",
 				messages: [{ role: "assistant", content: [], timestamp: 1, stopReason: "error", errorMessage: "boom" }],
@@ -1412,10 +1417,46 @@ describe("failure toasts", () => {
 		const titles = useToastStore.getState().toasts.map(toast => toast.title ?? toast.message);
 		expect(titles).toContain("Turn failed");
 		expect(titles.some(title => title.startsWith("Retry 1/3"))).toBe(true);
+		expect(titles).toContain(
+			"Retry failed: Too many requests, or your quota ran out (429). The current context was too large for these fallback models: openai/gpt-4o-mini.",
+		);
 
 		Reflect.deleteProperty(document, "hasFocus");
 		useTabsStore.getState().reset();
 		useToastStore.setState({ toasts: [] });
+	});
+
+	it("reports a terminal retry in the active tab when Core drops its empty reply", async () => {
+		const { emitBatch } = installMockOmp();
+		useTabsStore.setState({
+			tabs: [{ kind: "agent", id: "t0", cwd: "/alpha", status: "ready", unreadDone: false }],
+			activeTabId: "t0",
+			bundles: new Map(),
+		});
+		Object.defineProperty(document, "hasFocus", { configurable: true, value: () => true });
+		try {
+			await mount(<RpcEventsProbe />);
+			await act(async () => {
+				emitBatch([
+					{ type: "agent_start", sessionId: "s1" },
+					{
+						type: "auto_retry_end",
+						success: false,
+						attempt: 3,
+						finalError: "Assistant returned no final output after retry cap; try switching models",
+						outputDiscarded: true,
+					},
+					{ type: "agent_end", messages: [] },
+				]);
+			});
+			expect(useToastStore.getState().toasts.map(toast => toast.message)).toEqual([
+				"Retry failed: Assistant returned no final output after retry cap; try switching models",
+			]);
+		} finally {
+			Reflect.deleteProperty(document, "hasFocus");
+			useTabsStore.getState().reset();
+			useToastStore.setState({ toasts: [] });
+		}
 	});
 });
 

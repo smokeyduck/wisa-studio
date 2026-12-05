@@ -98,6 +98,7 @@ afterEach(() => {
 		collabOpen: false,
 		shareSessionOpen: false,
 		liveOpen: false,
+		modelPickerOpen: false,
 	});
 	useSessionStore.setState({ agentsPaused: false, agentsPausedAt: null });
 });
@@ -109,6 +110,109 @@ const guiOnly = (name: string): AvailableCommand => ({
 	textModeExecutable: false,
 });
 describe("planComposerSubmit", () => {
+	const secrets = { ...guiOnly("secrets"), textModeExecutable: true };
+
+	it.each(["/model", "/models", "/switch"])("opens the model picker rather than sending bare %s to Core", message => {
+		const omp = installMockOmp();
+		const submit = planComposerSubmit({ message, commands: [], images: [], isStreaming: false, mode: "prompt" });
+		expect(submit.kind).toBe("handled");
+		expect(useUiStore.getState().modelPickerOpen).toBe(true);
+		expect(omp.rpc.prompt).not.toHaveBeenCalled();
+	});
+
+	it.each(["/model opus:high:fast", "/models opus:high:fast", "/switch @smol:low:std"])(
+		"keeps the selector and sends %s as a local Core command instead of opening the picker",
+		async message => {
+			const omp = installMockOmp();
+			const submit = planComposerSubmit({
+				message,
+				commands: [
+					{ ...guiOnly("model"), aliases: ["models"], textModeExecutable: true },
+					{ ...guiOnly("switch"), textModeExecutable: true },
+				],
+				images: [],
+				isStreaming: false,
+				mode: "prompt",
+			});
+			expect(submit.kind).toBe("send");
+			if (submit.kind === "send") await submit.request();
+			expect(omp.rpc.prompt).toHaveBeenCalledExactlyOnceWith(message, []);
+		},
+	);
+
+	it.each(["/models opus:high:fast", "/switch @smol:low:std"])(
+		"keeps %s as a draft when Core command discovery has not finished",
+		message => {
+			const omp = installMockOmp();
+			const submit = planComposerSubmit({ message, commands: [], images: [], isStreaming: false, mode: "prompt" });
+			expect(submit.kind).toBe("blocked");
+			expect(useUiStore.getState().modelPickerOpen).toBe(false);
+			expect(omp.rpc.prompt).not.toHaveBeenCalled();
+			expect(useToastStore.getState().toasts).toContainEqual(expect.objectContaining({ variant: "warning" }));
+		},
+	);
+
+	it.each([{ commands: [] }, { commands: [guiOnly("secrets")] }])(
+		"does not forward secrets to a Core that has not advertised support",
+		({ commands }) => {
+			const omp = installMockOmp();
+			const submit = planComposerSubmit({
+				message: "/secrets add",
+				commands,
+				images: [],
+				isStreaming: false,
+				mode: "prompt",
+			});
+			expect(submit.kind).toBe("blocked");
+			expect(omp.rpc.prompt).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		["/secrets", "/secrets list"],
+		["/secrets list", "/secrets list"],
+		["/SECRETS:ADD", "/secrets add"],
+		[" /secrets rm", "/secrets rm"],
+	])("dispatches %s as a canonical local command, even while streaming", async (message, local) => {
+		const omp = installMockOmp();
+		const submit = planComposerSubmit({
+			message,
+			commands: [secrets],
+			images: [],
+			isStreaming: true,
+			mode: "followUp",
+			voiceLanguage: "vi",
+		});
+		expect(submit.kind).toBe("send");
+		if (submit.kind === "send") await submit.request();
+		expect(omp.rpc.prompt).toHaveBeenCalledWith(local);
+		expect(omp.rpc.followUp).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["/secrets add fixture-value"],
+		["/secrets:add\nfixture-value"],
+		["/secrets rm fixture-value"],
+		["/secrets list", "/secrets list @private.txt"],
+		["/secrets list", "hello there"],
+		["=>\n1. hello\n3. /secrets:add fixture-value"],
+		["/queue: /secrets add fixture-value"],
+	])("rejects untrusted or queued secret arguments in %s before RPC", (message, wireMessage?: string) => {
+		const omp = installMockOmp();
+		const submit = planComposerSubmit({
+			message,
+			wireMessage,
+			commands: [secrets],
+			images: [],
+			isStreaming: true,
+			mode: "followUp",
+		});
+		expect(submit.kind).toBe("blocked");
+		expect(omp.rpc.prompt).not.toHaveBeenCalled();
+		expect(omp.rpc.steer).not.toHaveBeenCalled();
+		expect(omp.rpc.followUp).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		{ message: "/customize-office", request: { kind: "open" } },
 		{

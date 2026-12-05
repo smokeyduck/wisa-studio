@@ -18,6 +18,7 @@ import { Badge, type BadgeVariant, Button, Modal, Spinner, TextArea } from "../c
 import { ZoomableImage } from "../common/ImageViewer";
 import { fileToImage } from "../layout/input-area-utils";
 import { BtwAnswer } from "./BtwAnswer";
+import { BtwInjectSelect } from "./BtwInjectSelect";
 
 const STATUS_LABEL_KEYS: Record<BtwHistoryTurn["status"], string | null> = {
 	running: "btw.statusRunning",
@@ -35,6 +36,7 @@ function statusVariant(status: BtwHistoryTurn["status"]): BadgeVariant {
 interface BtwDraft {
 	text: string;
 	images: ComposerImage[];
+	injectChoice?: { recordId: string | null; value: boolean };
 	reading: number;
 	error: string | null;
 	generation: number;
@@ -62,7 +64,8 @@ export function BtwPanel() {
 	const draftKey = JSON.stringify([tabId, sessionId]);
 	const [drafts, setDrafts] = useState<Record<string, BtwDraft>>({});
 	const currentDraft = drafts[draftKey] ?? EMPTY_DRAFT;
-	const { text: draft, images, reading, error: askError } = currentDraft;
+	const { text: draft, images, injectChoice, reading, error: askError } = currentDraft;
+	const injectOverride = injectChoice?.recordId === selectedId ? injectChoice.value : undefined;
 	const updateDraft = (update: (current: BtwDraft) => BtwDraft): void => {
 		setDrafts(current => ({ ...current, [draftKey]: update(current[draftKey] ?? EMPTY_DRAFT) }));
 	};
@@ -89,7 +92,16 @@ export function BtwPanel() {
 		const element = threadRef.current;
 		if (!element || !followRef.current) return;
 		element.scrollTop = element.scrollHeight;
-	}, [record?.id, record?.activity, record?.inject, latest?.answer, latest?.status, latest?.createdAt, branchable]);
+	}, [
+		record?.id,
+		record?.activity,
+		record?.inject,
+		record?.injectDraft,
+		latest?.answer,
+		latest?.status,
+		latest?.createdAt,
+		branchable,
+	]);
 
 	const newQuestion = (): void => {
 		followRef.current = true;
@@ -108,12 +120,21 @@ export function BtwPanel() {
 		updateDraft(current => ({ ...current, error: null }));
 		followRef.current = true;
 		try {
-			await ask(question, selectedId ?? undefined, images.length ? images.map(image => image.content) : undefined);
-			updateDraft(current =>
-				current.text === draft && current.images === images
-					? { ...EMPTY_DRAFT, generation: current.generation + 1 }
-					: current,
+			await ask(
+				question,
+				selectedId ?? undefined,
+				images.length ? images.map(image => image.content) : undefined,
+				injectOverride,
 			);
+			updateDraft(current => {
+				if (current.generation !== currentDraft.generation) return current;
+				if (current.text === draft && current.images === images) {
+					return { ...EMPTY_DRAFT, generation: current.generation + 1 };
+				}
+				return current.injectChoice === injectChoice && injectChoice?.recordId === selectedId
+					? { ...current, injectChoice: undefined }
+					: current;
+			});
 		} catch (cause) {
 			updateDraft(current => ({ ...current, error: describeError(cause) }));
 		}
@@ -293,6 +314,7 @@ export function BtwPanel() {
 											turn={turn}
 											activity={isLatest ? record.activity : undefined}
 											inject={isLatest ? record.inject : undefined}
+											injectDraft={isLatest ? record.injectDraft : undefined}
 											onBranch={isLatest && branchable ? () => void branchIntoChat() : undefined}
 											branching={branching}
 											recordId={record.id}
@@ -378,11 +400,19 @@ export function BtwPanel() {
 					rows={2}
 					value={draft}
 				/>
-				{pending || reading > 0 ? (
-					<div className="mt-1.5 flex items-center gap-2 text-omp-xs text-(--omp-dim)">
-						<Spinner size="sm" />
-					</div>
-				) : null}
+				<div className="mt-1.5 flex items-center gap-2">
+					<BtwInjectSelect
+						disabled={pending}
+						onChange={value =>
+							updateDraft(current => ({
+								...current,
+								injectChoice: value === undefined ? undefined : { recordId: selectedId, value },
+							}))
+						}
+						value={injectOverride}
+					/>
+					{pending || reading > 0 ? <Spinner size="sm" /> : null}
+				</div>
 			</div>
 		</div>
 	);

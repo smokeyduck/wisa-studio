@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { hasSecretsCommand } from "../lib/secrets-command";
 
 /**
  * Composer prompt history (GUI counterpart of the TUI's HistoryStorage +
@@ -9,6 +10,7 @@ import { create } from "zustand";
  * the prefs IPC channel so history survives restarts. Secret-bearing slash
  * commands (`/login` callbacks, `/join` links, `/mcp add --token …`) are kept
  * in the in-memory session list but never persisted (see shouldSkipHistory).
+ * The /secrets command is excluded from both lists, even inside shorthand.
  */
 
 export interface InputHistoryEntry {
@@ -65,6 +67,7 @@ export function filterHistory(entries: InputHistoryEntry[], query: string, limit
  * correctly matched.
  */
 export function shouldSkipHistory(text: string): boolean {
+	if (hasSecretsCommand(text)) return true;
 	if (!text.startsWith("/")) return false;
 	const body = text.slice(1);
 	// Match parseSlashCommand: split on earliest whitespace or colon.
@@ -98,7 +101,7 @@ interface InputHistoryStore {
 	/** Load persisted history once. Safe to call on every composer mount. */
 	hydrate: () => Promise<void>;
 	/** Record a sent input (dedupes against the most recent entry, caps, persists, exits recall).
-	 *  Secret-bearing commands are recorded in memory but scrubbed from the persisted prefs. */
+	 *  /secrets is never recorded; other secret-bearing commands stay in memory only. */
 	record: (prompt: string, cwd?: string) => void;
 	/** Token-AND search over entries, newest first. Empty query returns recent entries. */
 	search: (query: string, limit?: number) => InputHistoryEntry[];
@@ -169,7 +172,7 @@ export const useInputHistoryStore = create<InputHistoryStore>()((set, get) => ({
 
 	record: (prompt, cwd) => {
 		const trimmed = prompt.trim();
-		if (!trimmed) return;
+		if (!trimmed || hasSecretsCommand(trimmed)) return;
 		const { entries } = get();
 		const head = entries[0];
 		// Re-sending the same input just refreshes its timestamp instead of duplicating it.
@@ -192,6 +195,7 @@ export const useInputHistoryStore = create<InputHistoryStore>()((set, get) => ({
 		const navIndex = sameContext ? state.navIndex : -1;
 		const navDraft = sameContext ? state.navDraft : "";
 		if (entries.length === 0) return undefined;
+		if (navIndex === -1 && hasSecretsCommand(currentDraft)) return undefined;
 		const nextIndex = navIndex + 1;
 		if (nextIndex >= entries.length) return undefined;
 		set({ navIndex: nextIndex, navDraft: navIndex === -1 ? currentDraft : navDraft, navContext: context });

@@ -35,6 +35,7 @@ import { remarkAutolinkBoundary } from "./remark-autolink-boundary";
 import { remarkDollarGuard } from "./remark-dollar-guard";
 import { remarkFilePaths } from "./remark-file-paths";
 import { remarkLatexMath } from "./remark-latex-math";
+import { rehypeTranscriptTokens, remarkTranscriptTokens } from "./transcript-markdown";
 
 interface MarkdownRendererProps {
 	content: string;
@@ -60,6 +61,10 @@ interface MarkdownRendererProps {
 	streaming?: boolean;
 	/** Do not load media embedded in an untrusted standalone report. */
 	omitImages?: boolean;
+	/** Resolve renderer-owned inline transcript tokens after HTML sanitization. */
+	renderTranscriptToken?: (token: string) => ReactNode;
+	/** Text labels in fences and links, where interactive chips aren't rendered. */
+	transcriptTokenLabel?: (token: string) => string | undefined;
 }
 
 // Hoisted to module scope: stable plugin arrays and component maps keep
@@ -89,6 +94,11 @@ const REMARK_PLUGINS_LITERAL_SINGLE_DOLLAR: Options["remarkPlugins"] = [
 	[remarkMath, { singleDollarTextMath: false }],
 	[remarkDollarGuard, { singleDollarTextMath: false }],
 	remarkLatexMath,
+];
+const REMARK_PLUGINS_TRANSCRIPT = [...REMARK_PLUGINS, remarkTranscriptTokens];
+const REMARK_PLUGINS_TRANSCRIPT_LITERAL_SINGLE_DOLLAR = [
+	...REMARK_PLUGINS_LITERAL_SINGLE_DOLLAR,
+	remarkTranscriptTokens,
 ];
 
 type SanitizeSchema = NonNullable<Parameters<typeof rehypeSanitize>[0]>;
@@ -186,10 +196,15 @@ const SANITIZE_SCHEMA: SanitizeSchema = {
 // (same lazy hljs path as the tool cards), which also owns the language badge,
 // copy button, and line-number gutter — one code chrome across the whole GUI.
 // Code `language-*` classes survive sanitize for that detection.
-const REHYPE_PLUGINS: Options["rehypePlugins"] = [
+const REHYPE_SANITIZING_PLUGINS: NonNullable<Options["rehypePlugins"]> = [
 	rehypeRaw,
 	rehypeDrivePaths,
 	[rehypeSanitize, SANITIZE_SCHEMA],
+];
+const REHYPE_PLUGINS: Options["rehypePlugins"] = [...REHYPE_SANITIZING_PLUGINS, rehypeKatex];
+const REHYPE_PLUGINS_TRANSCRIPT: Options["rehypePlugins"] = [
+	...REHYPE_SANITIZING_PLUGINS,
+	rehypeTranscriptTokens,
 	rehypeKatex,
 ];
 
@@ -763,6 +778,17 @@ const COMPONENTS: Components = {
 	video: MarkdownVideo,
 };
 
+const TranscriptTokenRenderer = createContext<MarkdownRendererProps["renderTranscriptToken"]>(undefined);
+
+const TRANSCRIPT_COMPONENTS: Components = {
+	...COMPONENTS,
+	span: function TranscriptSpan({ node, children, ...props }) {
+		const renderToken = useContext(TranscriptTokenRenderer);
+		const token = node?.properties.dataTranscriptToken;
+		return typeof token === "string" ? (renderToken?.(token) ?? children) : <span {...props}>{children}</span>;
+	},
+};
+
 const MEDIA_ELEMENTS = ["img", "video"];
 
 /**
@@ -776,21 +802,25 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 	singleDollarTextMath = true,
 	streaming = false,
 	omitImages = false,
+	renderTranscriptToken,
+	transcriptTokenLabel,
 }: MarkdownRendererProps) {
 	return (
 		<div className="markdown-body text-[1em] leading-[1.5]">
 			<StreamingContent.Provider value={streaming}>
 				<CodeLineNumbersOverride.Provider value={codeLineNumbers}>
 					<MarkdownSourcePath.Provider value={sourcePath}>
-						<ReactMarkdown
-							remarkPlugins={singleDollarTextMath ? REMARK_PLUGINS : REMARK_PLUGINS_LITERAL_SINGLE_DOLLAR}
-							rehypePlugins={REHYPE_PLUGINS}
-							components={COMPONENTS}
-							disallowedElements={omitImages ? MEDIA_ELEMENTS : undefined}
-							urlTransform={URL_TRANSFORM}
-						>
-							{content}
-						</ReactMarkdown>
+						<TranscriptTokenRenderer.Provider value={renderTranscriptToken}>
+							<ReactMarkdown
+								remarkPlugins={remarkPlugins}
+								rehypePlugins={rehypePlugins}
+								components={renderTranscriptToken ? TRANSCRIPT_COMPONENTS : COMPONENTS}
+								disallowedElements={omitImages ? MEDIA_ELEMENTS : undefined}
+								urlTransform={URL_TRANSFORM}
+							>
+								{content}
+							</ReactMarkdown>
+						</TranscriptTokenRenderer.Provider>
 					</MarkdownSourcePath.Provider>
 				</CodeLineNumbersOverride.Provider>
 			</StreamingContent.Provider>

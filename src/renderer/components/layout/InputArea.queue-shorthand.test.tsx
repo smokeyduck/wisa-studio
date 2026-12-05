@@ -27,6 +27,7 @@ import {
 import { useSettingsStore } from "../../stores/settings";
 import { createTabRuntime, replaceTabRuntime } from "../../stores/tab-runtime";
 import { useTabsStore } from "../../stores/tabs";
+import { useToastStore } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { InputArea } from "./InputArea";
 
@@ -127,11 +128,15 @@ async function pressEnter(
 		}),
 	);
 }
-/** React's props object for a DOM node; the only place the test reads React's internal key. */
-function reactProps(element: TestElement): { onKeyDown?: (event: unknown) => void } | undefined {
+/** React's props object for a DOM node; used for events LinkeDOM cannot synthesize. */
+interface ReactInputHandlers {
+	onKeyDown?: (event: unknown) => void;
+	onPaste?: (event: unknown) => void;
+}
+function reactProps(element: TestElement): ReactInputHandlers | undefined {
 	const record = element as unknown as Record<string, unknown>;
 	const propsKey = Object.getOwnPropertyNames(record).find(key => key.startsWith("__reactProps$"));
-	return propsKey ? (record[propsKey] as { onKeyDown?: (event: unknown) => void }) : undefined;
+	return propsKey ? (record[propsKey] as ReactInputHandlers) : undefined;
 }
 
 async function pressShiftTab(element: TestElement): Promise<void> {
@@ -332,11 +337,33 @@ afterEach(async () => {
 	useQueueStore.getState().setFromFrame({ steering: [], followUp: [] });
 	useSettingsStore.getState().reset();
 	useTabsStore.getState().reset();
+	useToastStore.setState({ toasts: [] });
 	useUiStore.getState().closeComposerEditor();
 	useUiStore.getState().closeFilePreview();
 	useUiStore.setState({ keymapOverrides: {}, keymapDisabled: [] });
 	setWindowWidth(1200);
 	vi.restoreAllMocks();
+});
+
+it("replaces the typed secret prefix with a matching ID without submitting the draft", async () => {
+	await mount(true);
+	vi.useFakeTimers();
+	try {
+		vi.mocked(window.omp.rpc.commandForTab).mockImplementation(async (_tabId, request) =>
+			ok(request.type === "get_secret_mentions" ? { ids: ["other-project", "project-key", "team-project"] } : {}),
+		);
+		const composer = findTextarea();
+		const caret = "Use @s:pro".length;
+		Object.assign(composer, { selectionStart: caret, selectionEnd: caret, setSelectionRange: vi.fn() });
+		await typeInto(composer, "Use @s:pro");
+		await act(async () => vi.advanceTimersByTimeAsync(120));
+		expect(document.querySelector('[data-menu-active="true"]')?.textContent).toBe("@s:project-key");
+		await pressEnter(composer);
+		expect(composer.value).toBe("Use @s:project-key ");
+		expect(prompt).not.toHaveBeenCalled();
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 describe("InputArea side-question shortcut", () => {
@@ -521,6 +548,42 @@ describe("InputArea queue shorthand submit", () => {
 		expect(followUp).toHaveBeenCalledTimes(2);
 		expect(followUp).toHaveBeenNthCalledWith(1, "alpha", []);
 		expect(followUp).toHaveBeenNthCalledWith(2, "beta", undefined);
+		expect(steer).not.toHaveBeenCalled();
+	});
+
+	it.each(["/sampling temperature 0", "/secrets:add example-value"])(
+		"preserves the entire draft without dispatching when it includes %s",
+		async command => {
+			await mount();
+			const draft = `=>\n1. first request\n2. ${command}`;
+			await typeInto(findTextarea(), draft);
+			await pressEnter(findTextarea());
+			await flush();
+			expect(useComposerStore.getState().draft).toBe(draft);
+			expect(prompt).not.toHaveBeenCalled();
+			expect(followUp).not.toHaveBeenCalled();
+			expect(steer).not.toHaveBeenCalled();
+			expect(useInputHistoryStore.getState().entries).toEqual([]);
+		},
+	);
+
+	it.each([
+		{ code: "compaction_skipped", message: "Already compacted", variant: "warning" },
+		{ code: "request_failed", message: "Summarizer unavailable", variant: "error" },
+	])("reports $code without sending a chat turn", async ({ code, message, variant }) => {
+		await mount();
+		window.omp.rpc.compact = async () => ({
+			type: "response",
+			command: "compact",
+			success: false,
+			code,
+			error: message,
+		});
+		await typeInto(findTextarea(), "/compact");
+		await pressEnter(findTextarea());
+		await flush();
+		expect(useToastStore.getState().toasts).toContainEqual(expect.objectContaining({ message, variant }));
+		expect(prompt).not.toHaveBeenCalled();
 		expect(steer).not.toHaveBeenCalled();
 	});
 
@@ -1103,6 +1166,68 @@ describe("InputArea file attachments", () => {
 		]);
 		expect(useComposerStore.getState().draft).toBe("=> Last");
 		expect(useComposerStore.getState().files).toEqual([file]);
+	});
+});
+
+describe("InputArea clipboard protection", () => {
+	const clipboard = "TEST_API_TOKEN=Qxz7vp31Ct0Ur1gdHzFj24";
+	const protectedText = "TEST_API_TOKEN=$$SECRET1_91TZEWX2KPG8$$";
+
+	async function pasteText(): Promise<void> {
+		const textarea = findTextarea();
+		const handler = reactProps(textarea)?.onPaste;
+		if (!handler) throw new Error("textarea onPaste not found");
+		const caret = textarea.value.length;
+		Object.assign(textarea, { selectionStart: caret, selectionEnd: caret, setSelectionRange: vi.fn() });
+		await act(async () => {
+			const preventDefault = vi.fn();
+			handler({ currentTarget: textarea, clipboardData: { files: [], getData: () => clipboard }, preventDefault });
+			expect(preventDefault).toHaveBeenCalledOnce();
+		});
+	}
+
+	it("blocks sending until Core returns text safe to send and record", async () => {
+		await mount();
+		const result = Promise.withResolvers<RpcResponse>();
+		window.omp.rpc.protectPaste = async () => result.promise;
+		await typeInto(findTextarea(), "Check ");
+		await pasteText();
+		await pressEnter(findTextarea(), followUpModifier);
+		expect(followUp).not.toHaveBeenCalled();
+		expect(useComposerStore.getState().draft).toBe("Check ");
+
+		await act(async () => result.resolve(ok({ text: protectedText })));
+		expect(useComposerStore.getState().draft).toBe(`Check ${protectedText}`);
+		await pressEnter(findTextarea(), followUpModifier);
+		await flush();
+		expect(followUp).toHaveBeenCalledExactlyOnceWith(`Check ${protectedText}`, []);
+		expect(JSON.stringify(useInputHistoryStore.getState().entries)).not.toContain(clipboard);
+	});
+
+	it("does not insert the raw clipboard on failure", async () => {
+		await mount();
+		window.omp.rpc.protectPaste = async () => {
+			throw new Error(clipboard);
+		};
+		await typeInto(findTextarea(), "draft");
+		await pasteText();
+		expect(useComposerStore.getState().draft).toBe("draft");
+		await pressEnter(findTextarea(), followUpModifier);
+		await flush();
+		expect(followUp).toHaveBeenCalledExactlyOnceWith("draft", []);
+	});
+
+	it("does not insert a completed paste into a different session", async () => {
+		await mount();
+		const result = Promise.withResolvers<RpcResponse>();
+		window.omp.rpc.protectPaste = async () => result.promise;
+		await pasteText();
+		await act(async () => {
+			useSessionStore.setState({ sessionId: "replacement" });
+			useComposerStore.getState().setDraft("new conversation");
+			result.resolve(ok({ text: protectedText }));
+		});
+		expect(useComposerStore.getState().draft).toBe("new conversation");
 	});
 });
 

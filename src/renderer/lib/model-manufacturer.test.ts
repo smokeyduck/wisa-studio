@@ -21,6 +21,8 @@ describe("manufacturerLabel", () => {
 		["kimi-k3", "Moonshot"],
 		["glm-5.3-flash", "Z.ai"],
 		["minimax-m3.1-flash", "MiniMax"],
+		["xiaomi-mimo-v2-5", "MiMo"],
+		["mimo-v2.6-pro", "MiMo"],
 		["nemotron-3-nano-omni-30b-a3b-reasoning", "NVIDIA"],
 		["nemotron-3-ultra-550b-a55b", "NVIDIA"],
 		["nemotron-3.5-super-vl-120b-a12b", "NVIDIA"],
@@ -56,6 +58,7 @@ describe("manufacturerLabel", () => {
 		"codexy",
 		"qwenproxy",
 		"capcutting",
+		"xiaomi-mimosa",
 	])("does not invent a maker for unrelated id %s", id => {
 		expect(manufacturerLabel({ id })).toBe("");
 	});

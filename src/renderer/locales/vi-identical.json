@@ -18,7 +18,6 @@
 	"chat.custom.handoff",
 	"chat.exec.python",
 	"chat.exec.shell",
-	"chat.thinking.live",
 	"cmd.advisor",
 	"cmd.git",
 	"cmd.handoff",

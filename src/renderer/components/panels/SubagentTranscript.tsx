@@ -7,7 +7,7 @@ import { useRuntimeTabId, withSessionRuntime } from "../../stores/session-runtim
  */
 
 import { RefreshCw } from "lucide-react";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage, SubagentSnapshot } from "../../../shared/rpc-types";
 import { describeError } from "../../lib/errors";
 import { cx } from "../../lib/format";
@@ -15,6 +15,7 @@ import { useT } from "../../lib/i18n";
 import { isRenderableMessageText, messageText } from "../../lib/messages";
 import { toast } from "../../stores/toast";
 import { MessageBubble } from "../chat/MessageBubble";
+import { TranscriptAtomContext } from "../chat/TranscriptAtoms";
 import { ReadOnlyTranscriptContext } from "../chat/transcript-mode";
 import { Button, Spinner } from "../common";
 import { registerTranscriptToolCalls } from "./subagent-graph";
@@ -172,7 +173,7 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 			)}
 			{conversationOnly ? (
 				<ReadOnlyTranscriptContext.Provider value={{ authorLabel: t("subagent.messageSent") }}>
-					{rows}
+					<TranscriptAtomContext.Provider value={transcriptAtoms}>{rows}</TranscriptAtomContext.Provider>
 				</ReadOnlyTranscriptContext.Provider>
 			) : (
 				rows

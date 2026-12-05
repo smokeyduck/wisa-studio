@@ -1402,4 +1402,13 @@ export const JA_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Default; 5s, then 4m back-to-back": "デフォルト。5秒、その後は4分間ずつ連続",
 	"Block until a job or service finishes, or a message arrives":
 		"ジョブまたはサービスが完了するか、メッセージが届くまでブロック",
+	double: "2回押す",
+	confirm: "確認を求める",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"エージェントのターン中に適用される `power.sleepPrevention` 以外のスリープ防止は行いません",
+	"Keep the system awake (macOS `caffeinate -i`)": "システムのスリープを防ぎます（macOS `caffeinate -i`）",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"Enter で強調表示された項目を選びます。下書きがある場合は、Enter で下書きを送信し、保留中の呼び出しを拒否します。",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"クリック、承認キー（Ctrl+Enter）、Esc でのみ応答できます。Enter は何もせず、矢印キーは引き続きエディターで使えます。",
 };

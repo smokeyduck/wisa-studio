@@ -327,9 +327,10 @@ const SessionMetrics = memo(function SessionMetrics({ stats }: { stats: SessionS
 				? t("metrics.cacheWriteUnconfirmed")
 				: "-";
 	const usedTokens = stats ? (stats.history?.totalTokens ?? stats.tokens.total) : 0;
-	const usedCost = stats ? (stats.history?.cost ?? stats.cost) : 0;
+	const usedCost = stats?.spend ? stats.spend.own + stats.spend.subagents : (stats?.history?.cost ?? stats?.cost ?? 0);
 	const metricParts = [
 		usedTokens > 0 ? t("titlebar.metric.tokensShort", { count: formatTokens(usedTokens) }) : null,
+		usedTokens === 0 && usedCost > 0 ? formatCost(usedCost, 4) : null,
 		executionDuration > 0 ? formatDuration(executionDuration) : null,
 		cache && (cache.readPercent !== null || cache.writePercent !== null)
 			? t("titlebar.metric.cacheShort", {
@@ -340,7 +341,7 @@ const SessionMetrics = memo(function SessionMetrics({ stats }: { stats: SessionS
 	].filter((part): part is string => part !== null);
 	const metricsTitle = [
 		`${t(stats?.history ? "titlebar.metric.historyTokens" : "titlebar.metric.tokens")}: ${stats ? formatTokens(usedTokens) : "-"}`,
-		`${t(stats?.history ? "titlebar.metric.historyCost" : "titlebar.metric.cost")}: ${stats ? formatCost(usedCost, 4) : "-"}`,
+		`${t(stats?.history && !stats.spend ? "titlebar.metric.historyCost" : "titlebar.metric.cost")}: ${stats ? formatCost(usedCost, 4) : "-"}`,
 		advisorCost > 0 ? `${t("advisor.badge.cost")}: ${formatCost(advisorCost, 4)}` : null,
 		`${t("metrics.cacheRead")}: ${formatPercent(cache?.readPercent, 1)} · ${cache ? formatTokens(cache.read) : "-"}`,
 		`${t("metrics.cacheWrite")}: ${cacheWriteDetail}`,

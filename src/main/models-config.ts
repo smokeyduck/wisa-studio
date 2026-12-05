@@ -17,8 +17,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import * as path from "node:path";
 import { type Document, isMap, isScalar, parseDocument } from "yaml";
 import {
+	asCustomProviderEndpointType,
+	conflictingProviderDiscovery,
 	customProviderNeedsApiKey,
 	effectiveProviderApi,
+	endpointTypeDefaultApi,
 	isMediaModelApi,
 	isWisaGateway,
 	wisaModelApi,
@@ -383,6 +386,7 @@ function toView(id: string, raw: unknown): CustomProviderView & { apiKey?: strin
 	const auth = asString(rec.auth);
 	return {
 		id,
+		type: asString(rec.type),
 		api: asApi(rec.api),
 		baseUrl: asString(rec.baseUrl) ?? "",
 		hasApiKey,
@@ -553,9 +557,18 @@ export function upsertModelsProvider(input: CustomProviderInput): void {
 	if (BUILTIN_PROVIDERS.has(input.id)) {
 		throw new Error(`"${input.id}" is a built-in provider id; choose a distinct custom id.`);
 	}
+	if (input.type !== undefined && input.type !== null && !asCustomProviderEndpointType(input.type)) {
+		throw new Error(`"${input.type}" is not a supported provider endpoint type.`);
+	}
 	const data = readModelsFile();
 	const existingRaw = data.providers[input.id];
 	const existing = toView(input.id, existingRaw);
+	const endpointType = input.type === undefined ? existing.type : (input.type ?? undefined);
+	const impliedType = conflictingProviderDiscovery(endpointType, input.discovery?.type);
+	if (impliedType) {
+		throw new Error(`"${input.id}" sets type "${endpointType}", but its discovery requires "${impliedType}".`);
+	}
+	const providerApi = input.api ?? endpointTypeDefaultApi(endpointType);
 	const apiKey = input.clearApiKey
 		? undefined
 		: input.apiKey && input.apiKey.trim().length > 0
@@ -564,12 +577,27 @@ export function upsertModelsProvider(input: CustomProviderInput): void {
 	const entry: Record<string, unknown> =
 		existingRaw && typeof existingRaw === "object" ? { ...(existingRaw as Record<string, unknown>) } : {};
 	entry.baseUrl = input.baseUrl;
+	if (input.type !== undefined) setOrDelete(entry, "type", endpointType);
 	setOrDelete(entry, "api", input.api);
 	setOrDelete(entry, "apiKey", apiKey);
 	setOrDelete(entry, "auth", input.auth);
 	setOrDelete(entry, "authHeader", input.authHeader);
 	setOrDelete(entry, "headers", input.headers && Object.keys(input.headers).length > 0 ? input.headers : undefined);
-	setOrDelete(entry, "discovery", input.discovery);
+	const discovery = entry.discovery;
+	if (
+		input.discovery &&
+		discovery &&
+		typeof discovery === "object" &&
+		"type" in discovery &&
+		discovery.type === input.discovery.type
+	) {
+		// Changing engine type must not discard hand-written options for an unchanged discovery method.
+		const merged = { ...discovery };
+		setOrDelete(merged, "timeoutMs", input.discovery.timeoutMs);
+		entry.discovery = merged;
+	} else {
+		setOrDelete(entry, "discovery", input.discovery);
+	}
 	setOrDelete(entry, "disableStrictTools", input.disableStrictTools);
 	setOrDelete(entry, "transport", input.transport);
 	// compat: merge extraBody into the existing compat object (other flags survive).
@@ -594,7 +622,7 @@ export function upsertModelsProvider(input: CustomProviderInput): void {
 			...model,
 			api:
 				model.api ??
-				(input.api
+				(providerApi
 					? undefined
 					: !model.baseUrl && isWisaGateway(input.id, input.baseUrl)
 						? wisaModelApi(model.id)

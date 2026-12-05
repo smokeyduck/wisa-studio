@@ -47,6 +47,7 @@ jobs:
       tag: ${{ steps.refs.outputs.tag }}
       gui_sha: ${{ steps.sidecar.outputs.gui_sha }}
       core_sha: ${{ steps.core.outputs.sha }}
+      proofs_needed: ${{ steps.compatibility.outputs.proofs_needed }}
       candidate_run: ${{ steps.candidate.outputs.run_id }}
     steps:
       - name: Resolve release tag
@@ -88,6 +89,7 @@ jobs:
         run: printf 'sha=%s\n' "$(git -C oh-my-pi rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Gate the release on OMP Core desktop compatibility
+        id: compatibility
         uses: ./gui-pin/.github/actions/core-release-gate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -189,6 +191,25 @@ jobs:
           bun run "$SIDECAR_SCRIPT"
           file -b "$SIDECAR" | grep -q "$MACHINE"
           bun scripts/smoke-sidecar.mjs "$SIDECAR"
+
+      - name: Prepare the macOS Core shell and desktop test harnesses
+        if: needs.source.outputs.proofs_needed == 'true'
+        working-directory: oh-my-pi
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: |
+          cargo test --locked --profile ci -p omp-shell --lib --no-run
+          cargo test --locked --profile ci -p omp-natives --lib --no-run
+
+      - name: Run Core desktop compatibility proofs with the source-built addon
+        if: needs.source.outputs.proofs_needed == 'true'
+        working-directory: oh-my-pi/packages/gui
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
+          WISA_RELEASE_CORE_SHA: ${{ needs.source.outputs.core_sha }}
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: node scripts/check-core-release.mjs --prove
 
       - name: Verify ru + vi cover every bundled setting
         working-directory: oh-my-pi/packages/gui

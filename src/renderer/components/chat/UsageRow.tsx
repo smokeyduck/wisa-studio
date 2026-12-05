@@ -10,6 +10,7 @@ const MIN_DURATION_MS = 100;
 interface MessageUsage {
 	input: number;
 	output: number;
+	reasoningTokens: number;
 	cacheRead: number | undefined;
 	cacheWrite: number;
 	costTotal: number | undefined;
@@ -46,6 +47,7 @@ function readUsage(message: UsageSource): MessageUsage | null {
 	};
 	const input = read("input") ?? 0;
 	const output = read("output") ?? 0;
+	const reasoningTokens = read("reasoningTokens") ?? 0;
 	const cacheRead = read("cacheRead");
 	const cacheWrite = read("cacheWrite") ?? 0;
 	let costTotal: number | undefined;
@@ -55,7 +57,7 @@ function readUsage(message: UsageSource): MessageUsage | null {
 		if (typeof total === "number" && Number.isFinite(total) && total > 0) costTotal = total;
 	}
 	if (input + output + (cacheRead ?? 0) + cacheWrite <= 0 && costTotal === undefined) return null;
-	return { input, output, cacheRead, cacheWrite, costTotal };
+	return { input, output, reasoningTokens, cacheRead, cacheWrite, costTotal };
 }
 
 function formatCost(total: number): string {
@@ -139,7 +141,14 @@ export function UsageRow({ message }: { message: UsageSource }) {
 			</span>
 			<span
 				className="flex items-center gap-1"
-				title={t("chat.usage.outputTokens", { count: usage.output.toLocaleString() })}
+				title={
+					usage.reasoningTokens > 0
+						? t("chat.usage.outputTokensWithReasoning", {
+								count: usage.output.toLocaleString(),
+								reasoning: usage.reasoningTokens.toLocaleString(),
+							})
+						: t("chat.usage.outputTokens", { count: usage.output.toLocaleString() })
+				}
 			>
 				<ArrowDown size={10} />
 				{formatTokens(usage.output)}

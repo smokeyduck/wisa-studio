@@ -32,6 +32,10 @@ export interface CompletionItem {
 	group?: string;
 }
 
+function rankSecretId(id: string, query: string): number {
+	return id === query ? 0 : id.startsWith(query) ? 1 : 2;
+}
+
 /** Order the `/` menu sections appear in; sources not listed sort last. */
 export const COMMAND_GROUP_ORDER = ["builtin", "skill", "extension", "custom", "mcp_prompt", "file"] as const;
 
@@ -120,6 +124,7 @@ export function useCompletionMenu({
 	commands,
 	emojiAutocomplete,
 	tabKind,
+	sessionId,
 	textareaRef,
 	setMenu,
 }: {
@@ -128,6 +133,7 @@ export function useCompletionMenu({
 	commands: AvailableCommand[];
 	emojiAutocomplete: boolean;
 	tabKind: SessionKind;
+	sessionId: string;
 	textareaRef: React.RefObject<HTMLTextAreaElement | null>;
 	setMenu: (menu: CompletionMenu | null) => void;
 }) {
@@ -274,6 +280,36 @@ export function useCompletionMenu({
 			};
 		}
 
+		// Only explicit secret references request vault metadata. The typed draft never crosses IPC here.
+		const secretMatch = /(?:^|[\s"'`(<=])(@s:([a-z0-9._-]{0,64}))$/i.exec(before);
+		if (secretMatch) {
+			apply(null);
+			if (!sessionId) return;
+			const query = secretMatch[2].toLowerCase();
+			const rangeStart = cursor - secretMatch[1].length;
+			timer = window.setTimeout(() => {
+				void rpc
+					.command({ type: "get_secret_mentions", sessionId })
+					.then(response => {
+						if (cancelled || !response.success) return;
+						const { ids } = response.data as { ids: string[] };
+						const ranked = ids
+							.filter(id => id.includes(query))
+							.sort((a, b) => rankSecretId(a, query) - rankSecretId(b, query));
+						apply({
+							source: "mention",
+							rangeStart,
+							items: ranked.slice(0, MAX_MENU_ITEMS).map(id => ({ value: `@s:${id} `, label: `@s:${id}` })),
+						});
+					})
+					.catch(() => apply(null));
+			}, 120);
+			return () => {
+				cancelled = true;
+				window.clearTimeout(timer);
+			};
+		}
+
 		// 4. @ mention: workspace files (fuzzy) above internal URL schemes.
 		const mentionMatch = /(^|\s)@([\w./-]*)$/.exec(before);
 		if (mentionMatch) {
@@ -367,5 +403,18 @@ export function useCompletionMenu({
 		return () => {
 			cancelled = true;
 		};
-	}, [text, selection, models, filePaths, commands, emojiAutocomplete, tabKind, textareaRef, setMenu, t, rpc]);
+	}, [
+		text,
+		selection,
+		models,
+		filePaths,
+		commands,
+		emojiAutocomplete,
+		tabKind,
+		sessionId,
+		textareaRef,
+		setMenu,
+		t,
+		rpc,
+	]);
 }

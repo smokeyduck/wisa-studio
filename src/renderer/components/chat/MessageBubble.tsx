@@ -23,7 +23,7 @@ import { OutputText } from "../../lib/ansi";
 import { splitAttachmentMentions } from "../../lib/attachment-mentions";
 import { localizeCompactionWarning } from "../../lib/compaction-warning";
 import { describeProviderError, isCyberPolicyError } from "../../lib/errors";
-import { copyText, cx, formatClock, formatTokens } from "../../lib/format";
+import { cx, formatClock, formatTokens } from "../../lib/format";
 import { useLang, useT } from "../../lib/i18n";
 import { MarkdownRenderer } from "../../lib/markdown";
 import { editFromMessage, forkSessionFromMessageInNewTab, isRenderableMessageText } from "../../lib/messages";
@@ -51,6 +51,8 @@ import {
 } from "./CustomMessageCard";
 import { matchTodoReminder, transcriptMessageContent } from "./chat-stream-utils";
 import { ThinkingBlock } from "./ThinkingBlock";
+import { projectAuthoredTranscript } from "./transcript-atoms";
+import { copyTranscriptMessage } from "./transcript-clipboard";
 import { useReadOnlyTranscript } from "./transcript-mode";
 import { UsageRow } from "./UsageRow";
 
@@ -603,6 +605,7 @@ export const MessageBubble = memo(function MessageBubble({
 	// Computed inline (no hook) because this component early-returns above.
 	const userMentions = (() => {
 		if (!isUser) return { chips: [] as ModelMentionChip[], files: [] as string[], blocks: content };
+		if (authored) return { chips: [] as ModelMentionChip[], files: authored.files, blocks: content };
 		const chips: ModelMentionChip[] = [];
 		const files = new Set<string>();
 		const blocks = content.map(block => {
@@ -621,11 +624,12 @@ export const MessageBubble = memo(function MessageBubble({
 			: null;
 
 	const handleCopy = () => {
-		const text = content
-			.filter((block): block is Extract<MessageContent, { type: "text" }> => block.type === "text")
-			.map(block => block.text)
-			.join("\n\n");
-		void copyText(text).then(ok => {
+		void copyTranscriptMessage(message, () =>
+			content
+				.filter((block): block is Extract<MessageContent, { type: "text" }> => block.type === "text")
+				.map(block => block.text)
+				.join("\n\n"),
+		).then(ok => {
 			if (!ok) return;
 			setCopied(true);
 			window.setTimeout(() => setCopied(false), 1400);
@@ -660,16 +664,20 @@ export const MessageBubble = memo(function MessageBubble({
 
 	if (isUser) {
 		const userImages = userMentions.blocks.filter((block): block is ImageContent => block.type === "image");
-		const userBlocks = userMentions.blocks.map((block, i) => {
-			if (block.type === "text" && isRenderableMessageText(block.text)) {
-				return (
-					<div key={i} className="text-omp-xl leading-[1.6] text-[var(--omp-text)]">
-						<MarkdownRenderer content={block.text} singleDollarTextMath={false} />
+		const looseImages = authored ? userImages.filter((_, index) => !authored.inlineMedia.has(index + 1)) : userImages;
+		const userBlocks = authored
+			? isRenderableMessageText(authored.markdown) && (
+					<div className="text-omp-xl leading-[1.6] text-[var(--omp-text)]">
+						<AuthoredTranscriptMarkdown content={authored.markdown} atoms={authored.atoms} />
 					</div>
+				)
+			: userMentions.blocks.map((block, i) =>
+					block.type === "text" && isRenderableMessageText(block.text) ? (
+						<div key={i} className="text-omp-xl leading-[1.6] text-[var(--omp-text)]">
+							<MarkdownRenderer content={block.text} singleDollarTextMath={false} />
+						</div>
+					) : null,
 				);
-			}
-			return null;
-		});
 		return (
 			<div className="omp-user-turn group flex flex-col items-end px-6 py-2.5">
 				{readOnly && (
@@ -716,17 +724,17 @@ export const MessageBubble = memo(function MessageBubble({
 									))}
 								</div>
 							)}
-							{(userMentions.files.length > 0 || userImages.length > 0) && (
+							{(userMentions.files.length > 0 || looseImages.length > 0) && (
 								<div className="mb-1.5 flex flex-wrap items-start gap-2" data-message-attachments>
 									{userMentions.files.map(path => (
 										<FileAttachmentCard key={path} path={path} />
 									))}
-									{userImages.map((image, index) => (
+									{looseImages.map((image, index) => (
 										<InlineImage key={index} image={image} />
 									))}
 								</div>
 							)}
-							{userBlocks.some(Boolean) && (
+							{(Array.isArray(userBlocks) ? userBlocks.some(Boolean) : userBlocks) && (
 								<UserMessageText
 									assignment={readOnly !== null}
 									expanded={userTextExpanded}

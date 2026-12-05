@@ -454,7 +454,13 @@ function ServersCard() {
 							<li
 								className="flex items-center gap-2 text-omp-md"
 								key={server.name}
-								title={state.key === "error" && server.lastError ? describeError(server.lastError) : undefined}
+								title={
+									state.key === "otherPlatform"
+										? server.platformSkipReason
+										: state.key === "error" && server.lastError
+											? describeError(server.lastError)
+											: undefined
+								}
 							>
 								<span className="min-w-0 flex-1 truncate text-(--omp-text)">{server.name}</span>
 								{server.status === "connected" && server.enabled && (

@@ -1448,4 +1448,13 @@ export const ES_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Default; 5s, then 4m back-to-back": "Predeterminado; 5 s y luego 4 min consecutivos",
 	"Block until a job or service finishes, or a message arrives":
 		"Bloquear hasta que termine un trabajo o servicio, o llegue un mensaje",
+	double: "Pulsar dos veces",
+	confirm: "Pedir confirmación",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"No impedir la suspensión más allá de lo que indique `power.sleepPrevention` durante los turnos del agente",
+	"Keep the system awake (macOS `caffeinate -i`)": "Mantener el sistema activo (macOS `caffeinate -i`)",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"Intro elige la opción resaltada. Si hay un borrador, Intro lo envía y rechaza las llamadas pendientes.",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"Solo se responde con un clic, la tecla de aprobación (Ctrl+Intro) o Esc. Intro no hace nada y las flechas se reservan para el editor.",
 };

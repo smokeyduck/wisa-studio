@@ -91,6 +91,23 @@ describe("input-history secret scrubbing", () => {
 		expect(persistedPrompts(prefs)).toEqual(["refactor the store"]);
 	});
 
+	it("never retains /secrets commands or old queue shorthand in prefs or recall", async () => {
+		const direct = " /SECRETS:add old-value ";
+		const queued = "=>\n1. normal prompt\n3. /secrets add another-value";
+		const prefs = installPrefs(["hello", direct, { prompt: queued, ts: 1 }]);
+		await useInputHistoryStore.getState().hydrate();
+		const { record, recent, prev } = useInputHistoryStore.getState();
+		record("/secrets list");
+		record(direct);
+		record(queued);
+		record("/queue: /secrets add queued-value");
+		record("A new ordinary message");
+		expect(recent().map(entry => entry.prompt)).toEqual(["A new ordinary message", "hello"]);
+		expect(persistedPrompts(prefs)).toEqual(["A new ordinary message", "hello"]);
+		expect(prev(direct)).toBeUndefined();
+		expect(useInputHistoryStore.getState().navDraft).toBe("");
+	});
+
 	it("hydrate leaves a clean history untouched on disk", async () => {
 		const prefs = installPrefs([{ prompt: "hello", ts: 1 }]);
 		await useInputHistoryStore.getState().hydrate();

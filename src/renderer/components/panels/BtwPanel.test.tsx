@@ -263,10 +263,24 @@ describe("BtwPanel", () => {
 		command.mockImplementationOnce(async () => ok("get_btw_history", { records: [topic] }));
 
 		await mount();
+		const select = document.querySelector("select") as unknown as TestElement;
+		const off = document.querySelector('select option[value="off"]') as unknown as HTMLOptionElement;
+		off.selected = true;
+		await dispatch(select, new Event("change", { bubbles: true }));
 		await typeInto(textarea(), "more context");
 		await pressEnter(textarea());
 
-		expect(command).toHaveBeenCalledWith({ type: "btw", question: "more context", recordId: "topic-1" }, 120_000);
+		expect(command).toHaveBeenCalledWith(
+			{ type: "btw", question: "more context", recordId: "topic-1", inject: false },
+			120_000,
+		);
+
+		await typeInto(textarea(), "another follow-up");
+		await pressEnter(textarea());
+		expect(command).toHaveBeenCalledWith(
+			{ type: "btw", question: "another follow-up", recordId: "topic-1" },
+			120_000,
+		);
 
 		await click(buttonWithText(translate("btw.newQuestion")));
 		await typeInto(textarea(), "fresh question");
@@ -369,35 +383,54 @@ describe("BtwPanel", () => {
 		expect(writeText.mock.calls).toEqual([["First answer"], ["Second answer"]]);
 	});
 
-	it("sets a drafted steering prompt apart and sends it to the main session", async () => {
-		const answer = "Try this: <inject>Fix the failing build first.</inject> Then rerun.";
-		command.mockImplementationOnce(async () =>
-			ok("get_btw_history", { records: [record({ answer, status: "complete", inject: "ready" })] }),
-		);
-
+	it("previews Core's normalized draft and sends it only on request", async () => {
+		const answer = "Try this: <inject>\x1b[31mFix\tthe failing build.\x1b[0m</inject> Then rerun.";
+		const inject = "Fix   the failing build.";
+		const completed = record({ answer, status: "complete", inject: "ready" });
+		command.mockImplementationOnce(async () => ok("get_btw_history", { records: [completed] }));
 		await mount();
-		const block = document.querySelector("[data-btw-inject]") as unknown as TestElement | null;
-		expect(block?.textContent).toContain("Fix the failing build first.");
-		expect(document.body.textContent).not.toContain("<inject>");
+		await act(async () => {
+			useBtwStore.getState().applyFrame({ type: "btw_record", record: completed, inject });
+		});
+		expect(document.querySelector("[data-btw-inject]")?.textContent).toContain(inject);
+		expect(document.body.textContent).not.toContain("Fix\tthe failing build.");
 		expect(buttonWithText(translate("btw.injectSendQuestion"))).toBeUndefined();
+		expect(command.mock.calls.some(([cmd]) => cmd.type === "btw_inject")).toBe(false);
 
 		await click(buttonWithText(translate("btw.injectSend")));
 		expect(command.mock.calls.map(([cmd]) => cmd)).toContainEqual({ type: "btw_inject", recordId: "topic-1" });
 
 		await act(async () => {
-			useBtwStore.getState().applyFrame({
-				type: "btw_record",
-				record: record({ answer, status: "complete", inject: "sent" }),
-			});
+			useBtwStore.getState().applyFrame({ type: "btw_record", record: { ...completed, inject: "sent" } });
 		});
+		expect(document.querySelector("[data-btw-inject]")?.textContent).toContain(inject);
 		expect(document.body.textContent).toContain(translate("btw.injectSent"));
 		expect(buttonWithText(translate("btw.injectSend"))).toBeUndefined();
+
+		await act(async () => {
+			useBtwStore.getState().applyFrame({
+				type: "btw_record",
+				record: {
+					...completed,
+					inject: undefined,
+					followUps: [{ question: "more?", answer: "More.", status: "complete", createdAt: 2, updatedAt: 3 }],
+				},
+			});
+		});
+		expect(document.querySelector("[data-btw-inject]")).toBeNull();
 	});
 
-	it("sends a completed turn's question only after pressing Send when there is no draft", async () => {
-		const completed = record({ answer: "A regular answer", status: "complete", inject: "ready" });
-		command.mockImplementationOnce(async () => ok("get_btw_history", { records: [completed] }));
+	it("offers the original question when Core returns no draft, even if the answer contains tags", async () => {
+		const completed = record({
+			answer: "A regular answer: <inject>\x1b[31m</inject>",
+			status: "complete",
+			inject: "ready",
+		});
+		command.mockImplementationOnce(async () => ok("get_btw_history", { records: [record()] }));
 		await mount();
+		await act(async () => {
+			useBtwStore.getState().applyFrame({ type: "btw_record", record: completed });
+		});
 		expect(document.body.textContent).not.toContain(translate("btw.injectLabel"));
 		expect(command.mock.calls.some(([cmd]) => cmd.type === "btw_inject")).toBe(false);
 		await click(buttonWithText(translate("btw.injectSendQuestion")));

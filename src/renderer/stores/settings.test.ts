@@ -7,7 +7,8 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RpcResponse } from "../../shared/rpc-types";
-import { useSettingsStore } from "./settings";
+import type { TabCommand } from "./session-runtime-context";
+import { createSettingsStore, useSettingsStore } from "./settings";
 
 const getSettings = vi.fn<(paths?: string[]) => Promise<RpcResponse>>();
 const setSetting = vi.fn<(command: { type: string; path?: string; value?: unknown }) => Promise<RpcResponse>>(
@@ -33,6 +34,23 @@ afterEach(() => {
 	getSettings.mockReset();
 	setSetting.mockClear();
 	useSettingsStore.getState().reset();
+});
+
+describe("tab interaction settings", () => {
+	it("reads effective approval and interrupt settings separately for each tab, including reverts", async () => {
+			};
+		const commandA = vi.fn(effectiveSettings("strict", true));
+		const commandB = effectiveSettings("default", false);
+		const tabA = createSettingsStore(commandA);
+		const tabB = createSettingsStore(commandB);
+		await Promise.all([tabA.getState().syncDisplaySettings(), tabB.getState().syncDisplaySettings()]);
+		expect(tabA.getState()).toMatchObject({ approvalKeys: "strict", confirmInterrupt: true });
+		expect(tabB.getState()).toMatchObject({ approvalKeys: "default", confirmInterrupt: false });
+
+		commandA.mockImplementation(commandB);
+		await tabA.getState().syncDisplaySettings();
+		expect(tabA.getState()).toMatchObject({ approvalKeys: "default", confirmInterrupt: false });
+	});
 });
 
 describe("settings store display sync", () => {

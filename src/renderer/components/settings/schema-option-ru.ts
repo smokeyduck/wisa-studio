@@ -1431,4 +1431,14 @@ export const RU_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 	"Default; 5s, then 4m back-to-back": "По умолчанию; 5 секунд, затем 4 минуты при последовательных вызовах",
 	"Block until a job or service finishes, or a message arrives":
 		"Ожидать завершения задания или службы либо получения сообщения",
+	double: "Двойное нажатие",
+	confirm: "Запросить подтверждение",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"Не добавлять защиту от сна сверх `power.sleepPrevention`, применяемой во время ходов агента",
+	"Keep the system awake (macOS `caffeinate -i`)":
+		"Не давать системе переходить в спящий режим (macOS `caffeinate -i`)",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"Enter выбирает выделенный вариант. Если есть черновик, Enter отправляет его и отклоняет ожидающие вызовы.",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"Ответить можно только щелчком, клавишами подтверждения (Ctrl+Enter) или клавишей Esc. Enter ничего не делает, а стрелки продолжают работать в редакторе.",
 };

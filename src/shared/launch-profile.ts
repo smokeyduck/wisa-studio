@@ -29,7 +29,7 @@ export interface LaunchProfile {
 }
 
 /**
- * Flags the GUI/sidecar owns — session continuity (--session/--resume), the
+ * Flags the GUI/sidecar owns — session continuity (--session/--resume/--session-id), the
  * rpc-ui transport (--mode), print/export plumbing, cwd, and process chrome —
  * plus credential-bearing flags that must stay in the protected provider
  * configuration flow. A launch profile must never override them: any of these
@@ -37,6 +37,7 @@ export interface LaunchProfile {
  */
 export const DENYLISTED_FLAGS: readonly string[] = [
 	"--session",
+	"--session-id",
 	"--profile",
 	"--session-dir",
 	"--mode",
@@ -57,6 +58,7 @@ export const DENYLISTED_FLAGS: readonly string[] = [
 
 const DENYLISTED: Record<string, true> = {
 	"--session": true,
+	"--session-id": true,
 	"--profile": true,
 	"--session-dir": true,
 	"--mode": true,
@@ -81,6 +83,7 @@ const DENYLISTED: Record<string, true> = {
  * positional argument. */
 const DENYLISTED_WITH_VALUE: Record<string, true> = {
 	"--session": true,
+	"--session-id": true,
 	"--profile": true,
 	"--session-dir": true,
 	"--mode": true,

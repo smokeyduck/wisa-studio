@@ -206,16 +206,36 @@ describe("createBtwStore", () => {
 		expect(getBtwLatestTurn(store.getState().records[0]!)).toEqual(followUp);
 	});
 
-	it("keeps the sent state when a history response still shows the question as ready", async () => {
+	it("keeps the Core draft and sent state across a stale history response", async () => {
 		const ready = record({ status: "complete", answer: "done", inject: "ready" });
 		const history = Promise.withResolvers<RpcResponse>();
 		const store = createBtwStore(() => history.promise);
-		store.getState().applyFrame({ type: "btw_record", record: ready });
+		store.getState().applyFrame({ type: "btw_record", record: ready, inject: "Normalized draft" });
 		const refreshed = store.getState().refresh();
 		store.getState().applyFrame({ type: "btw_record", record: { ...ready, inject: "sent" } });
 		history.resolve(ok("get_btw_history", { records: [ready] }));
 		await refreshed;
-		expect(store.getState().records[0]?.inject).toBe("sent");
+		expect(store.getState().records[0]).toMatchObject({ inject: "sent", injectDraft: "Normalized draft" });
+	});
+
+	it("ignores a draft from an older turn and clears drafts when the session resets", () => {
+		const store = createBtwStore();
+		const first = record({ status: "complete", inject: "ready" });
+		const other = record({ id: "other-topic", status: "complete", inject: "ready" });
+		const followUp = {
+			...first,
+			followUps: [{ question: "again?", answer: "more", status: "complete" as const, createdAt: 2, updatedAt: 3 }],
+		};
+		store.getState().applyFrame({ type: "btw_record", record: first, inject: "First draft" });
+		store.getState().applyFrame({ type: "btw_record", record: other, inject: "Other draft" });
+		store.getState().applyFrame({ type: "btw_record", record: followUp });
+		store.getState().applyFrame({ type: "btw_record", record: first, inject: "First draft" });
+		expect(store.getState().records.find(topic => topic.id === first.id)?.injectDraft).toBeNull();
+		expect(store.getState().records.find(topic => topic.id === other.id)?.injectDraft).toBe("Other draft");
+
+		store.getState().reset();
+		store.getState().applyFrame({ type: "btw_record", record: other });
+		expect(store.getState().records.find(topic => topic.id === other.id)?.injectDraft).toBeNull();
 	});
 
 	it("keeps a locally running topic that an older snapshot omits", async () => {

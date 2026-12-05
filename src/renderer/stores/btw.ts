@@ -18,9 +18,14 @@ import {
 import { describeError } from "../lib/errors";
 import { activeTabCommand, createScopedStoreApi, type TabCommand, useScopedStore } from "./session-runtime-context";
 
+interface BtwTopic extends BtwHistoryRecord {
+	/** Latest turn's Core draft; null means Core offered the original question instead. */
+	injectDraft?: string | null;
+}
+
 export interface BtwStore {
 	/** Newest first, exactly as the sidecar returns them. */
-	records: BtwHistoryRecord[];
+	records: BtwTopic[];
 	selectedId: string | null;
 	/** Record completed in this process; `btw_branch` only promotes that one. */
 	branchableId: string | null;
@@ -30,7 +35,7 @@ export interface BtwStore {
 	error: string | null;
 	refresh: () => Promise<void>;
 	select: (id: string | null) => void;
-	ask: (question: string, recordId?: string, images?: ImageContent[]) => Promise<BtwHistoryRecord>;
+	ask: (question: string, recordId?: string, images?: ImageContent[], inject?: boolean) => Promise<BtwHistoryRecord>;
 	cancel: (recordId: string) => Promise<void>;
 	branch: () => Promise<{ cancelled?: boolean }>;
 	/** Send the topic's latest draft or question to the main session. */
@@ -39,7 +44,7 @@ export interface BtwStore {
 	reset: () => void;
 }
 
-function patchLatestTurn(record: BtwHistoryRecord, patch: Partial<BtwHistoryTurn>): BtwHistoryRecord {
+function patchLatestTurn(record: BtwTopic, patch: Partial<BtwHistoryTurn>): BtwTopic {
 	const followUps = record.followUps;
 	if (!followUps || followUps.length === 0) return { ...record, ...patch };
 	const last = followUps.length - 1;
@@ -50,7 +55,7 @@ function patchLatestTurn(record: BtwHistoryRecord, patch: Partial<BtwHistoryTurn
 }
 
 /** Replace a record in place; a new topic goes to the front (newest-first list). */
-function upsertRecord(records: readonly BtwHistoryRecord[], record: BtwHistoryRecord): BtwHistoryRecord[] {
+function upsertRecord(records: readonly BtwTopic[], record: BtwTopic): BtwTopic[] {
 	const index = records.findIndex(candidate => candidate.id === record.id);
 	if (index === -1) return [record, ...records];
 	const next = records.slice();
@@ -59,7 +64,7 @@ function upsertRecord(records: readonly BtwHistoryRecord[], record: BtwHistoryRe
 }
 
 /** Reconcile tool snapshots and command responses without dropping streamed text or tool progress. */
-function mergeRecord(local: BtwHistoryRecord | undefined, incoming: BtwHistoryRecord, live = false): BtwHistoryRecord {
+function mergeRecord(local: BtwTopic | undefined, incoming: BtwTopic, live = false): BtwTopic {
 	if (!local) return incoming;
 	const turnDifference = (incoming.followUps?.length ?? 0) - (local.followUps?.length ?? 0);
 	if (turnDifference !== 0) return turnDifference > 0 ? incoming : local;
@@ -83,7 +88,7 @@ function mergeRecord(local: BtwHistoryRecord | undefined, incoming: BtwHistoryRe
 }
 
 const INITIAL = {
-	records: [] as BtwHistoryRecord[],
+	records: [] as BtwTopic[],
 	selectedId: null as string | null,
 	branchableId: null as string | null,
 	pending: false,
@@ -141,13 +146,19 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 			selectionCleared = id === null;
 			set({ selectedId: id });
 		},
-		ask: async (question, recordId, images) => {
+		ask: async (question, recordId, images, inject) => {
 			if (get().pending) throw new Error("A side question is already starting");
 			const generation = sessionGeneration;
 			set({ pending: true });
 			try {
 				const response = await command(
-					{ type: "btw", question, ...(recordId ? { recordId } : {}), ...(images?.length ? { images } : {}) },
+					{
+						type: "btw",
+						question,
+						...(recordId ? { recordId } : {}),
+						...(images?.length ? { images } : {}),
+						...(inject === undefined ? {} : { inject }),
+					},
 					120_000,
 				);
 				if (generation !== sessionGeneration)
@@ -211,15 +222,21 @@ export function createBtwStore(command: TabCommand = activeTabCommand) {
 			const record = frame.record;
 			set(state => {
 				const existing = state.records.find(candidate => candidate.id === record.id);
-				const next = mergeRecord(existing, record, true);
-				if (next === existing) return state;
-				const latest = getBtwLatestTurn(next);
-				const sendUpdate =
+				const complete = getBtwLatestTurn(record).status === "complete";
+				const previousComplete =
+					complete &&
 					existing &&
 					getBtwLatestTurn(existing).status === "complete" &&
-					latest.status === "complete" &&
-					(existing.followUps?.length ?? 0) === (next.followUps?.length ?? 0) &&
-					existing.inject !== next.inject;
+					(existing.followUps?.length ?? 0) === (record.followUps?.length ?? 0)
+						? existing
+						: undefined;
+				const sendUpdate = previousComplete !== undefined && previousComplete.inject !== record.inject;
+				const injectDraft = complete
+					? (frame.inject ?? (record.inject === "ready" && !sendUpdate ? null : undefined))
+					: undefined;
+				const next = mergeRecord(existing, injectDraft === undefined ? record : { ...record, injectDraft }, true);
+				if (next === existing) return state;
+				const latest = getBtwLatestTurn(next);
 				return {
 					records: upsertRecord(state.records, next),
 					branchableId: sendUpdate

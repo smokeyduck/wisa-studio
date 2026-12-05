@@ -4,7 +4,7 @@ import type { DeepLinkPayload, MenuAction, MenuActionPayload, RunProgressState }
 import { nextLanguage } from "../shared/languages";
 import { isThinkingLevel, type RpcVibeModeState, type SubagentSnapshot } from "../shared/rpc-types";
 import { AgentHoverCardLayer } from "./components/agents/AgentHoverCard";
-import { PanelErrorBoundary, Spinner, ToastStack } from "./components/common";
+import { ConfirmDialog, PanelErrorBoundary, Spinner, ToastStack } from "./components/common";
 import { LinkMenuHost } from "./components/common/LinkMenu";
 import { WorkspacePageContext } from "./components/common/Modal";
 import { BranchPickerDialog } from "./components/dialogs/BranchPickerDialog";
@@ -40,6 +40,7 @@ import { PluginCatalogProvider } from "./components/panels/plugins/use-plugin-ca
 import { AppPluginBootstrap, AppPluginSlot, AppPluginWorkspace } from "./components/plugins/AppPluginHost";
 import { useAwaitingConfirmation } from "./hooks/use-awaiting-confirmation";
 import { useExtensionUi } from "./hooks/use-extension-ui";
+import { useInterruptConfirmation } from "./hooks/use-interrupt-confirmation";
 import { useLearnedSkillsSync } from "./hooks/use-learned-skills";
 import { usePlanApproval } from "./hooks/use-plan-approval";
 import { usePlanSidebar } from "./hooks/use-plan-sidebar";
@@ -61,7 +62,7 @@ import { exportSessionHtml } from "./lib/export-session";
 import { useLang, useT } from "./lib/i18n";
 import { isImeKeyEvent } from "./lib/ime";
 import { chordFromEvent, compileKeymap, KEYMAP_ACTION_BY_ID, KEYMAP_ACTIONS, type KeymapActionId } from "./lib/keymap";
-import { abortActiveTurn, restoreQueuedMessages } from "./lib/messages";
+import { restoreQueuedMessages } from "./lib/messages";
 import { cancelWisaProviderConnection, completeWisaProviderConnection } from "./lib/model-preference";
 import { watchPluginActivation } from "./lib/plugin-activation";
 import { closeActiveTab } from "./lib/tab-close";
@@ -349,6 +350,7 @@ export function App() {
 	const themeSidecarReady = activeTabStatus === "ready" || activeTabStatus === "running";
 	const { lang, setLang } = useLang();
 	const t = useT();
+	const { interruptByEscape, confirmation: interruptConfirmation } = useInterruptConfirmation();
 
 	// Seed theme/fontSize from persisted prefs once at boot.
 	useEffect(() => {
@@ -712,7 +714,7 @@ export function App() {
 					!overlayOpen &&
 					!document.querySelector('[role="dialog"]')
 				) {
-					void abortActiveTurn();
+					interruptByEscape();
 				}
 				return;
 			}
@@ -738,7 +740,7 @@ export function App() {
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [t, keymap]);
+	}, [t, keymap, interruptByEscape]);
 
 	// Updater status: main-process push + boot replay, unsubscribed on unmount.
 	useEffect(() => subscribeUpdaterStatus(), []);
@@ -1194,6 +1196,16 @@ export function App() {
 			</main>
 			<CommandPalette />
 			<ExtensionDialog />
+			{interruptConfirmation && (
+				<ConfirmDialog
+					confirmLabel={t("input.confirmInterrupt.stop")}
+					message={t("input.confirmInterrupt.message")}
+					onCancel={interruptConfirmation.cancel}
+					onConfirm={interruptConfirmation.confirm}
+					open
+					title={t("input.confirmInterrupt.title")}
+				/>
+			)}
 			<LinkMenuHost />
 			<FirstRunOnboardingDialog />
 			<ModelPicker />

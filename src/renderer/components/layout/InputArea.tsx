@@ -56,7 +56,7 @@ import { insertQuote } from "../../lib/quote-selection";
 import { supportsPriorityMode, supportsUltrafastMode } from "../../lib/service-tier";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { stopTabSpeech, useSpeechPlaying } from "../../lib/voice";
-import { composerFileKey, useComposerStore } from "../../stores/composer";
+import { type ComposerStore, composerFileKey, useComposerStore } from "../../stores/composer";
 import { useInputHistoryStore } from "../../stores/input-history";
 import { useLocalFastResponse } from "../../stores/local-fast-response";
 import { type ModelSpeed, useModelStore } from "../../stores/model";
@@ -219,6 +219,7 @@ export function InputArea() {
 	);
 	const sending = useComposerStore(state => state.sending);
 	const setSending = useComposerStore(state => state.setSending);
+	const protectingPaste = useComposerStore(state => state.protectingPaste !== null);
 	const submissionUncertain = useComposerStore(state => state.submissionUncertain);
 	const setSubmissionUncertain = useComposerStore(state => state.setSubmissionUncertain);
 	const [filePaths, setFilePaths] = useState<string[]>([]);
@@ -352,6 +353,7 @@ export function InputArea() {
 		commands,
 		emojiAutocomplete,
 		tabKind,
+		sessionId: routeReady && status === "ready" ? sessionId : "",
 		textareaRef,
 		setMenu,
 	});
@@ -747,13 +749,49 @@ export function InputArea() {
 			attachImages(files);
 			return;
 		}
-		// Large TEXT paste (TUI editor.ts:1996-2044 parity): sanitize, then collapse
-		// to a `[Paste #N]` marker past the marker threshold; past the (separate,
-		// line-count-only) menu threshold, offer the inline/wrapped choice first.
+		// Protect secrets before clipboard text reaches a draft, paste file, or history.
 		const pasted = e.clipboardData.getData("text/plain");
 		if (!pasted) return;
+		e.preventDefault();
+		if (collabReadOnly) return;
+		const origin = sessionRuntimeStore<ComposerStore>(runtimeTabId, "composer") ?? useComposerStore;
+		const originSession = sessionRuntimeStore<SessionStore>(runtimeTabId, "session") ?? useSessionStore;
+		const el = e.currentTarget;
+		const { selectionStart, selectionEnd } = el;
+		const draft = origin.getState().draft;
+		const failed = () => toast({ variant: "warning", message: t("input.paste.protectFailed") });
+		if (!routeReady || status !== "ready" || !sessionId || origin.getState().protectingPaste !== null) {
+			failed();
+			return;
+		}
+		const job = Symbol();
+		origin.setState({ protectingPaste: job });
+		void (async () => {
+			try {
+				const response = await rpc.protectPaste(sessionId, pasted.replace(/\r\n?/g, "\n"));
+				if (origin.getState().protectingPaste !== job || originSession.getState().sessionId !== sessionId) return;
+				const text = response.success ? (response.data as { text?: unknown } | undefined)?.text : undefined;
+				if (
+					typeof text !== "string" ||
+					textareaRef.current !== el ||
+					origin.getState().draft !== draft ||
+					el.selectionStart !== selectionStart ||
+					el.selectionEnd !== selectionEnd
+				) {
+					failed();
+					return;
+				}
+				insertProtectedPaste(text);
+			} catch {
+				if (origin.getState().protectingPaste === job) failed();
+			} finally {
+				if (origin.getState().protectingPaste === job) origin.setState({ protectingPaste: null });
+			}
+		})();
+	};
+
+	const insertProtectedPaste = (pasted: string) => {
 		const content = pasted
-			.replace(/\r\n?/g, "\n")
 			.normalize("NFC")
 			.replace(/\t/g, "   ")
 			.replace(/[\x00-\x08\x0B-\x1F]/g, "");
@@ -761,13 +799,11 @@ export function InputArea() {
 		if (shouldOfferPasteMenu(lineCount, pasteMenuThreshold)) {
 			// The menu opens regardless of the collapse preference: it is where the
 			// user picks inline vs wrapped, and both forms honour the flag.
-			e.preventDefault();
 			setPasteMenu({ content, lineCount });
 			return;
 		}
-		if (!collapseLargePastes || !isMarkerSized(content)) return; // verbatim paste: default textarea behavior
-		e.preventDefault();
-		insertPasteBlob(content);
+		if (collapseLargePastes && isMarkerSized(content)) insertPasteBlob(content);
+		else insertTextAtCaret(pasted);
 	};
 
 	const hasDraft = text.trim().length > 0 || images.length > 0 || attachedFiles.length > 0;
@@ -1246,13 +1282,14 @@ export function InputArea() {
 											status !== "ready" ||
 											sending ||
 											readingImages ||
+											protectingPaste ||
 											submissionUncertain ||
 											dictating ||
 											!hasDraft
 										}
 										aria-label={followUpHeld ? t("input.sendFollowUp") : t("input.send")}
 										title={
-											readingImages
+											readingImages || protectingPaste
 												? t("common.loading")
 												: isStreaming
 													? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })

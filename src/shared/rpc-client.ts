@@ -140,6 +140,7 @@ export function createSessionRpcClient(transport: RpcTransport): SessionRpcClien
 		abortSubagent: (agentId: string) => rpcCommand({ type: "abort_subagent", agentId }),
 		reviveSubagent: (agentId: string) => rpcCommand({ type: "revive_subagent", agentId }),
 		writeLocalPaste: (content: string) => rpcCommand({ type: "write_local_paste", content }),
+		protectPaste: (sessionId: string, text: string) => rpcCommand({ type: "protect_paste", sessionId, text }),
 		getActiveTools: () => rpcCommand({ type: "get_active_tools" }),
 		setPrewalk: (enabled: boolean) => rpcCommand({ type: "set_prewalk", enabled }),
 		fresh: () => rpcCommand({ type: "fresh" }),

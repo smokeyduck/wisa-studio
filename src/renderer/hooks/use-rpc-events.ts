@@ -539,8 +539,8 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 									? { awaitingModelSince: Date.now() }
 									: {}),
 							});
-							// On screen, the resumed stream or the failed reply speaks for itself.
-							if (tabOnScreen(tabId)) break;
+							// An empty terminal reply discarded by Core has no error card on screen.
+							if (tabOnScreen(tabId) && !event.outputDiscarded) break;
 							if (event.success) {
 								useToastStore
 									.getState()

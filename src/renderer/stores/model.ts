@@ -105,14 +105,23 @@ export const createModelStore = (command: TabCommand = activeTabCommand) =>
 		const applyCatalog = (snapshot: CatalogSnapshot): void => {
 			set(state => {
 				if (snapshot.generation < state.catalogGeneration) return state;
-				const keepProviders = snapshot.refreshPending && state.providers.length > 0;
+				let { providers, models } = snapshot;
+				if (snapshot.refreshPending) {
+					// An auth-policy pause is already authoritative even while the rest of discovery is incomplete.
+					for (const provider of providers ?? []) {
+					}
+					if (models) {
+						const cached = state.availableModels;
+					}
+					if (state.providers.length) {
+						providers = paused
+							? [...state.providers.filter(provider => !paused.has(provider.id)), ...paused.values()]
+							: undefined;
+					}
+				}
 				return {
-					...(snapshot.models && {
-						availableModels: snapshot.refreshPending
-							? mergePendingModels(state.availableModels, snapshot.models)
-							: snapshot.models,
-					}),
-					...(!keepProviders && snapshot.providers ? { providers: snapshot.providers } : {}),
+					...(models && { availableModels: models }),
+					...(providers && { providers }),
 					...(snapshot.discoveryStates ? { discoveryStates: snapshot.discoveryStates } : {}),
 					...(snapshot.refreshPending !== undefined ? { catalogRefreshPending: snapshot.refreshPending } : {}),
 					catalogGeneration: snapshot.generation,

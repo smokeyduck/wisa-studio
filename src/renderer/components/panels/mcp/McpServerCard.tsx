@@ -252,6 +252,9 @@ export function McpServerCard({
 					{target}
 				</span>
 			)}
+			{state.key === "otherPlatform" && (
+				<p className="mt-1.5 wrap-anywhere text-omp-sm text-(--omp-dim)">{server.platformSkipReason}</p>
+			)}
 			{state.key === "error" && server.lastError && (
 				<p className="mt-1.5 whitespace-pre-wrap break-words text-omp-sm text-(--omp-error)">{server.lastError}</p>
 			)}

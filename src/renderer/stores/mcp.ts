@@ -8,6 +8,7 @@ export function mcpServerState(server: RpcMcpServerInfo) {
 	if (!server.enabled) return { key: "off", variant: "muted", pulse: false } as const;
 	if (server.status === "connected") return { key: "connected", variant: "success", pulse: false } as const;
 	if (server.status === "connecting") return { key: "connecting", variant: "warning", pulse: true } as const;
+	if (server.platformSkipReason) return { key: "otherPlatform", variant: "muted", pulse: false } as const;
 	if (server.lastError || server.authState === "expired" || server.authState === "required") {
 		return { key: "error", variant: "error", pulse: false } as const;
 	}

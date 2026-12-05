@@ -10,12 +10,12 @@ GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một
 
 | Nền tảng | Gói |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.17-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.17) |
-| macOS Intel | `wisa-studio-1.1.17-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.17) |
-| Windows x64 — bộ cài | [`wisa-studio-1.1.17-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio-1.1.17-setup.exe) |
-| Windows x64 — portable | [`wisa-studio-1.1.17-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio-1.1.17-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.17.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio-1.1.17.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.17_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio_1.1.17_amd64.deb) |
+| macOS Apple Silicon | `wisa-studio-1.1.18-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.18) |
+| macOS Intel | `wisa-studio-1.1.18-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.18) |
+| Windows x64 — bộ cài | [`wisa-studio-1.1.18-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio-1.1.18-setup.exe) |
+| Windows x64 — portable | [`wisa-studio-1.1.18-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio-1.1.18-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.18.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio-1.1.18.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.18_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio_1.1.18_amd64.deb) |
 
 [Tất cả bản phát hành](https://github.com/smokeyduck/wisa-studio/releases) · [Hướng dẫn cài đặt](docs/vi/cai-dat.md)
 
@@ -23,9 +23,9 @@ Bản macOS được ký ad-hoc (chưa notarize) và bản Windows chưa ký, n�
 
 **Yêu cầu Windows:** Windows 10 x64 phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
 
-### Có gì mới trong 1.1.17
+### Có gì mới trong 1.1.18
 
-Nhập văn bản và cuộn hội thoại dài mượt hơn. Văn phòng Agent dùng một danh sách việc chung. Bản này cũng sửa lỗi nhập giọng nói, đọc thành tiếng, đăng nhập nhà cung cấp và tiếp tục cùng lượt Agent sau khi trả quyền điều khiển BrowserOS. Xem [changelog](CHANGELOG.md#1117---2026-12-03).
+Tải, chạy và gỡ mô hình cục bộ ngay trong mục Nhà cung cấp; xem khi nào câu trả lời tái sử dụng ngữ cảnh đã lưu. Mức suy luận và chế độ phê duyệt hiển thị ngay trên ô soạn; nhấp chuột phải vào micro để mở cài đặt. Xem [changelog](CHANGELOG.md#1118---2026-12-05).
 
 ## Lấy API key
 

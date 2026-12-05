@@ -45,6 +45,7 @@ jobs:
       tag: ${{ steps.refs.outputs.tag }}
       gui_sha: ${{ steps.sidecar.outputs.gui_sha }}
       core_sha: ${{ steps.core.outputs.sha }}
+      proofs_needed: ${{ steps.compatibility.outputs.proofs_needed }}
       candidate_run: ${{ steps.candidate.outputs.run_id }}
     steps:
       - name: Resolve release tag
@@ -107,6 +108,7 @@ jobs:
         run: printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Gate the release on OMP Core desktop compatibility
+        id: compatibility
         uses: ./gui-pin/.github/actions/core-release-gate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -308,6 +310,32 @@ jobs:
       - name: Smoke-test the sidecar (RPC handshake + settings round-trip)
         working-directory: oh-my-pi/packages/gui
         run: bun scripts/smoke-sidecar.mjs resources/omp
+
+      - name: Prepare the Core shell test harness and a verified OVNFS mount helper
+        if: needs.source.outputs.proofs_needed == 'true'
+        working-directory: oh-my-pi
+        shell: bash
+        run: |
+          cargo test --locked --profile ci -p omp-shell --lib --no-run
+          command -v fusermount3 >/dev/null || sudo apt-get install -y fuse3
+          test -c /dev/fuse
+          ovnfs="$RUNNER_TEMP/wisa-ovnfs"
+          mkdir -p "$ovnfs"
+          asset=ovnfs_0.13.0_linux_amd64.tar.gz
+          curl --fail --silent --show-error --location --max-time 60 \
+            "https://github.com/stencil-hq/ovnfs/releases/download/v0.13.0/$asset" -o "$ovnfs/$asset"
+          printf '%s  %s\n' d44d478c5349953e9ccab090c4768e195c50f26704f1ea5d5578456f8c83ee98 "$ovnfs/$asset" | sha256sum --check
+          tar -xzf "$ovnfs/$asset" -C "$ovnfs" ovnfs
+          printf 'PI_TEST_OVNFS=%s/ovnfs\n' "$ovnfs" >> "$GITHUB_ENV"
+
+      - name: Run Core desktop compatibility proofs with the source-built addon
+        if: needs.source.outputs.proofs_needed == 'true'
+        working-directory: oh-my-pi/packages/gui
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
+          WISA_RELEASE_CORE_SHA: ${{ needs.source.outputs.core_sha }}
+        run: node scripts/check-core-release.mjs --prove
 
       # The settings schema lives in the sidecar, so a Core update that adds a
       # setting silently leaves ru/vi untranslated until this runs against the

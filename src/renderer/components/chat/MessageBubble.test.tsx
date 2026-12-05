@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { fetchTranscript } from "../../../shared/rpc-client";
 import type { AgentMessage } from "../../../shared/rpc-types";
 import { I18nProvider } from "../../lib/i18n";
 import { useMessagesStore } from "../../stores/messages";
@@ -12,6 +13,8 @@ import { useUiStore } from "../../stores/ui";
 
 import { buildHistoryRows, locateEntryRow } from "./chat-stream-utils";
 import { MessageBubble } from "./MessageBubble";
+import { TranscriptAtomContext } from "./TranscriptAtoms";
+import { encodeTranscriptClipboard } from "./transcript-clipboard";
 
 const { document, window, Event, HTMLElement, Element, Node } = parseHTML("<html><body></body></html>");
 const globals = globalThis as Record<string, unknown>;
@@ -416,6 +419,98 @@ describe("MessageBubble disclosure footers", () => {
 	});
 });
 
+describe("Core RichText transcript", () => {
+	const media = { type: "image", mimeType: "image/png", data: "aW1hZ2U=" } as const;
+	const authored = {
+		role: "user",
+		entryId: "user",
+		content: [{ type: "text", text: "Draft ^example/model" }, media, media],
+		richText: [
+			"Draft **",
+			{ type: "image", n: 1, ref: 8, link: "/private/should-not-open.png" },
+			"** and `",
+			{ type: "paste", n: 2, ref: 9, wrapped: true, content: ["<script>plain paste content</script>"] },
+			"` by ",
+			{ type: "model", agent: "m3", name: "Example Model", selector: "example/model" },
+			" ",
+			{ type: "skill", name: "writing", path: "/private/should-not-open.md" },
+			" ",
+			{ type: "mention", label: "Peer", url: "agent://peer", category: "agent" },
+			" ",
+			{ type: "secret", n: 4, id: "", ref: "MASKED_REF", ephemeral: true },
+		],
+	} satisfies AgentMessage;
+	const notice = {
+		role: "custom",
+		customType: "video-attachment",
+		attribution: "user",
+		display: false,
+		content: "Poster source",
+		details: { index: 2, ref: 7, path: "/private/should-not-open.mp4" },
+	} satisfies AgentMessage;
+
+	it("resolves canonical refs from the hydrated transcript, not local slots or model-supplied markup", async () => {
+		const reply: AgentMessage = {
+			role: "assistant",
+			content: [
+			],
+		};
+		const hydrated = await fetchTranscript(async () => ({
+			data: { messages: [notice, authored, reply] },
+		}));
+		if (!hydrated.success) throw new Error("Transcript was not hydrated");
+		const data = hydrated.data as { messages: AgentMessage[] };
+		const { messages } = data;
+		const chips = [...document.querySelectorAll("[data-transcript-chip]")];
+		expect(chips.map(chip => [chip.getAttribute("data-transcript-chip"), chip.textContent])).toEqual([
+		]);
+		expect(chips[0]?.parentElement?.localName).toBe("strong");
+		expect(chips[1]?.parentElement?.localName).toBe("code");
+		expect(document.querySelector("pre")?.textContent).toContain("$$IMG8$$");
+		expect(document.querySelector(".katex annotation")?.textContent).toBe("x^2");
+		const prose = document.querySelector(".markdown-body")?.textContent;
+		expect(prose).toContain("$$IMG1$$");
+		expect(prose).toContain("forged");
+		expect(prose).not.toContain("discard me");
+		expect(document.querySelector("[onclick], [src^='/private/']")).toBeNull();
+	});
+
+	it("keeps authored chips inline without leaking linkage data or duplicating image attachments", () => {
+		const { document } = parseHTML(html);
+		expect([...document.querySelectorAll("[data-transcript-chip]")].map(chip => chip.textContent)).toEqual([
+		]);
+		expect(document.querySelectorAll("[data-message-attachments] img")).toHaveLength(1);
+		expect(html).not.toMatch(/MASKED_REF|should-not-open|plain paste content|\^example\/model/);
+	});
+
+	it("does not expose generated tokens as the contents of an authored code fence", () => {
+		expect(document.querySelector("pre code")?.textContent?.trim()).toBe("Example Model");
+	});
+
+	it("exports inert Core clipboard HTML with nested raster slots and masked secrets", () => {
+		const copied = encodeTranscriptClipboard({
+			...authored,
+			richText: [
+				"Literal <script>text</script>\n",
+				{ type: "image", n: 1, ref: 8, link: "/private/file.png" },
+				{ type: "paste", n: 2, ref: 9, wrapped: true, content: ["Body", { type: "video", n: 2, ref: 7 }] },
+				{ type: "secret", id: "temporary-name", ref: "MASKED_REF", ephemeral: true },
+				{ type: "model", agent: "m3", name: 'A "quoted" model', selector: "example/model" },
+			],
+		});
+		expect(copied?.text).toBe("Literal <script>text</script>\nBody^example/model");
+		const { document } = parseHTML(copied!.html);
+		expect(atoms).toEqual([
+			{ type: "image", n: 1 },
+			{ type: "paste", n: 2, wrapped: true, content: ["Body", { type: "video", n: 2 }] },
+			{ type: "secret", id: "", ephemeral: true },
+			{ type: "model", agent: "m3", name: 'A "quoted" model', selector: "example/model" },
+		]);
+		expect(document.querySelector("script")).toBeNull();
+		expect(copied?.html).not.toMatch(/MASKED_REF|temporary-name|\/private\//);
+	});
+});
+
 describe("MessageBubble user content", () => {
 	it("shows old paths as filename cards instead of raw text", () => {
 		const { document } = parseHTML(
@@ -452,6 +547,26 @@ describe("MessageBubble user content", () => {
 		const { document } = parseHTML(html);
 		expect(document.querySelectorAll(".omp-thinking-block")).toHaveLength(1);
 		expect(document.querySelector(".markdown-body")?.textContent).toBe("Ready to ship.");
+	});
+
+	it("shows skipped fallback models on the terminal error card even for a JSON rate limit", () => {
+		const html = renderToStaticMarkup(
+			<I18nProvider>
+				<MessageBubble
+					message={{
+						role: "assistant",
+						content: [],
+						stopReason: "error",
+						errorMessage:
+							'429 {"error":{"message":"Rate limit exceeded"}}\n\nFallback skipped for context fit: openai/gpt-4o-mini.',
+					}}
+				/>
+			</I18nProvider>,
+		);
+		const { document } = parseHTML(html);
+		expect(document.querySelector('[role="alert"] p:nth-of-type(2)')?.textContent).toContain(
+			"The current context was too large for these fallback models: openai/gpt-4o-mini.",
+		);
 	});
 
 	it("shows an assistant reaction on the user bubble", () => {

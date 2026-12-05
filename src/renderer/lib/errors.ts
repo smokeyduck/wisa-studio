@@ -17,6 +17,7 @@ const MAX_REASON_LENGTH = 300;
 const STACK_FRAME = /\n\s+at\s/;
 const IPC_WRAPPER = /^(?:Error: )?Error invoking remote method '[^']*': /;
 const ERROR_CLASS_PREFIX = /^(?:Uncaught )?[A-Za-z]*(?:Error|Exception): /;
+const FALLBACK_CONTEXT_SUFFIX = /\n\nFallback skipped for context fit: ([^\r\n]+)\.$/;
 /** Tags the agent appends for its own logs, and Bun's advice to the developer calling fetch. */
 const DIAGNOSTICS = [
 	/\.?\s*For more information, pass `verbose: true` in the second argument to fetch\(\)\.?/g,
@@ -295,5 +296,11 @@ export function describeError(cause: unknown): string {
 
 /** {@link describeError} for a request to a model provider, whose settings are where the fix is. */
 export function describeProviderError(cause: unknown): string {
-	return sentenceFor(cause, "provider");
+	const text = rawText(cause);
+	const skipped = FALLBACK_CONTEXT_SUFFIX.exec(text);
+	if (!skipped) return sentenceFor(cause, "provider");
+	const summary = isCyberPolicyError(cause)
+		? translate("errors.cyberPolicy")
+		: sentenceFor(text.slice(0, skipped.index), "provider");
+	return `${summary} ${translate("errors.fallbackContextFit", { models: skipped[1] })}`;
 }

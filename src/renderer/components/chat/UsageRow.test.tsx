@@ -92,6 +92,20 @@ describe("Model Local cache status", () => {
 	});
 });
 
+describe("UsageRow reasoning tokens", () => {
+	it("shows the reasoning breakdown in the output tooltip without adding to the displayed output total", () => {
+		const html = render({ ...baseMessage, usage: { input: 1200, output: 300, reasoningTokens: 240 } });
+		expect(html).toContain('title="300 output tokens (240 reasoning tokens)"');
+		expect(html).toContain(">300</span>");
+		expect(html).not.toContain(">240<");
+	});
+
+	it.each([undefined, 0, -1, Number.NaN])("uses the total-only tooltip when reasoning is %s", reasoningTokens => {
+		const html = render({ ...baseMessage, usage: { input: 1200, output: 300, reasoningTokens } });
+		expect(html).toContain('title="300 output tokens"');
+	});
+});
+
 describe("UsageRow TTFT and time segments", () => {
 	it("renders TTFT when the message carries it", () => {
 		const html = render({ ...baseMessage, ttft: 350 });
@@ -126,7 +140,12 @@ describe("UsageRow TTFT and time segments", () => {
 
 	it("stays hidden when showTokenUsage is off (schema default)", () => {
 		initial.showTokenUsage = false;
-		const html = render({ ...baseMessage, ttft: 350, timestamp: "2026-08-05T14:30:00.000Z" });
+		const html = render({
+			...baseMessage,
+			usage: { input: 1200, output: 300, reasoningTokens: 240 },
+			ttft: 350,
+			timestamp: "2026-08-05T14:30:00.000Z",
+		});
 		expect(html).toBe("");
 	});
 });

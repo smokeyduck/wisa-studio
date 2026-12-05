@@ -3,6 +3,7 @@ import { STREAM_FORMAT_FLUSH_MS, useThrottledText } from "../../hooks/use-thrott
 import { MarkdownRenderer } from "../../lib/markdown";
 import { createStreamingMarkdownSegmenter, presentStreamingTail } from "../../lib/streaming-markdown";
 import { useMessagesStore } from "../../stores/messages";
+import { AssistantTranscriptMarkdown } from "./TranscriptAtoms";
 
 /** Past this many tail characters, re-parsing every frame costs more than the cadence buys. */
 const LARGE_TAIL_CHARS = 8_000;
@@ -33,9 +34,11 @@ function lastTextElement(root: Element): Element | null {
 export const StreamingMarkdown = memo(function StreamingMarkdown({
 	content,
 	throttle = true,
+	assistant = false,
 }: {
 	content: string;
 	throttle?: boolean;
+	assistant?: boolean;
 }) {
 	const tailLength = useRef(0);
 	const interval = tailLength.current > LARGE_TAIL_CHARS ? LARGE_TAIL_FLUSH_MS : STREAM_FORMAT_FLUSH_MS;
@@ -44,14 +47,15 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
 	const segment = useMemo(createStreamingMarkdownSegmenter, []);
 	const segments = useMemo(() => segment(text), [segment, text]);
 	const tail = useMemo(() => presentStreamingTail(segments.tail), [segments.tail]);
+	const Renderer = assistant ? AssistantTranscriptMarkdown : MarkdownRenderer;
 	const blocks = useMemo(
 		() =>
 			segments.blocks.map(block => (
 				<div className="omp-streaming-block" key={block.end}>
-					<MarkdownRenderer content={block.content} />
+					<Renderer content={block.content} />
 				</div>
 			)),
-		[segments.blocks],
+		[Renderer, segments.blocks],
 	);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const caretRef = useRef<Element | null>(null);
@@ -74,7 +78,7 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
 		<div className="omp-streaming" ref={rootRef}>
 			{blocks}
 			<div className="omp-streaming-tail">
-				{tail.markdown && <MarkdownRenderer content={tail.markdown} streaming />}
+				{tail.markdown && <Renderer content={tail.markdown} streaming />}
 				{tail.plain && <div className="omp-streaming-plain">{tail.plain}</div>}
 			</div>
 		</div>
@@ -83,5 +87,5 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
 
 export function StreamingText() {
 	const content = useMessagesStore(s => s.streamingText);
-	return <StreamingMarkdown content={content} />;
+	return <StreamingMarkdown content={content} assistant />;
 }

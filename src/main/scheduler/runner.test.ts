@@ -12,7 +12,7 @@ import type { TaskConfig } from "../../shared/scheduler-types";
 import { RUN_DENIED_FLAGS, RUN_DENIED_FLAGS_WITH_VALUE } from "./policy";
 import { executeRun, type RunInput, type RunResult, type RunSidecarSpec, renderRunPrompt } from "./runner";
 
-type Handler = (cmd: RpcCommand) => unknown;
+type Handler = (cmd: RpcCommand, sidecar: FakeSidecar) => unknown;
 
 /** A sidecar whose RPC answers come from `handlers` and whose frames the test emits. */
 class FakeSidecar extends EventEmitter {
@@ -21,6 +21,7 @@ class FakeSidecar extends EventEmitter {
 	commands: RpcCommand[] = [];
 	fired: RpcCommand[] = [];
 	restartedTo: string | null = null;
+	opened = false;
 	disposed = false;
 	promptId = "";
 	/** Tool calls the agent made, as the session's stats report them. */
@@ -38,7 +39,7 @@ class FakeSidecar extends EventEmitter {
 			const handler = this.handlers[cmd.type];
 			if (!handler) return { type: "response", command: cmd.type, success: true, data: {} };
 			try {
-				const data = handler(cmd);
+				const data = handler(cmd, this);
 				if (cmd.type === "get_session_stats")
 					return {
 						type: "response",
@@ -111,13 +112,31 @@ const config = (overrides: Partial<TaskConfig> = {}): TaskConfig => ({
 });
 
 const goodReport = { status: "done", summary: "All green.", findings: [], changes: [], next: "" };
+const RUN_ID = "00000000-0000-4000-8000-0000bbbbcccc";
+
+function sessionState(sidecar: FakeSidecar) {
+	const sessionDir = sidecar.restartedTo ? "/sessions/worktree" : "/sessions";
+	return {
+		cwd: sidecar.restartedTo ?? sidecar.spec.cwd,
+		sessionFile: sidecar.spec.flags.includes("--no-session")
+			? null
+			: `${sessionDir}/${sidecar.opened ? "run" : "bootstrap"}.jsonl`,
+		sessionId: sidecar.opened ? RUN_ID : "bootstrap",
+		model: { provider: "mock", id: "m1" },
+	};
+}
 
 const baseHandlers: Partial<Record<string, Handler>> = {
-	get_state: () => ({ sessionFile: "/sessions/run.jsonl", model: { provider: "mock", id: "m1" } }),
+	get_state: (_, sidecar) => sessionState(sidecar),
+	open_session: (_, sidecar) => {
+		sidecar.opened = true;
+		const { sessionId, sessionFile } = sessionState(sidecar);
+		return { cancelled: false, resumed: false, sessionId, sessionFile };
+	},
 	get_session_stats: () => ({
 		tokens: { input: 1200, output: 300 },
 		cost: 0.02,
-		sessionId: "s",
+		sessionId: RUN_ID,
 		sessionFile: "/sessions/run.jsonl",
 	}),
 	get_last_assistant_text: () => ({ text: "I looked around but did not report." }),
@@ -127,20 +146,22 @@ async function run(
 	taskConfig: TaskConfig,
 	onPrompt: (sidecar: FakeSidecar, message: string) => void,
 	handlers: Partial<Record<string, Handler>> = {},
-	signal = new AbortController().signal,
+	options: Pick<RunInput, "readTools" | "onSession"> = {},
 ): Promise<{ result: RunResult; sidecar: FakeSidecar; spec: RunSidecarSpec }> {
 	let created: FakeSidecar | null = null;
 	const input: RunInput = {
-		runId: "0000aaaabbbbcccc",
+		runId: RUN_ID,
 		config: taskConfig,
 		previous: null,
-		signal,
+		signal: new AbortController().signal,
 		onProgress: () => {},
+		...options,
 	};
 	const result = await executeRun(input, {
 		createSidecar: spec => {
-			created = new FakeSidecar(spec, { ...baseHandlers, ...handlers }, onPrompt);
-			return created;
+			const sidecar = new FakeSidecar(spec, { ...baseHandlers, ...handlers }, onPrompt);
+			created ??= sidecar;
+			return sidecar;
 		},
 		now: () => Date.now(),
 		cwdExists: async path => path !== "/gone",
@@ -177,7 +198,7 @@ describe("unattended prompts", () => {
 					id: "ui-4",
 					method: "select",
 					title: 'Allow tool: task_report\n{"status":"blocked"}',
-					options: ["Approve", "Deny"],
+					options: ["Approve", "Always Approve", "Approve Once", "Deny"],
 				});
 				fake.callTool("task_report", { ...goodReport, status: "blocked", summary: "Could not clean the build." });
 				fake.finishPrompt();
@@ -197,7 +218,7 @@ describe("unattended prompts", () => {
 		expect(sidecar.sent).toContainEqual({ type: "extension_ui_response", id: "ui-2", cancelled: true });
 		expect(sidecar.sent.some(frame => (frame as { id?: string }).id === "ui-3")).toBe(false);
 		// omp gates host tools as exec; the run's own report must still get through.
-		expect(sidecar.sent).toContainEqual({ type: "extension_ui_response", id: "ui-4", value: "Approve" });
+		expect(sidecar.sent).toContainEqual({ type: "extension_ui_response", id: "ui-4", value: "Approve Once" });
 		expect(result.blocked).toEqual([{ tool: "bash", target: "rm -rf build" }]);
 		expect(result.report?.status).toBe("blocked");
 		expect(result.state).toBe("succeeded");
@@ -275,7 +296,7 @@ describe("run outcomes", () => {
 			let sidecar: FakeSidecar | null = null;
 			const result = await executeRun(
 				{
-					runId: "0000aaaabbbbcccc",
+					runId: RUN_ID,
 					config: config(),
 					previous: null,
 					signal: new AbortController().signal,
@@ -314,6 +335,88 @@ describe("run outcomes", () => {
 	});
 });
 
+describe("run session ownership", () => {
+	it.each([
+		{ label: "a different project at startup", cwd: "/other", sessionId: RUN_ID, afterOpen: false },
+		{ label: "a different project after opening", cwd: "/other", sessionId: RUN_ID, afterOpen: true },
+		{ label: "a different UUID after opening", cwd: "/work/repo", sessionId: "other", afterOpen: true },
+	])("does not publish or prompt from $label", async ({ cwd, sessionId, afterOpen }) => {
+		const onPrompt = vi.fn((fake: FakeSidecar) => fake.finishPrompt());
+		const onSession = vi.fn();
+		const { result, sidecar } = await run(
+			config(),
+			onPrompt,
+			{
+				get_state: (_, fake) => ({ ...sessionState(fake), ...(fake.opened === afterOpen && { cwd, sessionId }) }),
+			},
+			{ onSession },
+		);
+		expect(result).toMatchObject({ state: "blocked_config", error: { kind: "config" } });
+		expect(result.sessionPath).toBeUndefined();
+		expect(onSession).not.toHaveBeenCalled();
+		expect(onPrompt).not.toHaveBeenCalled();
+		expect(sidecar.opened).toBe(afterOpen);
+	});
+
+	it("keeps the bootstrap transcript private when the UUID cannot be opened", async () => {
+		const onSession = vi.fn();
+		const { result, sidecar } = await run(
+			config(),
+			fake => fake.finishPrompt(),
+			{
+				open_session: () => {
+					throw new Error("The run UUID is already in use");
+				},
+			},
+			{ onSession },
+		);
+		expect(result).toMatchObject({
+			state: "blocked_config",
+			error: { message: expect.stringContaining("already in use") },
+		});
+		expect(result.sessionPath).toBeUndefined();
+		expect(onSession).not.toHaveBeenCalled();
+		expect(sidecar.fired).not.toContainEqual(expect.objectContaining({ type: "prompt" }));
+	});
+
+	it("does not prompt or publish a replacement process if the connection changes after binding", async () => {
+		const onSession = vi.fn();
+		const { result, sidecar } = await run(
+			config(),
+			fake => fake.finishPrompt(),
+			{
+				set_host_tools: (_, fake) => {
+					fake.rpcClient = { ...fake.rpcClient };
+					fake.opened = false;
+					return {};
+				},
+			},
+			{ onSession },
+		);
+		expect(result).toMatchObject({ state: "failed", error: { kind: "transient" } });
+		expect(result.sessionPath).toBeUndefined();
+		expect(onSession).not.toHaveBeenCalled();
+		expect(sidecar.fired).not.toContainEqual(expect.objectContaining({ type: "prompt" }));
+	});
+
+	it("runs project review without opening or publishing a persistent session", async () => {
+		const onSession = vi.fn();
+		const { result, sidecar } = await run(
+			config(),
+			fake => round(fake, goodReport),
+			{
+				get_active_tools: () => ({ tools: [{ name: "task_report" }] }),
+				get_session_stats: () => ({ tokens: { input: 0, output: 0 }, cost: 0 }),
+			},
+			{ onSession, readTools: [] },
+		);
+		expect(result).toMatchObject({ state: "succeeded", report: { status: "done" } });
+		expect(result.sessionPath).toBeUndefined();
+		expect(onSession).not.toHaveBeenCalled();
+		expect(sidecar.commands).not.toContainEqual(expect.objectContaining({ type: "open_session" }));
+	});
+});
+
 /** One round of agent work: a tool it ran, then the report it filed for the round (if any). */
 function round(fake: FakeSidecar, report: Record<string, unknown> | null, tool: string | null = "read") {
 	if (tool) fake.toolCalls++;
@@ -325,6 +428,22 @@ function round(fake: FakeSidecar, report: Record<string, unknown> | null, tool: 
 const TEN_MINUTES = 10 * 60_000;
 
 describe("rounds", () => {
+	it("does not treat historical tool calls in a reopened run as new progress", async () => {
+		const { result, sidecar } = await run(
+			config({ timeoutMs: TEN_MINUTES }),
+			fake => round(fake, { status: "partial", summary: "No new evidence." }, null),
+			{
+				open_session: (_, fake) => {
+					fake.opened = true;
+					fake.toolCalls = 20;
+					return { cancelled: false, resumed: true, sessionId: RUN_ID, sessionFile: "/sessions/run.jsonl" };
+				},
+			},
+		);
+		expect(result).toMatchObject({ state: "succeeded", rounds: 1, report: { status: "partial" } });
+		expect(sidecar.fired.filter(cmd => cmd.type === "prompt")).toHaveLength(1);
+	});
+
 	it("goes on with a goal in the same session while the agent reports partial, and ends at done", async () => {
 		const messages: string[] = [];
 		const { result, sidecar } = await run(
@@ -409,22 +528,50 @@ describe("worktree runs", () => {
 		},
 	});
 
-	it("moves into a fresh worktree, verifies, and commits the changes for review", async () => {
+	it("binds the run transcript in the new worktree before prompting, then verifies and commits its changes", async () => {
 		bashLog.length = 0;
+		const transcriptAtPrompt: string[] = [];
+		const sessionPaths: string[] = [];
 		const { result, sidecar } = await run(
-			config({ tools: "workspace", verify: { command: "bun test", timeoutMs: 5_000 } }),
+			config({ tools: "workspace", model: "mock/m1", verify: { command: "bun test", timeoutMs: 5_000 } }),
 			fake => {
+				transcriptAtPrompt.push(...sessionPaths);
 				fake.callTool("task_report", { ...goodReport, changes: [{ path: "src/a.ts", note: "fix" }] });
 				fake.finishPrompt();
 			},
 			worktreeHandlers(["src/a.ts"], 0),
+			{ onSession: path => sessionPaths.push(path) },
 		);
 		expect(sidecar.restartedTo).toBe("/wt/run");
+		expect(sidecar.commands.slice(0, 5).map(cmd => cmd.type)).toEqual([
+			"worktree_create",
+			"get_state",
+			"open_session",
+			"get_state",
+			"set_host_tools",
+		]);
+		expect(sidecar.commands[2]).toMatchObject({
+			sessionId: RUN_ID,
+			sessionDir: "/sessions/worktree",
+			provider: "mock",
+			modelId: "m1",
+		});
+		expect(transcriptAtPrompt).toEqual(["/sessions/worktree/run.jsonl"]);
+		expect(result.sessionPath).toBe("/sessions/worktree/run.jsonl");
 		expect(result.changedFiles).toEqual(["src/a.ts"]);
 		expect(result.verification).toMatchObject({ state: "passed", exitCode: 0 });
 		expect(bashLog[0]).toBe("bun test");
-		expect(bashLog[1]).toMatch(/^git add -A && \(git commit -q -m 'omp task: Check CI \(run 0000aaaabbbbcccc\)'/);
+		expect(bashLog[1]).toMatch(`git add -A && (git commit -q -m 'omp task: Check CI (run ${RUN_ID})'`);
 		expect(result.worktree).toMatchObject({ path: "/wt/run", committed: true, removed: false });
+	});
+
+	it("cleans up a newly created worktree from its base when Core refuses the run UUID", async () => {
+		const cleanupCwds: string[] = [];
+			},
+		expect(result).toMatchObject({ state: "blocked_config", worktree: { path: "/wt/run", removed: true } });
+		expect(result.sessionPath).toBeUndefined();
+		expect(cleanupCwds).toEqual(["/work/repo"]);
+		expect(sidecar.fired).not.toContainEqual(expect.objectContaining({ type: "prompt" }));
 	});
 
 	it("removes a worktree and its branch when the run changed nothing", async () => {
@@ -459,6 +606,20 @@ describe("worktree runs", () => {
 			state: "error",
 			exitCode: 127,
 			outputTail: "ran bun tset\nline 2",
+		});
+	});
+
+	it("preserves the incomplete-output warning even when verification exits successfully", async () => {
+		const { result } = await run(
+			config({ tools: "workspace", verify: { command: "bun test", timeoutMs: 5_000 } }),
+			fake => fake.finishPrompt(),
+			{ bash: () => ({ output: "Tests passed", exitCode: 0, outputIncomplete: true }) },
+		);
+		expect(result.verification).toEqual({
+			state: "passed",
+			exitCode: 0,
+			outputTail: "Tests passed",
+			outputIncomplete: true,
 		});
 	});
 });

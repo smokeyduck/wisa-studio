@@ -4,6 +4,7 @@ import { OutputText } from "../../lib/ansi";
 import { cx, extractImageDataUrls, formatBytes, resultText, sanitizeToolText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { PREVIEW_SCROLL_MD } from "../../lib/preview";
+import { FileChangesRenderer } from "./FileChangesRenderer";
 import { PathLink } from "./PathLink";
 import { ResultImages } from "./ResultImages";
 import { resultDetails } from "./result";
@@ -13,12 +14,10 @@ import type { ToolRendererProps } from "./ToolCard";
  * Bash wire shape: `{ content: [{ type: "text", text }], details }` where
  * `details` is `BashToolDetails` (packages/coding-agent/src/tools/bash.ts):
  *   { meta?: { truncation?, minimized? }, timeoutSeconds?, requestedTimeoutSeconds?,
- *     timeoutDisabled?, wallTimeMs?, exitCode?, timedOut?, terminalId?,
- *     async?: { state, jobId } }
- * The text body carries the combined stdout/stderr stream plus LLM-facing
- * trailer notices (background / truncation / exit code / wall time / raw
- * artifact). Like the TUI, strip those notices and re-state them from
- * `details` as a stats line instead.
+ *     timeoutDisabled?, wallTimeMs?, exitCode?, timedOut?, outputIncomplete?, terminalId?,
+ *     async?: { state, jobId }, changes?: ToolCommandRenderDispatch[] }
+ * The text body carries combined stdout/stderr plus model-facing notices. Strip
+ * recognized notices and restate them from `details` outside the output preview.
  */
 
 interface BashParsed {
@@ -26,6 +25,7 @@ interface BashParsed {
 	exitCode: number | null;
 	stats: string[];
 	truncation: string | null;
+	outputIncomplete: boolean;
 	artifactPath: string | null;
 }
 
@@ -65,6 +65,20 @@ function formatMinimized(minimized: Record<string, unknown> | undefined): string
 const BACKGROUND_NOTICE_RE = /\n?Backgrounded as job [^\n]*; result will be delivered automatically\.\s*$/;
 const EXIT_CODE_NOTICE_RE = /\n?Command exited with code -?\d+\s*$/;
 const WALL_TIME_NOTICE_RE = /\n?Wall time: \d+(?:\.\d+)? seconds/;
+
+const OUTPUT_INCOMPLETE_LEAD_RE = new RegExp(String.raw`^(\[exit code -?\d+\]\n)?${OUTPUT_INCOMPLETE_NOTICE}(?:\n|$)`);
+const OUTPUT_INCOMPLETE_TRAILER_RE = new RegExp(
+	String.raw`\n${OUTPUT_INCOMPLETE_NOTICE}(?=(?:\n+\[(?:next call: [^\n]*|shell busy; state not kept|jobs invisible to later calls|exit code -?\d+|timed out(?: after \d+s)?)\])*\s*$)`,
+);
+
+function stripOutputIncompleteNotice(text: string): string {
+	// The sink prepends the notice. A shaped result can instead carry it in the
+	// completion notices, or both there and immediately after its exit header.
+	const lead = OUTPUT_INCOMPLETE_LEAD_RE.exec(text);
+	if (lead && !lead[1]) return text.slice(lead[0].length);
+	const output = text.replace(OUTPUT_INCOMPLETE_TRAILER_RE, "");
+	return lead?.[1] && output !== text ? lead[1] + output.slice(lead[0].length) : output;
+}
 
 function stripTrailer(text: string, re: RegExp): string {
 	return text.replace(re, "").trimEnd();
@@ -117,6 +131,7 @@ function parseBashResult(result: unknown, isError: boolean | undefined): BashPar
 	const timeoutSeconds = asNumber(details?.timeoutSeconds);
 	const requestedTimeoutSeconds = asNumber(details?.requestedTimeoutSeconds);
 	const timeoutDisabled = details?.timeoutDisabled === true;
+	const outputIncomplete = details?.outputIncomplete === true;
 	const asyncInfo =
 		details?.async != null && typeof details.async === "object"
 			? (details.async as { state?: unknown; jobId?: unknown })
@@ -151,6 +166,7 @@ function parseBashResult(result: unknown, isError: boolean | undefined): BashPar
 	}
 	if (exitCode != null) text = stripTrailer(text, EXIT_CODE_NOTICE_RE);
 	if (wallTimeMs != null) text = stripLastOccurrence(text, WALL_TIME_NOTICE_RE);
+	if (outputIncomplete) text = stripOutputIncompleteNotice(text);
 
 	const stats: string[] = [];
 	if (artifactId && !artifactMatch) stats.push(`Artifact: ${artifactId}`);
@@ -178,6 +194,7 @@ function parseBashResult(result: unknown, isError: boolean | undefined): BashPar
 		artifactPath: artifactMatch?.[1] ?? null,
 		exitCode,
 		stats,
+		outputIncomplete,
 		truncation: truncation ? formatTruncation(truncation) : null,
 	};
 }
@@ -216,6 +233,11 @@ export function BashRenderer({ args, result, isError, isPartial, partialResult }
 					<span className="ml-1 shrink-0 text-omp-xs text-[var(--omp-accent)]">{t("tools.bash.running")}</span>
 				)}
 			</div>
+			{parsed.outputIncomplete && (
+				<div role="status" className="text-omp-xs text-[var(--omp-warning)]">
+					{t("tools.bash.outputIncomplete")}
+				</div>
+			)}
 			{hasOutput && (
 				<div
 					className={cx(
@@ -242,6 +264,7 @@ export function BashRenderer({ args, result, isError, isPartial, partialResult }
 				<div className="font-mono text-omp-xs text-[var(--omp-warning)]">[{parsed.truncation}]</div>
 			)}
 			{isError && !hasOutput && <div className="text-omp-sm text-[var(--omp-error)]">{t("tools.bash.failed")}</div>}
+			{!isPartial && <FileChangesRenderer result={result} />}
 		</div>
 	);
 }

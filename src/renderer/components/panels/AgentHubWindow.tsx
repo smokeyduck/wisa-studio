@@ -605,16 +605,17 @@ const HubRow = memo(function HubRow({
 	const parked = agent.status === "parked";
 	// A stale registration has no live turn, but cancel is the recovery action
 	// upstream exposes specifically for clearing it from the registry.
-	const actionableLive = (live || agent.status === "stale") && agent.kind !== "advisor";
-	const revivable = parked && agent.kind !== "advisor";
+	const readOnly = agent.rosterOnly || agent.kind === "advisor";
+	const actionableLive = (live || agent.status === "stale") && !readOnly;
+	const revivable = parked && !readOnly;
+	const Label = agent.rosterOnly ? "div" : "button";
 
 	return (
 		<div className="rounded-lg border border-(--omp-border-muted) bg-transparent">
 			<div className="flex items-center">
-				<button
-					className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-3 py-2 text-left"
-					onClick={onView}
-					type="button"
+				<Label
+					className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left${agent.rosterOnly ? "" : " cursor-pointer"}`}
+					{...(agent.rosterOnly ? {} : { onClick: onView, type: "button" as const })}
 				>
 					<Badge dot pulse={meta.live} variant={meta.variant}>
 						{t(meta.labelKey)}
@@ -624,18 +625,20 @@ const HubRow = memo(function HubRow({
 					<span className="ml-auto shrink-0 text-omp-xs text-(--omp-dim) tabular-nums">
 						{elapsed !== null ? formatElapsed(elapsed) : "-"}
 					</span>
-				</button>
+				</Label>
 				{/* 查看消息 opens the transcript slide-over; abort/revive are the TUI
 				    hub `x`/`r` parity actions via abort_subagent / revive_subagent.
 				    Abort is inline-confirmed like session deletes. */}
-				<button
-					type="button"
-					title={t("agentHub.hub.viewMessages")}
-					onClick={onView}
-					className="omp-pressable mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-accent)"
-				>
-					<MessageSquare size={11} />
-				</button>
+				{!agent.rosterOnly && (
+					<button
+						type="button"
+						title={t("agentHub.hub.viewMessages")}
+						onClick={onView}
+						className="omp-pressable mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-accent)"
+					>
+						<MessageSquare size={11} />
+					</button>
+				)}
 				{actionableLive && actionState !== "confirming" && (
 					<button
 						type="button"
@@ -754,6 +757,7 @@ function HubTab() {
 	const agentsPaused = useSessionStore(s => s.agentsPaused);
 	const [pausePending, setPausePending] = useState(false);
 	const subagents = useSubagentsStore(s => s.subagents);
+	const rosterOnly = useSubagentsStore(s => s.rosterOnly);
 	const loadError = useSubagentsStore(s => s.error);
 	const [viewingId, setViewingId] = useState<string | null>(null);
 	const [aborting, setAborting] = useState(false);
@@ -767,10 +771,10 @@ function HubTab() {
 
 	const sorted = useMemo(
 		() =>
-			[...subagents.values()].sort(
+			[...subagents.values(), ...rosterOnly].sort(
 				(a, b) => hubStatusOrder(a.status) - hubStatusOrder(b.status) || b.index - a.index,
 			),
-		[subagents],
+		[subagents, rosterOnly],
 	);
 
 	// Live count drives the 1s elapsed tick and the Abort button. Counted with
@@ -788,12 +792,12 @@ function HubTab() {
 	// silently producing NaN.
 	const counts = useMemo(() => {
 		const result = new Map<string, number>();
-		for (const agent of subagents.values()) result.set(agent.status, (result.get(agent.status) ?? 0) + 1);
+		for (const agent of sorted) result.set(agent.status, (result.get(agent.status) ?? 0) + 1);
 		return result;
-	}, [subagents]);
+	}, [sorted]);
 
 	const hasRunning = liveCount > 0;
-	const now = useNowTick(hasRunning);
+	const now = useNowTick(hasRunning || rosterOnly.some(agent => hubLive(agent.status)));
 
 	// Session-scoped abort: stops the active turn (subagents included).
 	const abortTurn = useCallback(async () => {
@@ -1021,6 +1025,7 @@ export function AgentHubWindow({ open, onClose, initialTab = "definitions" }: Ag
 	const runningCount = useSubagentsStore(s => {
 		let count = 0;
 		for (const agent of s.subagents.values()) if (subagentActivity(agent) === "working") count += 1;
+		for (const agent of s.rosterOnly) if (subagentActivity(agent) === "working") count += 1;
 		return count;
 	});
 

@@ -85,6 +85,7 @@ describe("denylist", () => {
 		for (const flag of DENYLISTED_FLAGS) {
 			expect(stripDenylistedFlags([flag, "value", "--tools", "read"])).toEqual(
 				flag === "--session" ||
+					flag === "--session-id" ||
 					flag === "--profile" ||
 					flag === "--session-dir" ||
 					flag === "--mode" ||
@@ -105,6 +106,7 @@ describe("denylist", () => {
 			"read",
 		]);
 		expect(stripDenylistedFlags(["--mode=text", "--session=/tmp/x.jsonl", "--no-lsp"])).toEqual(["--no-lsp"]);
+		expect(stripDenylistedFlags(["--session-id=foreign", "--no-lsp"])).toEqual(["--no-lsp"]);
 	});
 
 	it("does not swallow the next flag-looking token as a value", () => {
@@ -128,6 +130,12 @@ describe("denylist", () => {
 		expect(stripDenylistedFlags(["--append-system-prompt", "--session", "--tools", "read"])).toEqual([
 			"--append-system-prompt",
 			"--session",
+			"--tools",
+			"read",
+		]);
+		expect(stripDenylistedFlags(["--append-system-prompt", "--session-id", "--tools", "read"])).toEqual([
+			"--append-system-prompt",
+			"--session-id",
 			"--tools",
 			"read",
 		]);

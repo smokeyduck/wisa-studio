@@ -30,7 +30,30 @@ function addedTranslation(language: Language) {
 		: undefined;
 }
 
-const TH_SKILL_SETTINGS: Record<string, { label: string; description: string }> = {
+// Core exposes these advanced settings without display metadata.
+const EN_ADVANCED_SETTINGS: Record<string, { label: string; description: string }> = {
+	"launch.ownerNotifications": {
+		label: "Service notifications to the owning session",
+		description:
+			"Notify this session about services it starts or adopts. When off, status and logs remain in proc://, and services started with an explicit notify pattern still send notifications.",
+	},
+	"mcp.allowedServers": {
+		label: "Allowed MCP servers",
+		description:
+			"Load only configured MCP servers with these names. Leave the list empty to load all configured servers without this filter.",
+	},
+};
+
+const TH_SETTINGS: Record<string, { label: string; description: string }> = {
+	"launch.ownerNotifications": {
+		label: "ส่งการแจ้งเตือนบริการให้เซสชันเจ้าของ",
+		description:
+			"แจ้งเซสชันนี้เกี่ยวกับบริการที่เริ่มหรือรับมาดูแล เมื่อปิด ยังดูสถานะและบันทึกได้ใน proc:// และบริการที่เริ่มโดยระบุรูปแบบ notify ยังส่งการแจ้งเตือน",
+	},
+	"mcp.allowedServers": {
+		label: "เซิร์ฟเวอร์ MCP ที่อนุญาต",
+		description: "โหลดเฉพาะเซิร์ฟเวอร์ MCP ที่ตั้งค่าไว้และมีชื่อตรงกับรายการนี้ เว้นรายการว่างไว้หากไม่ต้องการกรองตามชื่อ",
+	},
 	skillful: {
 		label: "แสดงรายการทักษะในพรอมต์",
 		description: "แสดงทักษะที่ใช้ได้ในพรอมต์ระบบ ปิดเพื่อประหยัดบริบท และเปลี่ยนแยกตามเซสชันได้ด้วย /skillful",
@@ -72,7 +95,8 @@ export function settingTranslation(language: Language, path: string) {
 	if (language === "ru") return RU_SETTINGS[path];
 	if (language === "vi") return VI_SETTINGS[path];
 	if (language === "zh") return ZH_SETTINGS[path];
-	if (language === "th" && TH_SKILL_SETTINGS[path]) return TH_SKILL_SETTINGS[path];
+	if (language === "th" && TH_SETTINGS[path]) return TH_SETTINGS[path];
+	if (EN_ADVANCED_SETTINGS[path]) return EN_ADVANCED_SETTINGS[path];
 	if (path === "speech.enabled") {
 		return language === "th"
 			? { label: "อ่านออกเสียง", description: "อ่านออกเสียงคำตอบของข้อความที่ส่งด้วยเสียงบนอุปกรณ์นี้" }

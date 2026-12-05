@@ -9,6 +9,7 @@ import type { AgentMessage, AvailableCommand } from "../../../shared/rpc-types";
 import { hydrateTabSession } from "../../hooks/use-rpc-events";
 import {
 	type ComposerSendMode,
+	hasQueuedSecretsCommand,
 	isGuiOnlyBuiltinCommand,
 	planComposerSubmit,
 	settleComposerResponse,
@@ -96,6 +97,7 @@ export function useComposerSubmit({
 				files,
 				images,
 				pendingImageReads,
+				protectingPaste,
 				sending: inFlight,
 				submissionUncertain,
 				draftVoiceRanges,
@@ -107,6 +109,7 @@ export function useComposerSubmit({
 				inFlight ||
 				submissionUncertain ||
 				pendingImageReads > 0 ||
+				protectingPaste !== null ||
 				(!message && images.length === 0 && files.length === 0)
 			)
 				return;
@@ -285,7 +288,12 @@ export function useComposerSubmit({
 				}
 				const previousImages = images;
 				const dispatchItems = items.length > 0 ? items : [""];
-				if (dispatchItems.some(item => isGuiOnlyBuiltinCommand(item, commands))) {
+				if (
+					hasQueuedSecretsCommand(queueBody) ||
+					dispatchItems.some(
+						item => /^\/sampling(?:[\s:]|$)/.test(item) || isGuiOnlyBuiltinCommand(item, commands),
+					)
+				) {
 					toast({ variant: "warning", message: t("input.queue.guiCommand") });
 					return;
 				}
@@ -454,9 +462,11 @@ export function useComposerSubmit({
 							showSendError(t("input.compactNotRun"), response.error);
 							return;
 						}
-						// The agent understood and declined (too small, already compacted):
-						// report it; the command itself was not lost.
-						toast({ variant: "warning", title: t("input.compactNotRun"), message: response.error });
+						if (response.code === "compaction_skipped") {
+							toast({ variant: "warning", title: t("input.compactNotRun"), message: response.error });
+						} else {
+							showSendError(t("input.compactNotRun"), response.error);
+						}
 					})
 					.catch(error => {
 						markUncertain();

@@ -19,8 +19,11 @@
 import { ChevronDown, ChevronRight, CloudDownload, Eye, EyeOff, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+	asCustomProviderEndpointType,
+	conflictingProviderDiscovery,
 	customProviderNeedsApiKey,
 	effectiveProviderApi,
+	endpointTypeDefaultApi,
 	isAskWisaEndpoint,
 	isMediaModelApi,
 	isWisaGateway,
@@ -33,6 +36,7 @@ import type {
 	CustomProviderView,
 } from "../../../shared/ipc-types";
 import { CUSTOM_PROVIDER_APIS } from "../../../shared/ipc-types";
+import { CUSTOM_PROVIDER_ENDPOINT_TYPES } from "../../../shared/provider-endpoint-types.generated";
 import type { AvailableModelsResult, DiscoveredModel, ModelInfo } from "../../../shared/rpc-types";
 import { describeError, describeProviderError } from "../../lib/errors";
 import { useT } from "../../lib/i18n";
@@ -142,6 +146,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 	const readonly = editing?.builtin ?? false;
 
 	const [id, setId] = useState(editing?.id ?? "");
+	const [endpointType, setEndpointType] = useState(editing?.type);
 	const [api, setApi] = useState<CustomProviderApi | undefined>(editing?.api);
 	const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
 	const catalog = useModelStore(state => state.availableModels);
@@ -169,7 +174,10 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		() => endpointModels ?? catalog.filter(row => row.provider === editing?.id),
 		[catalog, endpointModels, editing?.id],
 	);
-	const wisaDefaults = !api && isWisaGateway(id, baseUrl);
+	const defaultApi = endpointTypeDefaultApi(endpointType);
+	const providerApi = api ?? defaultApi;
+	const useWisaModelFamilies = !defaultApi && isWisaGateway(id, baseUrl);
+	const wisaDefaults = !api && useWisaModelFamilies;
 	const effectiveModelApi = (model: ModelRow) => {
 		if (isMediaModelApi(model.api)) return model.api;
 		const runtimeApi = runtimeModels.find(row => row.id === model.id)?.api;
@@ -179,8 +187,10 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		const savedEndpoint = editing?.models.find(row => row.id === model.id)?.baseUrl ?? editing?.baseUrl;
 		return effectiveProviderApi(
 			model.baseUrl ?? baseUrl,
-			model.api ?? api,
-			editing && (model.baseUrl ?? baseUrl) === savedEndpoint ? runtimeApi : undefined,
+			model.api ?? providerApi,
+			editing && endpointType === editing.type && (model.baseUrl ?? baseUrl) === savedEndpoint
+				? runtimeApi
+				: undefined,
 		);
 	};
 	const [apiKey, setApiKey] = useState("");
@@ -268,7 +278,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 			const response = await rpc.discoverProviderModels({
 				// A saved key only ever goes with the provider it was saved for.
 				...(editing && !clearKey && url === editing.baseUrl ? { provider: editing.id } : {}),
-				api: wisaDefaults ? "" : effectiveProviderApi(url, api),
+				api: wisaDefaults ? "" : effectiveProviderApi(url, providerApi),
 				baseUrl: url,
 				...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
 				...(authHeader ? { authHeader: true } : {}),
@@ -322,6 +332,8 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 		const url = baseUrl.trim();
 		if (!url) errs.baseUrl = t("providerCfg.form.baseUrlRequired");
 		else if (!isValidHttpUrl(url)) errs.baseUrl = t("providerCfg.form.baseUrlInvalid");
+		const impliedType = conflictingProviderDiscovery(endpointType, discoveryType);
+		if (impliedType) errs.endpointType = t("providerCfg.form.endpointTypeConflict", { type: impliedType });
 
 		const filled = modelRows.filter(row => row.id.trim().length > 0);
 		const keySaved = editing?.hasApiKey === true && !clearKey;
@@ -405,9 +417,10 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 
 		const input: CustomProviderInput = {
 			id: editing ? editing.id : id.trim(),
+			type: endpointType === editing?.type ? undefined : (asCustomProviderEndpointType(endpointType) ?? null),
 			...(api
 				? { api }
-				: discoveryType && discoveryType !== "proxy" && !wisaDefaults
+				: !providerApi && discoveryType && discoveryType !== "proxy" && !wisaDefaults
 					? { api: effectiveProviderApi(baseUrl) }
 					: {}),
 			baseUrl: baseUrl.trim(),
@@ -437,7 +450,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 					return {
 						...modelInput,
 						id: modelInput.id.trim(),
-						...((!api || isMediaModelApi(inferredApi)) && inferredApi ? { api: inferredApi } : {}),
+						...((!providerApi || isMediaModelApi(inferredApi)) && inferredApi ? { api: inferredApi } : {}),
 						...(modelInput.name && modelInput.name.trim().length > 0 ? { name: modelInput.name.trim() } : {}),
 					};
 				}),
@@ -546,6 +559,30 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 					/>
 
 					<div>
+						<FieldLabel>{t("providerCfg.form.endpointType")}</FieldLabel>
+						<select
+							aria-label={t("providerCfg.form.endpointType")}
+							className={SELECT_CLASS}
+							value={endpointType ?? ""}
+							disabled={readonly || submitting}
+							onChange={event => {
+								setEndpointType(event.target.value || undefined);
+								setErrors(prev => dropKey(prev, "endpointType"));
+							}}
+						>
+							<option value="">{t("providerCfg.form.endpointTypeAuto")}</option>
+							{editing?.type && !asCustomProviderEndpointType(editing.type) && (
+								<option value={editing.type}>{editing.type}</option>
+							)}
+							{CUSTOM_PROVIDER_ENDPOINT_TYPES.map(type => (
+								<option key={type} value={type}>
+							))}
+						</select>
+						<p className="mt-1 text-omp-sm text-(--omp-dim)">{t("providerCfg.form.endpointTypeHint")}</p>
+						<FieldError message={errors.endpointType} />
+					</div>
+
+					<div>
 						<FieldLabel>{t("providerCfg.form.api")}</FieldLabel>
 						<select
 							className={SELECT_CLASS}
@@ -554,9 +591,9 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 							onChange={event => setApi((event.target.value || undefined) as CustomProviderApi | undefined)}
 						>
 							<option value="">
-								{isWisaGateway(id, baseUrl)
+								{useWisaModelFamilies
 									? t("providerCfg.form.wisaApiDefault")
-									: t("providerCfg.form.apiAuto", { api: effectiveProviderApi(baseUrl) })}
+									: t("providerCfg.form.apiAuto", { api: effectiveProviderApi(baseUrl, defaultApi) })}
 							</option>
 							{PROVIDER_PROTOCOLS.map(protocol => (
 								<option key={protocol} value={protocol}>
@@ -564,7 +601,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 								</option>
 							))}
 						</select>
-						{isWisaGateway(id, baseUrl) && api && !readonly && (
+						{useWisaModelFamilies && api && !readonly && (
 							<button
 								type="button"
 								className="mt-2 text-omp-sm font-medium text-(--omp-accent) disabled:opacity-50"
@@ -575,7 +612,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 							</button>
 						)}
 						<p className="mt-1 text-omp-sm text-(--omp-dim)">
-							{isWisaGateway(id, baseUrl)
+							{useWisaModelFamilies
 								? t("providerCfg.form.wisaApiHint")
 								: !api
 									? t("providerCfg.form.apiAutoHint")
@@ -818,6 +855,7 @@ function ProviderForm({ editing, existing, directEdit, onBack, onSaved, onCancel
 													| CustomProviderDiscoveryType
 													| undefined;
 												setDiscoveryType(type);
+												setErrors(prev => dropKey(prev, "endpointType"));
 												if (type) setFetchType(type);
 											}}
 										>

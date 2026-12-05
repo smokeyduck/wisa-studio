@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { $, Glob } from "bun";
 import { POST_PATHS, VALID_PATHS } from "../src/main/stats-client";
+import { checkProviderEndpointTypes } from "./protocol/provider-endpoint-types";
 import { checkStatsRoutes, parseStatsRoutes, rendererStatsPaths } from "./protocol/stats-routes";
 
 const root = process.env.WISA_CORE_ROOT ?? path.resolve(import.meta.dir, "../../..");
@@ -10,6 +11,7 @@ if (!path.isAbsolute(root)) throw new Error("WISA_CORE_ROOT must be an absolute 
 if (!(await Bun.file(path.join(root, "packages/coding-agent/src/modes/rpc/rpc-types.ts")).exists())) {
 	throw new Error("Protocol verification requires the OMP Core source. Set WISA_CORE_ROOT for a standalone checkout.");
 }
+await checkProviderEndpointTypes(root);
 // The contract lives in the GUI checkout; paths and compiler options come from the Core being compiled.
 const dir = await mkdtemp(path.join(tmpdir(), "wisa-protocol-"));
 let compilerExit: number;

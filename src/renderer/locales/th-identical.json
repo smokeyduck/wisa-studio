@@ -20,7 +20,6 @@
 	"chat.exec.exit",
 	"chat.exec.python",
 	"chat.exec.shell",
-	"chat.thinking.live",
 	"cmd.advisor",
 	"cmd.agents",
 	"cmd.branch",

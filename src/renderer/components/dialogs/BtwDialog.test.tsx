@@ -99,10 +99,16 @@ describe("BtwDialog", () => {
 	it("streams the answer, offers stop while running, and branches only once complete", async () => {
 		useUiStore.getState().openBtw("why?");
 		await mount();
+		const select = document.querySelector("select");
+		const on = select?.querySelector('option[value="on"]') as unknown as HTMLOptionElement;
+		on.selected = true;
+		const change = new Event("change", { bubbles: true });
+		Object.defineProperty(change, "eventPhase", { value: 0, writable: true, configurable: true });
+		await act(async () => select?.dispatchEvent(change));
 		await act(async () => {
 			button(translate("btw.ask"))?.click();
 		});
-		expect(command).toHaveBeenCalledWith({ type: "btw", question: "why?" }, 120_000);
+		expect(command).toHaveBeenCalledWith({ type: "btw", question: "why?", inject: true }, 120_000);
 
 		await frame({ type: "btw_delta", recordId: "topic-1", delta: "Because " });
 		await frame({ type: "btw_delta", recordId: "topic-1", delta: "reasons." });

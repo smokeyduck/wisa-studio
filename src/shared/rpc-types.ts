@@ -34,6 +34,7 @@ export type RpcCommand =
 	| { id?: string; type: "abort_compaction" }
 	| { id?: string; type: "abort_and_prompt"; message: string; images?: ImageContent[] }
 	| { id?: string; type: "new_session"; parentSession?: string }
+	| { id?: string; type: "open_session"; sessionId: string; sessionDir?: string; provider?: string; modelId?: string }
 	| { id?: string; type: "drop_session" }
 	| { id?: string; type: "get_state" }
 	| { id?: string; type: "set_fast_mode"; enabled: boolean; ultrafast?: boolean }
@@ -191,7 +192,7 @@ export type RpcCommand =
 	| { id?: string; type: "get_goal" }
 	| { id?: string; type: "guided_goal"; initial?: string }
 	| { id?: string; type: "set_agents_paused"; enabled: boolean }
-	| { id?: string; type: "btw"; question: string; recordId?: string; images?: ImageContent[] }
+	| { id?: string; type: "btw"; question: string; recordId?: string; images?: ImageContent[]; inject?: boolean }
 	| { id?: string; type: "btw_branch" }
 	| { id?: string; type: "btw_cancel"; recordId: string }
 	| { id?: string; type: "btw_inject"; recordId: string }
@@ -262,6 +263,8 @@ export type RpcCommand =
 	| { id?: string; type: "abort_subagent"; agentId: string }
 	| { id?: string; type: "revive_subagent"; agentId: string }
 	| { id?: string; type: "write_local_paste"; content: string }
+	| { id?: string; type: "protect_paste"; sessionId: string; text: string }
+	| { id?: string; type: "get_secret_mentions"; sessionId: string }
 	| { id?: string; type: "list_foreign_sessions"; source: "claude" | "codex" }
 	| { id?: string; type: "import_foreign_session"; source: "claude" | "codex"; foreignId: string }
 	| { id?: string; type: "preview_official_archive"; filePath: string }
@@ -885,27 +888,6 @@ export interface BtwHistoryRecord extends BtwHistoryTurn {
 	activity?: readonly BtwActivity[];
 }
 
-/** An answer around its closed `<inject>` block (the agent's `splitBtwInject`). */
-export interface BtwInjectParts {
-	before: string;
-	inject: string;
-	after: string;
-}
-
-/**
- * Split an answer at its last closed `<inject>` block: the last opener with a close after it,
- * paired with the first close after it, so a tag mentioned in prose cannot capture the block.
- */
-export function splitBtwInject(answer: string): BtwInjectParts | undefined {
-	const lastClose = answer.lastIndexOf("</inject>");
-	const open = lastClose === -1 ? -1 : answer.lastIndexOf("<inject>", lastClose - "<inject>".length);
-	if (open === -1) return undefined;
-	const close = answer.indexOf("</inject>", open + "<inject>".length);
-	const inject = answer.slice(open + "<inject>".length, close).trim();
-	if (!inject) return undefined;
-	return { before: answer.slice(0, open), inject, after: answer.slice(close + "</inject>".length) };
-}
-
 /** The latest (or root) turn of a btw record. */
 export function getBtwLatestTurn(record: BtwHistoryRecord): BtwHistoryTurn {
 	return record.followUps?.at(-1) ?? record;
@@ -937,6 +919,8 @@ export interface RpcBtwDeltaFrame {
 export interface RpcBtwRecordFrame {
 	type: "btw_record";
 	record: BtwHistoryRecord;
+	/** Core's normalized steering draft, emitted when the latest turn completes. */
+	inject?: string;
 }
 
 export type RpcBtwFrame = RpcBtwDeltaFrame | RpcBtwRecordFrame;
@@ -1073,6 +1057,7 @@ export interface RpcMcpServerInfo {
 	/** http/sse only. */
 	url?: string;
 	lastError?: string;
+	platformSkipReason?: string;
 	authState?: "none" | "authorized" | "expired" | "required";
 }
 export interface RpcMcpServersResult {
@@ -1675,6 +1660,14 @@ export interface ModelInfo {
 	compat?: object;
 }
 
+/** `open_session` resumes an existing transcript or starts one under the requested UUID. */
+export interface RpcOpenSessionResult {
+	cancelled: boolean;
+	resumed: boolean;
+	sessionId: string;
+	sessionFile?: string;
+}
+
 export interface RpcSessionState {
 	collab?: RpcCollabState;
 	model?: ModelInfo | null;
@@ -1873,6 +1866,8 @@ export type ExtensionUIRequest =
 			method: "input";
 			title: string;
 			placeholder?: string;
+			/** The host must mask the field and not retain its draft. */
+			secret?: boolean;
 			timeout?: number;
 			/**
 			 * Set on a pasted OAuth authorization-code prompt: the id of the
@@ -2053,6 +2048,8 @@ export interface SubagentSnapshot {
 	/** Present when spawned by another subagent (absent = root spawn from main session). */
 	parentSubagentId?: string;
 	kind?: "sub" | "advisor";
+	/** Visible in Agent Hub only; not a child this session can inspect or control. */
+	rosterOnly?: boolean;
 }
 
 export interface RpcAgentDefinitionInfo {
@@ -2487,6 +2484,12 @@ export interface ProviderInfo {
 	/** True when `set_api_key` can sign the provider in (it also reads an API key from the environment). */
 	apiKeyLogin?: boolean;
 	disabled: boolean;
+	/** Reason the auth policy blocks this provider, separately from user settings. */
+	pausedReason?: string;
+	/** Unix ms of an upcoming auth-policy pause. Re-read provider state at this time. */
+	scheduledPauseAt?: number;
+	/** Stored credentials can be removed even when the auth policy blocks their use. */
+	hasStoredCredentials?: boolean;
 	baseUrl?: string;
 	modelCount: number;
 }
@@ -2617,6 +2620,8 @@ export interface SessionStats {
 	};
 	premiumRequests: number;
 	cost: number;
+	/** Cumulative USD spend, including recorded subagent work outside the journal. */
+	spend?: { own: number; subagents: number };
 	credits?: {
 		cost: number;
 		committedCost: number;
@@ -2868,7 +2873,14 @@ export type AgentSessionEvent =
 			errorMessage: string;
 			errorId?: number;
 	  }
-	| { type: "auto_retry_end"; success: boolean; attempt: number; finalError?: string; recoveredErrors?: unknown[] }
+	| {
+			type: "auto_retry_end";
+			success: boolean;
+			attempt: number;
+			finalError?: string;
+			outputDiscarded?: true;
+			recoveredErrors?: unknown[];
+	  }
 	| { type: "retry_fallback_applied"; from: string; to: string; role: string }
 	| { type: "retry_fallback_succeeded"; model: string; role: string }
 	| { type: "model_changed" }

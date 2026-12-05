@@ -390,13 +390,16 @@ export class SidecarManager extends EventEmitter {
 			return;
 		}
 
+		const runPolicy = this.#options.runPolicy;
 		const args = ["--mode", "rpc-ui"];
+		// Run sidecars always boot blank, including after relocation into a worktree.
 		if (this.#resumeSessionPath) args.push("--session", this.#resumeSessionPath);
-		else if (this.#freshLaunchPending && this.#options.noAutoResume !== false) args.push("--no-auto-resume");
+		else if ((runPolicy || this.#freshLaunchPending) && this.#options.noAutoResume !== false) {
+			args.push("--no-auto-resume");
+		}
 		if (this.#bootModelFallback) args.push("--model", DEFAULT_ROLE_MODEL_SELECTOR);
 		const chat = this.#options.kind === "chat";
 		if (chat) args.push("--chat");
-		const runPolicy = this.#options.runPolicy;
 		const work = !runPolicy && !chat && relative(defaultWorkspacePath(), cwd) === "";
 		const flags = runPolicy?.hostToolsOnly ? [] : loadLaunchFlags(cwd);
 		if (runPolicy) args.push(...runPolicy.flags);

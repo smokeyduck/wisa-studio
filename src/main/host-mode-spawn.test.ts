@@ -119,7 +119,7 @@ it("selects the Work host policy without changing Coding, Chat, or scheduled lau
 	fixture.prefs.set("launchProfiles", { [work.cwd]: { tools: ["read"] } });
 	scheduled.start();
 	expect(launch()).toEqual({
-		args: [...baseArgs, "--no-tools", "--tools", "read", ...overlay],
+		args: [...baseArgs, "--no-auto-resume", "--no-tools", "--tools", "read", ...overlay],
 		mode: "",
 		defaults: "0",
 		btw: "0",
@@ -128,13 +128,37 @@ it("selects the Work host policy without changing Coding, Chat, or scheduled lau
 	expect(scheduled.allowsInteractiveHostTools).toBe(false);
 	hostOnly.start();
 	expect(launch()).toEqual({
-		args: [...baseArgs, "--no-tools", ...overlay],
+		args: [...baseArgs, "--no-auto-resume", "--no-tools", ...overlay],
 		mode: "host-tools-only",
 		defaults: "0",
 		btw: "0",
 		computer: "0",
 	});
 	expect(hostOnly.allowsInteractiveHostTools).toBe(false);
+});
+
+it("starts blank after moving a scheduled run into a worktree", async () => {
+	const stdout = new PassThrough();
+	fixture.spawn.mockImplementationOnce(() => Object.assign(new EventEmitter(), { kill: vi.fn(), stdout }));
+	const cwd = join(tmpdir(), "wisa-scheduler-base");
+	const worktree = join(tmpdir(), "wisa-scheduler-worktree");
+	const sidecar = new SidecarManager({
+		binaryPath: "fixture-omp",
+		cwd,
+		fresh: true,
+		runPolicy: { flags: [], deny: { names: {}, withValue: {} } },
+	});
+	sidecars.push(sidecar);
+	sidecar.start();
+	const ready = once(sidecar, "status");
+	stdout.end('{"type":"ready","protocolVersion":1,"supportedProtocolVersions":[1]}\n');
+	await ready;
+	sidecar.restart(worktree);
+	expect(fixture.spawn).toHaveBeenLastCalledWith(
+		"fixture-omp",
+		["--mode", "rpc-ui", "--no-auto-resume"],
+		expect.objectContaining({ cwd: worktree }),
+	);
 });
 
 it("lets Work disable built-ins, the agent terminal tool, and interactive host tools with --no-tools", async () => {

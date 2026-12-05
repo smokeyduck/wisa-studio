@@ -21,11 +21,13 @@ import { AnsiText } from "../../lib/ansi";
 import { useT } from "../../lib/i18n";
 import { MarkdownRenderer } from "../../lib/markdown";
 import {
+	type ExtensionUiStore,
 	extensionRequestReceivedAt,
 	removeExtensionRequest,
 	useAllPendingRequests,
 	useExtensionUiStore,
 } from "../../stores/extension-ui";
+import { allSessionRuntimes, SessionRuntimeProvider, sessionRuntimeStore } from "../../stores/session-runtime-context";
 import { toast } from "../../stores/toast";
 import { Button, Input, Modal, Spinner, TextArea } from "../common";
 import { ApprovalDialog } from "./ApprovalDialog";
@@ -215,22 +217,33 @@ function InputDialog({
 }) {
 	const t = useT();
 	const [value, setValue] = useQuestionDraft(request, () => "");
+	const secretField = useRef<HTMLInputElement>(null);
 	return (
 		<QuestionSurface inline={inline} onClose={onCancel} title={request.title}>
 			<form
 				className="omp-question-layout space-y-3"
 				onSubmit={event => {
 					event.preventDefault();
-					onValue(value);
+					if (!request.secret) {
+						onValue(value);
+						return;
+					}
+					const field = secretField.current;
+					if (!field) return;
+					const secret = field.value;
+					field.value = "";
+					onValue(secret);
 				}}
 			>
 				<div className="omp-question-body">
 					<Input
-						autoFocus={!inline}
+						autoFocus={!inline || request.secret}
 						aria-label={request.title}
-						onChange={event => setValue(event.target.value)}
+						onChange={request.secret ? undefined : event => setValue(event.target.value)}
 						placeholder={request.placeholder}
-						value={value}
+						value={request.secret ? undefined : value}
+						{...(request.secret
+							: undefined)}
 					/>
 				</div>
 				<div className="omp-question-actions flex items-center justify-between gap-2">
@@ -716,10 +729,19 @@ function ActiveDialog({
 	const cancel = () => respond({ cancelled: true });
 
 	switch (request.method) {
-		case "select":
-			return isApprovalRequest(request) ? (
-				<ApprovalDialog onRespond={respond} request={request} />
-			) : (
+		case "select": {
+			if (isApprovalRequest(request)) {
+				// The blocking surface is global, but the key policy belongs to the
+				// tab whose Core is waiting for the answer.
+				const owner = allSessionRuntimes().find(runtime =>
+					sessionRuntimeStore<ExtensionUiStore>(runtime.tabId, "extensionUi")
+						?.getState()
+						.pendingRequests.includes(request),
+				);
+				const dialog = <ApprovalDialog key={request.id} onRespond={respond} request={request} />;
+				return owner ? <SessionRuntimeProvider runtime={owner}>{dialog}</SessionRuntimeProvider> : dialog;
+			}
+			return (
 				<SelectDialog
 					inline={inline}
 					onCancel={cancel}
@@ -728,6 +750,7 @@ function ActiveDialog({
 					request={request}
 				/>
 			);
+		}
 		case "confirm":
 			return (
 				<ConfirmDialog

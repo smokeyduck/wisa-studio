@@ -132,7 +132,7 @@ export function resolveProviderEditAction(
 	provider: ProviderInfo,
 	customConfigs: CustomProviderView[],
 ): ProviderEditAction {
-	if (provider.loginAvailable) return { kind: "login" };
+	if (!provider.pausedReason && provider.loginAvailable) return { kind: "login" };
 	const config = customConfigs.find(candidate => candidate.id === provider.id);
 	return config && !config.builtin ? { kind: "config", provider: config } : null;
 }
@@ -187,14 +187,15 @@ export function ProviderRow({
 	// signing out clears a credential the provider never used: the row would stay
 	// authenticated and the button would look broken. Editing the entry is the
 	// action that actually removes it.
-	const showLogout =
-		provider.authenticated && !customConfigs.some(config => config.id === provider.id && config.hasApiKey);
+	const showLogout = provider.pausedReason
+		? provider.hasStoredCredentials
+		: provider.authenticated && !customConfigs.some(config => config.id === provider.id && config.hasApiKey);
 	return (
 		<div
 			className="omp-list-row omp-provider-card flex items-center gap-3 rounded-lg border border-(--omp-border-muted) px-3 py-2.5"
 			data-provider={provider.id}
 			data-featured={provider.id === WISA_PROVIDER_ID ? "wisa" : undefined}
-			data-ready={provider.authenticated ? "true" : undefined}
+			data-ready={provider.authenticated && !provider.pausedReason ? "true" : undefined}
 		>
 			<span aria-hidden className="omp-provider-card-watermark">
 				<ProviderLogo id={provider.id} custom={!!customConfig} />
@@ -205,9 +206,13 @@ export function ProviderRow({
 					<span className="wrap-anywhere text-omp-lg font-semibold text-(--omp-text)">
 						{customConfig ? provider.name || provider.id : displayProviderName(provider)}
 					</span>
-					<AuthBadge provider={provider} keyless={customConfig?.auth === "none"} t={t} />
-					{provider.disabled && <Badge variant="warning">{t("providers.badge.disabled")}</Badge>}
+					{(provider.disabled || provider.pausedReason) && (
+						<Badge variant="warning">{t("providers.badge.disabled")}</Badge>
+					)}
 				</div>
+				{provider.pausedReason && (
+					<p className="wrap-anywhere text-omp-sm text-(--omp-dim)">{provider.pausedReason}</p>
+				)}
 				{(provider.account || provider.modelCount > 0 || baseUrl) && (
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-omp-sm text-(--omp-dim)">
 						{provider.account && <span className="wrap-anywhere">{provider.account}</span>}
@@ -253,7 +258,7 @@ export function ProviderRow({
 					/>
 				)}
 				{/* Login: any unauthenticated provider with a registered credential flow. */}
-				{provider.loginAvailable && !provider.authenticated && (
+				{!provider.pausedReason && provider.loginAvailable && !provider.authenticated && (
 					<Button
 						size="sm"
 						variant="primary"
@@ -266,7 +271,7 @@ export function ProviderRow({
 						{t("providers.login")}
 					</Button>
 				)}
-				{provider.apiKeyLogin && (
+				{!provider.pausedReason && provider.apiKeyLogin && (
 					<Button
 						size="sm"
 						variant="ghost"
@@ -402,6 +407,18 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 		return () => clearInterval(timer);
 	}, [open, localModelsOpen, refreshPending, load, pollMs]);
 
+	useEffect(() => {
+		if (!open || localModelsOpen || providerConfigOpen || !sidecarReady || nextPause === Infinity) return;
+		let timer: ReturnType<typeof setTimeout>;
+		const recheck = () => {
+			const remaining = nextPause - Date.now();
+			if (remaining <= 0) void load();
+			else timer = setTimeout(recheck, Math.min(remaining, 2_147_483_647));
+		};
+		timer = setTimeout(recheck, Math.min(Math.max(0, nextPause - Date.now()), 2_147_483_647));
+		return () => clearTimeout(timer);
+	}, [open, localModelsOpen, providerConfigOpen, sidecarReady, nextPause, load]);
+
 	const [apiKeyFor, setApiKeyFor] = useState<string | null>(null);
 
 	const handleLogout = async (providerId: string) => {
@@ -470,7 +487,8 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	// models.yml entry that needs none. Listing a keyless local server under
 	// "sign in" while the session runs on it contradicts the composer.
 	const keyless = keylessProviderIds(customConfigs);
-	const isReady = (provider: ProviderInfo) => provider.authenticated || keyless.has(provider.id);
+	const isReady = (provider: ProviderInfo) =>
+		!provider.pausedReason && (provider.authenticated || keyless.has(provider.id));
 	const needle = query.trim().toLowerCase();
 	const matches = (provider: ProviderInfo) =>
 		!needle ||
@@ -482,12 +500,15 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const wisaProvider = providers.find(p => p.id === WISA_PROVIDER_ID);
 	const wisaConfig = customConfigs.find(config => config.id === WISA_PROVIDER_ID && !config.builtin);
 	const wisaNeedsKey =
-		wisaProvider !== undefined ? !isReady(wisaProvider) : wisaConfig !== undefined && !wisaConfig.hasApiKey;
+		wisaProvider !== undefined
+			? !wisaProvider.pausedReason && !isReady(wisaProvider)
+			: wisaConfig !== undefined && !wisaConfig.hasApiKey;
 	const showWisaConnect = wisaNeedsKey && (wisaProvider ? matches(wisaProvider) : WISA_PROVIDER_ID.includes(needle));
 	const authenticated = providers.filter(p => isReady(p) && matches(p)).sort(compareProviderRecognition);
 	const unauthenticated = providers
-		.filter(p => !(showWisaConnect && p === wisaProvider) && !isReady(p) && matches(p))
+		.filter(p => !p.pausedReason && !(showWisaConnect && p === wisaProvider) && !isReady(p) && matches(p))
 		.sort(compareProviderRecognition);
+	const paused = providers.filter(p => p.pausedReason && matches(p)).sort(compareProviderRecognition);
 	const readyCount = providers.filter(isReady).length;
 	// The agent drops all of models.yml over one invalid entry, so every custom
 	// provider vanishes at once. Name the entry; nothing else on screen can.
@@ -504,6 +525,9 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 		...providers.filter(provider => provider.authenticated).map(provider => provider.id),
 		...customConfigs.filter(config => !config.builtin).map(config => config.id),
 	]);
+	for (const provider of providers) {
+		if (provider.pausedReason) providersInUse.delete(provider.id);
+	}
 	const discoveryErrors = providerDiscoveryErrors(
 		discoveryStates,
 		t("providers.discoveryUnavailable"),
@@ -738,7 +762,17 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 						</>
 					)}
 
-					{needle && !showWisaConnect && authenticated.length === 0 && unauthenticated.length === 0 && (
+					{paused.length > 0 && (
+						<>
+							<span className="omp-section-label">
+								{t("providers.paused")}
+								<span className="omp-section-count">{paused.length}</span>
+							</span>
+							<div className="omp-provider-card-grid">{paused.map(renderProvider)}</div>
+						</>
+					)}
+
+					{needle && !showWisaConnect && authenticated.length + unauthenticated.length + paused.length === 0 && (
 						<div className="px-3 py-4 text-center text-omp-md text-[var(--omp-dim)]">
 							{t("providers.noMatch", { query: query.trim() })}
 						</div>

@@ -77,6 +77,7 @@ import { NetworkWaitHint } from "./NetworkWaitHint";
 import { SkillDraftDialog } from "./SkillDraftDialog";
 import { StreamingText } from "./StreamingText";
 import { ThinkingBlock } from "./ThinkingBlock";
+import { TranscriptAtomContext } from "./TranscriptAtoms";
 import { TranscriptFindBar } from "./TranscriptFindBar";
 import { TranscriptLoading } from "./TranscriptLoading";
 import { TranscriptQuoteAction } from "./TranscriptQuoteAction";
@@ -146,6 +147,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const sessionKey = useTabsStore(state => state.tabs.find(tab => tab.id === tabId)?.sessionPath ?? null);
 	const cachedMessages = useMemo(() => cachedTranscript(sessionKey), [sessionKey]);
 	const history = messages.length === 0 && liveMessages.length === 0 && cachedMessages ? cachedMessages : messages;
+	const historyAtoms = useMemo(() => indexTranscriptAtoms(history), [history]);
+	const transcriptAtoms = useMemo(
+		() => (liveMessages.length ? indexTranscriptAtoms(liveMessages, historyAtoms) : historyAtoms),
+		[historyAtoms, liveMessages],
+	);
 	const messageCount = history.length + liveMessages.length;
 	const hasConversation = messageCount > 0;
 	const subagentAnchors = useSubagentsStore(
@@ -1131,7 +1137,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const showWelcome = !awaitingTranscript && rows.length === 0 && !isStreaming && !switchPending && readOnly === null;
 
 	return (
-		<>
+		<TranscriptAtomContext.Provider value={transcriptAtoms}>
 			<div className="omp-transcript-editorial relative flex min-h-0 flex-1 flex-col bg-transparent [container-type:size]">
 				{findOpen && (
 					<TranscriptFindBar
@@ -1362,7 +1368,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 				anchors={conversationAnchors}
 				onNavigate={jumpToConversation}
 			/>
-		</>
+		</TranscriptAtomContext.Provider>
 	);
 }
 

@@ -242,6 +242,17 @@ describe("AgentHubWindow definitions", () => {
 });
 
 describe("AgentHubWindow hub tab", () => {
+	it("shows related coordinator and reviewer entries without transcript or lifecycle actions", async () => {
+		installOmpMock({
+		});
+		useSessionStore.getState().setStatus("ready", "/repo");
+		await useSubagentsStore.getState().refresh();
+		await mount(<AgentHubWindow initialTab="hub" onClose={() => {}} open />);
+		expect(bodyText()).toContain("Coordinate a review");
+		expect(bodyText()).toContain("Review the result");
+		expect(useSubagentsStore.getState().subagents.size).toBe(0);
+	});
+
 	it("pauses and resumes all agents from the hub header", async () => {
 		const omp = installOmpMock();
 		useSessionStore.getState().setStatus("ready", "/repo");

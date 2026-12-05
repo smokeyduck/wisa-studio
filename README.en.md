@@ -10,12 +10,12 @@ Detailed setup, feature and development reference for Wisa, the desktop AI agent
 
 | Platform | Package |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.17-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.17) |
-| macOS Intel | `wisa-studio-1.1.17-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.17) |
-| Windows x64 installer | [`wisa-studio-1.1.17-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio-1.1.17-setup.exe) |
-| Windows x64 portable | [`wisa-studio-1.1.17-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio-1.1.17-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.17.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio-1.1.17.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.17_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.17/wisa-studio_1.1.17_amd64.deb) |
+| macOS Apple Silicon | `wisa-studio-1.1.18-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.18) |
+| macOS Intel | `wisa-studio-1.1.18-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.18) |
+| Windows x64 installer | [`wisa-studio-1.1.18-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio-1.1.18-setup.exe) |
+| Windows x64 portable | [`wisa-studio-1.1.18-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio-1.1.18-portable.exe) |
+| Linux x64 AppImage | [`wisa-studio-1.1.18.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio-1.1.18.AppImage) |
+| Debian / Ubuntu x64 | [`wisa-studio_1.1.18_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.18/wisa-studio_1.1.18_amd64.deb) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
@@ -23,9 +23,9 @@ macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, 
 
 **Windows requirements:** Windows 10 x64 version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
-### What's new in 1.1.17
+### What's new in 1.1.18
 
-Typing and long conversations are smoother, Agent Office has one shared To-Do list, and this release fixes dictation, read-aloud, provider sign-in, and resuming an Agent turn after a BrowserOS handoff. See the [changelog](CHANGELOG.md#1117---2026-12-03).
+Download, run, and remove Local Models from Providers and see when a reply reuses cached context. The composer shows reasoning and approvals at a glance, and microphone settings open with a right-click. See the [changelog](CHANGELOG.md#1118---2026-12-05).
 
 ## Get an API key
 

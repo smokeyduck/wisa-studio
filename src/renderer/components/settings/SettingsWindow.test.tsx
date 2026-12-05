@@ -5,8 +5,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SettingEntry } from "../../../shared/rpc-types";
+import type { RpcCommand, RpcResponse, SettingEntry } from "../../../shared/rpc-types";
 import { I18nProvider } from "../../lib/i18n";
+import { createTabRpc } from "../../lib/tab-rpc";
+import { useSessionStore } from "../../stores/session";
+import { useToastStore } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { Toggle } from "./editors/Toggle";
 import { CapabilitiesHome } from "./pages/CapabilitiesHome";
@@ -147,7 +150,7 @@ describe("GUI settings visibility", () => {
 		tuiOnly: true,
 	});
 
-	it("rejects settings whose only consumer is TUI chrome", () => {
+	it("rejects settings whose only consumer is the terminal or ACP host", () => {
 		expect(isSettingVisibleInGui(sharedEntry, {})).toBe(true);
 		expect(isSettingVisibleInGui(terminalEntry, {})).toBe(false);
 		const unsupported = [
@@ -179,6 +182,10 @@ describe("GUI settings visibility", () => {
 			"terminal.programStatus",
 			"input.bareExitOnEmptySession",
 			"input.bareSlashCommands",
+			"input.confirmExit",
+			"input.confirmClear",
+			"tui.titlePrefix",
+			"mcp.acpServers",
 			"expandThinkingBlocks",
 			"display.subagentLivePreview",
 			"tui.renderSvg",
@@ -342,6 +349,216 @@ describe("GUI settings visibility", () => {
 	});
 });
 
+describe("Settings with Core-shaped RPC responses", () => {
+	let cleanup: (() => Promise<void>) | undefined;
+	afterEach(async () => {
+		await cleanup?.();
+		cleanup = undefined;
+	});
+
+	async function openSettings(
+		entries: SettingEntry[],
+		tab: string,
+		options?: { language?: string; query?: string; rejectedWrite?: { value: unknown; error: string } },
+	) {
+		const { document, window, HTMLElement, Event } = parseHTML("<html><body></body></html>");
+		const values = Object.fromEntries(entries.map(({ path, value }) => [path, value]));
+		const tabs = [...new Set(entries.flatMap(({ tab }) => (tab ? [tab] : [])))].map(id => ({
+			id,
+			label: id,
+			groups: [...new Set(entries.flatMap(({ tab, group }) => (tab === id && group ? [group] : [])))],
+		}));
+		const command = vi.fn(async (request: RpcCommand): Promise<RpcResponse> => {
+			const ok = (data: unknown): RpcResponse => ({ type: "response", command: request.type, success: true, data });
+			switch (request.type) {
+				case "get_settings_schema":
+					return ok({ entries, tabs });
+				case "get_settings":
+					return ok({ values: { ...values } });
+				case "set_setting": {
+					if (options?.rejectedWrite && request.value === options.rejectedWrite.value) {
+					}
+					values[request.path] = request.value;
+					return ok({ value: request.value, provenance: { layers: ["global"], globalValue: request.value } });
+				}
+				default:
+					throw new Error(`Unexpected settings command ${request.type}`);
+			}
+		});
+		vi.stubGlobal("document", document);
+		vi.stubGlobal(
+			"window",
+			Object.assign(window, {
+				omp: {
+					initialLanguage: options?.language ?? "en",
+					prefs: { get: async () => undefined },
+					events: { onConfigUpdate: () => () => {} },
+					rpc: createTabRpc(request => command(request)),
+				},
+			}),
+		);
+		vi.stubGlobal("HTMLElement", HTMLElement);
+		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+		const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+		Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: () => {} });
+		const status = useSessionStore.getState().status;
+		const toasts = useToastStore.getState().toasts;
+		const root = createRoot(document.body as unknown as Element);
+		cleanup = async () => {
+			await act(async () => root.unmount());
+			useSessionStore.setState({ status });
+			useToastStore.setState({ toasts });
+			if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", scrollIntoView);
+			else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+			vi.unstubAllGlobals();
+		};
+		await act(async () => {
+			useSessionStore.setState({ status: "ready" });
+			useUiStore.getState().openSettings(tab, options?.query);
+			root.render(
+				<I18nProvider>
+					<SettingsWindow />
+				</I18nProvider>,
+			);
+		});
+		const row = (path: string) => {
+			const result = document.getElementById(`setting-${path}`);
+			if (!result) throw new Error(`Missing settings row: ${path}`);
+			return result;
+		};
+		return {
+			command,
+			document,
+			row,
+			click: async (element: { dispatchEvent(event: Event): unknown } | null | undefined) => {
+				if (!element) throw new Error("Missing Settings control");
+				await act(async () => element.dispatchEvent(new Event("click", { bubbles: true })));
+			},
+			blur: async (element: { dispatchEvent(event: Event): unknown }) => {
+				await act(async () => element.dispatchEvent(new Event("focusout", { bubbles: true })));
+			},
+			reopen: async (nextTab = tab) => {
+				await act(async () => useUiStore.getState().closeSettings());
+				await act(async () => useUiStore.getState().openSettings(nextTab));
+			},
+		};
+	}
+
+	// Linkedom input events do not reach React's controlled onChange handler.
+	async function change(control: object, value: string) {
+		const key = Object.getOwnPropertyNames(control).find(name => name.startsWith("__reactProps$"));
+		await act(async () => props.onChange?.({ target: { value } }));
+	}
+
+	it("finds owner notifications by what they do and remembers when the user turns them off", async () => {
+		const path = "launch.ownerNotifications";
+		const settings = await openSettings([entry({ path, value: true, default: true, advanced: true })], "advanced", {
+			query: "owning session",
+		});
+		await settings.click(result);
+		const row = settings.row(path);
+		expect(row.textContent).toContain("status and logs remain in proc://");
+		expect(row.textContent).toContain("explicit notify pattern still send notifications");
+		await settings.click(row.querySelector('[role="switch"][aria-checked="true"]'));
+		await settings.reopen();
+		expect(settings.row(path).querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+	});
+
+	it("keeps the timeout numeric and shows Core's rejection instead of claiming the rejected value is saved", async () => {
+		const path = "prewalk.escalateTimeoutMs";
+		const error = "prewalk.escalateTimeoutMs must be a positive safe integer";
+		const settings = await openSettings(
+			[entry({ path, type: "number", tab: "model", group: "Prewalk", value: 1000, default: 1000 })],
+			"model",
+			{ rejectedWrite: { value: 0, error } },
+		);
+		const input = settings.row(path).querySelector('input[type="number"]');
+		if (!input) throw new Error("Missing numeric timeout");
+		await change(input, "2500");
+		await settings.blur(input);
+		await change(input, "0");
+		await settings.blur(input);
+		expect(settings.row(path).querySelector('[role="alert"]')?.textContent).toBe(error);
+		await settings.reopen();
+		expect(settings.row(path).querySelector("input")?.value).toBe("2500");
+	});
+
+	it.each([
+		["lsp.projectConfig", "files", "LSP", true, "lspProjectConfigNotProject"],
+		["lsp.localBinaries", "files", "LSP", true, "lspLocalBinariesNotProject"],
+		["lsp.workspaceDiagnostics", "files", "LSP", true, "lspWorkspaceDiagnosticsNotProject"],
+		["task.peerMessaging", "tasks", "Subagents", true, undefined],
+		["thinkingProgressUpdates", "model", "Thinking", false, undefined],
+		["providers.anthropic.cacheKeepalive", "model", "Retry & Fallback", false, undefined],
+
+	it.each([
+		["mcp.allowedServers", "documentation", "notes"],
+		["eval.envPassthrough.names", "PROJECT_MODE", "PROJECT_REGION"],
+		["eval.envPassthrough.prefixes", "DEMO_", "BUILD_"],
+
+	it("saves a model-specific subagent effort without dropping the other ceiling", async () => {
+		const path = "task.maxEffortByModel";
+		const settings = await openSettings(
+			[
+				entry({
+					path,
+					type: "record",
+					value: { "example/small": "low", "example/medium": "high" },
+					default: {},
+					advanced: true,
+				}),
+			],
+			"advanced",
+		);
+		const input = settings.row(path).querySelector<HTMLInputElement>('input[value="high"]');
+		if (!input) throw new Error("Missing effort value cell");
+		input.value = "medium";
+		await settings.blur(input);
+		expect(settings.command).toHaveBeenCalledWith(
+			expect.objectContaining({
+				type: "set_setting",
+				path,
+				value: { "example/small": "low", "example/medium": "medium" },
+			}),
+		);
+		await settings.reopen();
+		expect(settings.row(path).querySelector('input[value="medium"]')).not.toBeNull();
+	});
+
+	it.each([
+		{ path: "live.sleepPrevention", group: "Services", modes: ["off", "idle", "display"], next: "display" },
+		{ path: "secrets.enabled", group: "Privacy", modes: ["auto", "on", "off"], next: "on" },
+	])("preserves distinct $path modes in the provider settings", async ({ path, group, modes, next }) => {
+		const settings = await openSettings(
+			[
+				entry({
+					path,
+					type: "enum",
+					tab: "providers",
+					group,
+					value: modes[0],
+					default: modes[0],
+					options: modes.map(value => ({ value, label: value })),
+					restartRequired: path === "secrets.enabled",
+				}),
+			],
+			"providers",
+			{ language: "vi" },
+		);
+		const row = settings.row(path);
+		if (path === "secrets.enabled") {
+			expect(row.textContent).toContain("auto: che bí mật được dán hoặc được tham chiếu bằng @s:");
+			expect(row.textContent).toContain("off: tắt bảo vệ");
+		}
+		const select = row.querySelector("select");
+		if (!select) throw new Error("Missing settings mode selector");
+		expect([...select.querySelectorAll("option")].map(option => option.value)).toEqual(modes);
+		await change(select, next);
+		await settings.reopen();
+		expect(settings.row(path).querySelector("select")?.value).toBe(next);
+	});
+});
+
 describe("SchemaTabContent zh translations", () => {
 	const zhEntries: SettingEntry[] = [
 		entry({
@@ -386,6 +603,52 @@ describe("SchemaTabContent zh translations", () => {
 			expect(html).toContain("Mystery Setting"); // setting without a translation stays English
 			expect(html).toContain("An English-only setting");
 			expect(html).not.toContain("Auto Compaction");
+		} finally {
+			if (original) Object.defineProperty(globalThis, "navigator", original);
+		}
+	});
+
+	it("explains in Chinese that disabling Todo Reminders also stops mid-run nudges", () => {
+		const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+		Object.defineProperty(globalThis, "navigator", { configurable: true, value: { language: "zh-CN" } });
+		try {
+			const html = renderToStaticMarkup(
+				<I18nProvider>
+					<SchemaTabContent
+						entries={[
+							entry({ path: "todo.reminders", tab: "tools", group: "Todos" }),
+							entry({ path: "todo.midRunNudges", tab: "tools", group: "Todos", type: "enum" }),
+						]}
+						groups={["Todos"]}
+						onCommitted={() => {}}
+						tabId="tools"
+						values={{}}
+					/>
+				</I18nProvider>,
+			);
+			expect(html).toContain("关闭后也不再发送运行中提醒");
+			expect(html).toContain("需要开启待办提醒");
+		} finally {
+			if (original) Object.defineProperty(globalThis, "navigator", original);
+		}
+	});
+
+	it("explains in Chinese that Gemini's tool-call reminder continues the same request", () => {
+		const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+		Object.defineProperty(globalThis, "navigator", { configurable: true, value: { language: "zh-CN" } });
+		try {
+			const html = renderToStaticMarkup(
+				<I18nProvider>
+					<SchemaTabContent
+						entries={[entry({ path: "model.loopGuard.toolCallReminder", tab: "model", group: "Thinking" })]}
+						groups={["Thinking"]}
+						onCommitted={() => {}}
+						tabId="model"
+						values={{}}
+					/>
+				</I18nProvider>,
+			);
+			expect(html).toContain("提醒模型调用工具并继续同一个请求");
 		} finally {
 			if (original) Object.defineProperty(globalThis, "navigator", original);
 		}

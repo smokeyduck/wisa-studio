@@ -1063,4 +1063,13 @@ export const ZH_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"续期花费低于重新写入成本时继续续期，之后压缩较大的提示词或让缓存过期",
 	"Isolated subagents and `/wt` use ovnfs checkouts when ovnfs is found; otherwise (and for other worktrees) the PAL picks the best available backend":
 		"找到 ovnfs 时，隔离的子代理和 `/wt` 使用 ovnfs 检出；否则（以及其他 worktree）由 PAL 选择最佳可用后端",
+	double: "按两次",
+	confirm: "询问确认",
+	"Hold nothing beyond power.sleepPrevention during agent turns":
+		"除代理运行期间的 `power.sleepPrevention` 外，不额外阻止休眠",
+	"Keep the system awake (macOS `caffeinate -i`)": "让系统保持唤醒（macOS `caffeinate -i`）",
+	"Enter takes the highlighted choice; with a draft, Enter sends it and denies the pending calls.":
+		"按 Enter 选择高亮选项；如果有草稿，则发送草稿并拒绝等待审批的调用。",
+	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
+		"只能通过点击、按批准键 (Ctrl+Enter) 或按 Esc 回应。Enter 不做任何操作，方向键仍用于编辑。",
 };

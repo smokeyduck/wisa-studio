@@ -29,11 +29,11 @@ Windows 最低要求为 Windows 10 x64 1809（build 17763）及以上和支持 S
 
 正式版数据保存在 `~/.wisa/studio`（Windows：`%USERPROFILE%\.wisa\studio`），开发版使用独立的 `.wisa/dev`。首次启动时，仅在目标配置目录不存在时复制对应的旧版 Wisa 数据，保留原文件，不迁移 omp CLI 的 `~/.omp`。工作区优先使用 `.wisa/`，不会自动改动旧目录。升级前请退出 Wisa 并私下备份，详见[各平台的备份和迁移说明](README.en.md#data-locations-and-coexistence)。
 
-### 1.1.17 更新内容
+### 1.1.18 更新内容
 
-[v1.1.17 下载](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.17) · [完整更新记录](CHANGELOG.md#1117---2026-12-03)
+[v1.1.18 下载](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.18) · [完整更新记录](CHANGELOG.md#1118---2026-12-05)
 
-输入和长对话滚动更流畅，智能体办公室使用一份共享待办列表。本版还修复了语音输入、朗读、模型提供商登录，以及 BrowserOS 交还控制权后继续同一轮任务的问题。
+在提供商设置中下载、运行和移除本地模型，并查看回复是否复用了缓存上下文。输入框直接显示推理与审批级别，右键单击麦克风即可打开设置。
 
 ## 安全与许可
 

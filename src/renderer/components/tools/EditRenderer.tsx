@@ -5,6 +5,7 @@ import { useT } from "../../lib/i18n";
 import { PREVIEW_SCROLL_LG } from "../../lib/preview";
 import { CodeBlock } from "../chat/CodeBlock";
 import { editArgumentPaths } from "./edit-args";
+import { GenericRenderer } from "./GenericRenderer";
 import { PathLink } from "./PathLink";
 import { resultBodyText, resultDetails } from "./result";
 import type { ToolRendererProps } from "./ToolCard";
@@ -198,8 +199,10 @@ function PerFileEditBlock({ file }: { file: EditPerFileResult }) {
  * (edits[] pairs, patch diff, apply_patch input, legacy old/new strings)
  * while streaming or for history entries without details.
  */
-export function EditRenderer({ args, result, isError, isPartial, partialResult }: ToolRendererProps) {
+export function EditRenderer(props: ToolRendererProps) {
+	const { args, result, isError, isPartial, partialResult } = props;
 	const t = useT();
+	if (args.edits !== undefined && !Array.isArray(args.edits)) return <GenericRenderer {...props} />;
 	const details = resultDetails(result) ?? resultDetails(partialResult);
 	const perFileResults = asPerFileResults(details?.perFileResults);
 
@@ -262,8 +265,9 @@ export function EditRenderer({ args, result, isError, isPartial, partialResult }
 
 	// Authoritative single-file result.
 	if (details) {
-		// Delete / move-only: no diff to box — an inline status row.
-		if (!detailDiff && (op === "delete" || rename)) {
+		const diffOmitted = details.diffOmitted === true;
+		// Delete / move-only with no preview notice: the header says it all.
+		if (!detailDiff && !diffOmitted && (op === "delete" || rename)) {
 			return (
 				<EditHeader
 					op={op}
@@ -287,15 +291,17 @@ export function EditRenderer({ args, result, isError, isPartial, partialResult }
 				</div>
 			);
 		}
-		// No textual diff: a create (header says it all) or a genuine no-op.
+		const note = diffOmitted
+			? t("tools.edit.diffOmitted")
+			: op === "create"
+				? null
+				: rawPath
+					? t("tools.edit.noChangesTo", { path: rawPath })
+					: t("tools.edit.noChanges");
 		return (
 			<div className="flex flex-col gap-1.5">
 				<EditHeader op={op} path={rawPath} moveTo={rename} />
-				{op !== "create" && (
-					<div className="text-omp-sm italic text-[var(--omp-dim)]">
-						{rawPath ? t("tools.edit.noChangesTo", { path: rawPath }) : t("tools.edit.noChanges")}
-					</div>
-				)}
+				{note && <div className="text-omp-sm italic text-[var(--omp-dim)]">{note}</div>}
 			</div>
 		);
 	}
