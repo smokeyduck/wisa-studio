@@ -13,7 +13,7 @@ English guide: https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md
 
 ## Nhận diện và nguồn agent
 
-Wisa là tên hiển thị hiện tại của WISA STUDIO, do WISA phát triển. Tên ứng dụng là Wisa; tên repo, hồ sơ ứng dụng và tệp phát hành vẫn dùng wisa-studio. Đây là ứng dụng desktop Electron, không phải dịch vụ chat chỉ chạy trong trình duyệt.
+Wisa là tên hiển thị hiện tại của WISA STUDIO, do WISA phát triển. Tên ứng dụng là Wisa; tên repo và tệp phát hành vẫn dùng wisa-studio. Đây là ứng dụng desktop Electron, không phải dịch vụ chat chỉ chạy trong trình duyệt.
 
 Agent oh-my-pi (omp) được đóng gói thành sidecar từ fork WISA `smokeyduck/oh-my-pi`. Fork có thay đổi dành cho ứng dụng; không mô tả agent là binary upstream không sửa. Repo và commit chính xác được ghim trong [sidecar-source.json](https://github.com/smokeyduck/wisa-studio/blob/main/sidecar-source.json). Nguồn upstream là `can1357/oh-my-pi`; GUI gốc và các tác giả được ghi trong [NOTICE](https://github.com/smokeyduck/wisa-studio/blob/main/NOTICE).
 
@@ -38,6 +38,8 @@ Nguồn: [Releases](https://github.com/smokeyduck/wisa-studio/releases), [Englis
 Cổng WISA là tùy chọn, không bắt buộc. Provider `wisa` được tạo sẵn với endpoint tương thích OpenAI `https://api.askwisa.com/v1`. Một API key WISA truy cập những mô hình cổng đang phục vụ; danh sách được lấy sau khi lưu key, không phải lời hứa hỗ trợ mọi mô hình trên thị trường.
 
 Người dùng cũng có thể cấu hình nhà cung cấp khác được agent hỗ trợ, như Anthropic, OpenAI, DeepSeek, OpenRouter hoặc Gemini. Khả năng gọi từng mô hình phụ thuộc provider, quyền tài khoản, key và cấu hình endpoint.
+
+Từ Wisa 1.1.18, có thể mở **Nhà cung cấp → Model Local**, tải một bản phù hợp với máy rồi chọn **Sử dụng**. Wisa tự thiết lập bộ chạy cục bộ. Cần mạng để tải lần đầu; suy luận của model local không cần API key. Công cụ mạng và tích hợp từ xa vẫn có luồng dữ liệu riêng. Xem [hướng dẫn Model Local](https://smokeyduck.github.io/wisa-studio/#local-models) hoặc [Local Models setup](https://smokeyduck.github.io/wisa-studio/en/#local-models).
 
 Chi phí API, hạn mức, giá từng mô hình và điều khoản dịch vụ do nhà cung cấp quyết định. Có bản tải ứng dụng không có nghĩa mọi request AI miễn phí hoặc không giới hạn. Tài liệu này không niêm yết giá cố định; kiểm tra giá/hạn mức với nhà cung cấp trước khi chạy nhiều phiên hoặc tự động hóa. Cổng WISA: https://askwisa.com/.
 
@@ -67,12 +69,7 @@ Nguồn: [English reference — safety, data locations and Browser Use](https://
 
 ## Dữ liệu được lưu và gửi đi đâu
 
-Phiên/cấu hình agent nằm ở `~/.wisa-studio/agent` (Windows: `%USERPROFILE%\.wisa-studio\agent`), không dùng chung `~/.omp` của omp CLI. Nhật ký agent nằm ở `~/.wisa-studio/logs`. Cài đặt ứng dụng, tab, lịch tác vụ và nhật ký GUI nằm trong userData:
-
-- macOS: `~/Library/Application Support/wisa-studio`.
-- Windows: `%APPDATA%\wisa-studio`.
-- Linux: `~/.config/wisa-studio`.
-- Cấu hình dự án nằm trong `.wisa-studio/` của workspace.
+Hồ sơ bản cài nằm dưới `~/.wisa/studio` trên macOS/Linux và `%USERPROFILE%\.wisa\studio` trên Windows. `agent/` chứa phiên và cấu hình agent; `desktop/` chứa cài đặt ứng dụng, tab và lịch tác vụ; `logs/` chứa nhật ký agent. Wisa không dùng chung `~/.omp` với omp CLI. Trong workspace, `.wisa/` được ưu tiên; nếu không có, Wisa đọc thư mục cũ tương ứng mà không tự đổi tên hay di chuyển. Xem [hướng dẫn sao lưu và chuyển hồ sơ](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md#data-locations-and-coexistence).
 
 Lưu cục bộ không đồng nghĩa hoàn toàn ngoại tuyến. Prompt, mã nguồn và kết quả công cụ được đưa vào request mô hình sẽ đi tới provider đã cấu hình. Chọn WISA gửi request tới cổng WISA; chọn provider khác gửi tới endpoint tương ứng. Công cụ truy cập mạng, MCP, chia sẻ/cộng tác và tích hợp ngoài có luồng dữ liệu riêng theo chức năng và thao tác đã cấp quyền. Kiểm tra chính sách của từng dịch vụ trước khi đưa dữ liệu nhạy cảm vào phiên.
 
@@ -86,7 +83,7 @@ Nguồn: [Hướng dẫn tiếng Việt — vị trí dữ liệu, Jev/TypeSafe 
 
 Repo này chứa GUI. Sidecar được dựng từ checkout OMP Core tương ứng; checkout GUI độc lập dùng `WISA_CORE_ROOT` là đường dẫn tuyệt đối tới Core khi dựng sidecar. Bun dành cho phát triển, không phải yêu cầu của bản cài.
 
-Các lệnh được mô tả trong README: `bun install`, `bun run build:omp` (hoặc biến thể kiến trúc/nền tảng), `bun run build`, `bun run dev`. Môi trường dev dùng userData `wisa-studio-dev` và profile `~/.wisa-studio-dev/agent`, tách bản cài. Dựng Browser Use và helper native phải theo nền tảng đích và hướng dẫn repo. Đọc quy trình dự án trước khi đóng gói/phát hành.
+Các lệnh được mô tả trong README: `bun install`, `bun run build:omp` (hoặc biến thể kiến trúc/nền tảng), `bun run build`, `bun run dev`. Bản dev dùng hồ sơ `.wisa/dev` tách riêng bản cài, với `desktop/` và `agent/` bên dưới. Đọc quy trình dự án trước khi đóng gói/phát hành.
 
 Nguồn: [English reference — development and packaging](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md).
 
@@ -109,6 +106,9 @@ Không. Gói cài Wisa đã có agent đi kèm. Bun và quy trình dựng sideca
 
 ### Có bắt buộc dùng API key WISA không?
 Không. Cổng WISA được cấu hình sẵn nhưng là tùy chọn; bạn có thể dùng nhà cung cấp khác mà agent hỗ trợ. Mô hình có thể dùng và chi phí API phụ thuộc nhà cung cấp, tài khoản và cấu hình của bạn.
+
+### Wisa có chạy model local mà không cần API key không?
+Có. Trong Nhà cung cấp, mở Model Local, chọn bản phù hợp với máy, tải xuống rồi chọn Sử dụng. Lần đầu cần mạng để tải; suy luận của mô hình đã chọn chạy trên máy và không cần API key.
 
 ### Dữ liệu có hoàn toàn ở trên máy không?
 Không. Phiên và cấu hình được lưu cục bộ, nhưng nội dung request mô hình đi tới provider đã chọn. Công cụ mạng và dịch vụ tích hợp có thể gửi dữ liệu theo chức năng và quyền được cấp; Wisa không phải ứng dụng hoàn toàn ngoại tuyến.

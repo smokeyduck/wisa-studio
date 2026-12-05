@@ -8,6 +8,7 @@
 - Platforms: macOS Apple Silicon and Intel DMGs; Windows x64 installer and portable; Linux x64 AppImage and Debian packages. Current macOS builds are ad-hoc signed and not notarized; Windows builds are unsigned. Verify official release files and respect organizational security policy.
 - Interface: 10 languages; supported system language auto-detection, with saved manual choice preserved.
 - Providers: supported providers and compatible endpoints can be configured. `https://api.askwisa.com/v1` is optional, not mandatory. Model usage costs are separate and depend on the provider; app downloads do not include unlimited AI credits.
+- Local Models: available in Wisa 1.1.18 and later. Download a supported model and select Use from Providers → Local Models. Downloads need internet; inference runs on the computer without an API key. Network tools have separate data flows.
 - Sessions and configuration are stored locally, but model requests go to the configured endpoint. MCP and network tools have their own data flows. Sessions are not OS sandboxes; computer tools follow the shared approval mode, currently Full access by default, not a per-click confirmation promise.
 - Browser Use uses a dedicated app-owned persistent profile, not the user's personal Chrome profile. Scheduled tasks need the desktop app running and the computer awake; not a hosted always-on service.
 - Licensing is mixed: existing MIT grants remain; specified WinSell contributions in two SEO Audit files are under PolyForm Strict 1.0.0. Read LICENSE-SCOPE.md and NOTICE; do not label the whole repository MIT or OSI open source.
@@ -16,6 +17,8 @@
 
 - [English product page](https://smokeyduck.github.io/wisa-studio/en/): features, downloads, first steps, privacy, costs and FAQ.
 - [Trang tiếng Việt](https://smokeyduck.github.io/wisa-studio/): thông tin sản phẩm và tải về.
+- [Local Models setup](https://smokeyduck.github.io/wisa-studio/en/#local-models): install a model, verify selection and understand hardware and network limits. [scan]
+- [Hướng dẫn Model Local](https://smokeyduck.github.io/wisa-studio/#local-models): tải, chọn và thử mô hình không cần API key. [scan]
 - [MCP desktop setup](https://smokeyduck.github.io/wisa-studio/en/mcp/): connecting servers, verifying tools, permissions and troubleshooting.
 - [Agent workflows](https://smokeyduck.github.io/wisa-studio/en/workflows/): coding, browser research and scheduled work with checks and limits.
 - [Detailed product facts](https://smokeyduck.github.io/wisa-studio/llms-full.txt): source references and Vietnamese answers. These text files are optional references, not ranking or AI-citation guarantees.
