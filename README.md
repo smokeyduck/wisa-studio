@@ -17,9 +17,9 @@ For **macOS, Windows and Linux**. The app is called **Wisa**; this repository an
 
 [English guide](README.en.md) · [Tiếng Việt](README.vi.md) · [中文](README.zh.md) · [Release notes](CHANGELOG.md)
 
-<img src="docs/screenshots/en/01-conversation.png" alt="Wisa desktop workspace showing an agent conversation and session overview" width="100%">
+<img src="docs/screenshots/en/01-conversation.png" alt="Wisa desktop workspace showing an agent conversation, tool activity and the message composer" width="100%">
 
-**About the screenshots:** English interface captures use a synthetic demo project. Conversations, model lists, agent states and metrics are illustrative—not real account data or provider benchmarks. The current interface may differ.
+**About the screenshots:** Captured in Wisa with a synthetic demo project. Conversations, model lists, agent states and metrics are illustrative—not real account data or provider benchmarks.
 
 ## Features
 

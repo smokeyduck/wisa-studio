@@ -4,7 +4,7 @@
 
 Detailed setup, feature and development reference for Wisa, the desktop AI agent workspace by AskWisa. Start with the [global overview](README.md) for a quick introduction. Wisa bundles a pinned fork of oh-my-pi Core; the [license scope](LICENSE-SCOPE.md) explains its mixed licensing.
 
-<img src="docs/screenshots/en/01-conversation.png" alt="WISA STUDIO with a conversation and the Overview tab" width="100%">
+<img src="docs/screenshots/en/01-conversation.png" alt="Wisa desktop workspace showing an agent conversation, tool activity and the message composer" width="100%">
 
 ## Download
 

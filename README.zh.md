@@ -6,7 +6,7 @@
 
 **[下载](https://github.com/smokeyduck/wisa-studio/releases/latest)** · [界面截图](README.md#screenshots) · [详细英文指南](README.en.md)
 
-<img src="docs/screenshots/zh/01-conversation.png" alt="Wisa 智能体对话与会话概览" width="100%">
+<img src="docs/screenshots/zh/01-conversation.png" alt="Wisa 工作区中的智能体对话、工具活动和消息输入框" width="100%">
 
 ## 主要功能
 

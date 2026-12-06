@@ -4,7 +4,7 @@
 
 GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một lần là chạy, nhiều phiên làm việc song song trong một cửa sổ, có sẵn cổng WISA để một API key dùng được mọi mô hình. Electron, cho macOS, Windows và Linux.
 
-<img src="docs/screenshots/vi/01-conversation.png" alt="Wisa với một phiên làm việc tiếng Việt và tab Tổng quan" width="100%">
+<img src="docs/screenshots/vi/01-conversation.png" alt="Giao diện Wisa tiếng Việt với hội thoại Agent, hoạt động công cụ và ô nhập" width="100%">
 
 ## Tải về
 

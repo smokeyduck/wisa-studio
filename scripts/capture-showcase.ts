@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { _electron as electron, expect, type Locator, type Page } from "@playwright/test";
-import { $ } from "bun";
+import { escapeRegExp, shortenPath } from "../src/renderer/lib/format";
 import { en } from "../src/renderer/locales/en";
 import { vi } from "../src/renderer/locales/vi";
 import { zh } from "../src/renderer/locales/zh";
@@ -12,7 +12,7 @@ import { seedScheduledTasks } from "./showcase-tasks";
 
 const root = path.resolve(import.meta.dir, "..");
 const realHome = os.homedir();
-const privateText = [realHome, root, process.env.USER].filter((value): value is string => Boolean(value));
+const username = process.env.USER ? new RegExp(`\\b${escapeRegExp(process.env.USER)}\\b`) : null;
 
 async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 	const t = language === "vi" ? vi : language === "zh" ? zh : en;
@@ -24,12 +24,12 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 	await Promise.all([project, agent, userData, output].map(directory => fs.mkdir(directory, { recursive: true })));
 	await Bun.write(
 		path.join(userData, "prefs.json"),
-		JSON.stringify({ language, firstRunComplete: true, theme: "dark" }),
+		JSON.stringify({ language, firstRunComplete: true, theme: "dark", "onboarding.tutorialCompleted.v1": true }),
 	);
 	const fixture = path.join(temporary, "omp-showcase");
 	await Bun.write(
 		fixture,
-		`#!/usr/bin/env bun\nimport ${JSON.stringify(path.join(root, "scripts", "showcase-fixture.ts"))};\n`,
+		`#!${process.execPath}\nimport ${JSON.stringify(path.join(root, "scripts", "showcase-fixture.ts"))};\n`,
 	);
 	await fs.chmod(fixture, 0o700);
 	for (const [filename, contents] of Object.entries(projectFiles)) {
@@ -87,6 +87,9 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 			LANG: "en_US.UTF-8",
 			PI_CODING_AGENT_DIR: agent,
 			OMP_BUNDLED_OMP: fixture,
+			OMP_SIDECAR: "source",
+			OMP_SIDECAR_CLI: path.join(root, "scripts", "showcase-fixture.ts"),
+			OMP_BUN: process.execPath,
 			OMP_SHOWCASE_PROJECT: project,
 			OMP_SHOWCASE_LANG: language,
 			PI_NOTIFICATIONS: "off",
@@ -97,6 +100,10 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		},
 	});
 	const errors: string[] = [];
+	let mainStderr = "";
+	app.process().stderr?.on("data", chunk => {
+		mainStderr += String(chunk);
+	});
 	try {
 		await app.context().route("**/*", route => {
 			const url = new URL(route.request().url());
@@ -105,16 +112,17 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 				: route.abort();
 		});
 		const page = await app.firstWindow();
-		const cdp = await app.context().newCDPSession(page);
-		const cdpLocale = { en: "en-US", zh: "zh-CN", vi: "vi-VN" } as const;
-		await cdp.send("Emulation.setLocaleOverride", { locale: cdpLocale[language] });
+		await page.emulateMedia({ reducedMotion: "reduce" });
 		await page.clock.install({ time: showcaseTimestamp });
 		page.on("pageerror", error => errors.push(error.message));
 		page.setDefaultTimeout(15_000);
 		await page.setViewportSize({ width: 1440, height: 960 });
-		await expect(page.locator("textarea").first()).toBeVisible();
-		await page.getByRole("button", { name: t["onboarding.later"], exact: true }).click();
-		const modelButton = page.getByTitle(new RegExp(`^${escapeRegExp(t["input.model"])}: `));
+		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
+		const later = page.getByRole("button", { name: t["onboarding.later"], exact: true });
+		await later.click();
+		await expect(later).toBeHidden();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		const modelButton = page.locator("[data-model-picker-trigger]");
 		await expect(modelButton).toBeEnabled();
 		await expect(page.getByText(titles[0], { exact: true }).first()).toBeVisible();
 
@@ -142,8 +150,7 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 					)
 					.toBeGreaterThanOrEqual(3);
 			}
-			// shortenPath only knows /Users and /home homes, so the temporary project
-			// folder cannot read as ~; show it as it reads on a real machine.
+			// Show a synthetic home path instead of the isolated profile's temporary location.
 			await page.evaluate(
 				([shown, display]) => {
 					const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -151,29 +158,19 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 						if (shown.includes(node.textContent ?? "")) node.textContent = display;
 					}
 				},
-				[[project, middleEllipsis(project)], "~/projects/aurora-web"] as const,
+				[[project, shortenPath(project)], "~/projects/aurora-web"] as const,
 			);
-			// macOS draws the window controls over the page, so a page screenshot leaves their
-			// strip blank. Draw them where BrowserWindow.getWindowButtonPosition() says they sit.
-			await page.evaluate(() => {
-				if (document.getElementById("showcase-window-controls")) return;
-				const controls = document.createElement("div");
-				controls.id = "showcase-window-controls";
-				controls.style.cssText =
-					"position:fixed;left:16px;top:17px;display:flex;gap:8px;z-index:2147483647;pointer-events:none";
-				for (const color of ["#ff5f57", "#febc2e", "#28c840"]) {
-					const light = document.createElement("span");
-					light.style.cssText = `width:12px;height:12px;border-radius:50%;background:${color}`;
-					controls.append(light);
-				}
-				document.body.append(controls);
-			});
 			const text = await page.locator("body").innerText();
-			if (privateText.some(value => text.includes(value)) || /\/(?:Users|home)\/(?!demo\b)[^\s/]+/.test(text)) {
+			if (
+				text.includes(realHome) ||
+				text.includes(root) ||
+				username?.test(text) ||
+				/\/(?:Users|home)\/[^\s/]+/.test(text)
+			) {
 				throw new Error(`Privacy check failed for ${language}/${name}`);
 			}
 			if (errors.length > 0) throw new Error(`Renderer errors: ${errors.join("; ")}`);
-			await page.screenshot({ path: path.join(output, `${name}.png`), animations: "disabled" });
+			await page.screenshot({ path: path.join(output, `${name}.png`) });
 			console.log(`Captured ${language}/${name}`);
 		}
 		async function nav(key: string): Promise<void> {
@@ -183,9 +180,12 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 				.filter({ has: page.getByText(t[key], { exact: true }) })
 				.first();
 			if (await item.isVisible()) return item.click();
-			// App-wide tools live in the sidebar's More menu.
-			await page.getByRole("button", { name: t["sidebar.navigation.expand"], exact: true }).click();
-			await page.getByRole("menuitem", { name: t[key] }).click();
+			const index = page.locator("#sidebar-tool-index");
+			if (!(await index.isVisible())) await page.locator("#sidebar-tool-index-trigger").click();
+			await index
+				.getByRole("button")
+				.filter({ has: page.getByText(t[key], { exact: true }) })
+				.click();
 		}
 		async function close(): Promise<void> {
 			await closeAll();
@@ -222,11 +222,9 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		}
 
 		await shot("01-conversation");
-		// The drawer toggle is named for the change count once the tree is dirty.
-		const drawerLabel = [t["titlebar.togglePanel"], t["titlebar.review.changes"]].map(templatePattern).join("|");
-		await page.getByRole("button", { name: new RegExp(`^(?:${drawerLabel})$`) }).click();
+		await page.getByRole("button", { name: t["titlebar.togglePanel"], exact: true }).click();
 		const overview = page.getByRole("button", { name: t["panel.tabs.overview"], exact: true });
-		await expect(overview).toHaveAttribute("aria-pressed", "true");
+		await overview.click();
 		await expect(page.locator(".omp-inspector")).toContainText(t["overview.context.title"]);
 		await shot("13-overview");
 		await page.getByRole("button", { name: t["panel.tabs.diff"], exact: true }).click();
@@ -239,14 +237,15 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		await page.mouse.move(840, separator.y + 100, { steps: 8 });
 		await page.mouse.up();
 		await shot("02-workspace");
-		await page.getByRole("button", { name: t["panel.close"], exact: true }).click();
+		await inspector.getByRole("button", { name: t["common.close"], exact: true }).click();
+		await expect(inspector).toBeHidden();
 
 		await modelButton.click();
 		await expect(page.getByPlaceholder(t["modelPicker.placeholder"])).toBeVisible();
 		await shot("03-models");
 		await close();
 
-		await nav("titlebar.providers");
+		await command("cmd.providers");
 		await expect(surfaces(page)).toContainText("Anthropic");
 		await shot("04-providers");
 		await close();
@@ -264,7 +263,7 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		await shot("06-agent-hub");
 		await close();
 
-		await nav("titlebar.stats");
+		await command("cmd.stats");
 		await page.getByRole("button", { name: "7d", exact: true }).click();
 		await expect(surfaces(page).locator("canvas").first()).toBeVisible();
 		await shot("07-statistics");
@@ -280,13 +279,13 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		await shot("09-commands");
 		await close();
 
-		await nav("titlebar.settings");
+		await command("cmd.settings");
 		await expect(surfaces(page)).toBeVisible();
 		await surfaces(page).getByRole("button", { name: t["settings.tabs.gui"], exact: true }).click();
 		await shot("10-settings");
 		await close();
 
-		await nav("titlebar.usage");
+		await command("cmd.usage");
 		await expect(surfaces(page)).toContainText("Anthropic");
 		await shot("12-usage");
 		await close();
@@ -302,7 +301,7 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		await shot("16-theme-editor");
 		await closeAll();
 
-		await nav("titlebar.providers");
+		await command("cmd.providers");
 		await page.getByRole("button", { name: t["providerCfg.title.add"] }).first().click();
 		const providerForm = surfaces(page).last();
 		const providerFields = providerForm.locator("input");
@@ -357,6 +356,7 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		const failure = path.join(os.tmpdir(), `omp-showcase-failure-${language}.png`);
 		await (await app.firstWindow()).screenshot({ path: failure }).catch(() => {});
 		console.error(`Failure screenshot: ${failure}`);
+		if (mainStderr) console.error(mainStderr);
 		throw error;
 	} finally {
 		const closed = await Promise.race([app.close().then(() => true), Bun.sleep(10_000).then(() => false)]);
@@ -372,8 +372,8 @@ async function captureSplit(page: Page, t: Record<string, string>): Promise<void
 	await expect(page.getByRole("tab")).toHaveCount(2);
 	await expect(page.getByRole("tab").last()).toHaveAttribute("aria-selected", "true");
 	await page.getByRole("tab").first().click({ button: "right" });
-	await page.getByText(t["tabs.menu.splitRight"], { exact: true }).click();
-	await expect(page.locator("textarea")).toHaveCount(2);
+	await page.getByRole("menuitem", { name: t["tabs.menu.splitRight"], exact: true }).click();
+	await expect(page.locator(".omp-session-pane textarea:visible")).toHaveCount(2);
 }
 
 /**
@@ -384,56 +384,5 @@ function surfaces(page: Page): Locator {
 	return page.locator('[role="dialog"], [data-workspace-page] > section');
 }
 
-/** How shortenPath (src/renderer/lib/format.ts) cuts a path it cannot shorten to ~. */
-function middleEllipsis(value: string, max = 56): string {
-	if (value.length <= max) return value;
-	const keep = Math.floor((max - 1) / 2);
-	return `${value.slice(0, keep)}…${value.slice(-keep)}`;
-}
-
-/** A locale template as a pattern: each `{param}` matches anything. */
-function templatePattern(template: string): string {
-	return escapeRegExp(template).replace(/\\\{\w+\\\}/g, ".*");
-}
-
-function escapeRegExp(value: string): string {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** The landing page's images, cut from the showcase so the two can't drift apart. Needs `cwebp` on PATH. */
-const siteAssets: Record<string, string> = {
-	overview: "en/13-overview",
-	"split-view": "en/11-split",
-	"dock-agents": "en/01-conversation",
-	"agent-hub": "en/06-agent-hub",
-	"scheduled-tasks": "en/14-tasks",
-	"task-insights": "en/15-task-insights",
-	"context-breakdown": "en/08-context",
-	"command-palette-zh": "zh/09-commands",
-	"theme-editor": "en/16-theme-editor",
-	"fetch-models": "en/17-fetch-models",
-	"04-voice": "en/18-voice",
-	"05-collab": "en/19-collab",
-	"06-debug": "en/20-debug",
-};
-
-/**
- * These dialogs are unreadable at card width inside a full window, so the page shows the part that matters,
- * at the 16:10 its cards display. Fetch models frames the fetched rows, which sit at the dialog's bottom.
- */
-const siteAssetCrops: Record<string, string[]> = {
-	"theme-editor": ["-crop", "240", "54", "960", "600"],
-	"fetch-models": ["-crop", "240", "274", "960", "600"],
-};
-
 const languages = (process.env.OMP_SHOWCASE_LANGS?.split(",") ?? ["en", "zh", "vi"]) as Array<"en" | "zh" | "vi">;
 for (const language of languages) await captureLocale(language);
-// Needs `cwebp`, which not every capture host has; the maintainer's full run regenerates these.
-if (process.env.OMP_SHOWCASE_SITE_ASSETS === "1")
-	for (const [asset, source] of Object.entries(siteAssets)) {
-		const input = path.join(root, "docs", "screenshots", `${source}.png`);
-		const output = path.join(root, "site", "assets", `${asset}.webp`);
-		const crop = siteAssetCrops[asset] ?? [];
-		await $`cwebp -quiet -q 82 -m 6 ${crop} ${input} -o ${output}`;
-		console.log(`Wrote site/assets/${asset}.webp`);
-	}
