@@ -569,9 +569,7 @@ export function CommandPalette() {
 		const isSubmenu = item.affordance.kind === "submenu";
 		const toggleOn = item.affordance.kind === "toggle" ? item.affordance.get() : null;
 		const CommandIcon = commandIcon(item);
-		const shortcut = item.shortcutId
-			? formatShortcut(item.shortcutId, shortcuts)
-			: item.fixedShortcut && formatKeybinding(item.fixedShortcut);
+		const shortcut = item.shortcutId ? formatShortcut(item.shortcutId, shortcuts) : undefined;
 
 		return (
 			<button

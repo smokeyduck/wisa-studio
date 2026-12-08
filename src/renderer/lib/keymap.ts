@@ -208,6 +208,13 @@ export const KEYMAP_ACTIONS = [
 		overlaySafe: false,
 		hotkeyGroup: "generation",
 	},
+	{
+		id: "thinking.cycle",
+		labelKey: "hotkeys.row.thinkingCycle",
+		defaults: ["⇧⌘L"],
+		overlaySafe: false,
+		hotkeyGroup: "generation",
+	},
 	{ id: "retry", labelKey: "hotkeys.row.retry", defaults: ["⌥R"], overlaySafe: false, hotkeyGroup: "generation" },
 	{ id: "pr.center", labelKey: "hotkeys.row.prCenter", defaults: ["⌥P"], overlaySafe: false, hotkeyGroup: "session" },
 	{ id: "dequeue", labelKey: "hotkeys.row.dequeue", defaults: ["⌥↑"], overlaySafe: false, hotkeyGroup: "generation" },
@@ -403,8 +410,8 @@ export interface BuiltInShortcut {
 }
 
 /**
- * Keys outside the remappable keymap. Plain Tab is reserved by the session
- * workspace; Enter, @, / and Shift+Tab are handled by focused controls.
+ * Keys outside the remappable keymap. Enter, @, / and Shift+Tab are handled
+ * by focused controls; plain Tab completes a suggestion or moves focus.
  * Terminal-only rows (suspend, display reset, $EDITOR) are deliberately absent.
  */
 export const BUILT_IN_SHORTCUTS: readonly BuiltInShortcut[] = [
@@ -417,7 +424,6 @@ export const BUILT_IN_SHORTCUTS: readonly BuiltInShortcut[] = [
 	{ section: "input", keys: "/", labelKey: "hotkeys.row.commands", first: true },
 	{ section: "input", keys: formatKeybindings(["↑", "↓"]), labelKey: "hotkeys.row.historyNav", first: true },
 	{ section: "generation", keys: formatKeybinding("Esc"), labelKey: "hotkeys.row.abort", first: true },
-	{ section: "generation", keys: formatKeybinding("Tab"), labelKey: "hotkeys.row.thinkingCycle", first: true },
 	{ section: "generation", keys: formatKeybinding("⇧Tab"), labelKey: "hotkeys.row.planToggle", first: true },
 	{ section: "view", keys: formatKeybindings(["Enter", "⇧Enter"]), labelKey: "hotkeys.row.findStep" },
 	// The menu's accelerators: ⌘G on macOS, F3 elsewhere (main/menu.ts).

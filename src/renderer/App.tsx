@@ -599,6 +599,11 @@ export function App() {
 					// cycle_model direction arg (A1 RPC).
 					void runSessionCommand(focusedTabRpc().cycleModel("backward"), t("palette.failed"));
 					return;
+				case "thinking.cycle": {
+					const { status, collab } = useSessionStore.getState();
+					if (status === "ready" && !collab?.readOnly) cycleSessionThinking(t("palette.failed"));
+					return;
+				}
 				case "retry":
 					// ⌥R — retry the last failed turn (TUI app.retry) via the retry RPC.
 					// Distinct from the palette's re-send-last-message action: this knows
@@ -952,28 +957,6 @@ export function App() {
 	const officeChatAgent = officeChatOpen ? officeChat.agent : undefined;
 	const officeChatVisible = officeChatOpen && !officeChatAgent;
 	const officeChatLabel = officeChatAgent ? t("mascot.agentChat", { name: officeChatAgent.agent }) : t("mascot.chat");
-	useEffect(() => {
-		if (workspacePage || (officeVisible && !officeChatVisible)) return;
-		const onReasoningTab = (event: KeyboardEvent) => {
-			if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
-			if (
-				event.defaultPrevented ||
-				isImeKeyEvent(event) ||
-				useUiStore.getState().modelPickerOpen ||
-				document.querySelector('[role="dialog"]:not([inert]), dialog[open]') ||
-				(event.target instanceof Element && event.target.closest('[role="menu"]'))
-			)
-				return;
-			// Reserve plain Tab before focus traversal or a focused workspace control can claim it.
-			event.preventDefault();
-			event.stopPropagation();
-			if (event.repeat || !acceptsActiveTabEvents()) return;
-			const { status, collab } = useSessionStore.getState();
-			if (status === "ready" && !collab?.readOnly) cycleSessionThinking(t("palette.failed"));
-		};
-		window.addEventListener("keydown", onReasoningTab, true);
-		return () => window.removeEventListener("keydown", onReasoningTab, true);
-	}, [officeChatVisible, officeVisible, t, workspacePage]);
 	useEffect(() => {
 		if (!officeChatOpen || !officeChat) return;
 		const box = officeChatRef.current;

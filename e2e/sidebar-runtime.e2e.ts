@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron, type Page } from "playwright";
 import { appProfilePaths, WISA_PROJECT_CONFIG_DIR } from "../src/shared/profile-paths";
-import type { RpcMcpServersResult } from "../src/shared/rpc-types";
+import type { RpcMcpServersResult, RpcTerminalSnapshot } from "../src/shared/rpc-types";
 
 // Real bundled Core + a local stdio MCP server; no provider, credentials, or external network.
 test("sidebar embeds a working shell and follows live MCP disable/enable", async () => {
@@ -45,14 +45,15 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 			},
 		}),
 	);
-	const env = {
-		...process.env,
+	const env: Record<string, string> = {
 		WISA_PROFILE_ROOT: profile,
-		OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
+		OMP_BUNDLED_OMP: path.resolve(
+			process.env.OMP_BUNDLED_OMP ?? (process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
+		),
 	};
-	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-	Reflect.deleteProperty(env, "OMP_SIDECAR");
-	Reflect.deleteProperty(env, "OMP_SIDECAR_CLI");
+	for (const [key, value] of Object.entries(process.env)) {
+		if (value !== undefined && !/^(?:ELECTRON_|OMP_|PI_|WISA_)/i.test(key)) env[key] = value;
+	}
 	const app = await electron.launch({ args: [path.resolve("out/main/index.js"), project], env });
 	try {
 		let mainPage: Page | undefined;
@@ -146,14 +147,25 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 			windows ? "for %p in (OK) do @echo SIDEBAR_CMD_%p" : 'printf "SIDEBAR_%s:%s\\n" SHELL_OK "$BASH_VERSION"',
 		);
 		await page.keyboard.press("Enter");
-		await expect
-			.poll(async () =>
-				page.evaluate(async id => {
-					const result = await window.omp.rpc.command({ type: "terminal_snapshot", terminalId: id });
-					return JSON.stringify(result.data);
-				}, terminalId as string),
-			)
-			.toMatch(windows ? /SIDEBAR_CMD_OK/ : /SIDEBAR_SHELL_OK:\d+\.\d+/);
+		const terminalOutput = () =>
+			page.evaluate(async id => {
+				const result = await window.omp.rpc.command({ type: "terminal_snapshot", terminalId: id });
+				if (!result.success) throw new Error(result.error);
+				return (result.data as RpcTerminalSnapshot).data;
+			}, terminalId);
+		await expect.poll(terminalOutput).toMatch(windows ? /SIDEBAR_CMD_OK/ : /SIDEBAR_SHELL_OK:\d+\.\d+/);
+		await page.keyboard.type("node -i");
+		await page.keyboard.press("Enter");
+		await expect.poll(terminalOutput).toMatch(/Welcome to Node\.js/);
+		await page.keyboard.type('var sidebarCompletionProof = "SIDEBAR_TAB_OK"');
+		await page.keyboard.press("Enter");
+		await expect.poll(terminalOutput).toMatch(/\bundefined\b/);
+		await page.keyboard.type("sidebarComple");
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Enter");
+		await expect.poll(terminalOutput).toContain("'SIDEBAR_TAB_OK'");
+		await page.keyboard.type(".exit");
+		await page.keyboard.press("Enter");
 		await page.screenshot({ path: "test-results/sidebar-terminal-vi.png", animations: "disabled" });
 		await inspector.getByRole("button", { name: "Đóng terminal", exact: true }).click();
 		await expect(shellPicker).toHaveValue(shellPath);
@@ -168,9 +180,16 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 		await expect(inspector.getByText("1 công cụ", { exact: true })).toBeVisible();
 		expect(errors).toEqual([]);
 	} finally {
-		const exited = once(app.process(), "exit");
-		await app.evaluate(({ app }) => app.exit(0));
-		await exited;
+		const child = app.process();
+		if (child.exitCode === null && child.signalCode === null) {
+			const exited = once(child, "exit", { signal: AbortSignal.timeout(10_000) });
+			await Promise.all([
+				exited,
+				app.evaluate(({ app }) => {
+					setImmediate(() => app.quit());
+				}),
+			]);
+		}
 		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });

@@ -228,21 +228,36 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 			const workLane = page.getByRole("button", { name: vi["sidebar.mode.work"], exact: true });
 			await workLane.focus();
 			await page.keyboard.press("Tab");
-			await expect(workLane).toBeFocused();
-			await expect(activeLevel).toHaveText(vi["input.thinking.name.low"]);
+			await expect(workLane).not.toBeFocused();
+			await expect(activeLevel).toHaveText(vi["input.thinking.name.high"]);
 
 			const activeComposer = activePane.locator(".omp-composer-box textarea");
-			await activeComposer.fill("/");
+			await activeComposer.fill("/sett");
 			const suggestion = activePane.locator('[data-menu-active="true"]');
-			await expect(suggestion).toBeVisible();
-			await page.keyboard.press("Tab");
-			await expect(activeLevel).toHaveText(vi["input.thinking.name.medium"]);
-			await expect(otherLevel).toHaveText(vi["input.thinking.name.medium"]);
+			await expect(suggestion).toContainText("/settings");
+			await activeComposer.press("Tab");
+			await expect(activeComposer).toHaveValue("/settings ");
 			await expect(activeComposer).toBeFocused();
-			await expect(activeComposer).toHaveValue("/");
-			await expect(suggestion).toBeVisible();
-			await page.keyboard.press("Enter");
-			await expect(activeComposer).toHaveValue(/^\/[\w:-]+ $/);
+			await expect(suggestion).toHaveCount(0);
+			await expect(activeLevel).toHaveText(vi["input.thinking.name.high"]);
+
+			await activeComposer.fill("/no-such-wisa-command");
+			await expect(suggestion).toHaveCount(0);
+			await activeComposer.press("Tab");
+			await expect(activeComposer).not.toBeFocused();
+			await expect(activeComposer).toHaveValue("/no-such-wisa-command");
+			await expect(activeLevel).toHaveText(vi["input.thinking.name.high"]);
+
+			await activeComposer.press(process.platform === "darwin" ? "Meta+Shift+L" : "Control+Shift+L");
+			await expect(activeLevel).toHaveText(vi["input.thinking.name.low"]);
+			await expect(otherLevel).toHaveText(vi["input.thinking.name.medium"]);
+
+			const planMode = activePane.locator("[data-composer-plan-mode]");
+			await activeComposer.press("Shift+Tab");
+			await expect(planMode).toBeVisible();
+			await expect(activeComposer).toHaveValue("/no-such-wisa-command");
+			await activeComposer.press("Shift+Tab");
+			await expect(planMode).toHaveCount(0);
 		}
 		expect(errors).toEqual([]);
 	} finally {

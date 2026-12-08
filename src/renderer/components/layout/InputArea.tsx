@@ -664,9 +664,17 @@ export function InputArea() {
 				setMenu({ ...menu, index: (menu.index - 1 + Math.max(1, count)) % Math.max(1, count) });
 				return;
 			}
-			if (e.key === "Enter") {
+			const item = menu.items[menu.index];
+			const completeWithTab =
+				e.key === "Tab" &&
+				!e.shiftKey &&
+				!e.altKey &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				!!item &&
+				e.currentTarget.selectionStart === menu.rangeEnd;
+			if (e.key === "Enter" || completeWithTab) {
 				e.preventDefault();
-				const item = menu.items[menu.index];
 				if (item) insertCompletion(item);
 				return;
 			}

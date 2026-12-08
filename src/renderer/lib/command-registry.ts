@@ -85,7 +85,6 @@ export interface CommandMenuItem {
 	category: CommandCategory;
 	affordance: CommandAffordance;
 	shortcutId?: string;
-	fixedShortcut?: string;
 	aliases?: string[];
 }
 
@@ -766,7 +765,7 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		label: t("cmd.thinking.cycle"),
 		description: t("cmd.thinking.cycle.desc"),
 		category: "model",
-		fixedShortcut: "Tab",
+		shortcutId: "thinking.cycle",
 		affordance: { kind: "action", run: () => ctx.rpc.cycleThinkingLevel() },
 	});
 	// /effort <level>: prefill hands off to the composer's slash-arg completion,
