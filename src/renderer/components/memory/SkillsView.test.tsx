@@ -9,8 +9,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { RpcSkillDetail, RpcSkillInfo } from "../../../shared/rpc-types";
+import { refreshLearnedSkills } from "../../hooks/use-learned-skills";
 import { I18nProvider } from "../../lib/i18n";
 import { useSessionStore } from "../../stores/session";
+import { setFocusedSessionRuntime } from "../../stores/session-runtime-context";
 import { useSkillReviewStore } from "../../stores/skill-review";
 import { SkillsView } from "./SkillsView";
 
@@ -118,6 +120,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
+	setFocusedSessionRuntime(null);
 	vi.restoreAllMocks();
 });
 
@@ -175,4 +178,17 @@ describe("SkillsView Auto-Learn", () => {
 		expect(setSetting).toHaveBeenCalledWith("autolearn.enabled", true);
 		expect(toggle()?.getAttribute("aria-checked")).toBe("false");
 	});
+});
+
+it("does not let a slow Work skill read overwrite the Code list after switching tabs", async () => {
+	const work = Promise.withResolvers<ReturnType<typeof ok>>();
+	setFocusedSessionRuntime("work");
+	const pending = refreshLearnedSkills({ getSkills: () => work.promise }, "work");
+	setFocusedSessionRuntime("code");
+	await act(async () => {
+		await refreshLearnedSkills({ getSkills: async () => ok({ skills: [info(100)] }) }, "code");
+		work.resolve(ok({ skills: [{ ...info(200), name: "work-only" }] }));
+		await pending;
+	});
+	expect(useSkillReviewStore.getState().learned?.map(skill => skill.name)).toEqual(["release-build"]);
 });

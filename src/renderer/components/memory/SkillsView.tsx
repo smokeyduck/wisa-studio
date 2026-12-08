@@ -16,10 +16,12 @@ import { formatKeybinding, PRIMARY_MODIFIER } from "../../lib/keymap";
 import { MarkdownRenderer } from "../../lib/markdown";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { useSessionStore } from "../../stores/session";
+import { useRuntimeTabId } from "../../stores/session-runtime-context";
 import {
 	type ReviewedSkill,
 	type SkillReviewState,
 	skillReviewDiff,
+	skillReviewKey,
 	skillReviewState,
 	useSkillReviewStore,
 } from "../../stores/skill-review";
@@ -173,7 +175,7 @@ function SkillCard({
 		try {
 			const response = await rpc.manageSkill({ action: "delete", name: skill.name });
 			if (!response.success) throw new Error(response.error);
-			await forget(skill.name);
+			await forget(skill);
 			await onChanged();
 			toast({ variant: "success", message: t("memory.skills.removed", { name: skill.name }) });
 		} catch (cause) {
@@ -340,9 +342,10 @@ function SkillCard({
 export function SkillsView({ open }: { open: boolean }) {
 	const t = useT();
 	const rpc = useTabRpc();
+	const tabId = useRuntimeTabId();
 	const connected = useSessionStore(state => state.status === "ready");
 	const sessionId = useSessionStore(state => state.sessionId);
-	const learned = useSkillReviewStore(state => state.learned);
+	const learned = useSkillReviewStore(state => (state.learnedTabId === tabId ? state.learned : null));
 	const reviewed = useSkillReviewStore(state => state.reviewed);
 	const hydrated = useSkillReviewStore(state => state.hydrated);
 	const [effective, setEffective] = useState<{
@@ -354,7 +357,7 @@ export function SkillsView({ open }: { open: boolean }) {
 	const autolearn = effective?.rpc === rpc && effective.sessionId === sessionId ? effective.enabled : null;
 	const [expanded, setExpanded] = useState<string | null>(null);
 
-	const refresh = useCallback(() => refreshLearnedSkills(rpc), [rpc]);
+	const refresh = useCallback(() => refreshLearnedSkills(rpc, tabId), [rpc, tabId]);
 
 	useEffect(() => {
 		if (!open || !connected) return;
@@ -410,7 +413,10 @@ export function SkillsView({ open }: { open: boolean }) {
 	const cards = useMemo(() => {
 		if (!learned) return [];
 		return learned
-			.map(skill => ({ skill, state: skillReviewState(skill, reviewed[skill.name]) }))
+			.map(skill => {
+				const key = skillReviewKey(skill);
+				return { skill, key, state: skillReviewState(skill, reviewed[key]) };
+			})
 			.sort(
 				(a, b) =>
 					STATE_ORDER[a.state] - STATE_ORDER[b.state] || (b.skill.modifiedAt ?? 0) - (a.skill.modifiedAt ?? 0),
@@ -484,13 +490,13 @@ export function SkillsView({ open }: { open: boolean }) {
 				</div>
 			) : (
 				<ul className="flex flex-col gap-2">
-					{cards.map(({ skill, state }) => (
+					{cards.map(({ skill, key, state }) => (
 						<SkillCard
-							expanded={expanded === skill.name}
-							key={skill.name}
+							expanded={expanded === key}
+							key={key}
 							onChanged={refresh}
-							onToggleExpanded={() => setExpanded(current => (current === skill.name ? null : skill.name))}
-							reviewed={reviewed[skill.name]}
+							onToggleExpanded={() => setExpanded(current => (current === key ? null : key))}
+							reviewed={reviewed[key]}
 							skill={skill}
 							state={state}
 						/>

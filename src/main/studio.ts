@@ -34,6 +34,7 @@ import { firstUsableCwd } from "./initial-cwd";
 import { registerIpcHandlers } from "./ipc";
 import { LocalModels } from "./local-models";
 import { LogWatcher } from "./log-watcher";
+import { migrateWorkManagedSkills } from "./managed-skills-migration";
 import { MemoryWatcher } from "./memory-watcher";
 import { createMenu } from "./menu";
 import { NotchApps } from "./notch-apps";
@@ -266,6 +267,11 @@ function spawnWindow(cwd?: string, sessionPath?: string, kind?: SessionKind): Br
 app.whenReady().then(async () => {
 	installMainRuntimeLogging();
 	windowManager = new WindowManager();
+	if (gotLock) {
+		await migrateWorkManagedSkills(app.isPackaged).catch(error => {
+			writeRuntimeLog({ source: "work-skills-migration", ...errorMessage(error) });
+		});
+	}
 
 	const initialCwd = resolveInitialCwd();
 	const explicitStartupCwd = startupFolder();

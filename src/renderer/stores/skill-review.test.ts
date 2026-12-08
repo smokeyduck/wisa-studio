@@ -51,6 +51,14 @@ describe("skill review", () => {
 		expect(pendingReviewCount(learned, reviewed)).toBe(2);
 	});
 
+	it("does not apply a Code review to a same-named Work skill", () => {
+		const code = { ...skill("deploy", 100), location: "/agent/managed-skills/deploy/SKILL.md" };
+		const work = { ...code, location: "C:\\wisa\\agent\\work-managed-skills\\deploy\\SKILL.md" };
+		expect(pendingReviewCount([work], { deploy: reviewedAt100 })).toBe(1);
+		expect(pendingReviewCount([code], { "work:deploy": reviewedAt100 })).toBe(1);
+		expect(pendingReviewCount([work, code], { deploy: reviewedAt100, "work:deploy": reviewedAt100 })).toBe(0);
+	});
+
 	it("diffs the rewrite against what was reviewed, and finds nothing when only the timestamp moved", () => {
 		const rewritten: RpcSkillDetail = { ...skill("deploy", 300), body: "1. build\n2. test\n3. push\n" };
 		const diff = skillReviewDiff(reviewedAt100, rewritten);

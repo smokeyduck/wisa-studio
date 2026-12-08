@@ -1,19 +1,20 @@
 /**
  * Watches what omp learns outside any one window: auto-learned skills
- * (agent/managed-skills) and per-project memory (agent/memories), both within
- * the selected WISA profile. Either can change from a background capture, so
+ * (the Code and Work managed stores) and per-project memory (agent/memories),
+ * both within the selected WISA profile. Either can change from a background capture, so
  * the renderer is told instead of polling. Bursts
  * (a consolidation rewrites several files) collapse into one notice.
  */
 import { join, relative, sep } from "node:path";
 import { type FSWatcher, watch } from "chokidar";
 import type { IpcMemoryChange } from "../shared/ipc-types";
+import { CODE_MANAGED_SKILLS_DIR, WORK_MANAGED_SKILLS_DIR } from "../shared/managed-skills";
 import { agentDir } from "./agent-paths";
 
 const SETTLE_MS = 400;
 
 export class MemoryWatcher {
-	readonly #skillsDir: string;
+	readonly #skillsDirs: string[];
 	readonly #memoriesDir: string;
 	#watcher: FSWatcher | null = null;
 	#timer: NodeJS.Timeout | null = null;
@@ -23,13 +24,13 @@ export class MemoryWatcher {
 	onChange: ((change: IpcMemoryChange) => void) | null = null;
 
 	constructor(root: string = agentDir()) {
-		this.#skillsDir = join(root, "managed-skills");
+		this.#skillsDirs = [join(root, CODE_MANAGED_SKILLS_DIR), join(root, WORK_MANAGED_SKILLS_DIR)];
 		this.#memoriesDir = join(root, "memories");
 	}
 
 	start(): void {
 		// Chokidar watches a missing folder's parent and picks it up once created.
-		this.#watcher = watch([this.#skillsDir, this.#memoriesDir], { ignoreInitial: true, depth: 3 });
+		this.#watcher = watch([...this.#skillsDirs, this.#memoriesDir], { ignoreInitial: true, depth: 3 });
 		this.#watcher.on("all", (_event, path) => this.#note(path));
 	}
 
@@ -41,7 +42,7 @@ export class MemoryWatcher {
 	}
 
 	#note(path: string): void {
-		if (path === this.#skillsDir || path.startsWith(this.#skillsDir + sep)) {
+		if (this.#skillsDirs.some(dir => path === dir || path.startsWith(dir + sep))) {
 			this.#skills = true;
 		} else {
 			const root = relative(this.#memoriesDir, path).split(sep)[0];

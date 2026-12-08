@@ -2,15 +2,20 @@ import { useEffect } from "react";
 import type { RpcSkillsResult } from "../../shared/rpc-types";
 import { type TabRpc, useTabRpc } from "../lib/tab-rpc";
 import { useSessionStore } from "../stores/session";
+import { focusedRuntimeTabId, useRuntimeTabId } from "../stores/session-runtime-context";
 import { useSkillReviewStore } from "../stores/skill-review";
 import { useActiveTabRouteReady } from "./use-active-tab-route";
 
-/** Re-read the learned skills through `rpc`; a failed read keeps the last list. */
-export async function refreshLearnedSkills(rpc: Pick<TabRpc, "getSkills">): Promise<void> {
+let latestRequest = 0;
+
+/** A delayed response from a previously focused session must not replace the selected scope. */
+export async function refreshLearnedSkills(rpc: Pick<TabRpc, "getSkills">, tabId: string | null): Promise<void> {
+	if (tabId !== focusedRuntimeTabId()) return;
+	const request = ++latestRequest;
 	try {
 		const response = await rpc.getSkills();
-		if (!response.success) return;
-		useSkillReviewStore.getState().setLearned((response.data as RpcSkillsResult | undefined)?.skills ?? []);
+		if (!response.success || request !== latestRequest || tabId !== focusedRuntimeTabId()) return;
+		useSkillReviewStore.getState().setLearned((response.data as RpcSkillsResult | undefined)?.skills ?? [], tabId);
 	} catch {
 		// The sidebar badge is advisory; the next change notice or open retries.
 	}
@@ -23,6 +28,7 @@ export async function refreshLearnedSkills(rpc: Pick<TabRpc, "getSkills">): Prom
  */
 export function useLearnedSkillsSync(): void {
 	const rpc = useTabRpc();
+	const tabId = useRuntimeTabId();
 	const ready = useSessionStore(state => state.status === "ready");
 	const routeReady = useActiveTabRouteReady();
 
@@ -32,9 +38,9 @@ export function useLearnedSkillsSync(): void {
 
 	useEffect(() => {
 		if (!ready || !routeReady) return;
-		void refreshLearnedSkills(rpc);
+		void refreshLearnedSkills(rpc, tabId);
 		return window.omp.events.onMemoryChanged(change => {
-			if (change.skills) void refreshLearnedSkills(rpc);
+			if (change.skills) void refreshLearnedSkills(rpc, tabId);
 		});
-	}, [ready, routeReady, rpc]);
+	}, [ready, routeReady, rpc, tabId]);
 }

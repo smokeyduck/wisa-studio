@@ -9,7 +9,9 @@
  */
 import { createTwoFilesPatch } from "diff";
 import { create } from "zustand";
+import { WORK_MANAGED_SKILLS_DIR } from "../../shared/managed-skills";
 import type { RpcSkillDetail, RpcSkillInfo } from "../../shared/rpc-types";
+import { useRuntimeTabId } from "./session-runtime-context";
 
 const PREFS_KEY = "skillReview";
 
@@ -35,12 +37,17 @@ export function learnedSkillsOf(skills: readonly RpcSkillInfo[]): RpcSkillInfo[]
 	return skills.filter(skill => skill.managed);
 }
 
+/** Keep Code's existing review bookmarks; a same-named Work skill is a different document. */
+export function skillReviewKey(skill: Pick<RpcSkillInfo, "name" | "location">): string {
+	return skill.location.split(/[\\/]/).at(-3) === WORK_MANAGED_SKILLS_DIR ? `work:${skill.name}` : skill.name;
+}
+
 export function pendingReviewCount(
 	learned: readonly RpcSkillInfo[],
 	reviewed: Readonly<Record<string, ReviewedSkill>>,
 ): number {
 	let count = 0;
-	for (const skill of learned) if (skillReviewState(skill, reviewed[skill.name]) !== "reviewed") count++;
+	for (const skill of learned) if (skillReviewState(skill, reviewed[skillReviewKey(skill)]) !== "reviewed") count++;
 	return count;
 }
 
@@ -81,12 +88,13 @@ interface SkillReviewStore {
 	reviewed: Record<string, ReviewedSkill>;
 	/** Learned skills as of the last refresh; null before the first one. */
 	learned: RpcSkillInfo[] | null;
+	learnedTabId: string | null;
 	hydrate: () => Promise<void>;
-	setLearned: (skills: readonly RpcSkillInfo[]) => void;
+	setLearned: (skills: readonly RpcSkillInfo[], tabId?: string | null) => void;
 	/** Record `detail` as reviewed: it stops counting until omp rewrites it. */
 	markReviewed: (detail: RpcSkillDetail) => Promise<void>;
 	/** Drop a removed skill's snapshot so a future skill of that name reads new. */
-	forget: (name: string) => Promise<void>;
+	forget: (skill: RpcSkillInfo) => Promise<void>;
 }
 
 async function persist(reviewed: Record<string, ReviewedSkill>): Promise<void> {
@@ -101,6 +109,7 @@ export const useSkillReviewStore = create<SkillReviewStore>()((set, get) => ({
 	hydrated: false,
 	reviewed: {},
 	learned: null,
+	learnedTabId: null,
 
 	hydrate: async () => {
 		if (get().hydrated) return;
@@ -111,14 +120,15 @@ export const useSkillReviewStore = create<SkillReviewStore>()((set, get) => ({
 		}
 	},
 
-	setLearned: skills => set({ learned: learnedSkillsOf(skills) }),
+	setLearned: (skills, tabId = null) => set({ learned: learnedSkillsOf(skills), learnedTabId: tabId }),
 
 	markReviewed: async detail => {
-		const current = get().reviewed[detail.name];
+		const key = skillReviewKey(detail);
+		const current = get().reviewed[key];
 		if (current && current.modifiedAt === detail.modifiedAt && current.body === detail.body) return;
 		const reviewed = {
 			...get().reviewed,
-			[detail.name]: {
+			[key]: {
 				modifiedAt: detail.modifiedAt ?? Date.now(),
 				description: detail.description,
 				body: detail.body,
@@ -129,9 +139,10 @@ export const useSkillReviewStore = create<SkillReviewStore>()((set, get) => ({
 		await persist(reviewed);
 	},
 
-	forget: async name => {
-		if (!(name in get().reviewed)) return;
-		const { [name]: _removed, ...reviewed } = get().reviewed;
+	forget: async skill => {
+		const key = skillReviewKey(skill);
+		if (!(key in get().reviewed)) return;
+		const { [key]: _removed, ...reviewed } = get().reviewed;
 		set({ reviewed });
 		await persist(reviewed);
 	},
@@ -139,7 +150,10 @@ export const useSkillReviewStore = create<SkillReviewStore>()((set, get) => ({
 
 /** How many learned skills wait for review; 0 until both prefs and the skill list have loaded. */
 export function usePendingSkillReviews(): number {
+	const tabId = useRuntimeTabId();
 	return useSkillReviewStore(state =>
-		state.hydrated && state.learned ? pendingReviewCount(state.learned, state.reviewed) : 0,
+		state.hydrated && state.learnedTabId === tabId && state.learned
+			? pendingReviewCount(state.learned, state.reviewed)
+			: 0,
 	);
 }

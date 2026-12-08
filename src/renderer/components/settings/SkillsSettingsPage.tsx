@@ -293,7 +293,7 @@ export function SkillsSettingsPage({ query }: { query: string }) {
 			if (mutationRoute !== routeRef.current) return;
 			setDeleteArmed(false);
 			setDetail(null);
-			await useSkillReviewStore.getState().forget(selected.name);
+			await useSkillReviewStore.getState().forget(selected);
 			await loadSkills(null);
 			toast({ variant: "success", message: t("settings.skills.deleteSuccess") });
 		} catch (cause) {
