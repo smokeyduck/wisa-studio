@@ -1580,7 +1580,8 @@ describe("Sidebar session hierarchy", () => {
 		const child = session("/work/alpha/parent/agent.jsonl", "/work/alpha", {
 			id: "agent",
 			subagent: true,
-			title: "reply with OK only",
+			title: null,
+			firstMessage: "Complete assignment thoroughly:\n\n## Step 1\n# Change\nreply with OK only",
 			modified: "2026-01-03T00:00:00Z",
 			parentSessionPath: "/work/alpha/parent.jsonl",
 		});

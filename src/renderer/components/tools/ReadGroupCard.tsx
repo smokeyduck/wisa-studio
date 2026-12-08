@@ -10,7 +10,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import { mergeReadGroupEntries, type ReadGroupEntry, type ReadGroupUsage, readGroupTitle } from "../../lib/read-group";
+import { mergeReadGroupEntries, type ReadGroupEntry, type ReadGroupUsage } from "../../lib/read-group";
 import { useToolsStore } from "../../stores/tools";
 import { UsageRow } from "../chat/UsageRow";
 import { Collapse, CollapseButton } from "../common/Collapse";
@@ -80,12 +80,16 @@ export function ReadGroupCard({
 					) : (
 						<span aria-hidden className={cx("h-1.5 w-1.5 shrink-0 rounded-full", statusDot(status))} />
 					)}
-					<span className="font-medium">{t("tools.read.label")}</span>
-					<span className="truncate font-mono text-omp-sm text-(--omp-accent)">
+					<span className="shrink-0 font-medium">{t("tools.read.label")}</span>
+					<span className="omp-read-group-summary truncate font-mono text-omp-sm text-(--omp-accent)">
 						{entry.path}
 						{entry.selector ? `:${entry.selector}` : ""}
 					</span>
-					<ChevronRight size={12} className={cx("omp-disclosure-chevron ml-auto shrink-0", open && "rotate-90")} />
+					<ChevronRight
+						aria-hidden
+						size={12}
+						className={cx("omp-disclosure-chevron ml-auto shrink-0", open && "rotate-90")}
+					/>
 				</button>
 				<Collapse open={open}>
 					<div className="omp-read-group-body ml-4 mt-1">
@@ -108,7 +112,6 @@ export function ReadGroupCard({
 				onClick={() => setOpen(value => !value)}
 				className="omp-read-group-header flex w-full items-center gap-2 rounded-lg border border-(--omp-border-muted) bg-transparent px-3 py-1.5 text-left text-omp-md text-(--omp-muted) hover:border-(--omp-border) hover:text-(--omp-text)"
 			>
-				<ChevronRight size={13} className={cx("omp-disclosure-chevron shrink-0", open && "rotate-90")} />
 				{anyPending && runningIndicator === "spinner" ? (
 					<Loader2 size={12} className="shrink-0 animate-spin text-(--omp-accent)" />
 				) : anyPending ? (
@@ -116,10 +119,17 @@ export function ReadGroupCard({
 				) : (
 					<span aria-hidden className={cx("h-1.5 w-1.5 shrink-0 rounded-full", statusDot(groupStatus))} />
 				)}
-				<span className="font-medium text-(--omp-text)">{readGroupTitle(entries)}</span>
-				<span className="min-w-0 flex-1 truncate font-mono text-omp-xs text-(--omp-dim)">
+				<span className="shrink-0 font-medium text-(--omp-text)">
+					{t("tools.read.label")} ({entries.length})
+				</span>
+				<span className="omp-read-group-summary min-w-0 flex-1 truncate font-mono text-omp-xs text-(--omp-dim)">
 					{rows.length === 1 ? rows[0]!.path : t("readGroup.files", { count: rows.length })}
 				</span>
+				<ChevronRight
+					aria-hidden
+					size={12}
+					className={cx("omp-disclosure-chevron shrink-0", open && "rotate-90")}
+				/>
 			</button>
 			<Collapse open={open}>
 				<div className="omp-read-group-body ml-6 mt-1 space-y-1.5">

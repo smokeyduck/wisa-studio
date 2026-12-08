@@ -684,17 +684,14 @@ export const MessageBubble = memo(function MessageBubble({
 					) : null,
 				);
 		return (
-			<div className="omp-user-turn group flex flex-col items-end px-6 py-2.5">
+			<div className="omp-user-turn group flex flex-col items-end">
 				{readOnly && (
 					<div className="omp-assignment-from mb-1.5 flex min-w-0 max-w-full items-center gap-1 text-omp-xs text-[var(--omp-dim)]">
 						<CornerDownRight aria-hidden className="shrink-0" size={12} />
 						<span className="truncate">{readOnly.authorLabel}</span>
 					</div>
 				)}
-				<div
-					className="omp-transcript-content omp-user-bubble relative rounded-xl border border-[var(--omp-user-msg-border)] bg-[var(--omp-user-msg-bg)] px-3.5 py-3"
-					style={{ boxShadow: "var(--omp-shadow-sm)" }}
-				>
+				<div className="omp-transcript-content omp-user-bubble relative">
 					{reaction ? (
 						<span
 							aria-label={reaction}
@@ -704,55 +701,53 @@ export const MessageBubble = memo(function MessageBubble({
 							{reaction}
 						</span>
 					) : null}
-					<div className="omp-user-bubble-layout">
-						<span className="omp-user-bubble-author">{readOnly ? readOnly.authorLabel : t("live.you")}</span>
-						<div className="omp-user-bubble-content">
-							{isSteering && (
-								<div className="mb-1.5 flex items-center gap-1.5 text-omp-xs font-semibold text-[var(--omp-custom-msg-label)]">
-									<span className="h-1 w-1 rounded-full bg-current" />
-									{t("chat.steering")}
-								</div>
-							)}
-							{userMentions.chips.length > 0 && (
-								<div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-									{userMentions.chips.map((chip, chipIndex) => (
-										<span
-											key={chipIndex}
-											title={t("chat.delegatedTo", {
-												name: chip.name ?? chip.selector ?? (chip.agent ? `@${chip.agent}` : ""),
-											})}
-											className="inline-flex items-center gap-1 rounded-full border border-[var(--omp-border-muted)] bg-[var(--omp-selected-bg)] px-2 py-0.5 font-mono text-omp-xxs font-medium text-[var(--omp-accent)]"
-										>
-											<Bot size={10} />
-											{chip.name ?? chip.selector ?? (chip.agent ? `@${chip.agent}` : "")}
-										</span>
-									))}
-								</div>
-							)}
-							{(userMentions.files.length > 0 || looseImages.length > 0) && (
-								<div className="mb-1.5 flex flex-wrap items-start gap-2" data-message-attachments>
-									{userMentions.files.map(path => (
-										<FileAttachmentCard key={path} path={path} />
-									))}
-									{looseImages.map((image, index) => (
-										<InlineImage key={index} image={image} />
-									))}
-								</div>
-							)}
-							{(Array.isArray(userBlocks) ? userBlocks.some(Boolean) : userBlocks) && (
-								<UserMessageText
-									assignment={readOnly !== null}
-									expanded={userTextExpanded}
-									onExpandedChange={
-										rowKey && onUserTextExpandedChange
-											? expanded => onUserTextExpandedChange(rowKey, expanded)
-											: undefined
-									}
-								>
-									{userBlocks}
-								</UserMessageText>
-							)}
-						</div>
+					<div className="omp-user-bubble-content min-w-0">
+						<span className="sr-only">{readOnly ? readOnly.authorLabel : t("live.you")}</span>
+						{isSteering && (
+							<div className="mb-1.5 flex items-center gap-1.5 text-omp-xs font-semibold text-[var(--omp-custom-msg-label)]">
+								<span className="h-1 w-1 rounded-full bg-current" />
+								{t("chat.steering")}
+							</div>
+						)}
+						{userMentions.chips.length > 0 && (
+							<div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+								{userMentions.chips.map((chip, chipIndex) => (
+									<span
+										key={chipIndex}
+										title={t("chat.delegatedTo", {
+											name: chip.name ?? chip.selector ?? (chip.agent ? `@${chip.agent}` : ""),
+										})}
+										className="inline-flex items-center gap-1 rounded-full border border-[var(--omp-border-muted)] bg-[var(--omp-selected-bg)] px-2 py-0.5 font-mono text-omp-xxs font-medium text-[var(--omp-accent)]"
+									>
+										<Bot size={10} />
+										{chip.name ?? chip.selector ?? (chip.agent ? `@${chip.agent}` : "")}
+									</span>
+								))}
+							</div>
+						)}
+						{(userMentions.files.length > 0 || looseImages.length > 0) && (
+							<div className="mb-1.5 flex flex-wrap items-start gap-2" data-message-attachments>
+								{userMentions.files.map(path => (
+									<FileAttachmentCard key={path} path={path} />
+								))}
+								{looseImages.map((image, index) => (
+									<InlineImage key={index} image={image} />
+								))}
+							</div>
+						)}
+						{(Array.isArray(userBlocks) ? userBlocks.some(Boolean) : userBlocks) && (
+							<UserMessageText
+								assignment={readOnly !== null}
+								expanded={userTextExpanded}
+								onExpandedChange={
+									rowKey && onUserTextExpandedChange
+										? expanded => onUserTextExpandedChange(rowKey, expanded)
+										: undefined
+								}
+							>
+								{userBlocks}
+							</UserMessageText>
+						)}
 					</div>
 				</div>
 				<div className="omp-user-bubble-actions flex items-center gap-0.5 text-omp-xs tabular-nums text-[var(--omp-dim)]">
@@ -761,7 +756,7 @@ export const MessageBubble = memo(function MessageBubble({
 						type="button"
 						onClick={handleCopy}
 						title={t("chat.copyMessage")}
-						className="omp-pressable flex h-6 w-6 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
+						className="flex size-6 items-center justify-center rounded-md hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
 					>
 						{copied ? <Check size={13} className="text-[var(--omp-success)]" /> : <Copy size={13} />}
 					</button>
@@ -772,7 +767,7 @@ export const MessageBubble = memo(function MessageBubble({
 							disabled={branching || switchPending || isStreaming}
 							aria-label={t("chat.editFromHere")}
 							title={t(isStreaming ? "chat.editFromHereBusy" : "chat.editFromHere")}
-							className="omp-pressable flex h-6 w-6 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)] disabled:cursor-not-allowed disabled:opacity-50"
+							className="flex size-6 items-center justify-center rounded-md hover:bg-(--omp-selected-bg) hover:text-(--omp-text) disabled:cursor-not-allowed disabled:opacity-50"
 						>
 							<Pencil size={13} />
 						</button>
@@ -784,7 +779,7 @@ export const MessageBubble = memo(function MessageBubble({
 							disabled={branching || switchPending}
 							aria-label={t("chat.branchFromHere")}
 							title={t("chat.branchFromHere")}
-							className="omp-pressable flex h-6 w-6 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)] disabled:cursor-wait disabled:opacity-50"
+							className="flex size-6 items-center justify-center rounded-md hover:bg-(--omp-selected-bg) hover:text-(--omp-text) disabled:cursor-wait disabled:opacity-50"
 						>
 							<GitBranch size={13} />
 						</button>
@@ -857,9 +852,7 @@ export const MessageBubble = memo(function MessageBubble({
 		return reminder ? [{ key: notice.entryId, reminder }] : [];
 	});
 	const hasReminders = Boolean(reminders?.length);
-	// A lone reasoning disclosure keeps the hover footer (copy / branch still
-	// apply to the step) but gets tight, symmetric chrome so the chips above
-	// and below sit one line away instead of 20/45px away (see components.css).
+	// Standalone reasoning keeps the message actions, but not reply styling in Office.
 	const reasoningOnly =
 		!compact &&
 		!compactChrome &&
@@ -871,13 +864,13 @@ export const MessageBubble = memo(function MessageBubble({
 		!message.errorMessage &&
 		message.stopReason !== "aborted";
 	const actions = !compactChrome && (
-		<div className="omp-message-actions mt-1 flex h-6 items-center gap-1 text-omp-xs tabular-nums text-[var(--omp-dim)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+		<div className="omp-message-actions flex h-6 items-center gap-1 text-omp-xs tabular-nums text-(--omp-dim)">
 			{timestamp && <span className="me-1 font-mono">{timestamp}</span>}
 			<button
 				type="button"
 				onClick={handleCopy}
 				title={t("chat.copyMessage")}
-				className="omp-pressable flex h-6 w-6 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
+				className="flex size-6 items-center justify-center rounded-md hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
 			>
 				{copied ? <Check size={13} className="text-[var(--omp-success)]" /> : <Copy size={13} />}
 			</button>
@@ -888,7 +881,7 @@ export const MessageBubble = memo(function MessageBubble({
 					disabled={branching || switchPending}
 					aria-label={t("chat.branchFromHere")}
 					title={t("chat.branchFromHere")}
-					className="omp-pressable flex h-6 w-6 items-center justify-center rounded-md text-[var(--omp-dim)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)] disabled:cursor-wait disabled:opacity-50"
+					className="flex size-6 items-center justify-center rounded-md hover:bg-(--omp-selected-bg) hover:text-(--omp-text) disabled:cursor-wait disabled:opacity-50"
 				>
 					<GitBranch size={13} />
 				</button>
@@ -896,7 +889,7 @@ export const MessageBubble = memo(function MessageBubble({
 			{skillRangeButton}
 			{skillDraft && onReviewSkillDraft && (
 				<button
-					className="omp-pressable flex h-6 items-center gap-1.5 rounded-md px-1.5 text-(--omp-accent) hover:bg-(--omp-selected-bg)"
+					className="flex h-6 items-center gap-1.5 rounded-md px-1.5 text-(--omp-accent) hover:bg-(--omp-selected-bg)"
 					onClick={() => onReviewSkillDraft(skillDraft)}
 					type="button"
 				>

@@ -64,6 +64,8 @@ test("Force reload restores a live assistant stream and its settled transcript w
 		await expect(prefix).toBeVisible();
 		await expect(priorAnswer).toBeVisible();
 		await expect(parkedCard).toHaveCount(1);
+		await expect(page.getByText("Old worker outside the transcript", { exact: true })).toHaveCount(0);
+		await expect(page.getByText("Old worker without a spawn time", { exact: true })).toHaveCount(0);
 		expect((await page.evaluate(() => window.omp.rpc.bash("fixture:refresh:append"))).success).toBe(true);
 		await expect(whole).toBeVisible();
 

@@ -100,4 +100,22 @@ describe("subagent list projection", () => {
 		};
 		expect(subagentPrimaryLabel(agent)).toBe("Stop retrying on a 4xx");
 	});
+
+	it("prefers work from the original assignment over a translated template label", () => {
+		const agent = {
+			...snapshot("running", 1),
+			description: "Phạm vi",
+			assignment:
+				"## Step 1\n# Target\n`src/retry.ts`\n# Change\n- Stop retrying on a 4xx\n# Acceptance\nTests pass",
+		};
+		expect(subagentPrimaryLabel(agent)).toBe("Stop retrying on a 4xx");
+	});
+
+	it("uses the task body when only Core's rendered user prompt is available", () => {
+		const agent = {
+			...snapshot("running", 1),
+			task: "Complete assignment thoroughly:\n\n## Step 1\nInspect session switching",
+		};
+		expect(subagentPrimaryLabel(agent)).toBe("Inspect session switching");
+	});
 });

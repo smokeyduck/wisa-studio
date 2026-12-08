@@ -165,7 +165,7 @@ export type RpcCommand =
 	| { id?: string; type: "get_session_tree" }
 	| { id?: string; type: "get_themes" }
 	| { id?: string; type: "get_theme_colors"; name: string }
-	| { id?: string; type: "get_transcript"; folded?: boolean }
+	| { id?: string; type: "get_transcript"; folded?: boolean; window?: { beforeEntryId?: string } }
 	| {
 			id?: string;
 			type: "get_transcript_page";
@@ -2353,6 +2353,11 @@ export interface MessagesPage {
 	messages: AgentMessage[];
 	totalMessages: number;
 	nextCursor?: string;
+}
+
+export interface TranscriptWindow {
+	messages: AgentMessage[];
+	olderThanEntryId?: string;
 }
 
 // ============================================================================

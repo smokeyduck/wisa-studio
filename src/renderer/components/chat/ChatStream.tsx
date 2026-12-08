@@ -1,9 +1,11 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ChevronRight, FileDiff, Handshake, Layers, RotateCw, X } from "lucide-react";
+import { ArrowDown, FileDiff, Handshake, Layers, RotateCw, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
 import type { AgentMessage, RpcQueuedMessage } from "../../../shared/rpc-types";
+import { hydrateTabSession, loadEarlierTranscript } from "../../hooks/session-hydration";
+import { useDisplayPreference } from "../../lib/display-preferences";
 import { describeError, describeProviderError } from "../../lib/errors";
 import { cx, formatClock } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -37,7 +39,7 @@ import { useTabIsWork } from "../../stores/workspace-mode";
 import { subagentActivity } from "../agents/agent-activity";
 import { LongTaskStatus } from "../common";
 import { buildEditCandidates } from "../panels/DiffPanel";
-import { DiffStat } from "../panels/workspace-ui";
+import { DiffStat, FileLabel } from "../panels/workspace-ui";
 import { ReadGroupCard } from "../tools/ReadGroupCard";
 import { ToolCard } from "../tools/ToolCard";
 import { ConversationNavigator } from "./ConversationNavigator";
@@ -50,8 +52,8 @@ import {
 	findConversationAnchorIndex,
 	type GestureTowardTail,
 	type HistoryRow,
+	hasStreamingTranscriptContent,
 	isTranscriptAtLiveEdge,
-	isVisibleTranscriptMessage,
 	locateEntryRow,
 	type MountedTranscriptRow,
 	mergeSubagentRows,
@@ -102,7 +104,8 @@ function estimateRowSize(row: Row | undefined): number {
 	const kind = row?.kind;
 	if (kind === "streaming") return 80;
 	if (kind === "pending" || kind === "queued" || kind === "turnChanges" || kind === "noReply") return 56;
-	if (kind === "process" || kind === "subagent") return 48;
+	if (kind === "process") return 33;
+	if (kind === "subagent") return 48;
 	if (kind === "message") return 72;
 	return 160;
 }
@@ -136,18 +139,14 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const status = useSessionStore(s => s.status);
 	const messages = useMessagesStore(s => s.messages);
 	const liveMessages = useMessagesStore(s => s.liveMessages);
-	// Opening a session spawns or resumes a sidecar and only then fetches the
-	// transcript, so the row click sat on a spinner for seconds — worst on a
-	// parked tab whose runtime was torn down, and on a slow host. The last
-	// painted transcript is kept per session file (stores/transcript-cache): it
-	// paints at once and the fetch replaces it. Only while the sidecar is not
-	// ready, and only when this tab has nothing of its own — a live or hydrated
-	// transcript always wins, so the cache can never mask real content. It also
-	// stays up through "ready" until the fetch commits, so the re-open does not
-	// flash an empty canvas in between.
+	const transcriptStatus = useMessagesStore(s => s.transcriptStatus);
+	const olderThanEntryId = useMessagesStore(s => s.olderThanEntryId);
+	const isLoadingPage = useMessagesStore(s => s.isLoadingPage);
 	const sessionKey = useTabsStore(state => state.tabs.find(tab => tab.id === tabId)?.sessionPath ?? null);
-	const cachedMessages = useMemo(() => cachedTranscript(sessionKey), [sessionKey]);
-	const history = messages.length === 0 && liveMessages.length === 0 && cachedMessages ? cachedMessages : messages;
+	// A live local echo must not hide cached history before the persisted window arrives.
+	const cachedSession = messages.length === 0 && transcriptStatus !== "ready" ? sessionKey : null;
+	const cachedMessages = useMemo(() => cachedTranscript(cachedSession), [cachedSession]);
+	const history = cachedMessages ?? messages;
 	const historyAtoms = useMemo(() => indexTranscriptAtoms(history), [history]);
 	const transcriptAtoms = useMemo(
 		() => (liveMessages.length ? indexTranscriptAtoms(liveMessages, historyAtoms) : historyAtoms),
@@ -160,13 +159,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			const anchors = new Map<string, number>();
 			if (showSubagents) {
 				for (const agent of state.subagents.values()) {
-					// A reload can get the registry before the transcript. Historical agents
-					// should not become the only chat rows while their conversation is missing.
-					if (!hasConversation) {
-						const activity = subagentActivity(agent);
-						if (activity !== "working" && activity !== "waiting") continue;
-					}
-					anchors.set(agent.id, agent.spawnedAt ?? agent.lastUpdate);
+					const activity = subagentActivity(agent);
+					const active = activity === "working" || activity === "waiting";
+					// A terminal registry entry's last update is not its spawn.
+					const timestamp = agent.spawnedAt ?? (active ? agent.lastUpdate : undefined);
+					if (timestamp !== undefined && (hasConversation || active)) anchors.set(agent.id, timestamp);
 				}
 			}
 			return anchors;
@@ -175,20 +172,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const streamingMessage = useMessagesStore(s => s.streamingMessage);
 	const hasStreamingText = useMessagesStore(s => isRenderableMessageText(s.streamingText));
 	const hasStreamingThinking = useMessagesStore(s => isRenderableMessageText(s.streamingThinking));
-	// Primitive-valued selector: the tools store replaces the whole Map on
-	// every tool event (including high-frequency partial results), so
-	// subscribing to the map itself re-rendered the whole transcript window
-	// per event. Only the boolean this row set cares about may re-render it.
-	const hasLiveToolsForStream = useToolsStore(s => {
-		if (!streamingMessage) return false;
-		const streamStart = messageTimestampMs(streamingMessage);
-		for (const entry of s.activeTools.values()) {
-			if ((entry.status === "pending" || entry.status === "running") && entry.startTime >= streamStart) {
-				return true;
-			}
-		}
-		return false;
-	});
+	const streamingReasoning = useMessagesStore(s => s.streamingReasoning);
+	const hasStreamingTools = useToolsStore(s => s.streamingToolKeys.length > 0);
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const isCompacting = useSessionStore(s => s.isCompacting || s.isBackgroundCompacting);
 	const awaitingModelSince = useSessionStore(s => s.awaitingModelSince);
@@ -227,7 +212,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		() => restoreView?.processExpansion ?? new Map(),
 	);
 	// Live disclosures are temporary: finalization must not inherit their auto-open state.
-	const [liveProcessExpansion, setLiveProcessExpansion] = useState<{ key: string; expanded: boolean } | null>(null);
+	const [liveProcessExpansion, setLiveProcessExpansion] = useState<{
+		key: string;
+		reply: boolean;
+		expanded: boolean;
+	} | null>(null);
 	const [expandedUserKeys, setExpandedUserKeys] = useState<Set<string>>(() => new Set());
 	const [pinned, setPinned] = useState(restoreView?.pinned ?? true);
 	const [atLiveEdge, setAtLiveEdge] = useState(restoreView?.pinned ?? true);
@@ -249,25 +238,15 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		const completions = new Map<string, AgentMessage[]>();
 		const replies = new Map<string, number[]>();
 		const visibleSubagents = new Map<string, number>();
-		const firstTime = messageTimestampMs(windowMessages[0] ?? { role: "user" });
+		const first = windowMessages.find(message => messageTimestampMs(message) > 0);
+		const firstTime = first ? messageTimestampMs(first) : 0;
 		for (const [id, timestamp] of subagentAnchors) {
-			if (windowStart === 0 || timestamp >= firstTime) visibleSubagents.set(id, timestamp);
+			if (timestamp >= firstTime) visibleSubagents.set(id, timestamp);
 		}
 		const historyMessages =
 			subagentAnchors.size === 0
 				? windowMessages
-				: foldSubagentNotices(
-						windowMessages,
-						id => {
-							const timestamp = subagentAnchors.get(id);
-							if (timestamp === undefined) return false;
-							// A recent reply still owns a card even if its original spawn is on an older page.
-							if (!visibleSubagents.has(id)) visibleSubagents.set(id, firstTime);
-							return true;
-						},
-						completions,
-						replies,
-					);
+				: foldSubagentNotices(windowMessages, id => visibleSubagents.has(id), completions, replies);
 		for (const [id, timestamp] of replyTimes) {
 			if (!visibleSubagents.has(id)) continue;
 			const times = replies.get(id);
@@ -275,7 +254,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			else replies.set(id, [timestamp]);
 		}
 		return { historyMessages, completions, replies, visibleSubagents };
-	}, [windowMessages, windowStart, replyTimes, subagentAnchors]);
+	}, [windowMessages, replyTimes, subagentAnchors]);
 	const historyRows = useMemo<HistoryRow[]>(() => {
 		const built = buildHistoryRows(historyMessages, processExpansion, subagentAnchors);
 		const grouped = groupReadRows(built) as HistoryRow[];
@@ -405,29 +384,27 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// The assistant message exists as an empty shell from message_start until
 	// the first delta — only real content swaps the status row for the
 	// streaming rows, so the shell window never reads as dead air.
-	const hasStreamedContent =
-		streamingMessage != null &&
-		(hasStreamingText ||
-			hasStreamingThinking ||
-			isVisibleTranscriptMessage(streamingMessage) ||
-			hasLiveToolsForStream);
-	const hasStreamingProcess =
-		hasStreamingThinking ||
-		hasLiveToolsForStream ||
+	const hasStreamedContent = hasStreamingTranscriptContent(
+		streamingMessage,
+		hasStreamingText || hasStreamingThinking || hasStreamingTools,
+	);
+	const hasStreamToolCalls =
+		hasStreamingTools ||
 		(Array.isArray(streamingMessage?.content) && streamingMessage.content.some(block => block.type === "toolCall"));
+	const hasStreamingProcess = hasStreamingThinking || hasStreamToolCalls;
+	const replyStarted = hasStreamingText && !streamingReasoning && !hasStreamToolCalls;
 
 	// One status row for every "agent busy but nothing visible" window,
 	// mirroring the TUI's loader line: auto-retry delay/attempt (warning),
 	// auto-compaction maintenance, or waiting on the model's first event.
 	// Priority matches the TUI, whose transient loaders replace the working
 	// loader; tool-execution windows show running tool cards instead.
-	const showStatusRow =
-		waitingForAnswer ||
-		retryInfo != null ||
-		compactionInfo != null ||
-		manualMaintenance != null ||
-		warmingCache ||
-		(isStreaming && awaitingModelSince != null && !hasStreamedContent);
+	const awaitingModel = isStreaming && awaitingModelSince != null && !hasStreamedContent;
+	const standaloneStatus =
+		waitingForAnswer || retryInfo != null || compactionInfo != null || manualMaintenance != null || warmingCache;
+	// After tools finish, the same disclosure carries the next model wait.
+	const waitingInProcess = awaitingModel && !standaloneStatus && historyRows.at(-1)?.kind === "process";
+	const showStatusRow = standaloneStatus || awaitingModel;
 
 	// Pending queue bubbles tail the stream in delivery order (steering
 	// interrupts first, follow-ups after) — the future user turns, deletable
@@ -451,23 +428,26 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			nextRows.push({ kind: "turnChanges", since: lastPromptAt, summary: turnChanges });
 		}
 		if (showNoReply && lastPromptAt !== null) nextRows.push({ kind: "noReply", since: lastPromptAt });
-		// A tool result or a new prose delta is not the end of the activity phase.
-		// Keep its disclosure until new work starts or Core settles the run.
-		const previousProcess = isStreaming ? historyRows.findLast(row => row.kind === "process") : undefined;
-		const candidate = previousProcess?.messages[0];
-		const latestProcess =
-			candidate && lastPromptAt !== null && messageTimestampMs(candidate) >= lastPromptAt
-				? previousProcess
-				: undefined;
+		// Notices and subagent cards do not make an already answered phase live again.
+		const tail = historyRows.at(-1);
+		const phase = isStreaming
+			? historyRows.findLast(
+					row =>
+						row.kind === "process" ||
+						(row.kind === "message" &&
+							(row.message.role === "user" ||
+								(row.message.role === "assistant" && isRenderableMessageText(messageText(row.message))))),
+				)
+			: undefined;
+		const latestProcess = phase?.kind === "process" ? phase : undefined;
 		let phaseMessage = latestProcess?.messages[0];
 		if (hasStreamedContent && streamingMessage) {
-			const tail = historyRows.at(-1);
 			const process = tail?.kind === "process" && tail === latestProcess ? tail : undefined;
 			if (process) nextRows.pop();
 			else if (isStreaming && hasStreamingProcess) phaseMessage = streamingMessage;
 			nextRows.push({ kind: "streaming", message: streamingMessage, process });
 		}
-		if (showStatusRow) {
+		if (showStatusRow && !waitingInProcess) {
 			nextRows.push({ kind: "pending" });
 		}
 		for (const item of queued.steering) {
@@ -489,11 +469,18 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		hasStreamedContent,
 		hasStreamingProcess,
 		showStatusRow,
+		waitingInProcess,
 		showNoReply,
 		queued.steering,
 		queued.followUp,
 		streamingMessage,
 	]);
+	if (
+		liveProcessExpansion &&
+		(liveProcessExpansion.key !== liveProcessKey || liveProcessExpansion.reply !== replyStarted)
+	) {
+		setLiveProcessExpansion(null);
+	}
 
 	const parentRef = useRef<HTMLDivElement>(null);
 	const canvasRef = useRef<HTMLDivElement>(null);
@@ -514,20 +501,23 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const isChat = useActiveTabKind() === "chat";
 	// Work runs the agent in the GUI's own folder rather than a project.
 	const isWork = useTabIsWork(tabId);
-	// A fresh tab has no transcript to wait for: its start screen can show while
-	// the sidecar boots instead of a spinner on a blank page. A tab resuming a
-	// session keeps the spinner, so the start screen never flashes before history.
+	// Sidecar readiness and transcript readiness are independent.
 	const tabHasHistory = useTabsStore(state =>
 		tabAwaitsTranscript(state.tabs.find(candidate => candidate.id === tabId)),
 	);
-	const awaitingTranscript = status === "starting" && (tabHasHistory || readOnly !== null);
+	const awaitingTranscript =
+		(tabHasHistory || readOnly !== null) &&
+		transcriptStatus === "pending" &&
+		(status === "starting" || status === "ready");
+	const transcriptFailed = tabHasHistory && readOnly === null && transcriptStatus === "error";
+	const hasHistoryHeader = windowStart > 0 || Boolean(olderThanEntryId);
 	const activeTabId = useTabsStore(state => state.activeTabId);
 	// TanStack invalidates all row measurements when this callback changes.
 	const getItemKey = useCallback((index: number) => rowKeys[index] ?? index, [rowKeys]);
 
 	const virtualizer = useVirtualizer({
 		count: rows.length,
-		paddingStart: windowStart > 0 ? HISTORY_HEADER_PX : 0,
+		paddingStart: hasHistoryHeader ? HISTORY_HEADER_PX : 0,
 		// A new transcript follows the live edge. Starting at zero first mounts
 		// and parses the oldest rows, only to discard them when the follower runs.
 		// Seed the estimated end instead; measurements and the existing follower
@@ -656,39 +646,65 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		revealCancelRef.current = stop;
 		handle = requestAnimationFrame(aim);
 	}, [rowKeys, virtualizer]);
+	const captureHistoryAnchor = useCallback(() => {
+		if (prependRef.current) return;
+		const scroller = parentRef.current;
+		const offset = scroller?.scrollTop ?? virtualizer.scrollOffset ?? 0;
+		const viewport = scroller?.getBoundingClientRect();
+		const top = viewport?.top ?? 0;
+		const painted =
+			scroller &&
+			[...scroller.querySelectorAll<HTMLElement>("[data-row-key]")].find(row => {
+				const bounds = row.getBoundingClientRect();
+				return bounds.bottom > top + 4 && bounds.top < viewport!.bottom;
+			});
+		if (painted?.dataset.rowKey) {
+			const screenOffset = painted.getBoundingClientRect().top - top;
+			prependRef.current = { key: painted.dataset.rowKey, offset: -screenOffset, screenOffset };
+		} else {
+			const anchor = virtualizer.getVirtualItemForOffset(offset);
+			if (anchor && typeof anchor.key === "string")
+				prependRef.current = { key: anchor.key, offset: offset - anchor.start };
+		}
+	}, [virtualizer]);
 	const expandHistory = useCallback(
 		(start: number) => {
 			if (start >= windowStart || prependRef.current) return;
-			const scroller = parentRef.current;
-			const offset = scroller?.scrollTop ?? virtualizer.scrollOffset ?? 0;
-			const viewport = scroller?.getBoundingClientRect();
-			const top = viewport?.top ?? 0;
-			const painted =
-				scroller &&
-				[...scroller.querySelectorAll<HTMLElement>("[data-row-key]")].find(row => {
-					const bounds = row.getBoundingClientRect();
-					return bounds.bottom > top + 4 && bounds.top < viewport!.bottom;
-				});
-			if (painted?.dataset.rowKey) {
-				const screenOffset = painted.getBoundingClientRect().top - top;
-				prependRef.current = { key: painted.dataset.rowKey, offset: -screenOffset, screenOffset };
-			} else {
-				const anchor = virtualizer.getVirtualItemForOffset(offset);
-				if (anchor && typeof anchor.key === "string")
-					prependRef.current = { key: anchor.key, offset: offset - anchor.start };
-			}
+			captureHistoryAnchor();
 			setHistoryStart(start);
 		},
-		[windowStart, virtualizer],
+		[windowStart, captureHistoryAnchor],
 	);
+	const loadEarlierPage = useCallback(() => {
+		if (!tabId) return Promise.resolve();
+		return loadEarlierTranscript(tabId, () => {
+			captureHistoryAnchor();
+			setHistoryStart(0);
+		});
+	}, [tabId, captureHistoryAnchor]);
 	const loadEarlier = useCallback(() => {
 		historyGestureRef.current = false;
 		userScrollIntentRef.current = true;
 		gestureTowardTailRef.current = false;
 		viewRef.current.pinned = false;
 		setPinned(false);
-		expandHistory(historyWindowStart(history, windowStart, liveMessages));
-	}, [history, liveMessages, windowStart, expandHistory]);
+		if (windowStart > 0) expandHistory(historyWindowStart(history, windowStart, liveMessages));
+		else if (olderThanEntryId && !isStreaming && !isLoadingPage) {
+			void loadEarlierPage().catch(error =>
+				toast({ variant: "error", title: t("chat.loading.failed"), message: describeError(error) }),
+			);
+		}
+	}, [
+		history,
+		liveMessages,
+		windowStart,
+		expandHistory,
+		olderThanEntryId,
+		isStreaming,
+		isLoadingPage,
+		loadEarlierPage,
+		t,
+	]);
 	const maybeLoadEarlier = useCallback(() => {
 		const el = parentRef.current;
 		if (
@@ -1002,6 +1018,14 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			expandHistory(historyWindowStart(history, targetIndex + HISTORY_PAGE_MESSAGES, liveMessages));
 			return;
 		}
+		if (targetIndex < 0 && olderThanEntryId) {
+			if (isLoadingPage || isStreaming) return;
+			void loadEarlierPage().catch(error => {
+				settleFocus(target.nonce);
+				toast({ variant: "error", title: t("chat.loading.failed"), message: describeError(error) });
+			});
+			return;
+		}
 		const found = locateEntryRow(rows, target.entryId);
 		settleFocus(target.nonce);
 		if (!found) {
@@ -1025,6 +1049,10 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		liveMessages,
 		windowStart,
 		expandHistory,
+		olderThanEntryId,
+		isLoadingPage,
+		isStreaming,
+		loadEarlierPage,
 		rows,
 		rowKeys,
 		settleFocus,
@@ -1138,7 +1166,13 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// Messages hydrate via hydrateSession (use-rpc-events) on sidecar ready -
 	// no separate fetch here (that would double-download the transcript).
 
-	const showWelcome = !awaitingTranscript && rows.length === 0 && !isStreaming && !switchPending && readOnly === null;
+	const showWelcome =
+		!awaitingTranscript &&
+		!transcriptFailed &&
+		rows.length === 0 &&
+		!isStreaming &&
+		!switchPending &&
+		readOnly === null;
 
 	return (
 		<TranscriptAtomContext.Provider value={transcriptAtoms}>
@@ -1191,7 +1225,21 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 							<div className="omp-indeterminate-progress h-full bg-[var(--omp-accent)]" />
 						</div>
 					)}
-					{awaitingTranscript && rows.length === 0 && !switchPending && <TranscriptLoading />}
+					{awaitingTranscript && history.length === 0 && !switchPending && <TranscriptLoading />}
+					{transcriptFailed && !switchPending && (
+						<div className="flex items-center gap-2 px-4 py-2 text-omp-sm text-(--omp-muted)">
+							<span role="status">{t("chat.loading.failed")}</span>
+							{tabId && (
+								<button
+									className="omp-pressable rounded-md px-2 py-1"
+									type="button"
+									onClick={() => void hydrateTabSession(tabId)}
+								>
+									{t("common.retry")}
+								</button>
+							)}
+						</div>
+					)}
 					{showWelcome && <WelcomeScenes mode={isChat ? "chat" : isWork ? "work" : "code"} />}
 					<div
 						ref={canvasRef}
@@ -1200,7 +1248,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 						// (including the universal reduced-motion transition duration).
 						style={{ height: totalSize, position: "relative", width: "100%", transitionProperty: "none" }}
 					>
-						{windowStart > 0 && (
+						{hasHistoryHeader && (
 							<div
 								className="absolute inset-x-0 top-0 flex items-center justify-center"
 								style={{ height: HISTORY_HEADER_PX }}
@@ -1208,9 +1256,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 								<button
 									type="button"
 									onClick={loadEarlier}
+									disabled={windowStart === 0 && (isLoadingPage || isStreaming)}
+									aria-busy={isLoadingPage}
 									className="rounded-md px-3 py-1 text-omp-sm text-[var(--omp-muted)] hover:text-[var(--omp-text)] focus-visible:outline focus-visible:outline-2"
 								>
-									{t("chat.history.earlier")}
+									{t(isLoadingPage ? "chat.loading.earlier" : "chat.history.earlier")}
 								</button>
 							</div>
 						)}
@@ -1240,7 +1290,6 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 											: undefined;
 								const processKey = processMessage ? processExpansionKey(processMessage) : rowKey;
 								const liveProcess = processKey === liveProcessKey;
-								const previous = rows[item.index - 1];
 								const canMarkSkill =
 									readOnly === null &&
 									tabId &&
@@ -1257,11 +1306,6 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 								return (
 									<div
 										key={item.key}
-										data-after-process={previous?.kind === "process" || undefined}
-										data-after-reminder={
-											(previous?.kind === "message" && Boolean(previous.todoReminders?.length)) || undefined
-										}
-										data-before-process={rows[item.index + 1]?.kind === "process" || undefined}
 										data-index={item.index}
 										data-row-key={rowKey}
 										data-transcript-kind={row.kind}
@@ -1274,7 +1318,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 											transitionProperty: "none",
 										}}
 									>
-										<div className="omp-transcript-row w-full">
+										<div className="omp-transcript-row">
 											{row.kind === "message" ? (
 												<MessageBubble
 													message={row.message}
@@ -1300,14 +1344,24 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 												<ReadGroupCard entries={row.entries} runningIndicator="dot" usage={row.usage} />
 											) : row.kind === "process" || row.kind === "streaming" ? (
 												<ProcessTurn
+													awaitingModel={waitingInProcess && liveProcess}
 													expanded={
 														liveProcess
-															? liveProcessExpansion?.key !== processKey || liveProcessExpansion.expanded
+															? liveProcessExpansion?.expanded === true
 															: processExpansion.get(processKey) === true
+													}
+													immediateClose={
+														liveProcess
+															? liveProcessExpansion === null
+															: !processExpansion.has(processKey)
 													}
 													onExpandedChange={expanded =>
 														liveProcess
-															? setLiveProcessExpansion({ key: processKey, expanded })
+															? setLiveProcessExpansion({
+																	key: processKey,
+																	reply: replyStarted,
+																	expanded,
+																})
 															: updateProcessExpanded(processKey, expanded)
 													}
 													process={row.kind === "process" ? row : row.process}
@@ -1342,7 +1396,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 						</div>
 					</div>
 					{footer && (
-						<div className="omp-transcript-row w-full" ref={footerRef}>
+						<div className="omp-transcript-row" ref={footerRef}>
 							{footer}
 						</div>
 					)}
@@ -1400,37 +1454,52 @@ function ProcessMessages({ messages }: { messages: readonly AgentMessage[] }) {
 
 /** The process stays mounted when the same virtual row gains or loses live prose. */
 export function ProcessTurn({
+	awaitingModel = false,
 	expanded,
+	immediateClose,
 	onExpandedChange,
 	process,
 	streamingMessage,
 }: {
+	awaitingModel?: boolean;
 	expanded: boolean;
+	immediateClose?: boolean;
 	onExpandedChange: (expanded: boolean) => void;
 	process?: ProcessRow;
 	streamingMessage?: AgentMessage;
 }) {
+	const hideThinking = useDisplayPreference("hideThinkingBlock");
 	const hasThinking = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingThinking));
 	const reasoning = useMessagesStore(s => !!streamingMessage && s.streamingReasoning);
 	const hasText = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingText));
 	// Only the live row watches pending tool cards. Historical groups subscribe
 	// to their own calls in ExecutionGroup and ToolCard.
-	const activeTools = useToolsStore(s => (streamingMessage ? s.activeTools : null));
-	const cards = streamingMessage && activeTools ? streamingProcessCards(streamingMessage, activeTools, process) : null;
+	const activeTools = useToolsStore(s => (streamingMessage && s.streamingToolKeys.length > 0 ? s.activeTools : null));
+	const streamingToolKeys = useToolsStore(s => (streamingMessage ? s.streamingToolKeys : null));
+	const cards = streamingMessage
+		? streamingProcessCards(streamingMessage, streamingToolKeys, activeTools, process)
+		: null;
 	const liveSteps = cards?.length ?? 0;
 	const hasLiveWork = hasThinking || liveSteps > 0;
+	const first = process?.messages[0];
+	const last = process?.messages.at(-1);
+	const startedAt = first ? messageTimestampMs(first) : 0;
+	const endedAt = last ? messageTimestampMs(last) : 0;
 	const turnClass = hasText ? "omp-assistant-turn" : "omp-assistant-turn--compact";
 
 	return (
 		<>
-			{(process || hasLiveWork) && (
+			{(process || hasLiveWork || reasoning) && (
 				<div className="omp-transcript-process ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
 					<ExecutionGroup
 						backgroundEvents={process?.backgroundEvents}
+						endedAt={endedAt}
 						expanded={expanded}
 						failureCount={process?.failedEvents}
-						live={hasLiveWork}
+						immediateClose={immediateClose}
+						live={awaitingModel || reasoning || liveSteps > 0}
 						onExpandedChange={onExpandedChange}
+						startedAt={startedAt}
 						stepCount={(process?.stepCount ?? 0) + liveSteps + (hasThinking ? 1 : 0)}
 						thinking={reasoning && liveSteps === 0}
 						toolCallIds={
@@ -1439,16 +1508,15 @@ export function ProcessTurn({
 								: (process?.toolCallIds ?? [])
 						}
 					>
-						<div className="omp-process-group">
-							{process && <ProcessMessages messages={process.messages} />}
-							{hasThinking && <ThinkingBlock live />}
-							{cards && cards.length > 0 && <StreamingToolCards cards={cards} />}
-						</div>
+						{process && <ProcessMessages messages={process.messages} />}
+						{hasThinking && !hideThinking && <ThinkingBlock live />}
+						{cards && cards.length > 0 && <StreamingToolCards cards={cards} />}
 					</ExecutionGroup>
 				</div>
 			)}
+			{awaitingModel && <TurnStatusRow hintOnly />}
 			{streamingMessage && (
-				<div className={cx("omp-streaming-turn group flex px-6", turnClass)}>
+				<div className={cx("omp-streaming-turn flex", turnClass)}>
 					<div className="omp-transcript-content min-w-0" data-office-reply={hasText ? "" : undefined}>
 						<StreamingText />
 					</div>
@@ -1466,7 +1534,8 @@ interface StreamingToolCard {
 
 function streamingProcessCards(
 	message: AgentMessage,
-	activeTools: ReadonlyMap<string, ToolEntry>,
+	streamingToolKeys: readonly string[] | null,
+	activeTools: ReadonlyMap<string, ToolEntry> | null,
 	process: ProcessRow | undefined,
 ): StreamingToolCard[] {
 	const cards: StreamingToolCard[] = [];
@@ -1480,13 +1549,11 @@ function streamingProcessCards(
 			cards.push({ id, name: block.name, args: block.arguments });
 		}
 	}
-	// Until message_end, toolcall deltas are present only in the tools store.
-	// Never pick up stale active entries from an earlier assistant message.
-	const streamStart = messageTimestampMs(message);
-	for (const [id, entry] of activeTools) {
-		if (seen.has(id) || (entry.status !== "pending" && entry.status !== "running") || entry.startTime < streamStart)
-			continue;
-		cards.push({ id, name: entry.toolName, args: entry.args });
+	if (streamingToolKeys && activeTools) {
+		for (const id of streamingToolKeys) {
+			const entry = activeTools.get(id);
+			if (entry && !seen.has(id)) cards.push({ id, name: entry.toolName, args: entry.args });
+		}
 	}
 	return cards;
 }
@@ -1548,7 +1615,7 @@ function useWaitingForAnswer(): boolean {
  *   appears only once the wait is noticeable; past 30s a slow-response hint,
  *   past 90s a stalled hint with Stop.
  */
-export function TurnStatusRow() {
+export function TurnStatusRow({ hintOnly = false }: { hintOnly?: boolean } = {}) {
 	const t = useT();
 	const rpc = useTabRpc();
 	const tabId = useRuntimeTabId();
@@ -1687,20 +1754,27 @@ export function TurnStatusRow() {
 	} else {
 		return null;
 	}
+	if (hintOnly && !hint) return null;
 
 	return (
 		<div className="omp-status-turn flex flex-col gap-1 ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
-			<span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
-				{announcement}
-			</span>
-			<div className="flex items-center gap-2.5 text-omp-md">
-				<span aria-hidden className="omp-working-dot" />
-				<span className="omp-shimmer-text">{label}</span>
-				{elapsed && <span className="tabular-nums text-[var(--omp-dim)]">{elapsed}</span>}
-			</div>
+			{!hintOnly && (
+				<>
+					<span aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+						{announcement}
+					</span>
+					<div className="flex items-center gap-2.5 text-omp-md">
+						<span className="omp-shimmer-text">{label}</span>
+						{elapsed && <span className="tabular-nums text-[var(--omp-dim)]">{elapsed}</span>}
+					</div>
+				</>
+			)}
 			{hint && (
-				<div className="flex items-center gap-2 ps-[18px] text-omp-sm">
-					<div className={hint.tone === "warning" ? "text-[var(--omp-warning)]" : "text-[var(--omp-dim)]"}>
+				<div className="flex items-center gap-2 text-omp-sm">
+					<div
+						className={hint.tone === "warning" ? "text-[var(--omp-warning)]" : "text-[var(--omp-dim)]"}
+						role={hintOnly ? "status" : undefined}
+					>
 						{hint.text}
 					</div>
 					{hint.stop && (
@@ -1727,22 +1801,40 @@ function TurnChangesRow({ summary }: { summary: TurnChangeSummary }) {
 	const t = useT();
 	const openChanges = useUiStore(s => s.openChanges);
 	return (
-		<div className="ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) pt-1 pb-4">
-			<button
-				type="button"
-				onClick={() => openChanges("current")}
-				className="omp-turn-changes omp-pressable group/changes flex h-9 max-w-full items-center gap-2.5 rounded-xl px-3 text-omp-sm"
-			>
-				<FileDiff aria-hidden size={14} className="shrink-0 text-[var(--omp-dim)]" />
-				<span className="truncate font-medium text-[var(--omp-text)]">
-					{t("chat.turnChanges.files", { count: summary.files, plural: summary.files === 1 ? "" : "s" })}
-				</span>
-				{summary.adds + summary.removes > 0 && <DiffStat adds={summary.adds} removes={summary.removes} />}
-				<span className="ms-1 flex shrink-0 items-center gap-0.5 text-[var(--omp-muted)] group-hover/changes:text-[var(--omp-text)]">
-					{t("chat.turnChanges.review")}
-					<ChevronRight aria-hidden size={13} />
-				</span>
-			</button>
+		<div className="ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) pt-2 pb-4">
+			<section className="omp-turn-changes text-omp-sm">
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--omp-selected-bg)">
+						<FileDiff aria-hidden size={16} />
+					</span>
+					<div className="min-w-0 flex-1">
+						<p className="font-medium">
+							{t("chat.turnChanges.files", { count: summary.files, plural: summary.files === 1 ? "" : "s" })}
+						</p>
+						{summary.adds + summary.removes > 0 && <DiffStat adds={summary.adds} removes={summary.removes} />}
+					</div>
+					<button
+						className="omp-turn-changes-review shrink-0"
+						onClick={() => openChanges("current")}
+						type="button"
+					>
+						{t("chat.turnChanges.review")}
+					</button>
+				</div>
+				<ul className="mt-2 space-y-1 border-t border-(--omp-border-muted) pt-2">
+					{summary.preview.map(({ file, adds, removes }) => (
+						<li className="flex min-w-0 items-center justify-between gap-2" key={file}>
+							<FileLabel path={file} />
+							{adds + removes > 0 && <DiffStat adds={adds} removes={removes} />}
+						</li>
+					))}
+					{summary.files > summary.preview.length && (
+						<li className="text-(--omp-muted)">
+							{t("overview.more", { count: summary.files - summary.preview.length })}
+						</li>
+					)}
+				</ul>
+			</section>
 		</div>
 	);
 }
@@ -1779,8 +1871,8 @@ function QueuedMessageBubble({ item, lane }: { item: RpcQueuedMessage; lane: Que
 	};
 
 	return (
-		<div className="omp-queued-turn group flex justify-end ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) py-1.5">
-			<div className="omp-transcript-content omp-queued-bubble flex items-start gap-2 rounded-xl border border-dashed border-[var(--omp-border)] px-3.5 py-2.5">
+		<div className="group flex justify-end ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) py-1.5">
+			<div className="omp-transcript-content omp-queued-bubble flex items-start gap-2 border border-dashed border-(--omp-border) px-3.5 py-2.5">
 				<div className="min-w-0 flex-1">
 					<div className="mb-1 flex items-center justify-between gap-3 text-omp-xs text-[var(--omp-dim)]">
 						<span className="font-semibold">

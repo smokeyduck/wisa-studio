@@ -8,10 +8,9 @@
  * transcript paint immediately and be replaced by the fetched copy when it
  * lands, which is what every chat app does on a re-open.
  *
- * Bounded and deliberately dumb: entries are the committed message arrays
- * already held by the messages store (no copies, no serialization), evicted
- * least-recently-written first. A stale entry is only ever shown while the
- * fetch is in flight, and the fetch always wins.
+ * Entries retain Core's latest transcript window (no copies or serialization),
+ * not older pages loaded while scrolling. The cache is bounded by session count;
+ * the fresh fetch always takes precedence when it lands.
  */
 import type { AgentMessage } from "../../shared/rpc-types";
 

@@ -3,7 +3,7 @@ import { parseHTML } from "linkedom";
 import { act, type ReactElement, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
-import type { AgentProgress, RpcCommand, RpcResponse, SubagentSnapshot } from "../../../../shared/rpc-types";
+import type { AgentMessage, AgentProgress, RpcCommand, RpcResponse, SubagentSnapshot } from "../../../../shared/rpc-types";
 import { useSubagentStreamPoll } from "../../../hooks/use-subagent-stream-poll";
 import { I18nProvider } from "../../../lib/i18n";
 import { resetTabRoute } from "../../../lib/tab-routing";
@@ -46,14 +46,7 @@ const getSubagents: Mock = vi.fn(async () => ({
 	success: true,
 	data: { subagents: [] },
 }));
-const commandForTab = vi.fn(
-	async (tabId: string, command: RpcCommand): Promise<RpcResponse> => ({
-		type: "response",
-		command: command.type,
-		success: true,
-		data: { messages: [{ role: "assistant", content: `Transcript from ${tabId}` }] },
-	}),
-);
+const commandForTab = vi.fn<(tabId: string, command: RpcCommand) => Promise<RpcResponse>>();
 const ompWindow = window as unknown as { omp: { rpc: { getSubagents: Mock; commandForTab?: typeof commandForTab } } };
 ompWindow.omp = { rpc: { getSubagents } };
 
@@ -134,7 +127,7 @@ afterEach(async () => {
 	deleteSessionRuntime("tab-foreground");
 	deleteSessionRuntime("tab-background");
 	setFocusedSessionRuntime(null);
-	commandForTab.mockClear();
+	commandForTab.mockReset();
 	delete ompWindow.omp.rpc.commandForTab;
 });
 
@@ -142,19 +135,24 @@ function containerText(): string {
 	return container.textContent ?? "";
 }
 
-function HistoryCardWithDialog({ dialogHost }: { dialogHost: HTMLElement }) {
+function HistoryCardWithDialog(props: InspectorFixtureProps) {
 	const sessionId = useSessionStore(state => state.sessionId);
-	return <SelectedCard dialogHost={dialogHost} key={sessionId} />;
+	return <SelectedCard {...props} key={sessionId} />;
 }
 
-function SelectedCard({ dialogHost }: { dialogHost: HTMLElement }) {
+interface InspectorFixtureProps {
+	dialogHost: HTMLElement;
+	completions?: readonly AgentMessage[];
+}
+
+function SelectedCard({ dialogHost, completions }: InspectorFixtureProps) {
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	return (
 		<>
 			<SubagentHistoryCard agentId="a1" full={false} onOpen={setSelectedId} />
 			<SubagentHistoryDialog
 				agentId={selectedId}
-				completions={undefined}
+				completions={completions}
 				dialogHost={dialogHost}
 				onClose={() => setSelectedId(null)}
 			/>
@@ -164,11 +162,21 @@ function SelectedCard({ dialogHost }: { dialogHost: HTMLElement }) {
 
 describe("subagent history card", () => {
 	it("keeps the card mounted and updates its status when the agent completes", async () => {
-		const running = snap({ agent: "scout", progress: progress({ resolvedModel: "openai-codex/gpt-5.6-sol:max" }) });
+		const running = snap({
+			agent: "task",
+			description: "Scope",
+			task: "Complete assignment thoroughly:\n\n# Change\n- Inspect session switching",
+			progress: progress({ resolvedModel: "openai-codex/gpt-5.6-sol:max" }),
+		});
 		useSubagentsStore.getState().setSnapshots([running]);
-		await mount(<SubagentHistoryCard agentId="a1" full={false} onOpen={vi.fn()} />);
+		await mount(<SubagentHistoryCard agentId="a1" full onOpen={vi.fn()} replied />);
 		const card = container.querySelector('[aria-haspopup="dialog"]');
 		expect(card?.textContent).toContain("running");
+		expect(card?.textContent).toContain("Inspect session switching");
+		expect(card?.textContent).toContain("Agent #2");
+		expect(card?.textContent).toContain("Sent a message");
+		expect(card?.textContent).not.toContain("Scope");
+		expect(card?.textContent).not.toContain("completed");
 		expect(containerText()).toContain("openai-codex/gpt-5.6-sol:max");
 		expect(containerText()).toContain("12.3k tokens");
 		expect(containerText()).toContain("$0.4321");
@@ -226,7 +234,7 @@ describe("subagent history card", () => {
 		});
 		useSubagentsStore.getState().setSnapshots([agent]);
 		await mount(<SubagentHistoryCard agentId="CommunityPalettes" full={false} onOpen={vi.fn()} replied />);
-		expect(containerText().match(/Replied/g)).toEqual(["Replied"]);
+		expect(containerText().match(/Sent a message/g)).toEqual(["Sent a message"]);
 		expect(containerText()).toContain("Verify video sources");
 		expect(containerText()).toContain("completed");
 		expect(containerText()).toContain("12.3k tokens");
@@ -244,6 +252,12 @@ describe("subagent history card", () => {
 		sessionRuntimeStore<SubagentsStore>(background.tabId, "subagents")
 			?.getState()
 			.setSnapshots([snap({ agent: "Background" })]);
+		commandForTab.mockImplementation(async (tabId, command) => ({
+			type: "response",
+			command: command.type,
+			success: true,
+			data: { messages: [{ role: "assistant", content: `Transcript from ${tabId}` }] },
+		}));
 		ompWindow.omp.rpc.commandForTab = commandForTab;
 		const host = document.createElement("div") as unknown as HTMLDivElement;
 		document.body.appendChild(host as never);
@@ -258,6 +272,7 @@ describe("subagent history card", () => {
 			const row = container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]');
 			if (!row) throw new Error("missing agent row");
 			await act(async () => row.click());
+			expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Conversation");
 			expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Transcript from tab-background");
 			expect(commandForTab).toHaveBeenCalledWith(
 				"tab-background",
@@ -274,6 +289,102 @@ describe("subagent history card", () => {
 				sessionRuntimeStore<SessionStore>(background.tabId, "session")?.setState({ sessionId: "replacement" });
 			});
 			expect(host.querySelector('[role="dialog"]')).toBeNull();
+		} finally {
+			host.remove();
+		}
+	});
+
+	it("shows reports before reading conversation pages and retries on their owning tab", async () => {
+		const active = createTabRuntime("tab-foreground");
+		const background = createTabRuntime("tab-background");
+		setFocusedSessionRuntime(active.tabId);
+		const sessionFile = "/w/background.jsonl";
+		sessionRuntimeStore<SubagentsStore>(background.tabId, "subagents")?.getState().setSnapshots([
+			snap({ description: "Review the launch", status: "completed", sessionFile }),
+		]);
+		ompWindow.omp.rpc.commandForTab = commandForTab;
+		const reports: readonly AgentMessage[] = [
+			{
+				role: "custom",
+				customType: "async-result",
+				content:
+					"<system-notice>\n── Job other-agent ──\nReport from the other agent\n── Job report-1 (Review) ──\n**Launch looks good.**\n</system-notice>",
+				details: { jobs: [{ jobId: "report-1", agentId: "a1", type: "task" }] },
+			},
+			{
+				role: "custom",
+				customType: "async-result",
+				content: "<system-notice>Background job finished.\nChecked the rollback steps too.\n</system-notice>",
+				details: { jobs: [{ jobId: "report-2", type: "task" }] },
+			},
+		];
+		commandForTab
+			.mockResolvedValueOnce({
+				type: "response",
+				command: "get_subagent_messages",
+				success: true,
+				data: { messages: [{ role: "assistant", content: "First conversation page" }], nextByte: 128 },
+			})
+			.mockResolvedValueOnce({
+				type: "response",
+				command: "get_subagent_messages",
+				success: false,
+				error: "Could not read the next page",
+			})
+			.mockResolvedValueOnce({
+				type: "response",
+				command: "get_subagent_messages",
+				success: true,
+				data: { messages: [{ role: "assistant", content: "Retried conversation page" }], nextByte: 256 },
+			});
+		const host = document.createElement("div") as unknown as HTMLDivElement;
+		document.body.appendChild(host as never);
+		try {
+			await mount(
+				<SessionRuntimeProvider runtime={background}>
+					<HistoryCardWithDialog completions={reports} dialogHost={host} />
+				</SessionRuntimeProvider>,
+			);
+			const row = container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]');
+			await act(async () => row?.click());
+			const dialog = host.querySelector<HTMLElement>('[role="dialog"][aria-label="Review the launch"]');
+			if (!dialog) throw new Error("missing agent inspector in the owning pane");
+			const clickButton = async (label: string) => {
+				const button = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button")).find(
+					item => item.textContent === label,
+				);
+				if (!button) throw new Error(`missing button: ${label}`);
+				await act(async () => button.click());
+			};
+			expect(dialog.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Report");
+			expect(dialog.textContent).toContain("Launch looks good.");
+			expect(dialog.textContent).toContain("Checked the rollback steps too.");
+			expect(dialog.textContent).not.toContain("Report from the other agent");
+			expect(dialog.textContent).not.toContain("Background job finished.");
+			expect(commandForTab).not.toHaveBeenCalled();
+
+			await clickButton("Conversation");
+			expect(dialog.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Conversation");
+			expect(dialog.textContent).toContain("First conversation page");
+			expect(dialog.textContent).not.toContain("Launch looks good.");
+			await clickButton("Load more");
+			expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Could not read the next page");
+			expect(dialog.textContent).toContain("First conversation page");
+			await clickButton("Retry");
+			expect(dialog.textContent).toContain("First conversation page");
+			expect(dialog.textContent).toContain("Retried conversation page");
+
+			await clickButton("Report");
+			expect(dialog.textContent).not.toContain("Retried conversation page");
+			await clickButton("Conversation");
+			expect(dialog.textContent).toContain("Retried conversation page");
+			expect(commandForTab.mock.calls).toEqual(
+				[0, 128, 128].map(fromByte => [
+					"tab-background",
+					{ type: "get_subagent_messages", subagentId: "a1", sessionFile, fromByte },
+					undefined,
+				]),
+			);
 		} finally {
 			host.remove();
 		}

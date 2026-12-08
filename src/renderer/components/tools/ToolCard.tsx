@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronRight, Loader2, X } from "lucide-react";
+import { Ban, Check, ChevronRight, Loader2, SquareTerminal, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cx, durationBetween } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -8,6 +8,7 @@ import { useUiStore } from "../../stores/ui";
 import { Collapse, CollapseButton } from "../common/Collapse";
 import { GenericRenderer } from "./GenericRenderer";
 import { getToolRenderer, getToolSummary } from "./index";
+import { toolLabel } from "./tool-label";
 
 export interface ToolRendererProps {
 	args: Record<string, unknown>;
@@ -123,8 +124,11 @@ export function ToolCard({ toolCallId, toolName, args, runningIndicator = "spinn
 				) : (
 					<Check size={12} className="omp-tool-status-icon shrink-0 text-[var(--omp-success)]" />
 				)}
+				{toolName === "bash" && (
+					<SquareTerminal aria-hidden size={14} className="omp-tool-command-icon hidden shrink-0" />
+				)}
 				<span className="omp-tool-name shrink-0 font-mono text-omp-md font-semibold tracking-tight text-[var(--omp-text)]">
-					{toolName || t("tools.generic.unnamed")}
+					{toolLabel(toolName, t)}
 				</span>
 				{/* Outside the icon, which the transcript's quiet style hides. */}
 				{(status === "aborted" || isError) && (
@@ -142,7 +146,7 @@ export function ToolCard({ toolCallId, toolName, args, runningIndicator = "spinn
 						{streamingSummary}…
 					</span>
 				)}
-				{!summary && !streamingSummary && <span className="flex-1" />}
+				{!summary && !streamingSummary && <span className="omp-tool-header-spacer flex-1" />}
 				{duration && (
 					<span
 						className="omp-tool-duration shrink-0 rounded-md bg-[var(--omp-bg-tertiary)] px-1.5 py-0.5 font-mono text-omp-xxs tabular-nums text-[var(--omp-muted)]" // surface-ok: tiny duration pill

@@ -58,6 +58,7 @@ function StatefulExecutionGroup({
 			live={live}
 			onExpandedChange={setExpanded}
 			stepCount={2}
+			startedAt={1}
 			toolCallIds={toolCallIds}
 		>
 			{children}
@@ -109,13 +110,47 @@ describe("ExecutionGroup", () => {
 		expect(container.querySelector('[data-testid="details"]')).not.toBeNull();
 	});
 
+	it("localizes the activity status and shows tool names only in the expanded list", async () => {
+		const activeTools = new Map<string, ToolEntry>([
+			["shell", { ...toolEntry("running"), args: { command: "bun run check:types" } }],
+			["read", { ...toolEntry("done"), toolName: "read", args: { path: "src/App.tsx" } }],
+			["write", { ...toolEntry("error", true), toolName: "write", args: { path: "src/index.ts" } }],
+			["plugin", { ...toolEntry("done"), toolName: "mcp__notes__lookup" }],
+		]);
+		useToolsStore.setState({ activeTools });
+		Object.assign(window, { omp: { initialLanguagePreference: "vi" } });
+		try {
+			await mount(
+				[...activeTools.keys()],
+				true,
+				[...activeTools].map(([id, { toolName, args }]) => (
+					<ToolCard key={id} toolCallId={id} toolName={toolName} args={args} />
+				)),
+				0,
+				false,
+			);
+			const header = container.querySelector<HTMLButtonElement>(".omp-execution-group-header");
+			expect(header?.querySelector('[role="status"]')?.textContent).toBe("Đang thực hiện · 1 bước lỗi");
+			expect(header?.textContent).not.toContain("Chạy lệnh");
+			await act(async () => header?.click());
+			expect([...container.querySelectorAll(".omp-tool-name")].map(node => node.textContent)).toEqual([
+				"Chạy lệnh",
+				"Đọc",
+				"Ghi tệp",
+				"mcp__notes__lookup",
+			]);
+		} finally {
+			Reflect.deleteProperty(window, "omp");
+		}
+	});
+
 	it("keeps failed work compact while preserving its error summary and details", async () => {
 		useToolsStore.setState({
 			activeTools: new Map([["tool-1", toolEntry("error", true)]]),
 		});
 		await mount(["tool-1"]);
 
-		expect(container.textContent).toContain("1 failed - 2 steps");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("1 failed");
 		expect(container.querySelector('[data-testid="details"]')).toBeNull();
 
 		await act(async () => {
@@ -126,7 +161,7 @@ describe("ExecutionGroup", () => {
 
 	it("includes failed completion events in the existing group status", async () => {
 		await mount([], false, undefined, 1);
-		expect(container.textContent).toContain("1 failed - 2 steps");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("1 failed");
 		expect(container.querySelector('[data-state="failed"]')).not.toBeNull();
 	});
 
@@ -134,48 +169,29 @@ describe("ExecutionGroup", () => {
 		useToolsStore.setState({ activeTools: new Map([["tool-1", toolEntry("running")]]) });
 		await mount(["tool-1"], true, undefined, 1);
 		expect(container.querySelector('[data-state="running"]')).not.toBeNull();
-		expect(container.textContent).toContain("1 running, 1 failed - 2 steps");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Working · 1 failed");
 	});
 
-	it("shows bounded real activity after manually collapsing live details, without mounting large output", async () => {
+	it("keeps closed work to one focusable line without mounting large output", async () => {
 		useToolsStore.setState({
 			activeTools: new Map([
-				["old", { ...toolEntry("running"), args: { command: "bun run check:types" } }],
-				["done", { ...toolEntry("done"), toolName: "read", args: { path: "src/App.tsx" } }],
-				[
-					"broken",
-					{
-						...toolEntry("error", true),
-						args: { command: "bun run build" },
-						result: "long output".repeat(10000),
-					},
-				],
-				["new", { ...toolEntry("running"), toolName: "grep", args: { pattern: "transcriptDetail" } }],
+				["old", toolEntry("running")],
+				["broken", { ...toolEntry("error", true), result: "long output".repeat(10_000) }],
 			]),
 		});
-		await mount(["old", "done", "broken", "new"], false, undefined, 0, true);
+		await mount(["old", "broken"], true, undefined, 0, true);
 		expect(container.querySelector(".omp-execution-group-header")?.getAttribute("aria-expanded")).toBe("true");
 		await act(async () => container.querySelector<HTMLButtonElement>(".omp-execution-group-header")?.click());
-		await act(async () => {
-			const { promise, resolve } = Promise.withResolvers<void>();
-			setTimeout(resolve, OVERLAY_EXIT_MS + 40);
-			await promise;
-		});
-		const preview = container.querySelector(".omp-execution-preview");
-		expect(preview?.querySelectorAll("li")).toHaveLength(3);
-		expect(preview?.textContent).toContain("bun run check:types");
-		expect(preview?.textContent).toContain("bun run build");
-		expect(preview?.textContent).toContain("transcriptDetail");
-		expect(preview?.textContent).not.toContain("src/App.tsx");
-		expect(preview?.textContent).not.toContain("long output");
-		expect(preview?.querySelector('[data-status="failed"]')?.textContent).toContain("Failed");
+		await act(async () => new Promise(resolve => setTimeout(resolve, OVERLAY_EXIT_MS + 40)));
 		expect(container.querySelector('[data-testid="details"]')).toBeNull();
-		await act(async () => preview?.querySelector<HTMLButtonElement>("button")?.click());
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Working · 1 failed");
+		expect(container.querySelectorAll("button")).toHaveLength(1);
+		expect(container.textContent).not.toContain("long output");
+		await act(async () => container.querySelector<HTMLButtonElement>("button")?.click());
 		expect(container.querySelector('[data-testid="details"]')).not.toBeNull();
-		expect(container.querySelector(".omp-execution-preview")).toBeNull();
 	});
 
-	it("never reports an interrupted tool as completed and keeps its target visible", async () => {
+	it("never reports an interrupted tool as completed", async () => {
 		useToolsStore.setState({
 			activeTools: new Map([["stopped", { ...toolEntry("aborted"), args: { command: "long-running-check" } }]]),
 		});
@@ -183,7 +199,18 @@ describe("ExecutionGroup", () => {
 		expect(container.querySelector('[data-state="interrupted"]')).not.toBeNull();
 		expect(container.querySelector('[role="status"]')?.textContent).toContain("1 interrupted");
 		expect(container.textContent).not.toContain("complete");
-		expect(container.querySelector('[data-status="interrupted"]')?.textContent).toContain("long-running-check");
+		expect(container.querySelector(".omp-shimmer-text")).toBeNull();
+	});
+
+	it("shows observed work time without counting a different phase", async () => {
+		useToolsStore.setState({
+			activeTools: new Map([
+				["this-phase", { ...toolEntry("done"), endTime: 20_001 }],
+				["other-phase", { ...toolEntry("done"), endTime: 60_001 }],
+			]),
+		});
+		await mount(["this-phase"]);
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Worked for 20s");
 	});
 
 	it("keeps the reader's disclosure choice when individual tool statuses change", async () => {
@@ -243,8 +270,9 @@ describe("ExecutionGroup", () => {
 			}
 		});
 
-		expect(container.querySelectorAll(".animate-spin, .animate-pulse, .omp-working-dot")).toHaveLength(1);
+		expect(container.querySelectorAll(".omp-execution-group-header .omp-shimmer-text")).toHaveLength(1);
+		expect(container.querySelectorAll(".animate-spin, .animate-pulse, .omp-working-dot")).toHaveLength(0);
 		expect(container.querySelectorAll(".omp-tool-status-icon")).toHaveLength(2);
-		expect(container.querySelector('[role="status"]')?.textContent).toContain("2 running");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Working");
 	});
 });

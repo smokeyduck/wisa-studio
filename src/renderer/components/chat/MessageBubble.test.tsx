@@ -254,7 +254,7 @@ describe("MessageBubble tool messages", () => {
 				<MessageBubble message={assistantMessage} />
 			</I18nProvider>,
 		);
-		expect(callHtml).toContain("read");
+		expect(callHtml).toContain(">Read</span>");
 		expect(callHtml).toContain("packages/gui/package.json");
 		expect(
 			renderToStaticMarkup(
@@ -938,7 +938,7 @@ describe("MessageBubble noise filtering", () => {
 				<MessageBubble compact message={processMessage} />
 			</I18nProvider>,
 		);
-		expect(html).toContain("read");
+		expect(html).toContain(">Read</span>");
 		expect(html).not.toContain("Copy message text");
 		expect(html).toContain("omp-assistant-turn--compact");
 	});

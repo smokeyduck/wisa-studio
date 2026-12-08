@@ -1,4 +1,4 @@
-import { createSessionRpcClient, fetchTranscript } from "../../shared/rpc-client";
+import { createSessionRpcClient, fetchTranscript, timeoutForCommand } from "../../shared/rpc-client";
 import type {
 	AgentMessage,
 	ModelInfo,
@@ -8,7 +8,10 @@ import type {
 	RpcResponse,
 	RpcSessionState,
 	RpcVibeModeState,
+	TranscriptWindow,
 } from "../../shared/rpc-types";
+import { applyPreferredModel } from "../lib/model-preference";
+import type { BtwStore } from "../stores/btw";
 import { type MessagesStore, mergeFetchedTranscript, useMessagesStore } from "../stores/messages";
 import { useModelStore } from "../stores/model";
 import { type QueueStore, useQueueStore } from "../stores/queue";
@@ -26,7 +29,7 @@ import { type SettingsStore, useSettingsStore } from "../stores/settings";
 import { useSubagentGraphStore } from "../stores/subagent-graph";
 import { SUBAGENT_SUBSCRIPTION_LEVEL, type SubagentsStore, useSubagentsStore } from "../stores/subagents";
 import { ensureTabRuntime } from "../stores/tab-runtime";
-import { isTabClosed, useTabsStore } from "../stores/tabs";
+import { canHydrateTabSession, isTabClosed, useTabsStore } from "../stores/tabs";
 import { useTodoStore } from "../stores/todo";
 import { type ToolsStore, useToolsStore } from "../stores/tools";
 import { rememberTranscript } from "../stores/transcript-cache";
@@ -136,13 +139,15 @@ async function refreshSidecarSnapshot(
 	tabId: string | null,
 	command: "get_config_warnings" | "get_advisor_status",
 	apply: (data: unknown) => Partial<SessionStore>,
+	isCurrent?: HydrationGuard,
 ): Promise<void> {
 	if (!tabId) return;
-	const runtime = isTabClosed(tabId) ? sessionRuntime(tabId) : ensureTabRuntime(tabId);
+	const runtime =
+		sessionRuntime(tabId) ?? (!isCurrent && canHydrateTabSession(tabId) ? ensureTabRuntime(tabId) : null);
 	if (!runtime) return;
 	try {
 		const res = await runtime.command({ type: command });
-		if (sessionRuntime(tabId) !== runtime || !res.success) return;
+		if (sessionRuntime(tabId) !== runtime || !res.success || (isCurrent && !isCurrent())) return;
 		withSessionRuntime(tabId, () => useSessionStore.setState(apply(res.data)));
 	} catch {
 		// Transient — the next event or hydration retries.
@@ -150,19 +155,26 @@ async function refreshSidecarSnapshot(
 }
 
 /** Re-read the sidecar's collected configuration warnings (config_warnings_changed carries none). */
-export function refreshConfigWarnings(tabId = useTabsStore.getState().activeTabId): Promise<void> {
-	return refreshSidecarSnapshot(tabId, "get_config_warnings", data => {
-		const warnings = (data as { warnings?: unknown } | undefined)?.warnings;
-		return { configWarnings: Array.isArray(warnings) ? warnings.filter(w => typeof w === "string") : [] };
-	});
+export function refreshConfigWarnings(
+	tabId = useTabsStore.getState().activeTabId,
+	isCurrent?: HydrationGuard,
+): Promise<void> {
+	return refreshSidecarSnapshot(
+		tabId,
+		"get_config_warnings",
+		data => {
+			const warnings = (data as { warnings?: unknown } | undefined)?.warnings;
+			return { configWarnings: Array.isArray(warnings) ? warnings.filter(w => typeof w === "string") : [] };
+		},
+		isCurrent,
+	);
 }
 
 /** Ask Main which proxies it is keeping from the agent; a respawn is what changes the answer, and hydrate follows one. */
-async function refreshProxyWarnings(tabId: string): Promise<void> {
-	const runtime = sessionRuntime(tabId);
+async function refreshProxyWarnings(tabId: string, isCurrent: HydrationGuard): Promise<void> {
 	try {
 		const proxyWarnings = await window.omp.sidecar.getProxyWarnings();
-		if (sessionRuntime(tabId) !== runtime) return;
+		if (!isCurrent()) return;
 		withSessionRuntime(tabId, () => useSessionStore.setState({ proxyWarnings }));
 	} catch {
 		// Transient — the next hydration retries.
@@ -170,10 +182,18 @@ async function refreshProxyWarnings(tabId: string): Promise<void> {
 }
 
 /** Re-read advisor roster status and spend (advisor_* events carry none). */
-export function refreshAdvisorStatus(tabId = useTabsStore.getState().activeTabId): Promise<void> {
-	return refreshSidecarSnapshot(tabId, "get_advisor_status", data => ({
-		advisorStatus: (data as RpcAdvisorStatus | undefined) ?? null,
-	}));
+export function refreshAdvisorStatus(
+	tabId = useTabsStore.getState().activeTabId,
+	isCurrent?: HydrationGuard,
+): Promise<void> {
+	return refreshSidecarSnapshot(
+		tabId,
+		"get_advisor_status",
+		data => ({
+			advisorStatus: (data as RpcAdvisorStatus | undefined) ?? null,
+		}),
+		isCurrent,
+	);
 }
 
 function asModelInfo(value: unknown): ModelInfo | undefined {
@@ -260,9 +280,10 @@ export async function syncVibeMode(tabId: string, command: TabCommand, isCurrent
 const hydrationVersions = new WeakMap<SessionRuntime, number>();
 const pendingHydrations = new WeakMap<
 	SessionRuntime,
-	{ generation: number | undefined; eventVersion: number | undefined; promise: Promise<void> }
+	{ generation: number | undefined; sessionId: string | undefined; promise: Promise<void> }
 >();
 const hydratedSessions = new WeakMap<SessionRuntime, { generation: number | undefined; sessionId: string }>();
+const btwHydratedGenerations = new WeakMap<SessionRuntime, { generation: number | undefined }>();
 const transcriptReadFailures = new WeakMap<SessionRuntime, { generation: number | undefined }>();
 
 /** Only retry a failed read on settle/probe, not on each incoming frame. */
@@ -295,6 +316,46 @@ export function isTabSessionHydrated(tabId: string): boolean {
 }
 
 let legacyHydrationVersion = 0;
+
+async function readTranscriptWindow(command: TabCommand, beforeEntryId?: string): Promise<TranscriptWindow> {
+	const request = { type: "get_transcript", window: beforeEntryId === undefined ? {} : { beforeEntryId } } as const;
+	const response = await command(request, timeoutForCommand(request));
+	if (!response.success) throw new Error(response.error);
+	const data = response.data as TranscriptWindow | undefined;
+	if (!Array.isArray(data?.messages)) throw new Error("Invalid transcript response");
+	return data;
+}
+
+/** Prepend a bounded page without replacing a newer tail or touching another session. */
+export async function loadEarlierTranscript(tabId: string, beforePrepend: () => void): Promise<void> {
+	const runtime = sessionRuntime(tabId);
+	const messages = sessionRuntimeStore<MessagesStore>(tabId, "messages");
+	const session = sessionRuntimeStore<SessionStore>(tabId, "session");
+	if (!runtime || !messages || !session) return;
+	const { olderThanEntryId, isLoadingPage } = messages.getState();
+	if (!olderThanEntryId || isLoadingPage || session.getState().isStreaming) return;
+	const generation = runtime.sessionGeneration;
+	const isCurrent = () => sessionRuntime(tabId) === runtime && generation === runtime.sessionGeneration;
+	messages.setState({ isLoadingPage: true });
+	try {
+		const page = await readTranscriptWindow(runtime.command, olderThanEntryId);
+		const current = messages.getState();
+		if (!isCurrent() || session.getState().isStreaming || current.olderThanEntryId !== olderThanEntryId) return;
+		// An older Core may ignore the option. Never prepend a reply containing its own anchor.
+		if (page.messages.some(row => row.entryId === olderThanEntryId))
+			throw new Error("Invalid earlier transcript page");
+		const combined = page.messages.concat(current.messages);
+		beforePrepend();
+		sessionRuntimeStore<ToolsStore>(tabId, "tools")?.getState().hydrateMessages(combined);
+		messages.setState({
+			messages: combined,
+			totalMessages: combined.length,
+			olderThanEntryId: page.olderThanEntryId,
+		});
+	} finally {
+		messages.setState({ isLoadingPage: false });
+	}
+}
 
 export async function hydrateLegacySession(fallbackName?: string, initialState?: RpcResponse): Promise<void> {
 	const version = ++legacyHydrationVersion;
@@ -388,6 +449,7 @@ export function repairStaleRunState(
 	tabId: string,
 	state: RpcSessionState,
 	eventVersionAtProbe: number | undefined,
+	response: RpcResponse,
 ): void {
 	const session = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState();
 	if (!session || session.eventVersion !== eventVersionAtProbe) return;
@@ -397,21 +459,23 @@ export function repairStaleRunState(
 	const backgroundCompactionAgrees = session.isBackgroundCompacting === (state.isBackgroundCompacting === true);
 	const transcriptNeedsRetry = !state.isStreaming && !state.isCompacting && needsTabTranscriptRecovery(tabId);
 	if (streamingAgrees && compactingAgrees && backgroundCompactionAgrees && !transcriptNeedsRetry) return;
-	void hydrateTabSession(tabId);
+	void hydrateTabSession(tabId, undefined, response);
 }
 
-/** Reload every renderer store belonging to one visible tab. */
+/** Reload state and transcript. Lower-priority snapshots run after this commit. */
 export function hydrateTabSession(tabId: string, fallbackName?: string, initialState?: RpcResponse): Promise<void> {
-	if (isTabClosed(tabId)) return Promise.resolve();
+	if (!canHydrateTabSession(tabId) || useTabsStore.getState().tabs.find(tab => tab.id === tabId)?.pendingSessionPath) {
+		return Promise.resolve();
+	}
 	const runtime = ensureTabRuntime(tabId);
 	const generation = runtime.sessionGeneration;
-	const eventVersion = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion;
+	const sessionId = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().sessionId;
 	const pending = pendingHydrations.get(runtime);
-	if (pending && pending.generation === generation && pending.eventVersion === eventVersion) return pending.promise;
+	if (pending && pending.generation === generation && pending.sessionId === sessionId) return pending.promise;
 	const promise = performTabHydration(tabId, runtime, generation, fallbackName, initialState).finally(() => {
 		if (pendingHydrations.get(runtime)?.promise === promise) pendingHydrations.delete(runtime);
 	});
-	pendingHydrations.set(runtime, { generation, eventVersion, promise });
+	pendingHydrations.set(runtime, { generation, sessionId, promise });
 	return promise;
 }
 
@@ -429,6 +493,7 @@ async function performTabHydration(
 		hydrationVersions.get(runtime) === version &&
 		sessionRuntime(tabId) === runtime &&
 		runtime.sessionGeneration === generation;
+	const isVisible = (): boolean => isCurrent() && canHydrateTabSession(tabId);
 	// Capture before the fetch: committed agent_end rows arriving while the
 	// transcript RPC is in flight must survive the merge below.
 	const initialMessagesStore = sessionRuntimeStore<MessagesStore>(tabId, "messages")?.getState();
@@ -436,44 +501,14 @@ async function performTabHydration(
 	const beforeLiveMessages = initialMessagesStore?.liveMessages ?? [];
 	const beforeSession = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState();
 	const beforeEventVersion = beforeSession?.eventVersion;
-	// Captured up front: a pending open clears this path as soon as the sidecar
-	// reports ready, and this is the key the transcript cache files it under.
-	const pendingSessionPath = useTabsStore.getState().tabs.find(tab => tab.id === tabId)?.pendingSessionPath;
 
 	const stateResultPromise = initialState ?? runtime.command({ type: "get_state" });
-	const messagesResultPromise = Promise.allSettled([fetchTranscript(createSessionRpcClient(runtime.command).command)]);
-	const subagentsResult = sessionRuntimeStore<SubagentsStore>(tabId, "subagents")
-		?.getState()
-		.refresh({ expect: isCurrent });
-	const queue = sessionRuntimeStore<QueueStore>(tabId, "queue")?.getState();
-	const settings = sessionRuntimeStore<SettingsStore>(tabId, "settings")?.getState();
-	const secondaryResult = Promise.allSettled([
-		// Goal state isn't on the get_state wire — fetch alongside so the
-		// composer chip reflects an active goal after boot/session switches,
-		// not only on goal_updated events.
-		syncGoal(tabId, runtime.command, isCurrent),
-		// Loop and vibe mode likewise: loop_mode_update frames keep loop fresh
-		// afterwards; vibe emits nothing, so the Modes window mirrors toggles.
-		syncLoopMode(tabId, runtime.command, isCurrent),
-		syncVibeMode(tabId, runtime.command, isCurrent),
-		// Neither has a payload-bearing event: config_warnings_changed and the
-		// advisor_* frames only announce a change, so hydrate reads both.
-		refreshConfigWarnings(tabId),
-		refreshProxyWarnings(tabId),
-		refreshAdvisorStatus(tabId),
-		// Queue snapshot: queue_update frames keep it fresh afterwards;
-		// get_queue is only the hydrate fallback (boot/reconnect/session
-		// switch all land here). refresh() swallows its own failures.
-		queue?.refresh(),
-		// Project-scoped agent settings can differ between tab workspaces. The
-		// settings store is per-tab (each runtime owns one bound to its own
-		// command channel), so re-read this tab's sidecar on every hydrate; both
-		// methods already reject stale out-of-order replies.
-		settings?.syncDisplaySettings(),
-		settings?.syncApproval(),
-	]);
+	if (initialMessagesStore?.transcriptStatus === "error") {
+		sessionRuntimeStore<MessagesStore>(tabId, "messages")?.setState({ transcriptStatus: "pending" });
+	}
+	const messagesResultPromise = Promise.allSettled([readTranscriptWindow(runtime.command)]);
 	const [stateResult] = await Promise.allSettled([stateResultPromise]);
-	if (!isCurrent()) return;
+	if (!isVisible()) return;
 	const wire =
 		stateResult.status === "fulfilled" && stateResult.value.success
 			? (stateResult.value.data as RpcSessionState | undefined)
@@ -484,7 +519,7 @@ async function performTabHydration(
 		wire && beforeSession?.sessionId && beforeSession.sessionId !== wire.sessionId
 			? await messagesResultPromise
 			: undefined;
-	if (!isCurrent()) return;
+	if (!isVisible()) return;
 	const stateEventsUnchanged =
 		sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion === beforeEventVersion;
 	// `get_state` is the only witness to a live turn. A failed read counts as not
@@ -494,6 +529,8 @@ async function performTabHydration(
 	const stateIsIdle = wire != null && !stateIsStreaming;
 
 	if (stateEventsUnchanged && wire) {
+		const pending = pendingHydrations.get(runtime);
+		if (pending) pending.sessionId = wire.sessionId;
 		withSessionRuntime(tabId, () => applySessionState(wire, fallbackName));
 		// Mid-run attach (launch/reconnect/session switch while the agent is
 		// streaming) missed the agent_start that arms the status row — re-arm
@@ -515,6 +552,11 @@ async function performTabHydration(
 			messages?.getState().clearStreaming();
 			session?.setState({ awaitingModelSince: null });
 		}
+	} else if (wire) {
+		applyUsageSnapshot(wire, tabId);
+	}
+	if (wire) {
+		void applyPreferredModel(tabId, wire);
 		// Per-tab subagent subscription (F-HYDRATE), re-asserted on every
 		// successful hydrate: the runtime's command channel routes to THIS tab's
 		// sidecar. Tabs that report ready while active also subscribe via the
@@ -525,42 +567,63 @@ async function performTabHydration(
 	}
 	// For the same session, a large transcript need not delay run state or event subscription.
 	const [messagesResult] = transitionTranscript ?? (await messagesResultPromise);
-	if (!isCurrent()) return;
+	if (!isVisible()) return;
 	const eventsUnchanged =
 		sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion === beforeEventVersion;
 
-	const data =
-		messagesResult.status === "fulfilled" && messagesResult.value.success ? messagesResult.value.data : null;
-	if (data && typeof data === "object" && "messages" in data && Array.isArray(data.messages)) {
-		const fetched: AgentMessage[] = data.messages;
+	if (messagesResult.status === "fulfilled") {
+		const { messages: tail, olderThanEntryId } = messagesResult.value;
 		transcriptReadFailures.delete(runtime);
 		const messages = sessionRuntimeStore<MessagesStore>(tabId, "messages");
 		const tools = sessionRuntimeStore<ToolsStore>(tabId, "tools");
-		const current = messages?.getState().messages ?? [];
-		messages?.getState().reconcileFetched(mergeFetchedTranscript(fetched, beforeMessages, current));
+		const current = messages?.getState();
+		const currentMessages = current?.messages ?? [];
+		// Keep previously admitted pages only if the refreshed tail overlaps them on this branch.
+		const overlap = olderThanEntryId ? currentMessages.findIndex(row => row.entryId === olderThanEntryId) : -1;
+		const keepEarlier =
+			overlap > 0 && (!wire || !beforeSession?.sessionId || wire.sessionId === beforeSession.sessionId);
+		const fetched = keepEarlier ? currentMessages.slice(0, overlap).concat(tail) : tail;
+		current?.reconcileFetched(
+			mergeFetchedTranscript(fetched, beforeMessages, currentMessages),
+			keepEarlier ? current.olderThanEntryId : olderThanEntryId,
+		);
 		if (eventsUnchanged && stateIsIdle && messages?.getState().liveMessages === beforeLiveMessages) {
 			messages.getState().clearDeliveredLiveMessages();
 		}
 		if (eventsUnchanged)
 			tools?.getState().hydrateMessages(messages?.getState().messages ?? [], { turnIsLive: stateIsStreaming });
-		// Keep the painted transcript for the next open of this session (see
-		// stores/transcript-cache): a re-open can paint history instead of a
-		// spinner while the sidecar boots.
-		rememberTranscript(
-			sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().sessionFile ?? pendingSessionPath,
-			messages?.getState().messages ?? [],
-		);
+		// Cache only Core's latest window, not the older pages loaded while scrolling.
+		rememberTranscript(wire?.sessionFile ?? beforeSession?.sessionFile, tail);
 		if (wire && sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().sessionId === wire.sessionId) {
 			hydratedSessions.set(runtime, { generation, sessionId: wire.sessionId });
 		}
 	} else {
-		// Core may refuse pages mid-run, even when the independently loaded roster succeeded.
-		// Keep any painted history and recover it on settle or the next idle probe.
 		transcriptReadFailures.set(runtime, { generation });
+		sessionRuntimeStore<MessagesStore>(tabId, "messages")?.setState({ transcriptStatus: "error" });
 	}
 
-	// Subagents and secondary chips do not hold the transcript hostage. Their
-	// requests still begin in parallel, but the core session can paint first.
-	await subagentsResult;
-	await secondaryResult;
+	// Let the core commit and its callers settle before queuing optional work.
+	// No new reads are issued if this pane has since lost full-event coverage.
+	setTimeout(() => {
+		if (!isVisible()) return;
+		const btw = btwHydratedGenerations.get(runtime);
+		if (!btw || btw.generation !== generation) {
+			btwHydratedGenerations.set(runtime, { generation });
+			void sessionRuntimeStore<BtwStore>(tabId, "btw")?.getState().refresh();
+		}
+		const queue = sessionRuntimeStore<QueueStore>(tabId, "queue")?.getState();
+		const settings = sessionRuntimeStore<SettingsStore>(tabId, "settings")?.getState();
+		void Promise.allSettled([
+			sessionRuntimeStore<SubagentsStore>(tabId, "subagents")?.getState().refresh({ expect: isVisible }),
+			syncGoal(tabId, runtime.command, isVisible),
+			syncLoopMode(tabId, runtime.command, isVisible),
+			syncVibeMode(tabId, runtime.command, isVisible),
+			refreshConfigWarnings(tabId, isVisible),
+			refreshProxyWarnings(tabId, isVisible),
+			refreshAdvisorStatus(tabId, isVisible),
+			queue?.refresh(),
+			settings?.syncDisplaySettings(),
+			settings?.syncApproval(),
+		]);
+	}, 0);
 }

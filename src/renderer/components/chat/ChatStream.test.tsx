@@ -449,36 +449,18 @@ describe("full transcript rows", () => {
 });
 
 describe("streaming transcript visibility", () => {
-	const shell = assistant([]);
-
-	it("does not allocate a blank row for punctuation-only deltas", () => {
-		expect(hasStreamingTranscriptContent(shell, ".", "…", new Map())).toBe(false);
+	it("hides an empty shell but shows it after the first visible delta", () => {
+		const shell = assistant([]);
+		expect(hasStreamingTranscriptContent(shell, false)).toBe(false);
+		expect(hasStreamingTranscriptContent(shell, true)).toBe(true);
 	});
 
-	it("shows a tool-only turn as soon as its live tool starts", () => {
-		expect(
-			hasStreamingTranscriptContent(
-				shell,
-				"",
-				"",
-				new Map([
-					[
-						"call-read",
-						{
-							toolName: "read",
-							args: { path: "src/a.ts" },
-							status: "running",
-							partialResult: null,
-							streamingArgs: "",
-							result: null,
-							isError: false,
-							startTime: Date.parse(at),
-							endTime: null,
-						},
-					],
-				]),
-			),
-		).toBe(true);
+	it("does not allocate a blank row for punctuation-only content", () => {
+		const shell = assistant([
+			{ type: "text", text: "." },
+			{ type: "thinking", thinking: "…" },
+		]);
+		expect(hasStreamingTranscriptContent(shell, false)).toBe(false);
 	});
 });
 
@@ -753,10 +735,19 @@ describe("summarizeTurnChanges", () => {
 				edit("src/b.ts", 1_200, 1, 4),
 				edit("src/c.ts", 1_300, 9, 9, { isError: true }), // failed edit
 				edit("memory://notes", 1_400, 5, 0, { isVirtual: true }), // not a file
+				edit("src/d.ts", 1_500, 0, 2), // counted without extending the inline preview
 			],
 			1_000,
 		);
-		expect(summary).toEqual({ files: 2, adds: 6, removes: 5 });
+		expect(summary).toEqual({
+			files: 3,
+			adds: 6,
+			removes: 7,
+			preview: [
+				{ file: "src/a.ts", adds: 5, removes: 1 },
+				{ file: "src/b.ts", adds: 1, removes: 4 },
+			],
+		});
 		expect(summarizeTurnChanges([edit("src/a.ts", 900, 1, 1)], 1_000)).toBeNull();
 	});
 });

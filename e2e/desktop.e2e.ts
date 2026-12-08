@@ -143,7 +143,9 @@ test("delegation opens a read-only chat and later reuse keeps the original row",
 	await expect(scroll.getByText("I'll delegate the first review.", { exact: true })).toBeVisible();
 	await expect(scroll.getByText("Delegation complete.", { exact: true })).toBeVisible();
 	await expect(cards).toHaveCount(1);
-	await expect(cards.first()).toContainText("Replied");
+	await expect(cards.first()).toContainText("Review the local fixture");
+	await expect(cards.first()).toContainText("Agent #1");
+	await expect(cards.first()).toContainText("Sent a message");
 	await scroll.hover();
 	await page.mouse.wheel(0, -120);
 	await expect(page.getByRole("button", { name: "Jump to latest", exact: true })).toHaveCount(0);
@@ -153,10 +155,10 @@ test("delegation opens a read-only chat and later reuse keeps the original row",
 	const last = scroll.getByText("Follow-up complete.", { exact: true });
 	await expect(last).toBeInViewport();
 	await expect(cards).toHaveCount(2);
-	await expect(cards.first()).toContainText("Replied");
+	await expect(cards.first()).toContainText("Sent a message");
 	await expect(cards.first()).not.toContainText("Reused");
 	await expect(cards.last()).toContainText("Reused");
-	await expect(cards.last()).toContainText("Replied");
+	await expect(cards.last()).toContainText("Sent a message");
 	const lastBox = await last.boundingBox();
 	const scrollBox = await scroll.boundingBox();
 	if (!lastBox || !scrollBox) throw new Error("Missing transcript geometry");
@@ -164,7 +166,9 @@ test("delegation opens a read-only chat and later reuse keeps the original row",
 	await page.screenshot({ path: "test-results/subagent-transcript.png", scale: "css", animations: "disabled" });
 
 	await cards.last().click();
-	const dialog = page.getByRole("dialog", { name: "Fixture reviewer" });
+	const dialog = page.getByRole("dialog", { name: "Review the local fixture", exact: true });
+	await expect(dialog.getByText("Review complete.", { exact: true })).toBeVisible();
+	await dialog.getByRole("tab", { name: "Conversation", exact: true }).click();
 	await expect(dialog.getByText("Review the local fixture.", { exact: true })).toBeVisible();
 	await expect(dialog.getByText("The first review is complete.", { exact: true })).toBeVisible();
 	await expect(dialog.getByText("Private fixture reasoning.", { exact: true })).toHaveCount(0);

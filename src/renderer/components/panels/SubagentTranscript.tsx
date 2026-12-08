@@ -13,13 +13,12 @@ import { describeError } from "../../lib/errors";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isRenderableMessageText, messageText } from "../../lib/messages";
-import { toast } from "../../stores/toast";
 import { MessageBubble } from "../chat/MessageBubble";
 import { TranscriptAtomContext } from "../chat/TranscriptAtoms";
 import { indexTranscriptAtoms } from "../chat/transcript-atoms";
 import { ReadOnlyTranscriptContext } from "../chat/transcript-mode";
 import { Button, Spinner } from "../common";
-import { registerTranscriptToolCalls } from "./subagent-graph";
+import { isLiveSubagentStatus, registerTranscriptToolCalls } from "./subagent-graph";
 
 function conversationMessage(message: AgentMessage): AgentMessage | null {
 	if (message.role !== "user" && message.role !== "assistant") return null;
@@ -40,9 +39,11 @@ interface TranscriptState {
 export const SubagentTranscript = memo(function SubagentTranscript({
 	agent,
 	conversationOnly = false,
+	visible = true,
 }: {
 	agent: SubagentSnapshot;
 	conversationOnly?: boolean;
+	visible?: boolean;
 }) {
 	const t = useT();
 	const rpc = useTabRpc();
@@ -56,13 +57,7 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 		hasMore: true,
 	});
 	const loadingRef = useRef(false);
-	// `agent.status` changes arrive via prop updates after `load` has memoized —
-	// track it in a ref so a running agent keeps a refresh affordance without
-	// recreating `load` (which would re-run load(0) and duplicate messages).
-	const statusRef = useRef(agent.status);
-	useEffect(() => {
-		statusRef.current = agent.status;
-	}, [agent.status]);
+	const loadedSource = useRef<((fromByte: number) => Promise<void>) | null>(null);
 
 	const load = useCallback(
 		async (fromByte: number) => {
@@ -76,8 +71,7 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 				if (version !== generation.current) return;
 				if (!response.success) {
 					setError(describeError(response.error));
-					toast({ variant: "error", title: t("subagent.transcriptFailed"), message: response.error });
-					setState(prev => ({ ...prev, loading: false, hasMore: false }));
+					setState(prev => ({ ...prev, loading: false }));
 					return;
 				}
 				const data = response.data as {
@@ -92,9 +86,7 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 					loading: false,
 					messages: data.reset || fromByte === 0 ? incoming : [...prev.messages, ...incoming],
 					nextByte: data.nextByte ?? fromByte,
-					// A still-running agent keeps its load-more affordance even when
-					// caught up (0 new messages) — it doubles as the refresh button.
-					hasMore: incoming.length > 0 || statusRef.current === "started",
+					hasMore: incoming.length > 0,
 				}));
 			} catch (cause) {
 				if (version === generation.current) {
@@ -105,29 +97,40 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 				if (version === generation.current) loadingRef.current = false;
 			}
 		},
-		[agent.id, agent.sessionFile, t, rpc.getSubagentMessages, tabId],
+		[agent.id, agent.sessionFile, rpc.getSubagentMessages, tabId],
 	);
 
 	useEffect(() => {
+		// Keep loaded pages while hidden, without starting a read for a hidden tab.
+		if (!visible || loadedSource.current === load) return;
+		loadedSource.current = load;
 		generation.current++;
 		loadingRef.current = false;
 		setState({ loading: true, messages: [], nextByte: 0, hasMore: true });
 		void load(0);
+	}, [load, visible]);
+
+	useEffect(() => {
 		return () => {
 			generation.current++;
+			loadedSource.current = null;
 		};
-	}, [load]);
+	}, []);
 
 	const transcriptAtoms = useMemo(
-		() => (conversationOnly ? indexTranscriptAtoms(state.messages) : undefined),
-		[conversationOnly, state.messages],
+		() => (visible && conversationOnly ? indexTranscriptAtoms(state.messages) : undefined),
+		[visible, conversationOnly, state.messages],
 	);
+	if (!visible) return null;
+	const conversationInset = conversationOnly && "mx-(--omp-editorial-inset)";
+	const canRefresh = agent.live !== false && isLiveSubagentStatus(agent.status);
+
 	const rows = state.messages.map((message, index) => {
 		if (conversationOnly) {
-			const visible = conversationMessage(message);
-			return visible ? (
+			const entry = conversationMessage(message);
+			return entry ? (
 				<div className="omp-transcript-row" key={message.entryId ?? index}>
-					<MessageBubble message={visible} />
+					<MessageBubble message={entry} />
 				</div>
 			) : null;
 		}
@@ -145,34 +148,21 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 
 	if (state.loading && state.messages.length === 0) {
 		return (
-			<div className="flex items-center gap-2 px-2 py-3">
-				<Spinner size="sm" />
-				<span className="text-omp-sm text-(--omp-dim)">{t("subagent.loadingTranscript")}</span>
+			<div className={cx("py-3", conversationInset || "px-2")}>
+				<Spinner label={t("subagent.loadingTranscript")} size="sm" />
 			</div>
 		);
 	}
 
-	const conversationInset = conversationOnly && "mx-(--omp-editorial-inset)";
 	return (
 		<div className={cx("py-2", !conversationOnly && "space-y-1.5 px-2")}>
-			{error &&
-				(state.messages.length === 0 ? (
-					<div className={cx("flex flex-col items-start gap-2", conversationInset)}>
-						<p role="alert" className="text-omp-sm text-(--omp-error)">
-							{error}
-						</p>
-						<Button icon={<RefreshCw size={12} />} onClick={() => void load(0)} size="sm" variant="secondary">
-							{t("common.retry")}
-						</Button>
-					</div>
-				) : (
-					/* Rows from the last good page stay on screen under the failure. */
-					<p role="alert" className={cx("text-omp-sm text-(--omp-error)", conversationInset)}>
-						{error}
-					</p>
-				))}
+			{error && (
+				<p role="alert" className={cx("text-omp-sm text-(--omp-error)", conversationInset)}>
+					{error}
+				</p>
+			)}
 			{!error && !rows.some(Boolean) && (
-				<div className={cx("text-omp-sm text-(--omp-dim) italic", conversationInset)}>
+				<div className={cx("text-omp-sm text-(--omp-muted)", conversationInset)}>
 					{t("subagent.noEntries")}
 				</div>
 			)}
@@ -183,18 +173,29 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 			) : (
 				rows
 			)}
-			{state.hasMore && (
+			{error ? (
+				<div className={cx("mt-2", conversationInset)}>
+					<Button
+						icon={<RefreshCw aria-hidden="true" size={12} />}
+						onClick={() => void load(state.nextByte)}
+						size="sm"
+						variant="secondary"
+					>
+						{t("common.retry")}
+					</Button>
+				</div>
+			) : (state.hasMore || canRefresh) && (
 				<button
 					className={cx(
-						"flex items-center gap-1.5 text-omp-sm text-(--omp-link) transition-colors hover:brightness-125 disabled:opacity-50",
+						"flex min-h-8 items-center gap-1.5 rounded text-omp-sm text-(--omp-link) hover:underline focus-visible:outline-2 focus-visible:outline-(--omp-accent) disabled:opacity-50",
 						conversationInset,
 					)}
 					disabled={state.loading}
 					onClick={() => void load(state.nextByte)}
 					type="button"
 				>
-					{state.loading ? <Spinner size="sm" /> : <RefreshCw size={10} />}
-					{t("subagent.loadMore")}
+					{state.loading ? <Spinner size="sm" /> : <RefreshCw aria-hidden="true" size={10} />}
+					{state.hasMore ? t("subagent.loadMore") : t("common.refresh")}
 				</button>
 			)}
 		</div>

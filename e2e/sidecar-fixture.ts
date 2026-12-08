@@ -243,25 +243,52 @@ if (process.argv.includes("stats")) {
 		{ type: "toolCall", id: "activity-build", name: "bash", arguments: { command: "bun run build" } },
 		{ type: "toolCall", id: "activity-edit", name: "edit", arguments: { path: "src/App.tsx" } },
 		{ type: "toolCall", id: "activity-search", name: "grep", arguments: { pattern: "transcriptDetail" } },
+		...(process.env.OMP_GUI_TEST_ACTIVITY_BULK === "1"
+			? Array.from(
+					{ length: 56 },
+					(_, index): ToolCallContent => ({
+						type: "toolCall",
+						id: `activity-bulk-${index}`,
+						name: "grep",
+						arguments: { pattern: `field${index}` },
+					}),
+				)
+			: []),
 	];
-	const finishActivityTool = (call: ToolCallContent, isError: boolean) => {
+	const activityPending = (id: string) =>
+		id === "activity-check" || id === "activity-search" || id.startsWith("activity-bulk-");
+	let activityAnswer: AgentMessage | undefined;
+	const activityAnswerText = "Type checks passed. The build needs a local dependency.";
+	const finishActivityTool = (call: ToolCallContent, isError: boolean, includeExecutionEnd = true) => {
 		const content = [
 			{
 				type: "text" as const,
-				text: isError ? "Build failed: missing local dependency" : "Activity output line\n".repeat(300),
+				text: isError
+					? "Build failed: missing local dependency"
+					: "Activity output line\n".repeat(includeExecutionEnd ? 300 : 1),
 			},
 		];
+		const details = call.id === "activity-edit" ? { diff: "-old line\n+new line\n+another line" } : undefined;
 		const message: AgentMessage = {
 			role: "toolResult",
 			toolCallId: call.id,
 			toolName: call.name,
 			content,
+			details,
 			isError,
 			timestamp: Date.now(),
 			entryId: crypto.randomUUID(),
 		};
 		messages.push(message);
-		write({ type: "tool_execution_end", toolCallId: call.id, toolName: call.name, result: { content }, isError });
+		if (includeExecutionEnd) {
+			write({
+				type: "tool_execution_end",
+				toolCallId: call.id,
+				toolName: call.name,
+				result: { content, details },
+				isError,
+			});
+		}
 		write({ type: "message_end", message });
 	};
 	const commentaryText =
@@ -639,6 +666,13 @@ if (process.argv.includes("stats")) {
 					const settle = settleFixtureRouting;
 					settleFixtureRouting = undefined;
 					settle?.();
+				}
+				if (command.path === "fixture.thinkingDelta" && thinkingFixture && typeof command.value === "string") {
+					write({
+						type: "message_update",
+						message: thinkingFixture,
+						assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: command.value },
+					});
 				}
 				if (command.path === "fixture.answerAfterThinking" && thinkingFixture) {
 					write({
@@ -1166,22 +1200,54 @@ if (process.argv.includes("stats")) {
 					ok();
 					break;
 				}
-				if (command.command === "fixture:activity:finish") {
-					for (const call of activityCalls) {
-						if (call.id === "activity-check" || call.id === "activity-search") finishActivityTool(call, false);
+				if (command.command === "fixture:activity:answer" || command.command === "fixture:activity:finish") {
+					const streaming = command.command === "fixture:activity:answer";
+					if (!activityAnswer) {
+						for (const call of activityCalls) {
+							if (activityPending(call.id)) finishActivityTool(call, false, !streaming);
+						}
+						activityAnswer = {
+							role: "assistant",
+							stopReason: "stop",
+							timestamp: Date.now(),
+							entryId: crypto.randomUUID(),
+							content: [{ type: "text", text: activityAnswerText }],
+						};
+						const shell: AgentMessage = { ...activityAnswer, content: [] };
+						if (streaming) {
+							// An execution frame outside the assistant message is not one of its calls.
+							write({ type: "tool_execution_start", toolCallId: "activity-other", toolName: "read", args: {} });
+						}
+						write({ type: "message_start", message: shell });
+						if (streaming) {
+							write({
+								type: "message_update",
+								message: shell,
+								assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: activityAnswerText },
+							});
+						} else {
+							messages.push(activityAnswer);
+							write({ type: "message_end", message: activityAnswer });
+						}
 					}
-					const answer: AgentMessage = {
-						role: "assistant",
-						stopReason: "stop",
+					if (!streaming) {
+						state.isStreaming = false;
+						write({ type: "agent_end", messages: [activityAnswer], isTerminal: true });
+					}
+					ok();
+					break;
+				}
+				if (command.command === "fixture:activity:commit") {
+					if (!activityAnswer) throw new Error("Start fixture activity answer first");
+					const notice: AgentMessage = {
+						role: "custom",
+						customType: "fixture-notice",
+						content: "Background check finished.",
 						timestamp: Date.now(),
-						entryId: crypto.randomUUID(),
-						content: [{ type: "text", text: "Type checks passed. The build needs a local dependency." }],
 					};
-					messages.push(answer);
-					write({ type: "message_start", message: { ...answer, content: [] } });
-					write({ type: "message_end", message: answer });
-					state.isStreaming = false;
-					write({ type: "agent_end", messages: [answer], isTerminal: true });
+					messages.push(activityAnswer, notice);
+					write({ type: "message_end", message: activityAnswer });
+					write({ type: "message_end", message: notice });
 					ok();
 					break;
 				}
@@ -1321,9 +1387,29 @@ if (process.argv.includes("stats")) {
 						index: 1,
 						agent: "task",
 						task: "Previous parked task",
+						spawnedAt: user.timestamp as number,
 						lastUpdate: Date.now(),
 						status: "parked",
 					});
+					subagents.push(
+						{
+							id: "old-worker",
+							index: 2,
+							agent: "task",
+							task: "Old worker outside the transcript",
+							spawnedAt: 1000,
+							lastUpdate: Date.now(),
+							status: "parked",
+						},
+						{
+							id: "unknown-worker",
+							index: 3,
+							agent: "task",
+							task: "Old worker without a spawn time",
+							lastUpdate: Date.now(),
+							status: "parked",
+						},
+					);
 					refreshAnswer = { role: "assistant", content: [], timestamp: Date.now(), entryId: crypto.randomUUID() };
 					write({ type: "message_start", message: refreshAnswer });
 					emitRefreshDelta(refreshPrefix);
@@ -1401,6 +1487,7 @@ if (process.argv.includes("stats")) {
 						args: commentaryBefore.arguments,
 					});
 				} else if (command.message === "fixture activity") {
+					activityAnswer = undefined;
 					const work: AgentMessage = {
 						role: "assistant",
 						stopReason: "toolUse",
@@ -1422,9 +1509,7 @@ if (process.argv.includes("stats")) {
 							toolName: call.name,
 							args: call.arguments,
 						});
-						if (call.id !== "activity-check" && call.id !== "activity-search") {
-							finishActivityTool(call, call.id === "activity-build");
-						}
+						if (!activityPending(call.id)) finishActivityTool(call, call.id === "activity-build");
 					}
 				} else if (command.message === "fixture no reply") {
 					const answer: AgentMessage = {
@@ -1497,12 +1582,26 @@ if (process.argv.includes("stats")) {
 						],
 					};
 					if (!reused) {
-						const agent = { id, agent: "scout", index: 0, description: "Fixture reviewer", status: "completed" };
-						subagents.push({ ...agent, spawnedAt: time, lastUpdate: time });
-						write({
-							type: "subagent_lifecycle",
-							payload: { ...agent, agentSource: "bundled", parentToolCallId: toolCallId },
-						});
+						const task =
+							"Complete assignment thoroughly:\n\n## Step 1\n# Target\nLocal fixture\n# Change\nReview the local fixture";
+						const agent = { id, agent: "task", index: 0, description: "Scope" };
+						const payload = { ...agent, agentSource: "bundled", parentToolCallId: toolCallId } as const;
+						const progress = {
+							...payload,
+							task,
+							status: "running",
+							recentTools: [],
+							recentOutput: [],
+							toolCount: 0,
+							requests: 0,
+							tokens: 0,
+							cost: 0,
+							durationMs: 0,
+						} satisfies SubagentProgressFrame["payload"]["progress"];
+						subagents.push({ ...agent, task, status: "completed", spawnedAt: time, lastUpdate: time });
+						write({ type: "subagent_lifecycle", payload: { ...payload, status: "started" } });
+						write({ type: "subagent_progress", payload: { ...payload, task, progress } });
+						write({ type: "subagent_lifecycle", payload: { ...payload, status: "completed" } });
 					}
 					const turn: AgentMessage[] = [
 						narration,
@@ -1524,6 +1623,20 @@ if (process.argv.includes("stats")) {
 								content: "Review complete.",
 							}),
 						),
+						...(!reused
+							? [
+									{
+										role: "custom",
+										customType: "async-result",
+										timestamp: time + 2,
+										display: true,
+										details: {
+											jobs: [{ jobId: "review-job", agentId: id, type: "task", status: "completed" }],
+										},
+										content: "<system-notice>\n── Job review-job ──\nReview complete.\n</system-notice>",
+									} satisfies AgentMessage,
+								]
+							: []),
 						{
 							role: "assistant",
 							timestamp: time + 3,

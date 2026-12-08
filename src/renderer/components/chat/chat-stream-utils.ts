@@ -11,7 +11,7 @@ import { isRenderableMessageText, messageText, splitReaction } from "../../lib/m
 import type { ReadGroupEntry, ReadGroupUsage } from "../../lib/read-group";
 import type { QueueLane } from "../../stores/queue";
 import { todoPhasesFromToolResult } from "../../stores/todo";
-import { type ToolEntry, toolEntryKey } from "../../stores/tools";
+import { toolEntryKey } from "../../stores/tools";
 import { isCompletionMessage, launchCompletionFailureCount } from "./completion-events";
 
 interface ProcessMeta {
@@ -174,6 +174,7 @@ export interface TurnChangeSummary {
 	files: number;
 	adds: number;
 	removes: number;
+	preview: { file: string; adds: number; removes: number }[];
 }
 
 /**
@@ -194,15 +195,23 @@ export function summarizeTurnChanges(
 	sinceMs: number,
 ): TurnChangeSummary | null {
 	const files = new Set<string>();
+	const preview: TurnChangeSummary["preview"] = [];
 	let adds = 0;
 	let removes = 0;
 	for (const edit of edits) {
 		if (edit.timestamp < sinceMs || edit.isError || edit.isVirtual) continue;
+		const existing = preview.find(item => item.file === edit.file);
+		if (existing) {
+			existing.adds += edit.adds;
+			existing.removes += edit.removes;
+		} else if (preview.length < 2) {
+			preview.push({ file: edit.file, adds: edit.adds, removes: edit.removes });
+		}
 		files.add(edit.file);
 		adds += edit.adds;
 		removes += edit.removes;
 	}
-	return files.size > 0 ? { files: files.size, adds, removes } : null;
+	return files.size > 0 ? { files: files.size, adds, removes, preview } : null;
 }
 
 /** Virtualized row: finalized history or one of the live streaming rows. */
@@ -410,20 +419,8 @@ export function isVisibleTranscriptMessage(message: AgentMessage): boolean {
 }
 
 /** Whether the in-flight turn owns a real visible row right now. */
-export function hasStreamingTranscriptContent(
-	message: AgentMessage | null,
-	streamingText: string,
-	streamingThinking: string,
-	activeTools: ReadonlyMap<string, ToolEntry>,
-): boolean {
-	if (!message) return false;
-	if (isRenderableMessageText(streamingText) || isRenderableMessageText(streamingThinking)) return true;
-	if (isVisibleTranscriptMessage(message)) return true;
-	const streamStart = messageTimestampMs(message);
-	for (const entry of activeTools.values()) {
-		if ((entry.status === "pending" || entry.status === "running") && entry.startTime >= streamStart) return true;
-	}
-	return false;
+export function hasStreamingTranscriptContent(message: AgentMessage | null, hasVisibleDelta: boolean): boolean {
+	return message !== null && (hasVisibleDelta || isVisibleTranscriptMessage(message));
 }
 
 function summarizeProcess(messages: AgentMessage[]): ProcessMeta {

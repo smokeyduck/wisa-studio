@@ -41,18 +41,10 @@
 /* Shared semantic aliases follow every named theme and system mode. Keeping
    literal colors here would leak the default palette into custom transcripts. */
 :root {
-	--omp-transcript-rail: var(--omp-border);
 	/* Switch "on" track: dark themes use pale accents, which a white knob
 	   disappears against, so the track is the accent deepened toward black. */
 	--omp-switch-on: color-mix(in srgb, var(--omp-accent) 78%, #000000);
 	--omp-switch-off: var(--omp-border-strong);
-	--omp-transcript-rule: var(--omp-border-muted);
-	--omp-transcript-event: var(--omp-dim);
-	--omp-transcript-event-live: var(--omp-accent);
-	--omp-transcript-launch: var(--omp-accent);
-	--omp-transcript-user-bg: var(--omp-user-msg-bg);
-	--omp-transcript-user-border: var(--omp-user-msg-border);
-	--omp-transcript-code-bg: var(--omp-code-bg);
 	--omp-ansi-black: var(--omp-dim);
 	--omp-ansi-red: var(--omp-error);
 	--omp-ansi-green: var(--omp-success);
@@ -1100,16 +1092,6 @@ kbd,
 	--omp-switch-off: color-mix(in srgb, var(--omp-border-strong) 70%, var(--omp-bg-primary));
 }
 
-/* GUI density changes conversation spacing without scaling text or scroll coordinates. */
-[data-density="tight"] .omp-transcript-editorial .omp-user-turn {
-	padding-block: 10px 0 !important;
-}
-[data-density="tight"] .omp-transcript-editorial .omp-user-bubble {
-	padding: 8px 12px;
-}
-[data-density="tight"] .omp-transcript-editorial .omp-assistant-turn:not(.omp-assistant-turn--reasoning) {
-	padding-block: 8px !important;
-}
 [data-density="tight"] .settings-field-row {
 	gap: 0.625rem;
 }

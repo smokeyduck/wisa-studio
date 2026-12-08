@@ -16,7 +16,7 @@ export * from "../../stores/subagent-graph";
 
 import type { AgentMessage, SubagentSnapshot } from "../../../shared/rpc-types";
 import { formatCost, formatTokens } from "../../lib/format";
-import { assignmentHeadline } from "../../lib/session-title";
+import { delegatedTaskHeadline } from "../../lib/session-title";
 import type { BadgeVariant } from "../common";
 
 /**
@@ -157,17 +157,16 @@ export function parentSubagentIdOf(agent: SubagentSnapshot): string | undefined 
 
 /** Human task label used consistently by list, graph, and hub surfaces. */
 export function subagentPrimaryLabel(agent: SubagentSnapshot, maxLength = 60): string {
-	// `description` is the sidecar's tiny-model UI label. `assignment` is the
-	// complete delegated prompt with its markdown scaffolding, which belongs in
-	// the transcript: a compact heading gets only its gist.
-	const text = agent.description?.trim() || assignmentHeadline(agent.assignment ?? agent.task ?? "") || agent.agent;
+	const text =
+		delegatedTaskHeadline(
+			agent.description?.trim() || agent.progress?.description,
+			agent.assignment || agent.progress?.assignment || agent.task || agent.progress?.task,
+		) || agent.agent;
 	return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
 /** What an agent runs as, under its title. The agents card and the Agents tab show the same facts. */
 export interface SubagentFacts {
-	/** Agent type and its place in its task call, as `task #2`. */
-	kind: string;
 	/** The serving model: `provider/model`, with `:level` when a reasoning level was set. */
 	model?: string;
 	/** Tokens and cost, once the agent has made a request. */
@@ -178,7 +177,6 @@ export interface SubagentFacts {
 export function subagentFacts(agent: SubagentSnapshot, tokensWord: string): SubagentFacts {
 	const progress = agent.progress;
 	return {
-		kind: `${agent.agent} #${agent.index + 1}`,
 		model: progress?.resolvedModel,
 		usage:
 			progress && (progress.requests > 0 || progress.tokens > 0 || progress.cost > 0)

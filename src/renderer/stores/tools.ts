@@ -23,6 +23,8 @@ export interface ToolEntry {
 
 export interface ToolsStore {
 	activeTools: Map<string, ToolEntry>;
+	/** Calls belonging to the current assistant message, independent of execution status. */
+	streamingToolKeys: readonly string[];
 	/**
 	 * Rebuild the map from a transcript. `turnIsLive` marks the trailing
 	 * unanswered calls of the streaming turn as still running; every other
@@ -103,11 +105,16 @@ export const createToolsStore = () => {
 		else queuedExecutionKeysByCallId.set(callId, [key]);
 	};
 
-	const takeExecutionKey = (callId: string, tools: Map<string, ToolEntry>): string => {
+	const takeQueuedExecutionKey = (callId: string): string | undefined => {
 		const queue = queuedExecutionKeysByCallId.get(callId);
 		const queued = queue?.shift();
 		if (queue?.length === 0) queuedExecutionKeysByCallId.delete(callId);
-		if (queued) return queued;
+		return queued;
+	};
+
+	const takeExecutionKey = (callId: string, tools: Map<string, ToolEntry>): string => {
+		const queued = takeQueuedExecutionKey(callId);
+		if (queued !== undefined) return queued;
 
 		const latest = latestEntryKeyByCallId.get(callId);
 		const latestEntry = latest ? tools.get(latest) : undefined;
@@ -150,6 +157,7 @@ export const createToolsStore = () => {
 
 	return createStore<ToolsStore>()((set, get) => ({
 		activeTools: new Map(),
+		streamingToolKeys: [],
 		hydrateMessages: (messages, options) => {
 			const now = Date.now();
 			resetEntryKeyTracking();
@@ -208,19 +216,63 @@ export const createToolsStore = () => {
 					if (entry) tools.set(key, { ...entry, status: "running" });
 				}
 			}
-			set({ activeTools: tools });
+			set({ activeTools: tools, streamingToolKeys: [] });
 		},
 		applyEvents: events => {
 			// Copy-on-first-write: batches without tool events (the common case -
 			// text/thinking deltas) must not pay an O(tools) Map clone per batch.
+			const { activeTools, streamingToolKeys } = get();
 			let tools: Map<string, ToolEntry> | null = null;
-			const writable = () => (tools ??= new Map(get().activeTools));
+			const writable = () => (tools ??= new Map(activeTools));
+			const clearStream = () => {
+				if (unnamedStreamKeys.size > 0) dropUnnamedStreamEntries(writable());
+				streamEntryKeysByIndex.clear();
+			};
+			const recordCall = (index: number, call: ToolCallContent, startTime: number): string => {
+				const map = writable();
+				const key = nameStreamEntry(index, call, map);
+				const existing = map.get(key);
+				map.set(
+					key,
+					existing
+						? { ...existing, toolName: call.name, args: call.arguments }
+						: {
+								toolName: call.name,
+								args: call.arguments,
+								status: "pending",
+								partialResult: null,
+								streamingArgs: "",
+								result: null,
+								isError: false,
+								startTime,
+								endTime: null,
+							},
+				);
+				return key;
+			};
+			const settleCall = (source: AgentMessage | Extract<AgentSessionEvent, { type: "tool_execution_end" }>) => {
+				const { toolCallId, isError = false } = source;
+				if (!toolCallId) return;
+				const key =
+					runningEntryKeyByCallId.get(toolCallId) ??
+					takeQueuedExecutionKey(toolCallId) ??
+					latestEntryKeyByCallId.get(toolCallId);
+				runningEntryKeyByCallId.delete(toolCallId);
+				if (key === undefined) return;
+				const entry = (tools ?? activeTools).get(key);
+				const fromExecution = !("role" in source);
+				if (!entry || (!fromExecution && (entry.status === "done" || entry.status === "error"))) return;
+				const result = fromExecution
+					? source.result
+					: { content: source.content ?? null, details: source.details ?? null };
+				const endTime = fromExecution ? Date.now() : timestampMs(source.timestamp, Date.now());
+				writable().set(key, { ...entry, status: isError ? "error" : "done", result, isError, endTime });
+			};
 
 			for (const event of events) {
 				switch (event.type) {
 					case "message_start": {
-						if (unnamedStreamKeys.size > 0) dropUnnamedStreamEntries(writable());
-						streamEntryKeysByIndex.clear();
+						if (event.message.role === "assistant") clearStream();
 						break;
 					}
 					case "message_update": {
@@ -256,36 +308,25 @@ export const createToolsStore = () => {
 								});
 							}
 						} else if (ame.type === "toolcall_end") {
-							nameStreamEntry(ame.contentIndex, ame.toolCall, writable());
+							recordCall(ame.contentIndex, ame.toolCall, Date.now());
 						}
 						break;
 					}
 					case "message_end": {
-						if (event.message.role !== "assistant" || !Array.isArray(event.message.content)) break;
-						for (const [contentIndex, block] of event.message.content.entries()) {
-							if (block.type !== "toolCall") continue;
-							const map = writable();
-							const key = nameStreamEntry(contentIndex, block, map);
-							queueExecutionKey(block.id, key);
-							const existing = map.get(key);
-							if (existing) {
-								map.set(key, { ...existing, toolName: block.name, args: block.arguments });
-							} else {
-								map.set(key, {
-									toolName: block.name,
-									args: block.arguments,
-									status: "pending",
-									partialResult: null,
-									streamingArgs: "",
-									result: null,
-									isError: false,
-									startTime: timestampMs(event.message.timestamp, Date.now()),
-									endTime: null,
-								});
+						const { message } = event;
+						if (message.role === "toolResult") {
+							// Parked tabs receive transcript frames but not tool_execution_end.
+							settleCall(message);
+						} else if (message.role === "assistant") {
+							if (Array.isArray(message.content)) {
+								for (const [index, block] of message.content.entries()) {
+									if (block.type !== "toolCall") continue;
+									const key = recordCall(index, block, timestampMs(message.timestamp, Date.now()));
+									queueExecutionKey(block.id, key);
+								}
 							}
+							clearStream();
 						}
-						if (unnamedStreamKeys.size > 0) dropUnnamedStreamEntries(writable());
-						streamEntryKeysByIndex.clear();
 						break;
 					}
 					case "tool_execution_start": {
@@ -309,38 +350,25 @@ export const createToolsStore = () => {
 					case "tool_execution_update": {
 						const key =
 							runningEntryKeyByCallId.get(event.toolCallId) ?? latestEntryKeyByCallId.get(event.toolCallId);
-						const existing = key ? (tools ?? get().activeTools).get(key) : undefined;
+						const existing = key ? (tools ?? activeTools).get(key) : undefined;
 						if (key && existing) {
 							writable().set(key, { ...existing, partialResult: event.partialResult });
 						}
 						break;
 					}
 					case "tool_execution_end": {
-						const key =
-							runningEntryKeyByCallId.get(event.toolCallId) ?? latestEntryKeyByCallId.get(event.toolCallId);
-						const existing = key ? (tools ?? get().activeTools).get(key) : undefined;
-						if (key && existing) {
-							writable().set(key, {
-								...existing,
-								status: event.isError ? "error" : "done",
-								result: event.result,
-								isError: event.isError ?? false,
-								endTime: Date.now(),
-							});
-						}
-						runningEntryKeyByCallId.delete(event.toolCallId);
+						settleCall(event);
 						break;
 					}
 					case "agent_end": {
+						clearStream();
 						if (event.isTerminal === false) break;
 						const endTime = Date.now();
-						for (const [key, entry] of tools ?? get().activeTools) {
+						for (const [key, entry] of tools ?? activeTools) {
 							if (entry.status === "pending" || entry.status === "running") {
 								writable().set(key, { ...entry, status: "aborted", endTime });
 							}
 						}
-						if (unnamedStreamKeys.size > 0) dropUnnamedStreamEntries(writable());
-						streamEntryKeysByIndex.clear();
 						queuedExecutionKeysByCallId.clear();
 						runningEntryKeyByCallId.clear();
 						break;
@@ -350,13 +378,20 @@ export const createToolsStore = () => {
 				}
 			}
 
-			if (tools) {
+			let streamKeysChanged = streamEntryKeysByIndex.size !== streamingToolKeys.length;
+			if (!streamKeysChanged && streamingToolKeys.length > 0) {
+				const currentKeys = streamEntryKeysByIndex.values();
+				streamKeysChanged = streamingToolKeys.some(key => key !== currentKeys.next().value);
+			}
+			if (streamKeysChanged) {
+				set({ activeTools: tools ?? activeTools, streamingToolKeys: [...streamEntryKeysByIndex.values()] });
+			} else if (tools) {
 				set({ activeTools: tools });
 			}
 		},
 		reset: () => {
 			resetEntryKeyTracking();
-			set({ activeTools: new Map() });
+			set({ activeTools: new Map(), streamingToolKeys: [] });
 		},
 	}));
 };

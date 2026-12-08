@@ -177,6 +177,40 @@ body {
 	background: linear-gradient(90deg, transparent, var(--wisa-glass-regular-highlight), transparent);
 }
 
+/* Keep the agent's report readable without another blurred surface over the chat pane. */
+.omp-dialog-panel.omp-subagent-inspector {
+	height: min(42rem, 100%);
+	border-color: var(--omp-modal-border);
+	border-radius: 16px;
+	background: var(--omp-modal-bg);
+	box-shadow: var(--omp-shadow-lg);
+	backdrop-filter: none;
+}
+
+.omp-dialog-panel.omp-subagent-inspector::before {
+	display: none;
+}
+
+.omp-subagent-inspector-scroll {
+	--omp-column-pad: 16px;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+}
+
+.omp-subagent-inspector-scroll:focus-visible {
+	outline: 2px solid var(--omp-accent);
+	outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.omp-subagent-inspector .animate-spin {
+		animation: none;
+	}
+}
+
 /* Do not blur a full-screen scrim: that multiplies the compositor cost under
    every dialog. Optical depth belongs to the bounded panel, not the scrim. */
 .omp-dialog-overlay,

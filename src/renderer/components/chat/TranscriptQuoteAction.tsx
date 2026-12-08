@@ -88,7 +88,7 @@ export function TranscriptQuoteAction({
 				if (document.activeElement === buttonRef.current) transcriptRef.current?.focus();
 				hide();
 			}
-			// Plain Tab cycles reasoning. Shift+Tab reaches the action from a keyboard selection.
+			// Shift+Tab reaches the floating action from a keyboard selection.
 			if (
 				event.key === "Tab" &&
 				event.shiftKey &&

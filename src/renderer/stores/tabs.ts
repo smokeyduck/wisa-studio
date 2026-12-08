@@ -56,6 +56,7 @@ import { type SessionStore, useSessionStore } from "./session";
 import {
 	deleteSessionRuntime,
 	focusedRuntimeTabId,
+	sessionRuntime,
 	sessionRuntimeStore,
 	setFocusedSessionRuntime,
 	useRuntimeTabId,
@@ -140,40 +141,99 @@ export function isTabClosed(tabId: string): boolean {
 	return closedTabIds.has(tabId);
 }
 
-/** Tabs whose full event stream main was last asked to forward. */
-let routedVisibleTabIds: readonly string[] = [];
+/** Tabs for which Main has acknowledged full-event coverage. */
+let routedVisibleTabIds: readonly string[] | null = null;
 
 /** The split pairs main last accepted, keyed like groupsKey(). */
 let routedGroupsKey = "[]";
+
+/** Include both split panes, but not a newly selected pane still waiting for Main. */
+export function canHydrateTabSession(tabId: string): boolean {
+	const { activeTabId, split } = useTabsStore.getState();
+	return (
+		!isTabClosed(tabId) &&
+		(activeTabId === tabId || split?.firstTabId === tabId || split?.secondTabId === tabId) &&
+		(routedVisibleTabIds === null || routedVisibleTabIds.includes(tabId))
+	);
+}
 
 function groupsKey(groups: readonly SplitLayout[]): string {
 	return JSON.stringify(groups.map(group => [group.axis, group.firstTabId, group.secondTabId, group.ratio]));
 }
 
 function routeTabView(focusedTabId: string, visibleTabIds: string[], groups: readonly SplitLayout[]): Promise<boolean> {
-	// A parked tab missed the message_end/turn_end that clear its
-	// waiting-for-model marker, so a marker it comes back with counts from
-	// before it was parked. Drop it as the tab is shown again; hydrate re-arms
-	// it from a fresh get_state, or the next turn_start does.
-	for (const tabId of visibleTabIds) {
-		if (!routedVisibleTabIds.includes(tabId)) {
-			sessionRuntimeStore<SessionStore>(tabId, "session")?.setState({ awaitingModelSince: null });
-		}
-	}
-	routedVisibleTabIds = [...visibleTabIds];
+	routedVisibleTabIds ??= [];
 	const key = groupsKey(groups);
 	const request = routingChain.then(async () => {
+		for (const tabId of visibleTabIds) {
+			// A parked tab missed the frames that clear the old waiting marker.
+			if (!routedVisibleTabIds?.includes(tabId)) {
+				sessionRuntimeStore<SessionStore>(tabId, "session")?.setState({ awaitingModelSince: null });
+			}
+		}
 		// Main keeps the pairs it already has, so a plain focus change names the tab alone.
-		if (visibleTabIds.length === 1 && key === routedGroupsKey) return window.omp.tabs.setActive(focusedTabId);
-		const routed = await window.omp.tabs.setView(focusedTabId, visibleTabIds, [...groups]);
-		if (routed) routedGroupsKey = key;
-		return routed;
+		const routed =
+			visibleTabIds.length === 1 && key === routedGroupsKey
+				? await window.omp.tabs.setActive(focusedTabId)
+				: await window.omp.tabs.setView(focusedTabId, visibleTabIds, [...groups]);
+		if (!routed) return false;
+		for (const tabId of routedVisibleTabIds ?? []) {
+			if (!visibleTabIds.includes(tabId)) invalidateTabSessionHydration(tabId);
+		}
+		routedVisibleTabIds = visibleTabIds;
+		routedGroupsKey = key;
+		return true;
 	});
 	routingChain = request.then(
 		() => undefined,
 		() => undefined,
 	);
 	return request;
+}
+
+const pendingSessionBinds = new Map<string, Promise<void>>();
+
+function hydrateReadyTab(tabId: string): Promise<void> | undefined {
+	if (!canHydrateTabSession(tabId) || isTabSessionHydrated(tabId)) return;
+	const tab = useTabsStore.getState().tabs.find(entry => entry.id === tabId);
+	if (!tab || (tab.status !== "ready" && tab.status !== "running")) return;
+	const runtime = ensureTabRuntime(tabId);
+	sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().setStatus("ready", tab.cwd);
+	const sessionPath = tab.pendingSessionPath;
+	if (!sessionPath) return hydrateTabSession(tabId);
+	const pending = pendingSessionBinds.get(tabId);
+	if (pending) return pending;
+	const bind = (async () => {
+		const generation = runtime.sessionGeneration;
+		const eventVersion = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion;
+		const state = await runtime.command({ type: "get_state" }).catch(() => undefined);
+		if (
+			!canHydrateTabSession(tabId) ||
+			sessionRuntime(tabId) !== runtime ||
+			generation !== runtime.sessionGeneration ||
+			useTabsStore.getState().tabs.find(entry => entry.id === tabId)?.pendingSessionPath !== sessionPath
+		) {
+			return;
+		}
+		// Spawn with --session ordinarily attaches the target already. Do not interrupt that resume.
+		const attached = state?.success && (state.data as RpcSessionState | undefined)?.sessionFile === sessionPath;
+		const response = attached ? undefined : await runtime.command({ type: "switch_session", sessionPath });
+		useTabsStore.setState(current => ({
+			tabs: current.tabs.map(entry =>
+				entry.id === tabId && entry.pendingSessionPath === sessionPath
+					? { ...entry, pendingSessionPath: undefined }
+					: entry,
+			),
+		}));
+		if (response && !response.success) {
+			toast({ variant: "error", title: translate("sidebar.openFailed"), message: response.error });
+			return;
+		}
+		const eventsUnchanged = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion === eventVersion;
+		await hydrateTabSession(tabId, undefined, attached && eventsUnchanged ? state : undefined);
+	})().finally(() => pendingSessionBinds.delete(tabId));
+	pendingSessionBinds.set(tabId, bind);
+	return bind;
 }
 
 /** Each pair's last focused tab, so coming back to a pair lands where the user left it. */
@@ -394,6 +454,7 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 			if (!visible.includes(tabId)) invalidateTabSessionHydration(tabId);
 		}
 		const focusChanged = id !== state.activeTabId;
+		routedVisibleTabIds ??= previouslyVisible;
 		const version = ++switchVersion;
 		for (const tabId of visible) ensureTabRuntime(tabId);
 		let stopLive: Promise<RpcResponse> | null = null;
@@ -438,7 +499,7 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 			toast({ variant: "error", title: translate("tabs.switchFailed"), message: String(error) });
 			const converged = await get().reconcileTabs();
 			if (version !== switchVersion) return;
-			if (converged && get().activeTabId === id) await hydrateTabSession(id);
+			if (converged && get().activeTabId === id) await hydrateReadyTab(id);
 			return;
 		}
 		await afterRouting?.();
@@ -450,15 +511,7 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 		// status here — the newly focused tab, and a partner that just came on
 		// screen beside it. A still-starting sidecar will deliver its normal full
 		// ready event after the route is attached.
-		const hydrate = visible.filter(tabId => !previouslyVisible.includes(tabId) || !isTabSessionHydrated(tabId));
-		await Promise.all(
-			hydrate.map(async tabId => {
-				const routedTab = get().tabs.find(tab => tab.id === tabId);
-				if (routedTab?.status !== "ready" && routedTab?.status !== "running") return;
-				sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().setStatus("ready", routedTab.cwd);
-				await hydrateTabSession(tabId);
-			}),
-		);
+		await Promise.all(visible.map(hydrateReadyTab));
 	};
 
 	return {
@@ -828,9 +881,6 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 				}
 			}
 			const session = sessionRuntimeStore<SessionStore>(payload.tabId, "session");
-			if (sessionChanged && (payload.status === "ready" || payload.status === "running")) {
-				void hydrateTabSession(payload.tabId);
-			}
 			if (session) {
 				session.getState().setStatus(payload.status === "running" ? "ready" : payload.status, payload.cwd);
 				// Parked tabs miss lifecycle frames, so a running -> ready transition
@@ -854,12 +904,14 @@ export const useTabsStore = create<TabsStore>()((set, get) => {
 				useSessionStore.getState().setStatus(payload.status === "running" ? "ready" : payload.status, payload.cwd);
 				useSessionStore.setState({ isStreaming: payload.status === "running" });
 			}
+			if (sessionChanged) void hydrateReadyTab(payload.tabId);
 		},
 
 		reset: () => {
 			switchVersion += 1;
 			for (const tab of get().tabs) deleteSessionRuntime(tab.id);
 			closedTabIds.clear();
+			routedVisibleTabIds = null;
 			routedGroupsKey = "[]";
 			setFocusedSessionRuntime(null);
 			resetTabRoute();
@@ -1031,16 +1083,7 @@ export function useSessionTabs(): void {
 				// use it as the final hydration fallback after the active route has
 				// converged. Session metadata can arrive before the transcript, so
 				// an existing session id cannot prove that history was restored.
-				setTimeout(() => {
-					const state = useTabsStore.getState();
-					for (const tabId of visibleTabIds(state)) {
-						const tab = state.tabs.find(entry => entry.id === tabId);
-						const session = sessionRuntimeStore<SessionStore>(tabId, "session");
-						if (!tab || !session || (tab.status !== "ready" && tab.status !== "running")) continue;
-						session.getState().setStatus("ready", tab.cwd);
-						void hydrateTabSession(tabId);
-					}
-				}, 0);
+				for (const tabId of visibleTabIds(useTabsStore.getState())) void hydrateReadyTab(tabId);
 			});
 		const subscribe = window.omp.events.onTabStatus;
 		if (typeof subscribe !== "function") return;
@@ -1048,9 +1091,7 @@ export function useSessionTabs(): void {
 			const previousStatus = useTabsStore.getState().tabs.find(entry => entry.id === payload.tabId)?.status;
 			useTabsStore.getState().applyTabStatus(payload);
 			if (payload.status !== "ready") return;
-			const state = useTabsStore.getState();
-			const tab = state.tabs.find(entry => entry.id === payload.tabId);
-			const visible = visibleTabIds(state).includes(payload.tabId);
+			const visible = canHydrateTabSession(payload.tabId);
 			// Every ready tab streams its subagent frames: the sidebar lists the
 			// agents of background tabs too (plan/24 §7). Idempotent server-side.
 			// A background tab needs a tab-addressed command; the active-tab
@@ -1061,48 +1102,9 @@ export function useSessionTabs(): void {
 					level: SUBAGENT_SUBSCRIPTION_LEVEL,
 				});
 			}
-			if (visible) {
-				if (!tab?.pendingSessionPath && previousStatus !== "ready" && previousStatus !== "running") {
-					// Light TAB_STATUS is registered before the full active-tab channel.
-					// If ready raced SET_ACTIVE_TAB, the full ready event was already
-					// missed. Restore history on the connection transition, including
-					// when metadata arrived first; idle metadata and run-end updates
-					// do not need another transcript fetch.
-					setTimeout(() => {
-						if (!visibleTabIds(useTabsStore.getState()).includes(payload.tabId)) return;
-						void hydrateTabSession(payload.tabId);
-					}, 0);
-				}
+			if (visible && previousStatus !== "ready" && previousStatus !== "running") {
+				void hydrateReadyTab(payload.tabId);
 			}
-			if (!tab?.pendingSessionPath || !visibleTabIds(state).includes(tab.id)) return;
-			// Clear before the RPC so a duplicate ready push can't re-enter.
-			const sessionPath = tab.pendingSessionPath;
-			useTabsStore.setState(current => ({
-				tabs: current.tabs.map(entry =>
-					entry.id === tab.id ? { ...entry, pendingSessionPath: undefined } : entry,
-				),
-			}));
-			void (async () => {
-				// A sidecar spawned WITH --session is already on the pending
-				// session by the time it reports ready: switching again would
-				// abort the in-flight resume. Gate on get_state and only switch
-				// when the sidecar's sessionFile differs (a failed read keeps
-				// the old behavior — switch unconditionally).
-				const runtime = ensureTabRuntime(tab.id);
-				const currentState = await runtime.command({ type: "get_state" });
-				const currentFile =
-					currentState.success && currentState.data != null
-						? (currentState.data as RpcSessionState).sessionFile
-						: undefined;
-				if (currentFile !== sessionPath) {
-					const response = await runtime.command({ type: "switch_session", sessionPath });
-					if (!response.success) {
-						toast({ variant: "error", title: translate("sidebar.openFailed"), message: response.error });
-						return;
-					}
-				}
-				await hydrateTabSession(tab.id);
-			})();
 		});
 	}, []);
 }

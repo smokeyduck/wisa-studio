@@ -1,5 +1,5 @@
 import { Brain, ChevronRight, LoaderCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThinkingLevel } from "../../../shared/rpc-types";
 import { STREAM_FORMAT_FLUSH_MS, useThrottledText } from "../../hooks/use-throttled-text";
 import { useDisplayPreference } from "../../lib/display-preferences";
@@ -46,6 +46,18 @@ export function ThinkingBlock({ text, live = false, startTime, endTime, level }:
 	const displayContent = useThrottledText(hideThinkingBlock ? "" : content, reasoning ? STREAM_FORMAT_FLUSH_MS : 0);
 	const formatted = useMemo(() => formatThinkingForDisplay(displayContent, proseOnly), [displayContent, proseOnly]);
 
+	const bodyRef = useRef<HTMLDivElement>(null);
+	const following = useRef(true);
+	const followLive = reasoning && open && !hideThinkingBlock;
+	useLayoutEffect(() => {
+		if (!followLive) {
+			following.current = true;
+			return;
+		}
+		const body = bodyRef.current;
+		if (body && formatted && following.current) body.scrollTop = body.scrollHeight;
+	}, [followLive, formatted]);
+
 	const resolvedLevel: ThinkingLevel = level ?? storeLevel ?? "medium";
 	// Theme tokens only go up to xhigh; "max" shares its color.
 	const tokenLevel = resolvedLevel === "max" ? "xhigh" : resolvedLevel;
@@ -81,7 +93,7 @@ export function ThinkingBlock({ text, live = false, startTime, endTime, level }:
 	}
 
 	return (
-		<div className="omp-thinking-block omp-chat-activity-card mb-2 w-fit max-w-full">
+		<div className="omp-thinking-block mb-2 w-fit max-w-full">
 			<button
 				type="button"
 				aria-expanded={open}
@@ -110,7 +122,18 @@ export function ThinkingBlock({ text, live = false, startTime, endTime, level }:
 				)}
 			</button>
 			<Collapse open={open}>
-				<div className="omp-thinking-body max-h-64 overflow-y-auto px-3 pb-2 font-mono text-omp-sm leading-[1.45] text-[var(--omp-muted)]">
+				<div
+					ref={bodyRef}
+					className="omp-thinking-body max-h-64 overflow-y-auto [overflow-anchor:none] px-3 pb-2 font-mono text-omp-sm leading-[1.45] text-[var(--omp-muted)]"
+					onScroll={
+						followLive
+							? event => {
+									const body = event.currentTarget;
+									following.current = body.scrollHeight - body.clientHeight - body.scrollTop <= 2;
+								}
+							: undefined
+					}
+				>
 					{reasoning ? (
 						<StreamingMarkdown content={formatted} throttle={false} />
 					) : (

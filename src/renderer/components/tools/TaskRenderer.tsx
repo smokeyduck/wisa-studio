@@ -4,6 +4,7 @@ import { describeProviderError } from "../../lib/errors";
 import { basename, cx, formatDuration, formatTokens, headLines, resultText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useNowTick } from "../../lib/now-tick";
+import { delegatedTaskHeadline } from "../../lib/session-title";
 import { ModelRoutingNote, modelRoutingForDisplay, NATIVE_JUDGE_ROUTE_NOTE } from "../agents/ModelRoutingNote";
 import { resultDetails } from "./result";
 import type { ToolRendererProps } from "./ToolCard";
@@ -353,7 +354,6 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 	const status = asString(row.status) ?? "running";
 	const running = status === "running" || status === "pending";
 	const id = formatTaskId(asString(row.id) ?? "?");
-	const description = asString(row.description)?.trim() || undefined;
 	const agent = asString(row.agent);
 	const retryState = asRecord(row.retryState);
 	const retryFailure = asRecord(row.retryFailure);
@@ -366,6 +366,7 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 	const currentToolStartMs = asNumber(row.currentToolStartMs);
 	const recentTool = asRecord(asArray(row.recentTools)[0]);
 	const assignment = asString(row.assignment) ?? asString(row.task);
+	const title = delegatedTaskHeadline(asString(row.description), assignment);
 	const yieldValue = asRecord(row.extractedToolData)?.yield;
 	const review = status === "completed" ? extractReviewResult(normalizeYieldData(yieldValue)) : undefined;
 	const nested = nestedSnapshots(row);
@@ -384,9 +385,9 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 			<div className="flex min-w-0 items-center gap-1.5 text-omp-sm">
 				<span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dotColor }} />
 				<span className={cx("shrink-0 font-mono font-semibold", nameColor)}>{id}</span>
-				{description && (
-					<span className="min-w-0 truncate text-[var(--omp-muted)]" title={description}>
-						: {description}
+				{title && (
+					<span className="min-w-0 truncate text-[var(--omp-muted)]" title={assignment || title}>
+						: {title}
 					</span>
 				)}
 				{agent && agent !== "task" && <AgentBadge agent={agent} />}
@@ -399,11 +400,6 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 				) : status === "aborted" ? (
 					<StatusBadge color="var(--omp-error)">{t("subagent.status.cancelled")}</StatusBadge>
 				) : null}
-				{status === "running" && !description && assignment && (
-					<span className="min-w-0 truncate text-[var(--omp-dim)]" title={assignment}>
-						{assignment}
-					</span>
-				)}
 				{(status === "running" || status === "completed") && (
 					<AgentStats
 						stats={{
@@ -432,12 +428,6 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 			{routing && (routing.status !== "selecting" || (running && !ctx.interrupted)) && (
 				<div className="ps-3">
 					<ModelRoutingNote routing={routing} />
-				</div>
-			)}
-
-			{assignment && !(status === "running" && !description) && (
-				<div className="truncate pl-3 text-omp-xs text-[var(--omp-dim)]" title={assignment}>
-					{assignment}
 				</div>
 			)}
 
@@ -515,7 +505,6 @@ function ProgressAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; d
 function ResultAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; depth: number; ctx: TreeCtx }) {
 	const t = useT();
 	const id = formatTaskId(asString(row.id) ?? "?");
-	const description = asString(row.description)?.trim() || undefined;
 	const agent = asString(row.agent);
 	const aborted = row.aborted === true;
 	const error = asString(row.error);
@@ -525,6 +514,7 @@ function ResultAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; dep
 	const { warning: missingYieldWarning, rest: outputRest } = extractMissingYieldWarning(output);
 	const needsWarning = Boolean(missingYieldWarning) && success;
 	const assignment = asString(row.assignment) ?? asString(row.task);
+	const title = delegatedTaskHeadline(asString(row.description), assignment);
 	const yieldValue = asRecord(row.extractedToolData)?.yield;
 	const yieldItems = normalizeYieldData(yieldValue);
 	const review = extractReviewResult(yieldItems);
@@ -574,9 +564,9 @@ function ResultAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; dep
 				>
 					{id}
 				</span>
-				{description && (
-					<span className="min-w-0 truncate text-[var(--omp-muted)]" title={description}>
-						: {description}
+				{title && (
+					<span className="min-w-0 truncate text-[var(--omp-muted)]" title={assignment || title}>
+						: {title}
 					</span>
 				)}
 				{agent && agent !== "task" && <AgentBadge agent={agent} />}
@@ -609,12 +599,6 @@ function ResultAgentRow({ row, depth, ctx }: { row: Record<string, unknown>; dep
 			{routing && routing.status !== "selecting" && (
 				<div className="ps-3">
 					<ModelRoutingNote routing={routing} />
-				</div>
-			)}
-
-			{assignment && (
-				<div className="truncate pl-3 text-omp-xs text-[var(--omp-dim)]" title={assignment}>
-					{assignment}
 				</div>
 			)}
 

@@ -1323,7 +1323,8 @@ describe("useSessionTabs hook", () => {
 		// No redundant switch — but the transcript still hydrates and the
 		// pending path is consumed.
 		expect(omp.rpc.switchSession).not.toHaveBeenCalled();
-		expect(omp.rpc.getTranscript).toHaveBeenCalled();
+		expect(omp.rpc.getState).toHaveBeenCalledTimes(1);
+		expect(omp.rpc.getTranscript).toHaveBeenCalledTimes(1);
 		expect(useTabsStore.getState().tabs[0]?.pendingSessionPath).toBeUndefined();
 	});
 

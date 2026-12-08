@@ -549,6 +549,11 @@
 .omp-transcript-editorial {
 	--omp-editorial-inset: var(--omp-column-pad);
 	--omp-editorial-edge: var(--omp-column-pad);
+	--omp-thread-turn-gap: 18px;
+}
+
+[data-density="tight"] .omp-transcript-editorial {
+	--omp-thread-turn-gap: 10px;
 }
 
 [data-office-layout] {
@@ -672,7 +677,7 @@
 	top: 14px;
 	bottom: 18px;
 	right: 14px;
-	opacity: 0.6;
+	opacity: 0.28;
 	transition: opacity var(--omp-motion-fast) var(--omp-ease);
 	display: flex;
 	flex-direction: column;
@@ -832,190 +837,106 @@
 	position: relative;
 	width: 100%;
 	min-width: 0;
-	max-width: min(100%, calc(var(--omp-column-reading) + 2 * var(--omp-column-pad)));
+	max-width: calc(var(--omp-column-reading) + 2 * var(--omp-column-pad));
 	margin-inline: auto;
 }
 
-.omp-transcript-editorial [data-transcript-kind] > .omp-transcript-row::before {
-	content: none;
+/* Activity, reply, and its actions stay in flow so disclosure never overlaps another row. */
+.omp-transcript-editorial :is(.omp-user-turn, .omp-assistant-turn, .omp-transcript-row > .omp-assistant-turn--compact) {
+	padding-inline: var(--omp-editorial-inset) var(--omp-editorial-edge);
 }
 
-/* Your turn: a soft right-aligned bubble, so who said what never depends on
-   reading a label. The author name stays for assistive technology only. */
 .omp-transcript-editorial .omp-user-turn {
-	align-items: flex-end;
-	/* The reply above already ends in its own (hover) action row: a short top
-	   pad keeps turns one even step apart instead of a double gap. The bottom
-	   pad is the prompt's own action row. */
-	padding: 8px var(--omp-editorial-edge) 1px var(--omp-editorial-inset) !important;
-}
-
-.omp-transcript-editorial .omp-user-bubble.omp-transcript-content {
-	flex: 0 1 auto;
-	width: auto;
-	max-width: min(84%, 42rem);
-}
-
-/* The reminder already ends in its own footer and padding. */
-.omp-transcript-editorial [data-after-reminder] .omp-user-turn {
-	padding-block-start: 3px !important;
+	padding-block: var(--omp-thread-turn-gap) 0;
 }
 
 .omp-transcript-editorial .omp-user-bubble {
-	border: 1px solid var(--omp-transcript-user-border);
-	border-radius: 16px;
-	background: var(--omp-transcript-user-bg);
-	box-shadow: none !important;
-	padding: 7px 12px;
+	flex: 0 1 auto;
+	width: fit-content;
+	max-width: min(84%, 42rem);
+	border-radius: 18px;
+	border: 1px solid var(--omp-user-msg-border);
+	background: var(--omp-user-msg-bg);
+	padding: 8px 14px;
 }
 
-.omp-transcript-editorial .omp-user-bubble-layout {
-	display: block;
+.omp-transcript-editorial .omp-user-bubble .markdown-body {
+	line-height: 1.5;
 }
 
-.omp-transcript-editorial .omp-user-bubble-author {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
+.omp-transcript-editorial .omp-user-bubble .markdown-body > :first-child {
+	margin-block-start: 0;
 }
 
-.omp-transcript-editorial .omp-user-bubble-content {
-	min-width: 0;
+.omp-transcript-editorial .omp-user-bubble .markdown-body > :last-child {
+	margin-block-end: 0;
 }
 
-.omp-transcript-editorial .omp-user-bubble-content .markdown-body {
-	line-height: 1.55;
-}
-
-.omp-transcript-editorial .omp-user-bubble-content .markdown-body p:first-child,
-.omp-transcript-editorial .omp-user-bubble-content .markdown-body p:last-child {
-	margin-block: 0;
-}
-
-/* Hover actions sit under the bubble's trailing edge, where a chat app puts
-   them, so they read as the prompt's own controls. The row keeps its height
-   while hidden: appearing on hover must not shift the transcript. */
-.omp-transcript-editorial .omp-user-bubble-actions {
-	margin-top: 2px;
-	justify-content: flex-end;
-	white-space: nowrap;
+.omp-transcript-editorial :is(.omp-user-bubble-actions, .omp-message-actions) {
+	margin: 0;
+	min-height: 24px;
 	opacity: 0;
 	pointer-events: none;
 	transition: opacity var(--omp-motion-fast) var(--omp-ease);
 }
 
-.omp-transcript-editorial .omp-user-turn:hover .omp-user-bubble-actions,
-.omp-transcript-editorial .omp-user-turn:focus-within .omp-user-bubble-actions {
+.omp-transcript-editorial :is(.omp-user-turn, .omp-assistant-turn):is(:hover, :focus-within)
+	:is(.omp-user-bubble-actions, .omp-message-actions) {
 	opacity: 1;
 	pointer-events: auto;
 }
 
 .omp-transcript-editorial .omp-assistant-turn {
-	padding: 3px var(--omp-editorial-edge) 2px var(--omp-editorial-inset) !important;
-}
-
-.omp-transcript-editorial .omp-assistant-turn--compact {
-	padding: 1px var(--omp-editorial-edge) 1px var(--omp-editorial-inset) !important;
-}
-
-.omp-transcript-editorial .omp-message-actions,
-.omp-transcript-editorial .omp-message-actions > button {
-	height: 20px;
-}
-
-.omp-transcript-editorial .omp-message-actions {
-	margin-top: 0;
-}
-
-/* Incoming execution must not move the user controls out from under the
-   pointer. Only the assistant footer shares the disclosure's gutter. */
-.omp-transcript-editorial
-	[data-before-process]
-	.omp-assistant-turn:not(.omp-assistant-turn--reasoning)
-	> .omp-transcript-content
-	> .omp-message-actions {
-	position: absolute;
-	inset-block-end: 2px;
-	inset-inline-end: var(--omp-editorial-edge);
-	margin-block-start: 0;
-	padding-inline-start: 6px;
-	background: var(--omp-bg-primary);
-	border-radius: 6px;
-	pointer-events: none;
-}
-
-.omp-transcript-editorial
-	[data-before-process]
-	.omp-assistant-turn:is(:hover, :focus-within)
-	.omp-message-actions {
-	pointer-events: auto;
-}
-
-/* A reply followed by execution (including a reply ending in a task reminder)
-   must not leave a second footer gap in tight density. */
-.omp-transcript-editorial [data-before-process] .omp-assistant-turn:not(.omp-assistant-turn--reasoning) {
-	padding-block-end: 2px !important;
-}
-
-.omp-transcript-editorial [data-after-process] .omp-assistant-turn:not(.omp-assistant-turn--reasoning) {
-	padding-block-start: 4px !important;
-}
-
-/* Keep a little air between adjacent reasoning and execution disclosures.
-   The hover footer still floats beside the reasoning disclosure. */
-.omp-transcript-editorial .omp-assistant-turn--reasoning {
-	padding: 5px var(--omp-editorial-edge) 5px var(--omp-editorial-inset) !important;
+	min-width: 0;
+	padding-block: 3px;
 }
 
 .omp-transcript-editorial .omp-assistant-turn--reasoning .omp-thinking-block {
-	margin: 0;
-}
-
-.omp-transcript-editorial .omp-assistant-turn--reasoning .omp-transcript-content {
-	position: relative;
-}
-
-.omp-transcript-editorial .omp-assistant-turn--reasoning .omp-message-actions {
-	position: absolute;
-	/* Level with the disclosure line, so an expanded reasoning body or a
-	   usage footer below never ends up under the buttons. */
-	inset-block-start: 4px;
-	inset-inline-end: 0;
-	height: 20px;
-	margin-top: 0;
-	padding-inline-start: 6px;
-	background: var(--omp-bg-primary);
-	border-radius: 6px;
-}
-
-.omp-transcript-editorial .omp-assistant-turn--reasoning .omp-message-actions > button {
-	height: 20px;
-	width: 20px;
+	margin-block: 0;
 }
 
 .omp-transcript-editorial .omp-transcript-process {
-	padding-block: 2px;
+	padding-block: 2px 4px;
 }
 
-.omp-transcript-editorial .omp-process-group {
-	position: relative;
-	padding-block: 1px 2px;
+.omp-execution-group-body {
+	min-width: 0;
+	margin-block: 2px 6px;
+	margin-inline-start: 16px;
 }
 
-.omp-execution-group {
-	overflow: visible;
-	border: 0;
-	background: transparent;
+.omp-execution-group[data-state="complete"] {
+	border-block-end: 1px solid var(--omp-border-muted);
 }
 
 .omp-execution-group-header {
-	min-height: 22px;
-	border-radius: 7px;
-	padding: 1px 0;
-	transition: color var(--omp-motion-fast) var(--omp-ease), background-color var(--omp-motion-fast) var(--omp-ease);
+	display: inline-flex;
+	max-width: 100%;
+	min-height: 32px;
+	align-items: center;
+	gap: 6px;
+	border-radius: 6px;
+	color: var(--omp-muted);
+	font-size: var(--text-omp-md);
+	text-align: start;
+	cursor: pointer;
+}
+
+.omp-execution-group-summary {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.omp-execution-group-outcome {
+	color: var(--omp-text-secondary);
+}
+
+.omp-execution-group-body > .omp-collapse-button {
+	border: 0;
+	padding-inline: 0.25rem;
+	color: var(--omp-muted);
 }
 
 .omp-execution-group-events {
@@ -1023,39 +944,14 @@
 	flex: none;
 	align-items: center;
 	gap: 4px;
-	border-inline-start: 1px solid var(--omp-border-muted);
-	padding-inline-start: 6px;
 	color: var(--omp-dim);
 	font-size: var(--text-omp-xs);
 	font-variant-numeric: tabular-nums;
 }
 
-.omp-execution-group-header:hover {
+.omp-execution-group-header:is(:hover, :focus-visible) {
+	background: var(--omp-selected-bg);
 	color: var(--omp-text);
-}
-
-/* The summary reads as one phrase with its disclosure chevron right after it
-   ("Ran 3 commands ›"), not a full-width row with the chevron at the far edge. */
-.omp-transcript-editorial .omp-execution-group-header {
-	width: auto;
-	max-width: 100%;
-	gap: 6px;
-	padding: 2px 7px;
-	border: 1px solid var(--omp-border-muted);
-	border-radius: 8px;
-}
-
-.omp-transcript-editorial .omp-execution-group-header .omp-execution-group-summary {
-	flex: 0 1 auto;
-}
-
-.omp-transcript-editorial .omp-execution-group-header:hover .omp-execution-group-summary {
-	color: var(--omp-text);
-}
-
-.omp-execution-group-body {
-	margin-top: 0;
-	padding: 0 0 1px 8px;
 }
 
 .omp-execution-group[data-state="failed"] > .omp-execution-group-header,
@@ -1063,107 +959,8 @@
 	color: var(--omp-error);
 }
 
-.omp-transcript-editorial .omp-execution-group-summary {
-	font-size: var(--text-omp-sm);
-}
-
-/* Live activity is legible without opening a log. No per-step backdrop or motion. */
-.omp-execution-group-tools {
-	min-width: 0;
-	color: var(--omp-muted);
-	font-size: var(--text-omp-xs);
-}
-
 .omp-execution-group[data-state="interrupted"] > .omp-execution-group-header {
 	color: var(--omp-warning);
-}
-
-.omp-execution-preview {
-	margin: 4px 0 4px 5px;
-	border-inline-start: 1px solid var(--omp-border);
-	padding-inline-start: 12px;
-}
-
-.omp-execution-activity-step {
-	display: flex;
-	width: 100%;
-	min-width: 0;
-	min-height: 28px;
-	align-items: center;
-	gap: 8px;
-	border-radius: 6px;
-	padding: 4px;
-	color: var(--omp-muted);
-	font-size: var(--text-omp-sm);
-	text-align: start;
-}
-
-.omp-execution-activity-step:hover,
-.omp-execution-activity-step:focus-visible {
-	background: var(--omp-selected-bg);
-	color: var(--omp-text);
-}
-
-.omp-execution-activity-step > svg,
-.omp-execution-activity-dot {
-	flex: none;
-}
-
-.omp-execution-activity-dot {
-	width: 13px;
-	height: 13px;
-	border: 4px solid transparent;
-	border-radius: 50%;
-	background: var(--omp-accent);
-	background-clip: content-box;
-}
-
-.omp-execution-activity-name,
-.omp-execution-activity-target {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.omp-execution-activity-name {
-	max-width: 35%;
-	flex-shrink: 0;
-	font-weight: 500;
-}
-
-.omp-execution-activity-target {
-	flex: 1;
-	font-family: var(--font-mono);
-	font-size: var(--text-omp-xs);
-}
-
-.omp-execution-activity-status {
-	flex: none;
-	font-size: var(--text-omp-xs);
-}
-
-.omp-execution-activity-step[data-status="failed"] {
-	color: var(--omp-error);
-}
-
-.omp-execution-activity-step[data-status="interrupted"] {
-	color: var(--omp-warning);
-}
-
-.omp-execution-preview-more {
-	display: inline-flex;
-	min-height: 28px;
-	align-items: center;
-	gap: 4px;
-	border-radius: 6px;
-	padding: 4px;
-	color: var(--omp-muted);
-	font-size: var(--text-omp-xs);
-}
-
-.omp-execution-preview-more:hover {
-	color: var(--omp-text);
-	background: var(--omp-selected-bg);
 }
 
 .omp-goal-dock {
@@ -1258,6 +1055,53 @@
 .omp-transcript-editorial .omp-tool-header:hover .omp-tool-chevron,
 .omp-transcript-editorial .omp-tool-header:focus-visible .omp-tool-chevron {
 	opacity: 0.95;
+}
+
+/* Expanded work is an inline list, not a second card layout. Keep each
+   disclosure next to its action even when the conversation column is wide. */
+.omp-transcript-editorial .omp-execution-group-body :is(.omp-tool-header, .omp-read-group-header, .omp-thinking-header) {
+	width: fit-content;
+	max-width: 100%;
+	min-height: 28px;
+	gap: 6px;
+	border-radius: 4px;
+	padding-inline: 4px;
+}
+
+.omp-execution-group-body .omp-tool-name {
+	min-width: 0;
+	max-width: 48%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--omp-text-secondary);
+	font-family: inherit;
+	font-weight: 500;
+}
+
+.omp-execution-group-body :is(.omp-tool-summary, .omp-read-group-summary) {
+	flex: 0 1 auto;
+	color: var(--omp-muted);
+}
+
+.omp-execution-group-body .omp-tool-header-spacer {
+	display: none;
+}
+
+.omp-execution-group-body .omp-read-group-header > .omp-disclosure-chevron {
+	margin-inline-start: 0;
+}
+
+.omp-execution-group-body .omp-tool-command-icon {
+	display: block;
+	color: var(--omp-muted);
+}
+
+.omp-execution-group-body .omp-tool-duration {
+	min-width: 0;
+}
+
+.omp-execution-group-body .omp-thinking-header > .omp-thinking-chevron {
+	order: 1;
 }
 
 .omp-transcript-editorial .omp-tool-body {
@@ -1420,16 +1264,23 @@
 	background: color-mix(in srgb, var(--omp-warning) 6%, transparent);
 }
 
-/* A run's file changes, closing the turn: one line that leads to the review drawer. */
 .omp-turn-changes {
+	width: min(100%, 34rem);
 	border: 1px solid var(--omp-border-muted);
-	transition:
-		border-color var(--omp-motion-fast) var(--omp-ease),
-		background-color var(--omp-motion-fast) var(--omp-ease);
+	border-radius: 14px;
+	background: var(--omp-bg-primary);
+	padding: 12px;
 }
 
-.omp-turn-changes:hover {
-	border-color: var(--omp-border);
+.omp-turn-changes-review {
+	min-height: 30px;
+	border: 1px solid var(--omp-border);
+	border-radius: 8px;
+	padding-inline: 10px;
+	cursor: pointer;
+}
+
+.omp-turn-changes-review:hover {
 	background: var(--omp-selected-bg);
 }
 
@@ -1440,22 +1291,12 @@
 	justify-content: flex-start;
 }
 
-.omp-transcript-editorial .omp-read-group {
-	position: relative;
-	padding: 4px var(--omp-editorial-edge) 6px var(--omp-editorial-inset) !important;
-}
-
 .omp-transcript-editorial .omp-read-group-header {
 	min-height: 26px;
-	border: 0 !important;
-	border-radius: 0;
-	background: transparent !important;
-	padding: 3px 0;
-	font-size: calc(var(--gui-font-size, 15px) * 13 / 15);
-}
-
-.omp-transcript-editorial .omp-read-group-header:hover {
-	background: transparent !important;
+	border: 0;
+	border-radius: 4px;
+	padding: 3px 4px;
+	font-size: var(--text-omp-sm);
 }
 
 .omp-transcript-editorial .omp-read-group-body {
@@ -1463,21 +1304,19 @@
 	margin-top: 2px;
 }
 
-.omp-transcript-editorial .omp-streaming-turn > * {
-	flex: 0 0 auto;
-	width: 100%;
-	min-width: 0;
-	max-width: 100%;
-}
-
 .omp-transcript-editorial .omp-thinking-block {
-	margin: 3px 0 9px;
+	margin-block: 2px;
 }
 
 .omp-transcript-editorial .omp-thinking-header {
 	min-height: 26px;
-	padding: 4px 10px;
-	font-size: var(--text-omp-md);
+	border-radius: 4px;
+	padding: 3px 4px;
+	font-size: var(--text-omp-sm);
+}
+
+.omp-transcript-editorial .omp-thinking-header:hover {
+	background: var(--omp-selected-bg);
 }
 
 .omp-transcript-editorial .omp-thinking-body {
@@ -1489,31 +1328,8 @@
 	line-height: 1.55;
 }
 
-.omp-transcript-editorial .omp-thinking-brain,
-.omp-transcript-editorial .omp-thinking-level,
-.omp-transcript-editorial .omp-thinking-count,
-.omp-transcript-editorial .omp-thinking-duration {
+.omp-transcript-editorial :is(.omp-thinking-brain, .omp-thinking-level, .omp-thinking-count, .omp-thinking-duration) {
 	display: none;
-}
-
-.omp-transcript-editorial .omp-thinking-state,
-.omp-transcript-editorial .omp-thinking-fold-state {
-	font-weight: 600;
-}
-
-.omp-transcript-editorial .omp-thinking-hint {
-	display: none;
-}
-
-.omp-transcript-editorial .omp-thinking-fold-state {
-	display: none;
-}
-
-.omp-transcript-editorial .omp-thinking-count {
-	display: inline;
-	margin-left: 4px;
-	font-size: calc(var(--gui-font-size, 15px) * 11 / 15);
-	color: var(--omp-dim);
 }
 
 .omp-transcript-editorial .omp-thinking-block--pulse {
@@ -1523,10 +1339,8 @@
 	padding-left: 12px;
 }
 
-.omp-transcript-editorial .omp-assistant-turn .markdown-body,
-.omp-transcript-editorial .omp-assistant-turn .omp-streaming-tail,
-.omp-transcript-editorial .omp-streaming-turn > .markdown-body {
-	font-size: calc(var(--gui-font-size, 15px) * 15 / 15);
+.omp-transcript-editorial .omp-assistant-turn :is(.markdown-body, .omp-streaming-tail) {
+	font-size: var(--gui-font-size, 15px);
 	line-height: 1.45;
 	color: var(--omp-text);
 }
@@ -1565,8 +1379,8 @@
 	padding: 0.2em 0.45em;
 }
 
-.omp-transcript-editorial .markdown-body :is(p, ul, ol) {
-	margin-block: 0.3em;
+.omp-transcript-editorial .omp-assistant-turn .markdown-body :is(p, ul, ol) {
+	margin-block: 0.48em;
 }
 
 .omp-transcript-editorial .markdown-body :is(h1, h2, h3) {
@@ -1622,16 +1436,26 @@
 	background: color-mix(in srgb, var(--omp-warning) 6%, transparent);
 }
 
-.omp-transcript-editorial .omp-queued-turn {
-	justify-content: flex-end;
-	padding: 10px var(--omp-editorial-edge) 10px var(--omp-editorial-inset) !important;
+.omp-agent-activity {
+	width: fit-content;
+	max-width: calc(100% - var(--omp-editorial-inset) - var(--omp-editorial-edge));
+	margin: 2px var(--omp-editorial-edge) 2px var(--omp-editorial-inset);
+}
+
+.omp-agent-activity > button {
+	border-radius: 6px;
+}
+
+.omp-agent-activity > button:hover {
+	background: var(--omp-selected-bg);
 }
 
 .omp-transcript-editorial .omp-queued-bubble {
+	flex: 0 1 auto;
+	width: min(84%, 42rem);
+	border-radius: 18px;
 	border: 1px dashed var(--omp-border-strong);
-	border-radius: 20px;
 	background: transparent;
-	box-shadow: none;
 }
 
 /* The virtualizer recycles rows through the viewport, so an entrance keyed on
@@ -3080,29 +2904,9 @@
 }
 
 /* ============================================================================
-   Hierarchy pass
-   Everything below leans on theme tokens only, so all named themes inherit it.
-   The accent leads: your message (tinted by each theme's --omp-user-msg-*
-   tokens, so the theme editor and agent palettes reach it), the focused
-   composer, the primary action and the active tab carry it; everything else
-   stays quiet.
+   Workspace chrome
+   The focused composer, the primary action and the active tab carry the accent.
    ============================================================================ */
-
-/* A finished or running step group reads as a quiet chip, not loose text. */
-.omp-transcript-editorial .omp-execution-group-header {
-	padding: 3px 10px 3px 8px;
-	border: 1px solid var(--omp-border-muted);
-	border-radius: 9999px;
-	transition:
-		background-color var(--omp-motion-fast) var(--omp-ease),
-		border-color var(--omp-motion-fast) var(--omp-ease),
-		color var(--omp-motion-fast) var(--omp-ease);
-}
-
-.omp-transcript-editorial .omp-execution-group-header:hover {
-	border-color: var(--omp-border);
-	background: var(--omp-selected-bg);
-}
 
 /* The composer is the one raised surface: it lifts off the canvas, and focus
    brings the accent in as a soft ring. */

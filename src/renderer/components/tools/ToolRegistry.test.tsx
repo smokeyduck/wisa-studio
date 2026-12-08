@@ -215,6 +215,37 @@ describe("tool registry coverage", () => {
 	});
 });
 
+it("shows the delegated work in task details both before and after settlement", async () => {
+	const toolCallId = "delegate";
+	const toolName = "task";
+	const args = { agent: "task" };
+	const worker = {
+		id: "retry",
+		description: "Scope",
+		assignment: "# Target\nsrc/retry.ts\n# Change\nStop retrying on 4xx",
+	};
+	useToolsStore.getState().applyEvents([
+		{ type: "tool_execution_start", toolCallId, toolName, args },
+		{
+			type: "tool_execution_update",
+			toolCallId,
+			toolName,
+			args,
+			partialResult: { details: { progress: [{ ...worker, status: "running" }] } },
+		},
+	]);
+	await mountCard(toolCallId, toolName, args);
+	expect(bodyText()).toContain("Stop retrying on 4xx");
+	expect(bodyText()).not.toContain("Scope");
+
+	const result = { details: { results: [{ ...worker, exitCode: 0 }] } };
+	await act(async () => {
+		useToolsStore.getState().applyEvents([{ type: "tool_execution_end", toolCallId, toolName, result }]);
+	});
+	expect(bodyText()).toContain("Stop retrying on 4xx");
+	expect(bodyText()).not.toContain("# Target");
+});
+
 describe("tool commands dispatched through bash", () => {
 	it("renders the scan outcome instead of a shell run", async () => {
 		const command = "security_scan --action start --plan_id p-1";

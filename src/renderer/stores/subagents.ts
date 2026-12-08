@@ -59,7 +59,6 @@ const LIVE_STATUSES: Record<string, true> = {
 function normalizeSnapshot(snapshot: SubagentNode): SubagentNode {
 	return {
 		...snapshot,
-		spawnedAt: snapshot.spawnedAt ?? snapshot.lastUpdate,
 		status:
 			snapshot.live === false && ["started", "running", "pending", "waiting"].includes(snapshot.status)
 				? "stale"
@@ -119,7 +118,7 @@ export const createSubagentsStore = (command: TabCommand = activeTabCommand) => 
 						sessionFile: p.sessionFile ?? existing?.sessionFile,
 						lastUpdate: Date.now(),
 						// The sidecar stamps rows it lists; a start seen live is stamped here.
-						spawnedAt: existing?.spawnedAt ?? Date.now(),
+						spawnedAt: existing?.spawnedAt ?? (p.status === "started" ? Date.now() : undefined),
 						parentToolCallId: p.parentToolCallId ?? existing?.parentToolCallId,
 						parentSubagentId: p.parentSubagentId ?? existing?.parentSubagentId,
 						progress: existing?.progress,
@@ -143,11 +142,11 @@ export const createSubagentsStore = (command: TabCommand = activeTabCommand) => 
 						description: progress.description ?? existing?.description,
 						status: progress.status,
 						live: progress.status === "running" || progress.status === "pending",
-						task: frame.payload.task,
-						assignment: frame.payload.assignment ?? existing?.assignment,
+						task: frame.payload.task || existing?.task,
+						assignment: frame.payload.assignment || progress.assignment || existing?.assignment,
 						sessionFile: frame.payload.sessionFile ?? existing?.sessionFile,
 						lastUpdate: Date.now(),
-						spawnedAt: existing?.spawnedAt ?? Date.now(),
+						spawnedAt: existing?.spawnedAt,
 						parentToolCallId: frame.payload.parentToolCallId ?? existing?.parentToolCallId,
 						parentSubagentId: frame.payload.parentSubagentId ?? existing?.parentSubagentId,
 						kind: existing?.kind ?? "sub",

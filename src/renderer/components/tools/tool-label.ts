@@ -1,0 +1,44 @@
+import { sanitizeToolText } from "../../lib/format";
+
+// Alternate wire names share a display label; RPC still uses the original ID.
+const TOOL_LABEL_KEYS: Readonly<Record<string, string>> = {
+	apply_patch: "tools.name.edit",
+	ast_edit: "tools.name.edit",
+	ast_grep: "tools.name.grep",
+	browser_use: "tools.name.browser",
+	checkpoint: "tools.checkpoint.title",
+	context_notes: "tools.contextNotes.title",
+	gh: "tools.name.github",
+	goal: "tools.goal.title",
+	ida: "tools.ida.title",
+	learn: "tools.learn.title",
+	manage_scheduled_tasks: "tools.manageTasks.title",
+	manage_skill: "tools.manageSkill.title",
+	memory_edit: "tools.name.memory",
+	new_context: "tools.newContext.title",
+	read: "tools.read.label",
+	recall: "tools.name.memory",
+	reflect: "tools.name.memory",
+	retain: "tools.name.memory",
+	rewind: "tools.rewind.title",
+	schedule_task: "tools.scheduleTask.title",
+	security_scan: "tools.securityScan.title",
+	set_todos: "tools.name.todo",
+	todo_write: "tools.name.todo",
+	todowrite: "tools.name.todo",
+	vibe_kill: "tools.name.vibe",
+	vibe_list: "tools.name.vibe",
+	vibe_send: "tools.name.vibe",
+	vibe_spawn: "tools.name.vibe",
+	vibe_wait: "tools.name.vibe",
+	wait: "tools.coordination.wait",
+	web_search: "tools.websearch.fallback",
+};
+
+export function toolLabel(name: string, t: (key: string) => string): string {
+	const safeName = sanitizeToolText(name).slice(0, 80);
+	if (!safeName) return t("tools.generic.unnamed");
+	const key = Object.hasOwn(TOOL_LABEL_KEYS, safeName) ? TOOL_LABEL_KEYS[safeName] : `tools.name.${safeName}`;
+	const label = t(key);
+	return label === key ? safeName : label;
+}

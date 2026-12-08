@@ -22,29 +22,13 @@ function entries(...items: [string, ToolEntry][]): ReadonlyMap<string, ToolEntry
 }
 
 describe("executionActivity", () => {
-	it("keeps an old long-running call visible as newer calls finish", () => {
-		const tools = entries(
-			["old", tool("running")],
-			["first", tool("done")],
-			["second", tool("done")],
-			["third", tool("done")],
-			["new", tool("running")],
-		);
-		const ids = ["old", "first", "second", "third", "new"];
-		expect(executionActivity(ids, tools, true).previewIds).toEqual(["old", "third", "new"]);
-
-		const updated = new Map(tools);
-		updated.set("new", tool("done"));
-		expect(executionActivity(ids, updated, true).previewIds).toEqual(["old", "third", "new"]);
-	});
-
-	it("pins the most recent issue and prioritizes the oldest pending/running calls", () => {
+	it("counts running, pending, and failed work independently", () => {
 		const tools = entries(
 			["old-error", tool("error", { isError: true })],
 			["long", tool("running")],
 			["waiting", tool("pending")],
 			["latest-error", tool("done", { isError: true })],
-			["new", tool("running")],
+			["new", tool("running", { endTime: 10_000 })],
 			["newer", tool("pending")],
 		);
 		expect(executionActivity([...tools.keys()], tools, false)).toEqual({
@@ -52,25 +36,23 @@ describe("executionActivity", () => {
 			failed: 2,
 			interrupted: 0,
 			active: true,
-			previewIds: ["long", "waiting", "latest-error"],
-			toolSummary: "bash ×6",
+			endedAt: 2,
 		});
 	});
 
-	it("shows only the most recent interrupted or failed call while idle", () => {
+	it("retains failures, interruptions, and the latest completed timestamp", () => {
 		const tools = entries(
 			["error", tool("error")],
 			["success", tool("done")],
 			["aborted", tool("aborted")],
-			["later-success", tool("done")],
+			["later-success", tool("done", { endTime: 25_000 })],
 		);
 		expect(executionActivity([...tools.keys()], tools, false)).toEqual({
 			running: 0,
 			failed: 1,
 			interrupted: 1,
 			active: false,
-			previewIds: ["aborted"],
-			toolSummary: "bash ×4",
+			endedAt: 25_000,
 		});
 	});
 
@@ -85,8 +67,7 @@ describe("executionActivity", () => {
 			failed: 2,
 			interrupted: 0,
 			active: true,
-			previewIds: ["success", "latest-error"],
-			toolSummary: "bash ×3",
+			endedAt: 2,
 		});
 	});
 
@@ -97,8 +78,7 @@ describe("executionActivity", () => {
 			failed: 0,
 			interrupted: 0,
 			active: false,
-			previewIds: [],
-			toolSummary: "",
+			endedAt: 0,
 		});
 		expect(executionActivity(["missing"], tools, true).active).toBe(true);
 	});
@@ -122,33 +102,8 @@ describe("executionActivity", () => {
 			failed: 1,
 			interrupted: 0,
 			active: true,
-			previewIds: ["provider-id", "provider-id:occurrence-2", "provider-id:occurrence-3"],
-			toolSummary: "read ×2 · write",
+			endedAt: 2,
 		});
-	});
-
-	it("uses up to three distinct sanitized names in first-appearance order", () => {
-		const tools = entries(
-			["one", tool("done", { toolName: "\u001b[31mbash\u001b[0m" })],
-			["two", tool("done", { toolName: "read" })],
-			["three", tool("done", { toolName: "bash" })],
-			["four", tool("done", { toolName: "write" })],
-			["five", tool("done", { toolName: "grep" })],
-			["six", tool("done", { toolName: "read" })],
-		);
-		expect(executionActivity([...tools.keys()], tools, false).toolSummary).toBe("bash ×2 · read ×2 · write · …");
-	});
-
-	it("shows the newest completed calls in transcript order only while active", () => {
-		const tools = entries(
-			["one", tool("done")],
-			["two", tool("done")],
-			["three", tool("done")],
-			["four", tool("done")],
-		);
-		const ids = [...tools.keys()];
-		expect(executionActivity(ids, tools, true).previewIds).toEqual(["two", "three", "four"]);
-		expect(executionActivity(ids, tools, false).previewIds).toEqual([]);
 	});
 
 	it("ignores stale result/argument updates and leaves inputs untouched", () => {

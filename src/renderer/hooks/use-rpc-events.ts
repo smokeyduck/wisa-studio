@@ -6,6 +6,7 @@ import {
 	hydrateSession,
 	hydrateTabSession,
 	invalidateTabSessionHydration,
+	isTabSessionHydrated,
 	needsTabTranscriptRecovery,
 	refreshAdvisorStatus,
 	refreshConfigWarnings,
@@ -44,7 +45,6 @@ import { formatClock } from "../lib/format";
 import { translate } from "../lib/i18n";
 import { ircNotice, ircSenderId } from "../lib/irc-notice";
 import { normalizeLoopUpdate } from "../lib/loop-mode";
-import { applyPreferredModel } from "../lib/model-preference";
 import { playNotificationChime } from "../lib/notify-sound";
 import { acceptsActiveTabEvents } from "../lib/tab-routing";
 import { handleVoiceEvent } from "../lib/voice";
@@ -65,7 +65,7 @@ import {
 import { useSettingsStore } from "../stores/settings";
 import { SUBAGENT_SUBSCRIPTION_LEVEL, useSubagentsStore } from "../stores/subagents";
 import { ensureTabRuntime } from "../stores/tab-runtime";
-import { isTabClosed, useTabsStore, visibleTabIds } from "../stores/tabs";
+import { canHydrateTabSession, isTabClosed, useTabsStore, visibleTabIds } from "../stores/tabs";
 import { useToastStore } from "../stores/toast";
 import { todoPhasesFromToolResult, useTodoStore } from "../stores/todo";
 import { useToolsStore } from "../stores/tools";
@@ -359,8 +359,10 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 					switch (event.type) {
 						case "collab_state":
 							useSessionStore.setState({ collab: event.state });
-							if (event.restored) void hydrateTabSession(tabId);
-							else void refreshSessionState(tabId);
+							if (event.restored) {
+								invalidateTabSessionHydration(tabId);
+								void hydrateTabSession(tabId);
+							} else void refreshSessionState(tabId);
 							break;
 						case "agent_start": {
 							// TUI parity (#handleAgentStart): a retried run re-enters here,
@@ -415,11 +417,14 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 							toastOnAgentError(tabId, event);
 							// Reconcile rows omitted by the run commit, including Core's
 							// persisted todo reminders that have no message delivery frame.
-							if (useMessagesStore.getState().needsTranscriptSync || needsTabTranscriptRecovery(tabId)) {
+							const missingRows = useMessagesStore.getState().needsTranscriptSync;
+							if (missingRows) invalidateTabSessionHydration(tabId);
+							if (missingRows || needsTabTranscriptRecovery(tabId)) {
 								void (tabId && sessionRuntime(tabId) ? hydrateTabSession(tabId) : hydrateSession());
+							} else {
+								// Re-fetch state so agent-side todo updates mid-turn reach the panel.
+								void refreshSessionState(tabId);
 							}
-							// Re-fetch state so agent-side todo updates mid-turn reach the panel.
-							void refreshSessionState(tabId);
 							break;
 						}
 						case "manual_compaction_start": {
@@ -443,7 +448,10 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 							}));
 							if (!event.aborted && event.result) {
 								if (isStreaming) void refreshSessionState(tabId);
-								else void (tabId && sessionRuntime(tabId) ? hydrateTabSession(tabId) : hydrateSession());
+								else {
+									invalidateTabSessionHydration(tabId);
+									void (tabId && sessionRuntime(tabId) ? hydrateTabSession(tabId) : hydrateSession());
+								}
 							}
 							break;
 						}
@@ -477,9 +485,15 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 							// anything was still happening — the collapse then landed out of
 							// nowhere. Keep the loader up until the new transcript is in.
 							if (!event.aborted) {
-								const reload = tabId && sessionRuntime(tabId) ? hydrateTabSession(tabId) : hydrateSession();
+								const runtime = sessionRuntime(tabId);
+								const generation = runtime?.sessionGeneration;
+								invalidateTabSessionHydration(tabId);
+								const reload = tabId && runtime ? hydrateTabSession(tabId) : hydrateSession();
 								void reload.finally(() => {
-									useSessionStore.setState({ isCompacting: false, compactionInfo: null });
+									if (sessionRuntime(tabId) !== runtime || runtime?.sessionGeneration !== generation) return;
+									withSessionRuntime(tabId, () =>
+										useSessionStore.setState({ isCompacting: false, compactionInfo: null }),
+									);
 								});
 							} else {
 								useSessionStore.setState({ isCompacting: false, compactionInfo: null });
@@ -701,15 +715,17 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 					useSessionStore.getState().status === "ready" &&
 					!useSessionStore.getState().switchPending;
 				const eventVersion = active.eventVersion;
-				const fullState =
-					boot !== undefined ||
-					needsTabTranscriptRecovery(tabId) ||
-					active.isStreaming ||
-					active.isCompacting ||
-					active.isBackgroundCompacting ||
-					lastState?.tabId !== tabId ||
-					lastState.eventVersion !== eventVersion ||
-					Date.now() - lastState.at >= heartbeatMs * 4;
+				const previousState = lastState;
+				const unchangedIdle =
+					boot === undefined &&
+					(!runtime || isTabSessionHydrated(tabId)) &&
+					!needsTabTranscriptRecovery(tabId) &&
+					!active.isStreaming &&
+					!active.isCompacting &&
+					!active.isBackgroundCompacting &&
+					previousState?.tabId === tabId &&
+					previousState.eventVersion === eventVersion;
+				const fullState = !unchangedIdle || Date.now() - previousState.at >= heartbeatMs * 4;
 				probing = true;
 				try {
 					const res = await (fullState ? window.omp.rpc.getState() : activeTabCommand({ type: "get_queue" }));
@@ -720,10 +736,23 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 					lastState = { tabId, eventVersion, at: Date.now() };
 					if (boot && booting.get(tabId) === boot) {
 						booting.delete(tabId);
-						finishBoot(tabId, res, eventVersion);
+						finishLegacyBoot(res);
+					} else if (runtime && !isTabSessionHydrated(tabId)) {
+						if (useSessionStore.getState().eventVersion === eventVersion)
+							void hydrateTabSession(tabId, undefined, res);
 					} else if (tabId) {
-						applyUsageSnapshot(res.data as RpcSessionState, tabId);
-						repairStaleRunState(tabId, res.data as RpcSessionState, eventVersion);
+						const state = res.data as RpcSessionState;
+						const usage = state.contextUsage;
+						const previousUsage = useSessionStore.getState().contextUsage;
+						if (
+							!unchangedIdle ||
+							usage?.tokens !== previousUsage?.tokens ||
+							usage?.contextWindow !== previousUsage?.contextWindow ||
+							usage?.percent !== previousUsage?.percent
+						) {
+							applyUsageSnapshot(state, tabId);
+						}
+						repairStaleRunState(tabId, state, eventVersion, res);
 					}
 				} catch {
 					if (!isCurrent()) return;
@@ -738,16 +767,8 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 				}
 			}, heartbeatMs);
 		};
-		function finishBoot(tabId: string, res: RpcResponse, eventVersion: number | undefined): void {
-			const runtime = sessionRuntime(tabId);
+		function finishLegacyBoot(res: RpcResponse): void {
 			const wire = res.data as RpcSessionState;
-			if (runtime) {
-				const unchanged =
-					sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion === eventVersion;
-				void hydrateTabSession(tabId, undefined, unchanged ? res : undefined);
-				void applyPreferredModel(tabId, wire);
-				return;
-			}
 			applySessionState(wire);
 			if (wire.isStreaming && useSessionStore.getState().awaitingModelSince === null) {
 				useSessionStore.setState({ awaitingModelSince: Date.now() });
@@ -772,6 +793,13 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 
 		const handleStatus = (payload: IpcSidecarStatusPayload, statusTabId: string) => {
 			if (disposed || closedTabFrame(statusTabId)) return;
+			if (statusTabId && !sessionRuntime(statusTabId)) {
+				if (!useTabsStore.getState().tabs.some(tab => tab.id === statusTabId)) {
+					if (payload.status === "ready") startHeartbeat();
+					return;
+				}
+				ensureTabRuntime(statusTabId);
+			}
 			statusVersion++;
 			const isFocused = () => useTabsStore.getState().activeTabId === statusTabId;
 			if (payload.status !== "ready") {
@@ -805,16 +833,20 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 
 			if (payload.status === "ready") {
 				startHeartbeat();
-				// A restart can interrupt a side answer; load the sidecar's saved history.
-				withSessionRuntime(statusTabId, () => {
-					void useBtwStore.getState().refresh();
-				});
 				if (payload.modelFallback) {
 					useToastStore.getState().push({
 						variant: "warning",
 						message: translate("modelRestore.bootFallback", { model: payload.modelFallback }),
 					});
 				}
+				if (statusTabId || typeof window.omp.rpc.commandForTab === "function") {
+					if (canHydrateTabSession(statusTabId) && !isTabSessionHydrated(statusTabId)) {
+						void hydrateTabSession(statusTabId);
+					}
+					return;
+				}
+				// The pre-tab compatibility path still owns its own state probe.
+				void useBtwStore.getState().refresh();
 				if (booting.has(statusTabId)) return;
 				const boot = { running: true };
 				booting.set(statusTabId, boot);
@@ -822,13 +854,12 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 					try {
 						const runtime = sessionRuntime(statusTabId);
 						const command = runtime?.command ?? activeTabCommand;
-						const eventVersion = sessionRuntimeStore<SessionStore>(statusTabId, "session")?.getState()
-							.eventVersion;
 						const generation = runtime?.sessionGeneration;
 						const res = await command({ type: "get_state" });
 						if (
 							disposed ||
 							booting.get(statusTabId) !== boot ||
+							focusedTabId() !== statusTabId ||
 							sessionRuntime(statusTabId) !== runtime ||
 							runtime?.sessionGeneration !== generation
 						)
@@ -836,7 +867,7 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 						if (!res.success || res.data == null) return;
 						booting.delete(statusTabId);
 						if (isFocused()) clearProbeError(statusTabId);
-						finishBoot(statusTabId, res, eventVersion);
+						finishLegacyBoot(res);
 					} catch {
 						// A timeout is not a process exit. The next heartbeat can complete boot hydration.
 					} finally {
@@ -923,7 +954,10 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 		const handlePromptResult = (frame: PromptResultFrame, tabId: string) => {
 			if (closedTabFrame(tabId)) return;
 			if (!frame.agentInvoked && frame.status === "error") returnUnsentPrompt(tabId, frame);
-			if (!frame.agentInvoked) void (sessionRuntime(tabId) ? hydrateTabSession(tabId) : hydrateLegacySession());
+			if (!frame.agentInvoked) {
+				invalidateTabSessionHydration(tabId);
+				void (sessionRuntime(tabId) ? hydrateTabSession(tabId) : hydrateLegacySession());
+			}
 		};
 		const unsubPromptResult =
 			typeof window.omp.events.onTabPromptResult === "function"

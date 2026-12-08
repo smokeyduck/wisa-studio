@@ -167,6 +167,43 @@ describe("tools store turn completion", () => {
 		store.getState().applyEvents([finish("running")]);
 		expect(store.getState().activeTools.get("running")?.status).toBe("done");
 	});
+
+	it("settles parked calls from result messages and correlates a reused id to the next card", () => {
+		const store = createToolsStore();
+		const first = call("read:0");
+		const second = call("read:0", 3);
+		const details = { truncated: true };
+		const error = { ...result("read:0"), isError: true, details, timestamp: 4 };
+		store.getState().applyEvents([
+			messageEnd(first),
+			messageEnd(result("read:0")), // no execution frames while parked
+			messageStart,
+			messageEnd(second),
+			start("read:0"),
+			messageEnd(error), // execution started before parking
+		]);
+		const tools = store.getState().activeTools;
+		expect(tools.get(toolEntryKey(block(first)))).toMatchObject({ status: "done", endTime: 2 });
+		expect(tools.get(toolEntryKey(block(second)))).toMatchObject({
+			status: "error",
+			result: { details },
+			endTime: 4,
+		});
+	});
+
+	it("keeps the full execution payload when the transcript copy follows it", () => {
+		const store = createToolsStore();
+		const payload = { content: [], details: { complete: true } };
+		store
+			.getState()
+			.applyEvents([
+				messageEnd(call("read:0")),
+				start("read:0"),
+				{ type: "tool_execution_end", toolCallId: "read:0", toolName: "read", result: payload },
+				messageEnd(result("read:0")),
+			]);
+		expect(store.getState().activeTools.get("read:0")?.result).toBe(payload);
+	});
 });
 
 /** The finalized call block, the object the transcript resolves its card through. */

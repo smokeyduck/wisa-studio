@@ -12,7 +12,7 @@ import { parseHTML } from "linkedom";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
-import type { IpcSidecarStatusPayload } from "../../shared/ipc-types";
+import type { IpcSidecarStatusPayload, IpcTabInfo } from "../../shared/ipc-types";
 import type {
 	AgentMessage,
 	AgentSessionEvent,
@@ -44,12 +44,14 @@ import {
 import { useSettingsStore } from "../stores/settings";
 import { useSubagentsStore } from "../stores/subagents";
 import { ensureTabRuntime } from "../stores/tab-runtime";
-import { useTabsStore } from "../stores/tabs";
+import { useSessionTabs, useTabsStore } from "../stores/tabs";
 import { useToastStore } from "../stores/toast";
 import { useTodoStore } from "../stores/todo";
 import { useToolsStore } from "../stores/tools";
+import { cachedTranscript, clearTranscriptCache } from "../stores/transcript-cache";
 import { useTurnNoticesStore } from "../stores/turn-notices";
 import { useUiStore } from "../stores/ui";
+import { loadEarlierTranscript } from "./session-hydration";
 import { hydrateSession, hydrateTabSession, useRpcEvents } from "./use-rpc-events";
 
 const { document, window, Event, CustomEvent, HTMLElement, Node } = parseHTML("<html><body></body></html>");
@@ -344,6 +346,12 @@ function RpcEventsProbe({ heartbeatMs }: { heartbeatMs?: number } = {}) {
 	return null;
 }
 
+function TabBootProbe() {
+	useRpcEvents();
+	useSessionTabs();
+	return null;
+}
+
 function TranscriptSurface() {
 	const active = useTabsStore(state => state.activeTabId);
 	return active ? (
@@ -362,6 +370,19 @@ function PaintedTranscript() {
 		</>
 	);
 }
+
+it("does not probe the untargeted sidecar while finding the restored route", async () => {
+	const { commandForTab } = installTabRoutedMockOmp();
+	const list = Promise.withResolvers<IpcTabInfo[]>();
+	vi.spyOn(window.omp.tabs, "list").mockReturnValue(list.promise);
+	await mount(<TabBootProbe />);
+	expect(window.omp.rpc.getState).not.toHaveBeenCalled();
+	expect(commandForTab).not.toHaveBeenCalled();
+	list.resolve([{ tabId: "restored-route", kind: "agent", cwd: "/alpha", status: "ready", active: true }]);
+	await flush();
+	expect(commandForTab.mock.calls.filter(([, command]) => command.type === "get_state")).toHaveLength(1);
+	expect(commandForTab.mock.calls.filter(([, command]) => command.type === "get_transcript")).toHaveLength(1);
+});
 
 it("does not let a delayed startup snapshot clear the task selected after the request", async () => {
 	installTabRoutedMockOmp();
@@ -411,6 +432,7 @@ it("does not roll a ready task back to starting when its older startup snapshot 
 const assistantMessage: AgentMessage = { role: "assistant", content: [], timestamp: Date.now() };
 
 afterEach(async () => {
+	clearTranscriptCache();
 	if (root) {
 		await act(async () => {
 			root.unmount();
@@ -613,9 +635,6 @@ it("recovers the original answer after a failed transcript read even when Core w
 			failed = true;
 			return { type: "response", command: command.type, success: false, error: "transport unavailable" };
 		}
-		if (command.type === "get_transcript_page") {
-			return { type: "response", command: command.type, success: false, error: "transport unavailable" };
-		}
 		return original(tabId, command);
 	});
 	await mount(<RpcEventsProbe heartbeatMs={25} />);
@@ -672,16 +691,27 @@ describe("useRpcEvents context usage sync", () => {
 		const getState = vi
 			.spyOn(window.omp.rpc, "getState")
 			.mockResolvedValue(settledState({ contextUsage: { tokens: 900, contextWindow: 1000, percent: 90 } }));
+		// Idle heartbeats can probe the queue for several ticks before fetching full state.
 		await act(async () => {
-			const { promise, resolve } = Promise.withResolvers<void>();
-			setTimeout(resolve, 80);
-			await promise;
+			await vi.waitFor(
+				() => {
+					expect(session.getState().contextUsage).toMatchObject({ tokens: 900 });
+					expect(session.getState().statsPulse).toBeGreaterThan(0);
+				},
+				{ timeout: 1_000 },
+			);
 		});
-
-		// Periodic full snapshots still refresh usage when no turn events arrive.
-		expect(getState).toHaveBeenCalled();
-		expect(session.getState().contextUsage).toMatchObject({ tokens: 900 });
-		expect(session.getState().statsPulse).toBeGreaterThan(0);
+		const pulse = session.getState().statsPulse;
+		const probes = getState.mock.calls.length;
+		await act(async () => {
+			await vi.waitFor(() => expect(getState.mock.calls.length).toBeGreaterThan(probes), { timeout: 1_000 });
+		});
+		expect(session.getState().statsPulse).toBe(pulse);
+		getState.mockResolvedValue(settledState({ contextUsage: { tokens: 910, contextWindow: 1000, percent: 91 } }));
+		await act(async () => {
+			await vi.waitFor(() => expect(session.getState().contextUsage?.tokens).toBe(910), { timeout: 1_000 });
+		});
+		expect(session.getState().statsPulse).toBe(pulse + 1);
 	});
 });
 
@@ -1726,8 +1756,10 @@ describe("TurnStatusRow", () => {
 
 describe("hydrateSession streaming reconcile (F-HYDRATE)", () => {
 	it("shares an overlapping snapshot without losing delivered rows that race it", async () => {
-		const { commandForTab } = installTabRoutedMockOmp();
+		const { commandForTab, emitTabBatch } = installTabRoutedMockOmp();
 		const session = seedReadyTab("t-flight");
+		await mount(<RpcEventsProbe />);
+		commandForTab.mockClear();
 		const transcript = Promise.withResolvers<RpcResponse>();
 		const original = commandForTab.getMockImplementation()!;
 		commandForTab.mockImplementation((tabId, command) => {
@@ -1736,16 +1768,88 @@ describe("hydrateSession streaming reconcile (F-HYDRATE)", () => {
 			return original(tabId, command);
 		});
 		const first = hydrateTabSession("t-flight");
-		const second = hydrateTabSession("t-flight");
 		await flush();
 		expect(session.getState().isStreaming).toBe(true);
 		const messages = sessionRuntimeStore<MessagesStore>("t-flight", "messages")!;
 		const delivered: AgentMessage = { role: "assistant", content: "racing commit", entryId: "new-row", timestamp: 2 };
 		messages.getState().appendMessage(delivered);
+		emitTabBatch([{ type: "notice", level: "info", source: "vision", message: "unrelated" }], "t-flight");
+		const second = hydrateTabSession("t-flight");
 		transcript.resolve(success({ messages: [] }));
 		await Promise.all([first, second]);
 		expect(messages.getState().messages).toEqual([delivered]);
+		expect(commandForTab.mock.calls.filter(([, command]) => command.type === "get_state")).toHaveLength(1);
 		expect(commandForTab.mock.calls.filter(([, command]) => command.type === "get_transcript")).toHaveLength(1);
+	});
+
+	it("projects history without waiting for deferred snapshots", async () => {
+		const { commandForTab } = installTabRoutedMockOmp();
+		seedReadyTab("t-priority");
+		const transcript = Promise.withResolvers<RpcResponse>();
+		const goal = Promise.withResolvers<RpcResponse>();
+		const original = commandForTab.getMockImplementation()!;
+		commandForTab.mockImplementation((tabId, command) => {
+			if (command.type === "get_transcript") return transcript.promise;
+			if (command.type === "get_goal") return goal.promise;
+			return original(tabId, command);
+		});
+		const hydration = hydrateTabSession("t-priority");
+		await flush();
+		expect(commandForTab.mock.calls.map(([, command]) => command.type)).not.toContain("get_goal");
+		expect(commandForTab.mock.calls.map(([, command]) => command.type)).not.toContain("get_subagents");
+		transcript.resolve(success({ messages: [{ role: "user", content: "Ready to read" }] }));
+		await hydration;
+		expect(sessionRuntimeStore<MessagesStore>("t-priority", "messages")?.getState().messages).toMatchObject([
+			{ content: "Ready to read" },
+		]);
+		await flush();
+		expect(commandForTab.mock.calls.map(([, command]) => command.type)).toContain("get_goal");
+		goal.resolve(success({ enabled: false }));
+	});
+
+	it("keeps replacement history and deferred snapshots off a parked tab until routing settles", async () => {
+		const { commandForTab } = installTabRoutedMockOmp();
+		seedReadyTab("t-parked");
+		useTabsStore.setState(state => ({
+			tabs: [
+				{ ...state.tabs[0]!, sessionId: "s1" },
+				{ id: "t-other", kind: "agent", status: "ready", cwd: "/beta", unreadDone: false },
+			],
+		}));
+		const original = commandForTab.getMockImplementation()!;
+		let replaced = false;
+		commandForTab.mockImplementation((tabId, command) => {
+			if (tabId === "t-parked" && replaced) {
+				if (command.type === "get_state") return Promise.resolve(settledState({ sessionId: "replacement" }));
+				if (command.type === "get_transcript") {
+					return Promise.resolve(success({ messages: [{ role: "user", content: "Replacement history" }] }));
+				}
+			}
+			return original(tabId, command);
+		});
+		await hydrateTabSession("t-parked");
+		await useTabsStore.getState().switchTab("t-other");
+		await flush();
+		const parkedReads = () =>
+			commandForTab.mock.calls.filter(([tabId]) => tabId === "t-parked").map(([, command]) => command.type);
+		expect(parkedReads()).not.toContain("get_goal");
+		expect(parkedReads()).not.toContain("get_subagents");
+		commandForTab.mockClear();
+		replaced = true;
+		const route = Promise.withResolvers<boolean>();
+		vi.spyOn(window.omp.tabs, "setActive").mockReturnValueOnce(route.promise);
+		const status = { tabId: "t-parked", kind: "agent", cwd: "/alpha", status: "ready" } as const;
+		useTabsStore.getState().applyTabStatus({ ...status, sessionId: "intermediate" });
+		const switching = useTabsStore.getState().switchTab("t-parked");
+		useTabsStore.getState().applyTabStatus({ ...status, sessionId: "replacement" });
+		await flush();
+		expect(parkedReads()).toEqual([]);
+		route.resolve(true);
+		await switching;
+		expect(parkedReads().filter(type => type === "get_transcript")).toHaveLength(1);
+		expect(sessionRuntimeStore<MessagesStore>("t-parked", "messages")?.getState().messages).toMatchObject([
+			{ content: "Replacement history" },
+		]);
 	});
 
 	it.each([true, false])(
@@ -1965,30 +2069,42 @@ describe("hydrateSession streaming reconcile (F-HYDRATE)", () => {
 		await hydration;
 	});
 
-	it("hydrates a tab transcript through paginated RPC pages", async () => {
+	it("paints the latest window, prepends older history on demand and keeps it on refresh", async () => {
 		const { commandForTab } = installTabRoutedMockOmp();
 		seedReadyTab("t-page");
+		const sessionFile = "/sessions/paged.jsonl";
 		const hydrated: AgentMessage = {
 			role: "assistant",
 			content: [{ type: "text", text: "large-session reply" }],
 			timestamp: 2,
+			entryId: "tail",
 		};
 		const original = commandForTab.getMockImplementation()!;
+		const earlier: AgentMessage = { role: "user", content: "Earlier request", entryId: "head", timestamp: 1 };
 		commandForTab.mockImplementation(async (tabId, command) => {
-			if (command.type === "get_transcript_page") return success({ messages: [hydrated], totalMessages: 1 });
-			if (command.type === "get_transcript")
-				return {
-					type: "response",
-					command: command.type,
-					success: false,
-					error: "RPC response exceeded the transport limit",
-				};
+			if (command.type === "get_state") return settledState({ sessionFile });
+			if (command.type === "get_transcript" && command.window) {
+				return command.window.beforeEntryId === "tail"
+					? success({ messages: [earlier] })
+					: success({ messages: [hydrated], olderThanEntryId: "tail" });
+			}
 			return original(tabId, command);
 		});
 
 		await hydrateTabSession("t-page");
 
-		expect(sessionRuntimeStore<MessagesStore>("t-page", "messages")?.getState().messages).toEqual([hydrated]);
+		const state = sessionRuntimeStore<MessagesStore>("t-page", "messages")!;
+		expect(state.getState()).toMatchObject({
+			messages: [hydrated],
+			olderThanEntryId: "tail",
+			transcriptStatus: "ready",
+		});
+		await loadEarlierTranscript("t-page", () => {});
+		expect(state.getState().messages).toEqual([earlier, hydrated]);
+		expect(state.getState().olderThanEntryId).toBeUndefined();
+		await hydrateTabSession("t-page");
+		expect(state.getState().messages).toEqual([earlier, hydrated]);
+		expect(cachedTranscript(sessionFile)).toEqual([hydrated]);
 	});
 
 	it("clears the stale streaming bubble when the hydrated tab has settled", async () => {
@@ -2240,11 +2356,17 @@ describe("useRpcEvents tab-scoped routing guards", () => {
 		const { emitTabBatch, commandForTab } = installTabRoutedMockOmp();
 		seedTwoTabs();
 		await mount(<RpcEventsProbe />);
+		const preCompactionTranscript = Promise.withResolvers<RpcResponse>();
 		const transcript = Promise.withResolvers<RpcResponse>();
 		const original = commandForTab.getMockImplementation()!;
-		commandForTab.mockImplementation((tabId, command) =>
-			command.type === "get_transcript" ? transcript.promise : original(tabId, command),
-		);
+		let beforeCompaction = true;
+		commandForTab.mockImplementation((tabId, command) => {
+			if (command.type === "get_transcript")
+				return beforeCompaction ? preCompactionTranscript.promise : transcript.promise;
+			return original(tabId, command);
+		});
+		const preCompaction = hydrateTabSession("t-live");
+		beforeCompaction = false;
 		const shell: AgentMessage = { role: "assistant", content: [], timestamp: 100 };
 		await act(async () => {
 			emitTabBatch(
@@ -2282,6 +2404,8 @@ describe("useRpcEvents tab-scoped routing guards", () => {
 		};
 		transcript.resolve(success({ messages: [compacted] }));
 		await flush();
+		preCompactionTranscript.resolve(success({ messages: [{ role: "user", content: "Pre-compaction history" }] }));
+		await preCompaction;
 		expect(useMessagesStore.getState().messages).toEqual([compacted]);
 		expect(useMessagesStore.getState().streamingText).toBe("Resumed reply");
 		expect(useSessionStore.getState()).toMatchObject({ isStreaming: true, isCompacting: false });
@@ -2347,7 +2471,7 @@ describe("subagent subscription", () => {
 		const { emitTabStatus, commandForTab } = installTabRoutedMockOmp();
 		seedReadyTab("t-sub");
 		await mount(<RpcEventsProbe />);
-		// Covers the ready-status health check as well as the mount-time hydration.
+		// A repeated ready status must not reload the already subscribed session.
 		emitTabStatus({ status: "ready", cwd: "/alpha" }, "t-sub");
 		await flush();
 		await flush();
@@ -2356,7 +2480,8 @@ describe("subagent subscription", () => {
 		const levels = commandForTab.mock.calls.flatMap(([, command]) =>
 			command.type === "set_subagent_subscription" ? [command.level] : [],
 		);
-		expect(levels.length).toBeGreaterThanOrEqual(2);
-		expect(new Set(levels)).toEqual(new Set(["progress"]));
+		expect(levels).toEqual(["progress"]);
+		expect(commandForTab.mock.calls.filter(([, command]) => command.type === "get_state")).toHaveLength(1);
+		expect(commandForTab.mock.calls.filter(([, command]) => command.type === "get_transcript")).toHaveLength(1);
 	});
 });

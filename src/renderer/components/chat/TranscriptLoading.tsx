@@ -19,15 +19,20 @@ export function TranscriptLoading() {
 	const [startedAt] = useState(() => Date.now());
 	const [now, setNow] = useState(startedAt);
 	useEffect(() => {
-		const interval = setInterval(() => setNow(Date.now()), 1000);
-		return () => clearInterval(interval);
+		let timer: ReturnType<typeof setTimeout>;
+		const tick = () => {
+			setNow(Date.now());
+			timer = setTimeout(tick, 1000);
+		};
+		timer = setTimeout(tick, ELAPSED_VISIBLE_MS);
+		return () => clearTimeout(timer);
 	}, []);
 	const elapsedMs = Math.max(0, now - startedAt);
 	const slow = elapsedMs >= SLOW_HINT_MS;
 
 	return (
 		<div className="flex items-start gap-2 py-4 ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) text-omp-sm text-(--omp-muted)">
-			<span aria-hidden="true" className="omp-working-dot mt-0.5" />
+			<span aria-hidden="true" className="mt-1 size-1.5 shrink-0 rounded-full bg-(--omp-accent)" />
 			<div className="min-w-0 wrap-anywhere">
 				<p role="status">{t("chat.loading.label")}</p>
 				{elapsedMs >= ELAPSED_VISIBLE_MS && (

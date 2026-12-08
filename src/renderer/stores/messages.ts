@@ -21,6 +21,8 @@ export interface MessagesSnapshot {
 	totalMessages: number;
 	nextCursor: string | undefined;
 	isLoadingPage: boolean;
+	transcriptStatus: MessagesStore["transcriptStatus"];
+	olderThanEntryId: string | undefined;
 }
 
 export interface MessagesStore {
@@ -42,6 +44,8 @@ export interface MessagesStore {
 	totalMessages: number;
 	nextCursor: string | undefined;
 	isLoadingPage: boolean;
+	transcriptStatus: "pending" | "ready" | "error";
+	olderThanEntryId: string | undefined;
 	/**
 	 * A settled run left delivered rows its agent_end did not commit (a retried
 	 * or continued run reports only its own messages). They were kept in
@@ -62,7 +66,7 @@ export interface MessagesStore {
 	 * Apply a fetched committed transcript. In-flight stable rows are merged by
 	 * mergeFetchedTranscript before this replacement.
 	 */
-	reconcileFetched: (fetched: AgentMessage[]) => void;
+	reconcileFetched: (fetched: AgentMessage[], olderThanEntryId?: string) => void;
 	/** Capture the full stream state (fields + buffers) for a session-tab switch. */
 	snapshot: () => MessagesSnapshot;
 	/** Restore a captured snapshot; null resets to the empty initial state. */
@@ -81,6 +85,8 @@ const initialState = {
 	totalMessages: 0,
 	nextCursor: undefined as string | undefined,
 	isLoadingPage: false,
+	transcriptStatus: "pending" as MessagesStore["transcriptStatus"],
+	olderThanEntryId: undefined as string | undefined,
 	needsTranscriptSync: false,
 };
 
@@ -394,6 +400,8 @@ export const createMessagesStore = () =>
 				totalMessages: page.totalMessages,
 				nextCursor: page.nextCursor,
 				isLoadingPage: false,
+				transcriptStatus: "ready",
+				olderThanEntryId: undefined,
 				needsTranscriptSync: false,
 			}),
 		appendMessage: message =>
@@ -418,7 +426,7 @@ export const createMessagesStore = () =>
 			set(s => ({
 				liveMessages: s.liveMessages.filter(message => isOptimisticUser(message) && !message.optimisticDelivered),
 			})),
-		reconcileFetched: transcript => {
+		reconcileFetched: (transcript, olderThanEntryId) => {
 			const state = get();
 			const fetched = restoreStrippedReplies(transcript, state.liveMessages);
 			let liveMessages = state.liveMessages;
@@ -449,12 +457,21 @@ export const createMessagesStore = () =>
 				fetched === state.messages ||
 				(fetched.length === state.messages.length &&
 					fetched.every((message, index) => message === state.messages[index]));
-			if (messagesUnchanged && liveMessages === state.liveMessages && !state.needsTranscriptSync) return;
+			if (
+				messagesUnchanged &&
+				liveMessages === state.liveMessages &&
+				!state.needsTranscriptSync &&
+				state.transcriptStatus === "ready" &&
+				olderThanEntryId === state.olderThanEntryId
+			)
+				return;
 			set({
 				messages: fetched,
 				needsTranscriptSync: false,
 				liveMessages,
 				totalMessages: fetched.length,
+				transcriptStatus: "ready",
+				olderThanEntryId,
 			});
 		},
 		snapshot: () => {
@@ -470,6 +487,8 @@ export const createMessagesStore = () =>
 				totalMessages: state.totalMessages,
 				nextCursor: state.nextCursor,
 				isLoadingPage: state.isLoadingPage,
+				transcriptStatus: state.transcriptStatus,
+				olderThanEntryId: state.olderThanEntryId,
 			};
 		},
 		restoreSnapshot: snapshot => {
@@ -488,6 +507,8 @@ export const createMessagesStore = () =>
 				totalMessages: snapshot.totalMessages,
 				nextCursor: snapshot.nextCursor,
 				isLoadingPage: snapshot.isLoadingPage,
+				transcriptStatus: snapshot.transcriptStatus,
+				olderThanEntryId: snapshot.olderThanEntryId,
 			});
 		},
 		reset: () => set(initialState),
