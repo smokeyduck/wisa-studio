@@ -667,8 +667,6 @@ export const es: Record<string, string> = {
 	"workspaces.switchFailed": "No se pudo cambiar de espacio de trabajo",
 	"input.contextTooltip": "Contexto: {percent}% usado",
 	"contextUsage.open": "Mostrar el uso del contexto, {percent}% usado",
-	"contextStrategy.smallLocalHint":
-		"Si la compactación empieza demasiado pronto, elige {percent}% para dejar más espacio a esta conversación local.",
 	"contextUsage.title": "Uso del contexto",
 	"contextUsage.used": "Contexto usado",
 	"contextUsage.remaining": "Contexto restante",
@@ -723,12 +721,15 @@ export const es: Record<string, string> = {
 	"contextStrategy.at": "a los {tokens}",
 	"contextStrategy.off": "Compactación automática desactivada",
 	"contextStrategy.compactAt": "Compactar al llegar a",
-	"contextStrategy.auto": "Automático",
-	"contextStrategy.reserve": "Según reserva",
+	"contextStrategy.thresholdAuto": "Automático",
+	"contextStrategy.thresholdAdaptive": "Adaptativo",
 	"contextStrategy.thresholdOverride":
 		"Un límite fijo de tokens o una regla por modelo controla este umbral. Cámbialo en Todos los ajustes de compactación antes de usar un porcentaje predefinido.",
 	"contextStrategy.keepRecent": "Conservar lo reciente",
 	"contextStrategy.autoCompact": "Compactar automáticamente",
+	"contextUsage.backgroundOff": "Preparación en segundo plano desactivada",
+	"contextUsage.backgroundOn": "Preparación en segundo plano activada",
+	"contextUsage.backgroundSettings": "Ajustes de compactación",
 	"contextStrategy.promotion": "Cambiar a un modelo más grande al superar el límite",
 	"contextStrategy.promotionHint":
 		"Requiere un modelo de la misma familia con mayor capacidad configurado como contextPromotionTarget en models.yml.",

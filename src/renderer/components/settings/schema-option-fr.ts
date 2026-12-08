@@ -1,4 +1,5 @@
 export const FR_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
+	Adaptive: "Adaptatif",
 	"0": "0",
 	"1": "1",
 	"2": "2",

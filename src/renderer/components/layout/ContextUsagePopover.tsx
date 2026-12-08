@@ -33,9 +33,17 @@ function approximateTokens(tokens: number): string {
  * bar says compaction fires (null when it is off), so the buffer drawn here
  * matches the threshold shown beside it.
  */
-export function ContextUsagePopover({ autoCompactAt = null }: { autoCompactAt?: number | null }) {
+export function ContextUsagePopover({
+	autoCompactAt = null,
+	backgroundCompaction,
+}: {
+	autoCompactAt?: number | null;
+	/** Whether Core is configured to prepare eligible compaction work in the background. */
+	backgroundCompaction?: boolean;
+}) {
 	const t = useT();
 	const openContextReport = useUiStore(state => state.openContextReport);
+	const openSettings = useUiStore(state => state.openSettings);
 	const [open, setOpen] = useState(false);
 	const [pinned, setPinned] = useState(false);
 	const [anchor, setAnchor] = useState<AnchorPosition | null>(null);
@@ -212,6 +220,23 @@ export function ContextUsagePopover({ autoCompactAt = null }: { autoCompactAt?: 
 						)}
 
 						<ContextBreakdown approximate className="mt-3" segments={segments} view={view} />
+						{backgroundCompaction !== undefined && (
+							<div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 border-t border-(--omp-border-muted) pt-2">
+								<span className="text-omp-sm text-(--omp-muted)">
+									{t(backgroundCompaction ? "contextUsage.backgroundOn" : "contextUsage.backgroundOff")}
+								</span>
+								<Button
+									onClick={() => {
+										dismiss();
+										openSettings("context", "compaction.asyncEnabled");
+									}}
+									size="sm"
+									variant="ghost"
+								>
+									{t("contextUsage.backgroundSettings")}
+								</Button>
+							</div>
+						)}
 
 						{loading && segments.length === 0 ? (
 							<div className="flex items-center gap-2 py-5 text-omp-md text-[var(--omp-dim)]">

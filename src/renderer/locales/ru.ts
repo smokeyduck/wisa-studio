@@ -654,8 +654,6 @@ export const ru: Record<string, string> = {
 	"workspaces.switchFailed": "Не удалось переключить рабочую область",
 	"input.contextTooltip": "Контекст: использовано {percent}%",
 	"contextUsage.open": "Показать расход контекста, использовано {percent}%",
-	"contextStrategy.smallLocalHint":
-		"Если сжатие начинается слишком рано, выберите {percent}%, чтобы оставить больше места для этой локальной беседы.",
 	"contextUsage.title": "Использование контекста",
 	"contextUsage.used": "Использовано контекста",
 	"contextUsage.remaining": "Остаток контекста",
@@ -710,12 +708,15 @@ export const ru: Record<string, string> = {
 	"contextStrategy.at": "при {tokens}",
 	"contextStrategy.off": "Автоматическое сжатие выключено",
 	"contextStrategy.compactAt": "Сжимать при",
-	"contextStrategy.auto": "Авто",
-	"contextStrategy.reserve": "С учётом резерва",
+	"contextStrategy.thresholdAuto": "Авто",
+	"contextStrategy.thresholdAdaptive": "Адаптивно",
 	"contextStrategy.thresholdOverride":
 		"Порог задаётся фиксированным числом токенов или правилом модели. Измените его во всех параметрах сжатия, прежде чем выбирать процент.",
 	"contextStrategy.keepRecent": "Сохранить недавнее",
 	"contextStrategy.autoCompact": "Сжимать автоматически",
+	"contextUsage.backgroundOff": "Фоновая подготовка сжатия выключена",
+	"contextUsage.backgroundOn": "Фоновая подготовка сжатия включена",
+	"contextUsage.backgroundSettings": "Настройки сжатия",
 	"contextStrategy.promotion": "При переполнении переключаться на более крупную модель",
 	"contextStrategy.promotionHint":
 		"Требуется набор более крупных родственных моделей в качестве contextPromotionTarget в models.yml.",

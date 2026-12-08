@@ -66,14 +66,14 @@ const { ContextUsagePopover } = await import("./ContextUsagePopover");
 let container: HTMLElement;
 let root: Root;
 
-async function mount(autoCompactAt: number | null = null): Promise<void> {
+async function mount(autoCompactAt: number | null = null, backgroundCompaction?: boolean): Promise<void> {
 	container = document.createElement("div") as unknown as HTMLElement;
 	document.body.appendChild(container as never);
 	root = createRoot(container as unknown as Element);
 	await act(async () => {
 		root.render(
 			<I18nProvider>
-				<ContextUsagePopover autoCompactAt={autoCompactAt} />
+				<ContextUsagePopover autoCompactAt={autoCompactAt} backgroundCompaction={backgroundCompaction} />
 			</I18nProvider>,
 		);
 	});
@@ -92,6 +92,7 @@ afterEach(async () => {
 	getContextReport.mockReset();
 	useSessionStore.getState().reset();
 	useUiStore.getState().closeSessionOverlays();
+	useUiStore.getState().closeSettings();
 });
 
 describe("ContextUsagePopover", () => {
@@ -166,6 +167,37 @@ describe("ContextUsagePopover", () => {
 		expect(dialog?.querySelector('[role="progressbar"]')?.getAttribute("aria-valuetext")).toBe(
 			"161.9k Context used, 838.1k Context remaining",
 		);
+	});
+
+	it.each([true, false])("shows the separate Core background policy below the threshold (%s)", async enabled => {
+		getContextReport.mockResolvedValueOnce({
+			type: "response",
+			command: "get_context_report",
+			success: true,
+			data: {
+				...report,
+				contextWindow: 1_100_000,
+				breakdown: { ...report.breakdown, contextWindow: 1_100_000, usedTokens: 130_800, messagesTokens: 122_900 },
+			},
+		});
+		useSessionStore.setState({
+			contextUsage: { contextWindow: 1_100_000, percent: 11.89, tokens: 130_800 },
+			sessionId: "wide-context",
+			status: "ready",
+		});
+		await mount(220_000, enabled);
+		const trigger = container.querySelector<HTMLButtonElement>("button");
+		await act(async () => trigger?.click());
+		const dialog = document.querySelector("#omp-context-usage-popover");
+		expect(dialog?.textContent).toContain("Context used 12%");
+		expect(dialog?.textContent).toContain(
+			enabled ? "Background preparation is enabled" : "Background preparation is off",
+		);
+		const settings = Array.from(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? []).find(
+			button => button.textContent === "Compaction settings",
+		);
+		await act(async () => settings?.click());
+		expect(useUiStore.getState()).toMatchObject({ settingsOpen: true, settingsQuery: "compaction.asyncEnabled" });
 	});
 
 	it("renders nothing until the session reports context usage", async () => {

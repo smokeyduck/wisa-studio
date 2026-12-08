@@ -666,8 +666,6 @@ export const fr: Record<string, string> = {
 	"workspaces.switchFailed": "Impossible de changer d’espace de travail",
 	"input.contextTooltip": "Contexte : {percent}% utilisé",
 	"contextUsage.open": "Afficher l’utilisation du contexte, {percent}% utilisé",
-	"contextStrategy.smallLocalHint":
-		"Si la compression démarre trop tôt, choisissez {percent}% pour laisser plus de place à cette conversation locale.",
 	"contextUsage.title": "Utilisation du contexte",
 	"contextUsage.used": "Contexte utilisé",
 	"contextUsage.remaining": "Contexte restant",
@@ -722,12 +720,15 @@ export const fr: Record<string, string> = {
 	"contextStrategy.at": "à {tokens}",
 	"contextStrategy.off": "Compactage automatique désactivé",
 	"contextStrategy.compactAt": "Compacter à",
-	"contextStrategy.auto": "Automatique",
-	"contextStrategy.reserve": "Selon la réserve",
+	"contextStrategy.thresholdAuto": "Automatique",
+	"contextStrategy.thresholdAdaptive": "Adaptatif",
 	"contextStrategy.thresholdOverride":
 		"Une limite fixe de jetons ou une règle par modèle détermine ce seuil. Modifiez-la dans Tous les paramètres de compactage avant d’utiliser un pourcentage prédéfini.",
 	"contextStrategy.keepRecent": "Conserver l’historique récent",
 	"contextStrategy.autoCompact": "Compacter automatiquement",
+	"contextUsage.backgroundOff": "Préparation en arrière-plan désactivée",
+	"contextUsage.backgroundOn": "Préparation en arrière-plan activée",
+	"contextUsage.backgroundSettings": "Paramètres de compression",
 	"contextStrategy.promotion": "Passer à un modèle plus grand en cas de dépassement",
 	"contextStrategy.promotionHint":
 		"Nécessite qu’un modèle apparenté plus grand soit défini comme contextPromotionTarget dans models.yml.",

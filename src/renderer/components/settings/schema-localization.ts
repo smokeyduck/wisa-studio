@@ -160,6 +160,11 @@ export function schemaGroupTitle(language: Language, title: string): string {
 }
 
 export function schemaOptionText(language: Language, text: string): string {
+	if (language === "th") {
+		if (text === "Auto") return "อัตโนมัติ";
+		if (text === "Adaptive") return "ปรับตามโมเดล";
+		if (text === "Window less its reserve, at most 690K tokens") return "หน้าต่างบริบทหักส่วนสำรอง สูงสุด 690,000 โทเคน";
+	}
 	const added = addedTranslation(language);
 	if (added) return added.options[text] ?? text;
 	if (text === "All (messages + thinking)" && (language === "en" || language === "th"))

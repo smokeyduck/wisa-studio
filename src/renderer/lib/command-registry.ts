@@ -911,19 +911,19 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 					name: "shake elide",
 					label: t("cmd.shake.elide"),
 					category: "extensions",
-					affordance: { kind: "action", run: () => shakeContextFromGui("elide") },
+					affordance: { kind: "action", run: () => shakeContextFromGui("elide", ctx.hydrateSession) },
 				},
 				{
 					name: "shake images",
 					label: t("cmd.shake.images"),
 					category: "extensions",
-					affordance: { kind: "action", run: () => shakeContextFromGui("images") },
+					affordance: { kind: "action", run: () => shakeContextFromGui("images", ctx.hydrateSession) },
 				},
 				{
 					name: "shake thinking",
 					label: t("cmd.shake.thinking"),
 					category: "extensions",
-					affordance: { kind: "action", run: () => shakeContextFromGui("thinking") },
+					affordance: { kind: "action", run: () => shakeContextFromGui("thinking", ctx.hydrateSession) },
 				},
 			],
 		},
@@ -1893,10 +1893,14 @@ export function commandArgPrefill(item: CommandMenuItem): string | null {
 	return null;
 }
 
-/** /shake elide|images|thinking: confirm, then drop context via shake_context RPC;
- *  the toast carries the agent's removed summary. */
-async function shakeContextFromGui(mode: "elide" | "images" | "thinking"): Promise<void> {
+/** Confirm before Core rewrites the active history, then refresh the same session. */
+async function shakeContextFromGui(mode: "elide" | "images" | "thinking", hydrate: () => Promise<void>): Promise<void> {
 	const runtime = focusedSessionRuntime();
+	const session = useSessionStore.getState();
+	if (session.isStreaming || session.isCompacting || session.isBackgroundCompacting) {
+		toast({ variant: "warning", message: translate("sessionSwitch.busyBlocked") });
+		return;
+	}
 	const rpc = runtime ? createTabRpc(runtime.command) : window.omp.rpc;
 	const confirmKey =
 		mode === "images" ? "shake.confirmImages" : mode === "thinking" ? "shake.confirmThinking" : "shake.confirmElide";
@@ -1907,6 +1911,7 @@ async function shakeContextFromGui(mode: "elide" | "images" | "thinking"): Promi
 		return;
 	}
 	const removed = (response.data as { removed?: string } | undefined)?.removed;
+	await hydrate();
 	toast({ variant: "success", title: translate("cmd.shake"), message: removed ?? translate("shake.success") });
 }
 

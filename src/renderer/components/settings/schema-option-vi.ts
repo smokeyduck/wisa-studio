@@ -1,5 +1,6 @@
 // Vietnamese option text for settings enums; untranslated keys keep their English source.
 export const VI_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
+	Adaptive: "Thích ứng",
 	Global: "Toàn cầu",
 	"Save role models in the active profile config (current behavior)":
 		"Lưu mô hình của vai trò vào cấu hình hồ sơ đang hoạt động (hành vi hiện tại)",

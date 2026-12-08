@@ -649,8 +649,6 @@ export const ko: Record<string, string> = {
 	"workspaces.switchFailed": "작업 공간을 전환하지 못했습니다",
 	"input.contextTooltip": "컨텍스트: {percent}% 사용 중",
 	"contextUsage.open": "컨텍스트 사용량 표시, {percent}% 사용 중",
-	"contextStrategy.smallLocalHint":
-		"압축이 너무 일찍 시작되면 {percent}%를 선택해 이 로컬 대화에 더 많은 공간을 확보하세요.",
 	"contextUsage.title": "컨텍스트 사용량",
 	"contextUsage.used": "사용한 컨텍스트",
 	"contextUsage.remaining": "남은 컨텍스트",
@@ -705,12 +703,15 @@ export const ko: Record<string, string> = {
 	"contextStrategy.at": "{tokens}에서",
 	"contextStrategy.off": "자동 컨텍스트 압축 꺼짐",
 	"contextStrategy.compactAt": "압축 시점",
-	"contextStrategy.auto": "자동",
-	"contextStrategy.reserve": "예약 용량 기준",
+	"contextStrategy.thresholdAuto": "자동",
+	"contextStrategy.thresholdAdaptive": "적응형",
 	"contextStrategy.thresholdOverride":
 		"고정 토큰 한도 또는 모델별 규칙이 이 임계값을 제어합니다. 백분율 사전 설정을 사용하려면 먼저 전체 컨텍스트 압축 설정에서 변경하세요.",
 	"contextStrategy.keepRecent": "최근 기록 유지",
 	"contextStrategy.autoCompact": "자동으로 컨텍스트 압축",
+	"contextUsage.backgroundOff": "백그라운드 압축 준비 꺼짐",
+	"contextUsage.backgroundOn": "백그라운드 압축 준비 켜짐",
+	"contextUsage.backgroundSettings": "압축 설정",
 	"contextStrategy.promotion": "한도 초과 시 더 큰 모델로 전환",
 	"contextStrategy.promotionHint":
 		"models.yml에서 컨텍스트 용량이 더 큰 동일 계열 모델을 contextPromotionTarget으로 설정해야 합니다.",

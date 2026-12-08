@@ -1,4 +1,5 @@
 export const KO_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
+	Adaptive: "적응형",
 	"0": "0",
 	"1": "1",
 	"2": "2",

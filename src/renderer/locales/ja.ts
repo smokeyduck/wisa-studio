@@ -658,8 +658,6 @@ export const ja: Record<string, string> = {
 	"workspaces.switchFailed": "ワークスペースを切り替えられませんでした",
 	"input.contextTooltip": "コンテキスト：{percent}%使用済み",
 	"contextUsage.open": "コンテキスト使用状況を表示、{percent}%使用済み",
-	"contextStrategy.smallLocalHint":
-		"圧縮が早すぎる場合は、{percent}%を選ぶと、このローカル会話に使える領域が増えます。",
 	"contextUsage.title": "コンテキスト使用状況",
 	"contextUsage.used": "使用済みコンテキスト",
 	"contextUsage.remaining": "残りのコンテキスト",
@@ -714,12 +712,15 @@ export const ja: Record<string, string> = {
 	"contextStrategy.at": "{tokens}で実行",
 	"contextStrategy.off": "自動コンテキスト圧縮はオフ",
 	"contextStrategy.compactAt": "コンテキスト圧縮のしきい値",
-	"contextStrategy.auto": "自動",
-	"contextStrategy.reserve": "予約容量に基づく",
+	"contextStrategy.thresholdAuto": "自動",
+	"contextStrategy.thresholdAdaptive": "適応型",
 	"contextStrategy.thresholdOverride":
 		"このしきい値は、固定トークン上限またはモデル別ルールで制御されています。割合のプリセットを使う前に、「コンテキスト圧縮の全設定」で変更してください。",
 	"contextStrategy.keepRecent": "直近の履歴を保持",
 	"contextStrategy.autoCompact": "コンテキストを自動圧縮",
+	"contextUsage.backgroundOff": "バックグラウンドでの圧縮準備は無効です",
+	"contextUsage.backgroundOn": "バックグラウンドでの圧縮準備は有効です",
+	"contextUsage.backgroundSettings": "圧縮設定",
 	"contextStrategy.promotion": "上限を超えたら大容量モデルに切り替える",
 	"contextStrategy.promotionHint":
 		"models.ymlで、同系列の大容量モデルをcontextPromotionTargetに設定する必要があります。",

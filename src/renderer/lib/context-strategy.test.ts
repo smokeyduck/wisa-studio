@@ -5,7 +5,6 @@ import {
 	DEFAULT_COMPACTION_CONFIG,
 	detectStrategy,
 	expectedMethod,
-	hasCompactionThresholdOverride,
 	type ModelProfile,
 	modelProfile,
 	parseCompactionConfig,
@@ -161,10 +160,9 @@ describe("detectStrategy", () => {
 });
 
 describe("compactionThreshold", () => {
-	it("uses 20% for a fresh Studio session on a small window", () => {
-		expect(compactionThreshold(parseCompactionConfig(undefined), { ...textOnly, windowTokens: 262_144 })).toBe(
-			52_428,
-		);
+	it("uses the reserve by default, but honors a saved 20% threshold", () => {
+		expect(compactionThreshold(parseCompactionConfig(undefined), textOnly)).toBe(222_823);
+		expect(compactionThreshold(parseCompactionConfig({ "compaction.thresholdPercent": 20 }), textOnly)).toBe(52_428);
 	});
 
 	it.each([
@@ -173,7 +171,7 @@ describe("compactionThreshold", () => {
 		[1_000_000, 200_000],
 		[1_048_576, 209_715],
 		[2_000_000, 400_000],
-	])("follows Core Auto on a %i-token model window", (windowTokens, expected) => {
+	])("preserves the Adaptive policy on a %i-token model window", (windowTokens, expected) => {
 		expect(compactionThreshold(config({ thresholdPercent: -2 }), { ...textOnly, windowTokens })).toBe(expected);
 	});
 
@@ -201,7 +199,7 @@ describe("compactionThreshold", () => {
 		).toBe(150_000);
 	});
 
-	it("preserves reserve-only settings and never lets Auto exceed an explicit reserve", () => {
+	it("caps reserve-based Auto and honors the explicit reserve in Adaptive mode", () => {
 		const profile = { ...native, windowTokens: 1_000_000 };
 		expect(compactionThreshold(config({ thresholdPercent: -1 }), profile)).toBe(690_000);
 		expect(compactionThreshold(config({ thresholdPercent: -2, reserveTokens: 850_000 }), profile)).toBe(150_000);
@@ -226,7 +224,6 @@ describe("compactionThreshold", () => {
 			modelThresholds: { "openrouter/*": "80%", "openrouter/anthropic/*": 200_000 },
 		});
 		expect(compactionThreshold(settings, profile)).toBe(170_000);
-		expect(hasCompactionThresholdOverride(settings, profile)).toBe(true);
 		settings.modelThresholds[profile.key] = "f90000";
 		expect(compactionThreshold(settings, profile)).toBe(90_000);
 		settings.modelThresholds[profile.key] = "20%";
@@ -235,9 +232,9 @@ describe("compactionThreshold", () => {
 		expect(compactionThreshold(settings, profile)).toBe(250_000);
 	});
 
-	it("does not let unrelated or invalid model rules block a session preset", () => {
-		const settings = config({ modelThresholds: { "other/*": "20%", "openai/*": "bad" } });
-		expect(hasCompactionThresholdOverride(settings, { ...native, key: "openai/test" })).toBe(false);
+	it("ignores unrelated or invalid model rules in favor of the explicit threshold", () => {
+		const settings = config({ thresholdTokens: 90_000, modelThresholds: { "other/*": "20%", "openai/*": "bad" } });
+		expect(compactionThreshold(settings, { ...native, key: "openai/test" })).toBe(90_000);
 	});
 });
 

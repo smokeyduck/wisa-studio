@@ -323,6 +323,7 @@ if (process.argv.includes("stats")) {
 		"theme.mode": "dark",
 		"security.enabled": false,
 		"task.judgeRouting": false,
+		"compaction.asyncEnabled": true,
 		"compaction.reserveTokens": 8192,
 		...(process.env.OMP_GUI_TEST_VOICE && { "stt.enabled": false, "speech.enabled": true }),
 	};
@@ -583,6 +584,9 @@ if (process.argv.includes("stats")) {
 				break;
 			case "set_setting":
 				values[command.path] = command.value;
+				if (command.path === "compaction.asyncEnabled") {
+					write({ type: "config_update", model: state.model, autoCompactionEnabled: state.autoCompactionEnabled });
+				}
 				if (command.path === "fixture.compactionWarning" && typeof command.value === "string") {
 					const message: AgentMessage = {
 						role: "compactionSummary",
@@ -731,6 +735,13 @@ if (process.argv.includes("stats")) {
 								default: true,
 							}),
 						),
+						{
+							path: "compaction.asyncEnabled",
+							type: "boolean",
+							tab: "context",
+							label: "Background compaction",
+							default: true,
+						},
 						{
 							path: "compaction.reserveTokens",
 							type: "number",

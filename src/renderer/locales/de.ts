@@ -669,8 +669,6 @@ export const de: Record<string, string> = {
 	"workspaces.switchFailed": "Arbeitsbereich konnte nicht gewechselt werden",
 	"input.contextTooltip": "Kontext: {percent}% belegt",
 	"contextUsage.open": "Kontextauslastung anzeigen, {percent}% belegt",
-	"contextStrategy.smallLocalHint":
-		"Wenn die Komprimierung zu früh beginnt, lass mit {percent}% mehr Platz für diese lokale Unterhaltung.",
 	"contextUsage.title": "Kontextauslastung",
 	"contextUsage.used": "Belegter Kontext",
 	"contextUsage.remaining": "Verbleibender Kontext",
@@ -725,12 +723,15 @@ export const de: Record<string, string> = {
 	"contextStrategy.at": "bei {tokens}",
 	"contextStrategy.off": "Automatische Komprimierung aus",
 	"contextStrategy.compactAt": "Komprimieren bei",
-	"contextStrategy.auto": "Automatisch",
-	"contextStrategy.reserve": "Reservebasiert",
+	"contextStrategy.thresholdAuto": "Automatisch",
+	"contextStrategy.thresholdAdaptive": "Adaptiv",
 	"contextStrategy.thresholdOverride":
 		"Eine feste Token-Grenze oder eine modellspezifische Regel bestimmt diesen Schwellenwert. Vor der Verwendung einer Prozentvorgabe unter „Alle Komprimierungseinstellungen“ ändern.",
 	"contextStrategy.keepRecent": "Jüngsten Verlauf beibehalten",
 	"contextStrategy.autoCompact": "Automatisch komprimieren",
+	"contextUsage.backgroundOff": "Vorbereitung im Hintergrund ist aus",
+	"contextUsage.backgroundOn": "Vorbereitung im Hintergrund ist aktiv",
+	"contextUsage.backgroundSettings": "Komprimierungseinstellungen",
 	"contextStrategy.promotion": "Bei Überschreitung zu einem größeren Modell wechseln",
 	"contextStrategy.promotionHint":
 		"Erfordert ein größeres Modell derselben Familie, das in models.yml als contextPromotionTarget festgelegt ist.",

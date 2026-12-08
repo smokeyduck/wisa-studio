@@ -105,11 +105,11 @@ describe("ContextStrategyBar", () => {
 		expect(row).toContain("Balanced");
 		// Core's default order chooses Snapcompact on a vision route without server compaction.
 		expect(row).toContain("Image archive");
-		expect(row).toContain("at 52.4k");
+		expect(row).toContain("at 222.8k");
 		expect(command).not.toHaveBeenCalled();
 		await openPopover();
-		expect(radio("20%")?.getAttribute("aria-checked")).toBe("true");
-		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("false");
+		expect(radio("Balanced")?.getAttribute("aria-checked")).toBe("true");
+		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("true");
 	});
 
 	it("shows a text handoff when a Chat Completions route strips declared images", async () => {
@@ -225,31 +225,16 @@ describe("ContextStrategyBar", () => {
 		expect(command).not.toHaveBeenCalled();
 	});
 
-	it("writes a threshold change on its own, without touching the strategy", async () => {
+	it("keeps recent history independently of Core's threshold settings", async () => {
+		values = { "compaction.thresholdPercent": 10 };
 		await mount(kimi);
 		await openPopover();
-
-		await act(async () => radio("80%")?.click());
-
+		expect(radio("10%")?.getAttribute("aria-checked")).toBe("true");
+		await act(async () => radio("40.0k")?.click());
 		expect(command.mock.calls).toEqual([
-			[{ type: "set_session_compaction", sessionId: "s1", values: { "compaction.thresholdPercent": 80 } }],
+			[{ type: "set_session_compaction", sessionId: "s1", values: { "compaction.keepRecentTokens": 40_000 } }],
 		]);
-		// 80% of 262,144.
-		expect(container.textContent).toContain("at 209.7k");
-		expect(radio("80%")?.getAttribute("aria-checked")).toBe("true");
-		expect(radio("20%")?.getAttribute("aria-checked")).toBe("false");
-	});
-
-	it("recommends 80% for a 32K local session on Auto without changing the setting on read", async () => {
-		values = { "compaction.thresholdPercent": -2 };
-		await mount({ ...kimi, id: "mimo-v2.6:9b-q4_K_M", provider: "wisa-local", contextWindow: 32_768 });
-		expect(container.textContent).toContain("at 16.4k");
-		await openPopover();
-		expect(document.body.textContent).toContain("choose 80% to leave more room");
-		expect(command).not.toHaveBeenCalled();
-		await act(async () => radio("80%")?.click());
 		expect(container.textContent).toContain("at 26.2k");
-		expect(document.body.textContent).not.toContain("choose 80% to leave more room");
 	});
 
 	it("says so, rather than naming a method, when nothing can run for the model", async () => {
@@ -261,44 +246,52 @@ describe("ContextStrategyBar", () => {
 		expect(command).not.toHaveBeenCalled();
 	});
 
-	it("keeps an existing reserve-only threshold without treating it as the new Auto policy", async () => {
-		values = { "compaction.thresholdPercent": -1 };
-		await mount(kimi);
+	it("can select reserve-based Auto without reinterpreting an existing Adaptive threshold", async () => {
+		values = { "compaction.thresholdPercent": -2 };
+		await mount({ ...kimi, contextWindow: 1_050_000 });
 		await openPopover();
-		expect(radio("Reserve-based")?.getAttribute("aria-checked")).toBe("true");
-		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("false");
-		expect(container.textContent).toContain("at 222.8k");
-		expect(command).not.toHaveBeenCalled();
-	});
-
-	it("hides the retired 10% preset without rewriting it and can switch the session to Auto", async () => {
-		values = { "compaction.thresholdPercent": 10, "compaction.keepRecentTokens": 40_000 };
-		await mount({ ...gpt, contextWindow: 1_000_000 });
-		await openPopover();
-		expect(container.textContent).toContain("at 100.0k");
-		expect(radio("10%")).toBeUndefined();
-		expect(command).not.toHaveBeenCalled();
+		expect(radio("Adaptive")?.getAttribute("aria-checked")).toBe("true");
+		expect(container.textContent).toContain("at 210.0k");
 		await act(async () => radio("Auto")?.click());
 		expect(command.mock.calls).toEqual([
-			[{ type: "set_session_compaction", sessionId: "s1", values: { "compaction.thresholdPercent": -2 } }],
+			[{ type: "set_session_compaction", sessionId: "s1", values: { "compaction.thresholdPercent": -1 } }],
 		]);
-		expect(container.textContent).toContain("at 200.0k");
-		expect(values["compaction.keepRecentTokens"]).toBe(40_000);
-		expect(values["compaction.methodOrder"]).toBeUndefined();
+		expect(radio("Auto")?.getAttribute("aria-checked")).toBe("true");
+		expect(container.textContent).toContain("at 690.0k");
 	});
 
-	it.each([{ "compaction.thresholdTokens": 90_000 }, { "compaction.modelThresholds": { "openai/*": "f90000" } }])(
-		"shows the actual fixed/model limit and does not offer an ineffective percentage preset",
-		async settings => {
-			values = settings;
-			await mount(gpt);
-			await openPopover();
-			expect(container.textContent).toContain("at 90.0k");
-			expect(radio("80%")?.hasAttribute("disabled")).toBe(true);
-			expect(document.body.textContent).toContain("fixed token limit or per-model rule");
-			expect(command).not.toHaveBeenCalled();
-		},
-	);
+	it.each([
+		{ "compaction.thresholdTokens": 90_000 },
+		{ "compaction.modelThresholds": { "openai/*": "f90000" } },
+		{ "compaction.modelThresholds": { "openai/*": "22.5%" } },
+	])("shows the effective limit and disables percentages when settings take precedence", async settings => {
+		values = settings;
+		await mount(gpt);
+		await openPopover();
+		expect(container.textContent).toContain("at 90.0k");
+		expect(radio("40%")?.hasAttribute("disabled")).toBe(true);
+		expect(radio("20%")?.getAttribute("aria-checked")).toBe("false");
+		expect(document.body.textContent).toContain("Change it in All compaction settings");
+		expect(command).not.toHaveBeenCalled();
+	});
+
+	it("keeps percentages editable when a numeric model rule supplies only the base", async () => {
+		values = {
+			"compaction.thresholdTokens": 90_000,
+			"compaction.modelThresholds": { "openai/*": 200_000 },
+			"compaction.thresholdPercent": 20,
+		};
+		await mount(gpt);
+		await openPopover();
+		expect(container.textContent).toContain("at 40.0k");
+		expect(radio("40%")?.hasAttribute("disabled")).toBe(false);
+		await act(async () => radio("40%")?.click());
+		expect(command.mock.calls).toEqual([
+			[{ type: "set_session_compaction", sessionId: "s1", values: { "compaction.thresholdPercent": 40 } }],
+		]);
+		expect(radio("40%")?.getAttribute("aria-checked")).toBe("true");
+		expect(container.textContent).toContain("at 80.0k");
+	});
 
 	it("does not invent a budget for an unknown window", async () => {
 		await mount({ ...gpt, contextWindow: undefined });

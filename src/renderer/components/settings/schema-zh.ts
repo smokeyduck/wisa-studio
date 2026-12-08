@@ -512,7 +512,7 @@ export const ZH_SETTINGS: Record<string, { label: string; description?: string }
 	},
 	"compaction.thresholdPercent": {
 		label: "压缩阈值",
-		description: "上下文压缩的百分比阈值。-2 表示按模型窗口自动计算，-1 表示按预留空间计算。",
+		description: "自动 (-1) 保留预留空间；自适应 (-2) 按模型窗口计算；正数为百分比。",
 	},
 	"compaction.thresholdTokens": {
 		label: "压缩 Token 上限",

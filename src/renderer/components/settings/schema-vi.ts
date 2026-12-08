@@ -1000,7 +1000,7 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 	},
 	"compaction.thresholdPercent": {
 		label: "Ngưỡng nén ngữ cảnh",
-		description: "Ngưỡng nén theo phần trăm. Dùng -2 để tự động theo cửa sổ mô hình, hoặc -1 để chừa phần dự phòng.",
+		description: "Tự động (-1) chừa phần dự trữ. Thích ứng (-2) tính theo cửa sổ mô hình. Số dương là phần trăm.",
 	},
 	"compaction.thresholdTokens": {
 		label: "Giới hạn token để nén ngữ cảnh",

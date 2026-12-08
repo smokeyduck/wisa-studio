@@ -37,7 +37,7 @@ await mkdir(childTmp);
 // Fixture project. Never run in the repo: an old binary would read its .omp/.claude.
 // Sentinels: legacy .omp compaction.enabled=true and thresholdPercent=75; ambient .claude showTokenUsage=true.
 // WISA project compaction.enabled=false, no threshold or display key. Expected: enabled=false
-// (WISA project loaded), thresholdPercent=20 and showTokenUsage=false (legacy sentinels ignored).
+// (WISA project loaded), thresholdPercent=-1 and showTokenUsage=false (legacy sentinels ignored).
 const project = join(home, "project");
 await mkdir(join(project, ".omp"), { recursive: true });
 await mkdir(join(project, projectConfigDir), { recursive: true });
@@ -190,21 +190,21 @@ const initialReady = startChild();
 	const settingsReadable = settingsBefore.success && typeof originalColorBlindMode === "boolean";
 	console.log(`get_settings            ${settingsReadable ? "ok " : "ERR"} ${results.at(-1).ms}ms`);
 	// Namespace, native-filter and effective desktop compaction-default checks.
+	const thresholdPath = "compaction.thresholdPercent";
 	const profile = await send("get_settings", {
-		paths: ["compaction.enabled", "compaction.thresholdPercent", "display.showTokenUsage"],
+		paths: ["compaction.enabled", thresholdPath, "display.showTokenUsage"],
 	});
 	const profileValues = profile.data?.values ?? {};
 	const wisaProjectLoaded =
 		profile.success &&
 		profileValues["compaction.enabled"] === false &&
-		profileValues["compaction.thresholdPercent"] === 20 &&
+		profileValues[thresholdPath] === -1 &&
 		profileValues["display.showTokenUsage"] === false;
 	console.log(`project config loaded  ${wisaProjectLoaded ? "ok " : "ERR"}  values=${JSON.stringify(profileValues)}`);
-	const thresholdPath = "compaction.thresholdPercent";
-	const explicitThreshold = await send("set_setting", { path: thresholdPath, value: 30 });
+	const explicitThreshold = await send("set_setting", { path: thresholdPath, value: 20 });
 	const thresholdAfter = await send("get_settings", { paths: [thresholdPath] });
 	const thresholdOverrideMatches =
-		explicitThreshold.success && thresholdAfter.success && thresholdAfter.data?.values?.[thresholdPath] === 30;
+		explicitThreshold.success && thresholdAfter.success && thresholdAfter.data?.values?.[thresholdPath] === 20;
 	console.log(`explicit threshold     ${thresholdOverrideMatches ? "ok " : "ERR"}`);
 
 	// Check the effective values that Settings and Skills consume, not just
@@ -238,9 +238,10 @@ const initialReady = startChild();
 		await stopChild();
 		await startChild();
 		await send("negotiate_protocol", { protocolVersion: 2 });
-		const settingsRestarted = await send("get_settings", { paths: ["colorBlindMode"] });
+		const settingsRestarted = await send("get_settings", { paths: ["colorBlindMode", thresholdPath] });
 		settingsPersisted = settingsPersisted && settingsRestarted.success &&
 			settingsRestarted.data?.values?.colorBlindMode === toggledColorBlindMode;
+		settingsPersisted = settingsPersisted && settingsRestarted.data?.values?.[thresholdPath] === 20;
 		console.log(`settings after restart ${settingsPersisted ? "ok " : "ERR"}`);
 		const restore = await send("set_setting", { path: "colorBlindMode", value: originalColorBlindMode });
 		settingsPersisted = settingsPersisted && restore.success;
@@ -256,13 +257,13 @@ const initialReady = startChild();
 	await stopChild();
 	await writeFile(
 		join(project, projectConfigDir, "config.yml"),
-		"compaction:\n  enabled: false\nmemory:\n  backend: local\nautolearn:\n  enabled: true\n",
+		"compaction:\n  enabled: false\n  thresholdPercent: 40\nmemory:\n  backend: local\nautolearn:\n  enabled: true\n",
 	);
 	const overlay = join(home, "overrides.yml");
 	await writeFile(overlay, "autolearn:\n  enabled: false\n");
 	await startChild([...spawnArgs, "--config", overlay]);
 	await send("negotiate_protocol", { protocolVersion: 2 });
-	const precedence = await send("get_settings", { paths: memoryPaths });
+	const precedence = await send("get_settings", { paths: [...memoryPaths, thresholdPath] });
 	const { values, provenance } = precedence.data ?? {};
 	const memoryPrecedenceMatch =
 		precedence.success &&
@@ -271,6 +272,11 @@ const initialReady = startChild();
 		provenance?.["memory.backend"]?.layers?.join(",") === "global,project" &&
 		provenance?.["autolearn.enabled"]?.layers?.join(",") === "global,project,overlay";
 	console.log(`memory override order  ${memoryPrecedenceMatch ? "ok " : "ERR"}  values=${JSON.stringify(values)}`);
+	const thresholdPrecedenceMatch =
+		precedence.success &&
+		values?.[thresholdPath] === 40 &&
+		provenance?.[thresholdPath]?.layers?.join(",") === "global,project";
+	console.log(`threshold override order ${thresholdPrecedenceMatch ? "ok " : "ERR"}`);
 	const pass =
 		!wedged &&
 		modelsReturned &&
@@ -278,6 +284,7 @@ const initialReady = startChild();
 		settingsPersisted &&
 		wisaProjectLoaded &&
 		thresholdOverrideMatches &&
+		thresholdPrecedenceMatch &&
 		memoryDefaultsMatch &&
 		memoryOptOutsMatch &&
 		memoryPrecedenceMatch &&

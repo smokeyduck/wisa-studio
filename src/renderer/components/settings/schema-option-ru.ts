@@ -1,5 +1,6 @@
 // Russian labels/descriptions for backend enum values.
 export const RU_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
+	Adaptive: "Адаптивно",
 	"0": "0",
 	"1": "1",
 	"2": "2",

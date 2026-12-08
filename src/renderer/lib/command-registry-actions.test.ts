@@ -342,6 +342,20 @@ describe("one-shot action wiring", () => {
 		expect(lastToast()?.message).toContain("Shook 2 tool results");
 	});
 
+	it.each(["isStreaming", "isCompacting", "isBackgroundCompacting"] as const)(
+		"does not rewrite history with /shake elide while %s",
+		async key => {
+			useSessionStore.setState({ [key]: true });
+			const affordance = wired("shake elide");
+			if (affordance.kind !== "action") throw new Error("expected action");
+			await affordance.run();
+			expect(confirmMock).not.toHaveBeenCalled();
+			expect(rpc.shakeContext).not.toHaveBeenCalled();
+			expect(lastToast()?.message).toBe(translate("sessionSwitch.busyBlocked"));
+			useSessionStore.setState({ [key]: false });
+		},
+	);
+
 	it("shake images does nothing when the confirm is declined", async () => {
 		confirmMock.mockReturnValueOnce(false);
 		const affordance = wired("shake images");

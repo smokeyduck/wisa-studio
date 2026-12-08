@@ -17,6 +17,7 @@ export type CompactionMethod = (typeof COMPACTION_METHODS)[number];
 export const CONTEXT_SETTING_PATHS = {
 	enabled: "compaction.enabled",
 	methodOrder: "compaction.methodOrder",
+	asyncEnabled: "compaction.asyncEnabled",
 	keepRecentTokens: "compaction.keepRecentTokens",
 	notesBacked: "compaction.experimentalContextManagement",
 	thresholdPercent: "compaction.thresholdPercent",
@@ -31,16 +32,16 @@ export const CONTEXT_SETTING_PATH_LIST: string[] = Object.values(CONTEXT_SETTING
 
 /** Core's adaptive threshold value; -1 still means the reserve-only policy. */
 export const ADAPTIVE_THRESHOLD_PERCENT = -2;
-/** A 32K local session needs more room for history after Core's fixed prompt and tools. */
-export const SMALL_LOCAL_COMPACTION_PERCENT = 80;
+export const RESERVE_THRESHOLD_PERCENT = -1;
 
 export interface CompactionConfig {
 	enabled: boolean;
+	asyncEnabled: boolean;
 	methodOrder: CompactionMethod[];
 	keepRecentTokens: number;
 	/** Experimental notes-backed context windows replace summary compression. */
 	notesBacked: boolean;
-	/** A positive override, Auto (-2), or the reserve-only policy (-1). */
+	/** A positive override, Adaptive (-2), or reserve-based Auto (-1). */
 	thresholdPercent: number;
 	thresholdTokens: number;
 	reserveTokens: number | undefined;
@@ -53,10 +54,11 @@ export interface CompactionConfig {
 /** Read fallback mirroring Core's WISA desktop defaults. */
 export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
 	enabled: true,
+	asyncEnabled: true,
 	methodOrder: ["remote", "snapcompact", "handoff", "shake", "soft"],
 	keepRecentTokens: 20_000,
 	notesBacked: false,
-	thresholdPercent: 20,
+	thresholdPercent: RESERVE_THRESHOLD_PERCENT,
 	thresholdTokens: -1,
 	reserveTokens: undefined,
 	modelThresholds: {},
@@ -264,9 +266,10 @@ function modelThresholdKey(config: CompactionConfig, profile: ModelProfile): str
 	return best;
 }
 
-/** Session RPC cannot clear a fixed limit or a per-model rule. Do not offer a no-op preset. */
+/** A numeric model rule changes the percentage base; a string rule sets the threshold itself. */
 export function hasCompactionThresholdOverride(config: CompactionConfig, profile: ModelProfile): boolean {
-	return config.thresholdTokens > 0 || modelThresholdKey(config, profile) !== undefined;
+	const key = modelThresholdKey(config, profile);
+	return key === undefined ? config.thresholdTokens > 0 : typeof config.modelThresholds[key] === "string";
 }
 
 /** Tokens at which maintenance starts, or `null` when the window is unknown. */
@@ -331,6 +334,7 @@ export function parseCompactionConfig(values: Record<string, unknown> | undefine
 		typeof values[path] === "boolean" ? (values[path] as boolean) : fallback;
 	return {
 		enabled: flag(CONTEXT_SETTING_PATHS.enabled, defaults.enabled),
+		asyncEnabled: flag(CONTEXT_SETTING_PATHS.asyncEnabled, defaults.asyncEnabled),
 		methodOrder: methods.length > 0 ? methods : [...defaults.methodOrder],
 		keepRecentTokens: typeof keep === "number" && keep > 0 ? keep : defaults.keepRecentTokens,
 		notesBacked: flag(CONTEXT_SETTING_PATHS.notesBacked, defaults.notesBacked),

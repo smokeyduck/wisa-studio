@@ -1,4 +1,5 @@
 export const JA_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
+	Adaptive: "適応型",
 	"0": "0",
 	"1": "1",
 	"2": "2",

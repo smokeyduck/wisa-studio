@@ -1,5 +1,7 @@
 /** Simplified Chinese text for backend-provided settings enum labels and descriptions. */
 export const ZH_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
+	Adaptive: "自适应",
+	"Window less its reserve, at most 690K tokens": "从上下文窗口中扣除预留空间，最多 690,000 个 token",
 	Stable: "稳定版",
 	Canary: "预览版",
 	Mechanical: "规则检测",

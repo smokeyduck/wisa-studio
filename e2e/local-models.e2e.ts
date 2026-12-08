@@ -597,7 +597,7 @@ test("first use downloads Ollama and produces local output through Core, then su
 		const threshold = CONTEXT_SETTING_PATHS.thresholdPercent;
 		const readThreshold = (page: Page) => page.evaluate(path => window.omp.rpc.getSettings([path]), threshold);
 		expect(await readThreshold(page)).toMatchObject({
-			data: { values: { [threshold]: 80 } },
+			data: { values: { [threshold]: -1 } },
 		});
 		await expectLocalReply(page, "Complete in one word: The opposite of hot is");
 		await close(app);
@@ -614,7 +614,7 @@ test("first use downloads Ollama and produces local output through Core, then su
 			fastResponseModelIds: [modelId],
 		});
 		expect(await readThreshold(reopened)).toMatchObject({
-			data: { values: { [threshold]: 80 } },
+			data: { values: { [threshold]: -1 } },
 		});
 		await expect.poll(() => ollamaKeepAliveMinutes(reopened, modelId), { timeout: 25_000 }).toBeGreaterThan(29);
 		const restored = await openLocalModels(reopened);

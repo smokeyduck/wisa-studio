@@ -24,6 +24,8 @@ describe("Vietnamese schema localization", () => {
 		expect(label).not.toBe("Core Update Channel");
 		expect(description).not.toBe("");
 		expect(schemaOptionText("vi", "Stable")).not.toBe("Stable");
+		expect(schemaOptionText("vi", "Auto")).toBe("Tự động");
+		expect(schemaOptionText("vi", "Adaptive")).toBe("Thích ứng");
 		expect(schemaOptionText("vi", "unregistered-enum-value")).toBe("unregistered-enum-value");
 	});
 	it("localizes skill groups while retaining unknown group titles", () => {
