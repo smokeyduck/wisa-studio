@@ -7,6 +7,19 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+- Tab accepts the selected composer suggestion, reaches the shell in the sidebar terminal, and otherwise moves keyboard focus. Cycle reasoning with Ctrl+Shift+L (Command+Shift+L on macOS) or the command palette.
+- See how many Local Models versions should run, may run slowly or are unconfirmed, or fall below your device’s requirements. Versions are ordered by estimated quality, with a separate recommendation for your device.
+- New conversations use OMP Core’s default auto-compaction threshold. Previously saved thresholds stay in effect, and you can still select a percentage from the composer.
+- Long conversations open at the latest messages. Load earlier messages as you scroll back, without waiting for the entire conversation to transfer.
+- Opening or refreshing several views no longer starts overlapping scans of the session list.
+- Old Agent cards stay with the messages that spawned them instead of appearing beside a new request.
+- Agent cards show the delegated work instead of headings like “Scope”. A message from a running Agent is labeled separately from completion.
+- Open an Agent card to read its report separately from its conversation. The conversation loads when you open its tab.
+- BrowserOS tries another published native connection or installed copy when startup fails. If it cannot connect, the Agent can continue public research without replaying browser actions.
+- Load less JavaScript at startup and reduce idle work. Welcome artwork now rests between scene changes, and the conversation cache keeps only recent messages.
+- Work and Code keep separate auto-learned skills. Existing skills with a recorded Work-only origin move to Work; authored skills are unchanged.
+- Activity starts on one line with animated status text. Open it to read the reasoning and tool results; replies stay visible in the conversation, outside the activity details.
+
 ## [1.1.18] - 2026-12-05
 
 Core source: `smokeyduck/oh-my-pi@0096868b5f47d394f9a555c5183e9836d0e3b90c` (upstream `v19.4.4` with Wisa patches).
