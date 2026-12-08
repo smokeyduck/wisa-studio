@@ -20,6 +20,7 @@ function createSessionList(scope: "local" | "global") {
 	let snapshot = emptySnapshot;
 	let firstLoadDone = false;
 	let latestRead = 0;
+	let reading = false;
 	let debounceTimer: number | undefined;
 	let unsubscribe: (() => void) | undefined;
 	const listeners = new Set<() => void>();
@@ -33,19 +34,25 @@ function createSessionList(scope: "local" | "global") {
 		if (snapshot.error !== null || isLoading !== snapshot.isLoading) {
 			publish({ ...snapshot, error: null, isLoading });
 		}
-		const read = ++latestRead;
-		void window.omp.sessions.list(scope).then(
-			sessions => {
-				if (read !== latestRead) return;
+		latestRead++;
+		if (!reading) void readLatest();
+	};
+	const readLatest = async () => {
+		reading = true;
+		const read = latestRead;
+		try {
+			const sessions = await window.omp.sessions.list(scope);
+			if (read === latestRead) {
 				firstLoadDone = true;
 				publish({ sessions, isLoading: false, error: null });
-			},
-			cause => {
-				if (read !== latestRead) return;
-				// An unreadable list is not an empty list.
-				publish({ ...snapshot, isLoading: false, error: describeError(cause) });
-			},
-		);
+			}
+		} catch (cause) {
+			if (read === latestRead) publish({ ...snapshot, isLoading: false, error: describeError(cause) });
+		} finally {
+			reading = false;
+			// Collapse any refreshes requested during a scan into one follow-up.
+			if (read !== latestRead && listeners.size > 0) void readLatest();
+		}
 	};
 	return {
 		getSnapshot: () => snapshot,

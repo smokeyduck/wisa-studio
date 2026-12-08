@@ -80,6 +80,26 @@ describe("SessionIndex cache scope", () => {
 		return infos.find(info => info.id === id);
 	}
 
+	it("keeps each workspace's copy of a session when local and global lists open together", async () => {
+		const { index, dir } = await makeIndex();
+		const localFile = await writeSession(dir, "shared-id");
+		const otherDir = path.join(dir, "project-y");
+		await fs.mkdir(otherDir);
+		const otherFile = path.join(otherDir, "shared-id.jsonl");
+		const header = { type: "session", version: 3, id: "shared-id", timestamp: new Date().toISOString(), cwd: otherDir };
+		const message = { type: "message", message: { role: "user", content: "other copy" } };
+		await fs.writeFile(otherFile, `{}\n${JSON.stringify(header)}\n${JSON.stringify(message)}\n`);
+		await fs.utimes(localFile, new Date(0), new Date(0));
+		const [global, local, other] = await Promise.all([
+			index.list("global"),
+			index.list("local"),
+			index.list("local", otherDir),
+		]);
+		expect(global.map(info => info.path)).toEqual([otherFile]);
+		expect(local.map(info => info.path)).toEqual([localFile]);
+		expect(other.map(info => info.path)).toEqual([otherFile]);
+	});
+
 	it("re-reads only the session that was written to", async () => {
 		const { index, dir } = await makeIndex();
 		const growing = await writeSession(dir, "growing");

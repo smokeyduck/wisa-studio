@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -105,24 +104,21 @@ test("New session stays responsive with hundreds of projects and can open the la
 		await page.keyboard.press("Home");
 		await expect(list.getByRole("option", { name: /^project-000/ })).toBeInViewport();
 		await page.keyboard.press("End");
+		const selectedAt = performance.now();
 		await page.keyboard.press("Enter");
 		await expect(dialog).toHaveCount(0);
 		await expect
 			.poll(() => page.evaluate(() => window.omp.rpc.getState()))
 			.toMatchObject({ success: true, data: { cwd: last } });
+		await test.info().attach("workspace-ready-timing", {
+			body: JSON.stringify({ selectToWorkspaceReadyMs: Math.round(performance.now() - selectedAt) }),
+			contentType: "application/json",
+		});
 	} finally {
-		const child = app.process();
-		if (child.exitCode === null && child.signalCode === null) {
-			const closed = once(child, "exit");
-			// Windows can finish the IPC before the isolated Electron process exits.
-			const forceExit = setTimeout(() => child.kill(), 3_000);
-			try {
-				await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-				await closed;
-			} finally {
-				clearTimeout(forceExit);
-			}
-		}
+		await Promise.all([
+			app.waitForEvent("close", { timeout: 10_000 }),
+			app.evaluate(({ app }) => app.exit(0)).catch(() => {}),
+		]);
 		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });

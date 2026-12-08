@@ -53,12 +53,19 @@ async function mapSessionFiles<Input, Output>(inputs: readonly Input[], read: (i
 
 type SessionStatus = SessionInfo["status"];
 
+interface SessionListSnapshot {
+	infos: SessionInfo[];
+	transcripts: Set<string>;
+}
+
 export class SessionIndex {
 	#watcher: FSWatcher | null = null;
 	#parseCache = new StampedLru<SessionInfo>(MAX_PARSE_CACHE_ENTRIES);
 	#textCache = new StampedLru<string>(SEARCH_CACHE_BYTES, text => text.length);
 	#sessionsDir: string;
 	#cwd: string;
+	#listVersion = 0;
+	#listFlight?: { version: number; promise: Promise<SessionListSnapshot> };
 
 	onChange: (() => void) | null = null;
 
@@ -108,6 +115,7 @@ export class SessionIndex {
 	stop(): void {
 		this.#watcher?.close();
 		this.#watcher = null;
+		this.#listVersion++;
 		this.#parseCache.clear();
 		this.#textCache.clear();
 	}
@@ -119,26 +127,8 @@ export class SessionIndex {
 	 *   own so each window sees only its project's sessions.
 	 */
 	async list(scope: "local" | "global", cwd?: string): Promise<SessionInfo[]> {
-		const entries = await this.#scanDir();
-		const parsed = await mapSessionFiles(entries, async entry => {
-			const info = await this.#parseSessionFile(entry.path);
-			// Subagent transcripts belong to the on-disk parent even if their header omits it.
-			if (!info || !entry.parentFile) return info;
-			return { ...info, parentSessionPath: entry.parentFile, subagent: true };
-		});
-		const localCwd = cwd !== undefined ? resolve(cwd) : this.#cwd;
-		const infos = parsed.filter((info): info is SessionInfo => {
-			if (!info) return false;
-			// Nothing said yet: a fresh session, or the one a tab starts after its
-			// session is deleted. The agent may write its file early (a thinking
-			// level entry), but it gets no row until it has a message, just like a
-			// new tab. Only judged when the tail read covered the whole file.
-			if (info.messageCount === 0 && !info.title && info.size <= TAIL_BYTES) return false;
-			return scope === "global" || (info.cwd != null && resolve(info.cwd) === localCwd);
-		});
-
-		// Sort by modified descending
-		infos.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
+		const { infos, transcripts } = await this.#readListSnapshot();
+		const localCwd = scope === "local" ? (cwd === undefined ? this.#cwd : resolve(cwd)) : null;
 
 		// Dedupe by session id: the agent migrates sessions between legacy and
 		// current cwd-directory encodings (e.g. `-AiProject-x` → `home-x-<hash>`),
@@ -150,17 +140,49 @@ export class SessionIndex {
 		// included, and the copies get fresh mtimes. Of two copies of a
 		// transcript the older one is the original, so the subagents stay under
 		// the session that ran them.
-		const transcripts = new Set<string>();
-		for (const entry of entries) {
-			if (entry.parentFile) transcripts.add(entry.path);
-		}
 		const kept = new Map<string, SessionInfo>();
 		for (const info of infos) {
+			if (localCwd !== null && (info.cwd == null || resolve(info.cwd) !== localCwd)) continue;
 			if (!info.id) continue;
 			const first = kept.get(info.id);
 			if (!first || (transcripts.has(first.path) && transcripts.has(info.path))) kept.set(info.id, info);
 		}
 		return infos.filter(info => kept.get(info.id) === info);
+	}
+
+	/** One filesystem walk serves all concurrent global/local views and windows. */
+	async #readListSnapshot(): Promise<SessionListSnapshot> {
+		const version = this.#listVersion;
+		const pending = this.#listFlight;
+		if (pending) {
+			if (pending.version === version) return pending.promise;
+			// Readers after an invalidation need a new snapshot, not another
+			// simultaneous walk contending for the same disk.
+			await pending.promise;
+			return this.#readListSnapshot();
+		}
+		const promise = this.#scanList().finally(() => {
+			this.#listFlight = undefined;
+		});
+		this.#listFlight = { version, promise };
+		return promise;
+	}
+
+	async #scanList(): Promise<SessionListSnapshot> {
+		const entries = await this.#scanDir();
+		const transcripts = new Set<string>();
+		const parsed = await mapSessionFiles(entries, async entry => {
+			if (entry.parentFile) transcripts.add(entry.path);
+			const info = await this.#parseSessionFile(entry.path);
+			return info && entry.parentFile ? { ...info, parentSessionPath: entry.parentFile, subagent: true } : info;
+		});
+		// A fresh file may contain settings but no messages. Hide it only
+		// when the tail read covered the entire file and can prove it empty.
+		const infos = parsed.filter(
+			(info): info is SessionInfo => info !== null && (info.messageCount > 0 || !!info.title || info.size > TAIL_BYTES),
+		);
+		infos.sort((a, b) => (a.modified > b.modified ? -1 : a.modified < b.modified ? 1 : 0));
+		return { infos, transcripts };
 	}
 
 	/**
@@ -492,6 +514,7 @@ export class SessionIndex {
 	}
 
 	#notifyChange(): void {
+		this.#listVersion++;
 		this.onChange?.();
 	}
 }

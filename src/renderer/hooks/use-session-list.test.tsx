@@ -194,7 +194,7 @@ describe("useSessionList silent refresh", () => {
 		expect(probeText('[data-testid="error"]')).toBe("");
 	});
 
-	it("keeps the newest list when an older, slower read answers last", async () => {
+	it("keeps the current list visible and catches up once a slow scan finishes", async () => {
 		listResult = [session("/s/one.jsonl")];
 		const omp = installMockOmp();
 		container = document.createElement("div") as never;
@@ -205,8 +205,7 @@ describe("useSessionList silent refresh", () => {
 		});
 		await flush();
 
-		// The first refresh stalls on a cold parse of many files; the next one,
-		// started after a new session appeared, answers first.
+		// Another session appears while the index is reading a large directory.
 		const slow = Promise.withResolvers<SessionInfo[]>();
 		omp.sessions.list.mockReturnValueOnce(slow.promise);
 		await act(async () => {
@@ -218,12 +217,14 @@ describe("useSessionList silent refresh", () => {
 			onSessionsChanged?.();
 		});
 		await flush(400);
-		expect(probeText('[data-testid="count"]')).toBe("2");
+		expect(omp.sessions.list).toHaveBeenCalledTimes(2);
+		expect(probeText('[data-testid="count"]')).toBe("1");
 
 		await act(async () => {
 			slow.resolve([session("/s/one.jsonl")]);
 		});
 		await flush();
+		expect(omp.sessions.list).toHaveBeenCalledTimes(3);
 		expect(probeText('[data-testid="count"]')).toBe("2");
 	});
 });

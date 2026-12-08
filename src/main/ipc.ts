@@ -817,6 +817,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		},
 	);
 
+	const logSubscribers = new Map<Electron.WebContents, () => void>();
 	logWatcher.onLines = (lines, nextSequence) => {
 		for (const sender of logSubscribers.keys()) {
 			if (!sender.isDestroyed()) sender.send(IPC_EVENTS.LOG_LINE, { lines, nextSequence });
