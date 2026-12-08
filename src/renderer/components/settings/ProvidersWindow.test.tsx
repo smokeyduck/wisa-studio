@@ -295,6 +295,7 @@ const getLogoutAccounts = vi.fn(
 );
 const logout = vi.fn(async (): Promise<RpcResponse> => ({ type: "response", command: "logout", success: true }));
 const listProviders = vi.fn(async (): Promise<CustomProviderView[]> => []);
+const deleteProvider = vi.fn(async (_id: string): Promise<void> => {});
 const login = vi.fn(
 	async (_providerId: string): Promise<RpcResponse> => ({ type: "response", command: "login", success: true }),
 );
@@ -312,7 +313,7 @@ const openExternal = vi.fn(async (_url: string): Promise<void> => {});
 Object.assign(window as unknown as Record<string, unknown>, {
 	omp: {
 		rpc: { getProviders, getLogoutAccounts, logout, login, setApiKey },
-		models: { listProviders },
+		models: { listProviders, deleteProvider },
 		localModels: { search: async () => ({ families: [] }) },
 		system: { openExternal },
 	},
@@ -366,6 +367,7 @@ afterEach(async () => {
 	getProviders.mockResolvedValue(providersResponse(snapshot([row("anthropic")])));
 	listProviders.mockReset();
 	listProviders.mockResolvedValue([]);
+	deleteProvider.mockReset();
 	logout.mockResolvedValue({ type: "response", command: "logout", success: true });
 	logout.mockClear();
 	login.mockReset();
@@ -380,6 +382,41 @@ function loginButtons(): HTMLButtonElement[] {
 }
 
 describe("ProvidersWindow", () => {
+	it("warns before deleting the active custom provider and allows retry on a write error", async () => {
+		const id = "my-proxy";
+		const model = { id: "live-model", name: "Live model", provider: id };
+		const entries = [row(id), row("anthropic")];
+		getProviders.mockResolvedValue(providersResponse(snapshot(entries)));
+		listProviders.mockResolvedValue([config(id), config("anthropic", true)]);
+		deleteProvider.mockRejectedValueOnce(new Error("Access denied")).mockImplementationOnce(async () => {
+			listProviders.mockResolvedValue([config("anthropic", true)]);
+			getProviders.mockResolvedValue(providersResponse(snapshot([row("anthropic")], { generation: 2 })));
+		});
+		useModelStore.setState({ model });
+		useSessionStore.setState({ status: "ready" });
+		useUiStore.getState().openProviders();
+		await mountWindow();
+
+		const remove = buttonWithLabel(translate("providerCfg.list.delete"));
+		expect(remove?.closest("[data-provider]")?.getAttribute("data-provider")).toBe(id);
+		await act(async () => remove?.click());
+		expect(text()).toContain(translate("providerCfg.delete.inUse", { model: model.name }));
+		expect(deleteProvider).not.toHaveBeenCalled();
+		const deleteInDialog = () =>
+			Array.from(document.querySelectorAll('[role="dialog"] button')).find(
+				button =>
+					!button.closest(".omp-provider-card") &&
+					button.textContent?.trim() === translate("providerCfg.delete.confirm"),
+			) as HTMLButtonElement | undefined;
+		await act(async () => deleteInDialog()?.click());
+		expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ variant: "error", message: "Access denied" });
+		expect(document.querySelector(`[data-provider="${id}"]`)).not.toBeNull();
+		await act(async () => deleteInDialog()?.click());
+		expect(deleteProvider.mock.calls).toEqual([[id], [id]]);
+		expect(document.querySelector(`[data-provider="${id}"]`)).toBeNull();
+		expect(document.querySelector('[data-provider="anthropic"]')).not.toBeNull();
+	});
+
 	it("saves a MiniMax China key directly and shows the refreshed connection", async () => {
 		const miniMax = row("minimax-cn", {
 			name: "MiniMax (China)",

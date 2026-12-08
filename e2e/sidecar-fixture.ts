@@ -2,6 +2,7 @@
 /// <reference types="bun" />
 import * as fs from "node:fs";
 import { createInterface } from "node:readline";
+import { parseDocument } from "yaml";
 import type {
 	AgentMessage,
 	BtwHistoryRecord,
@@ -420,6 +421,26 @@ if (process.argv.includes("stats")) {
 				break;
 			case "get_providers": {
 				const modelLinked = !browserOnboardingMarker || fs.existsSync(browserOnboardingMarker);
+				const providerCardsConfig = process.env.OMP_GUI_TEST_PROVIDER_CARDS;
+				const providerCards = providerCardsConfig
+					? [
+							{ id: "mcp_oauth:profile:default:https://docs.example/mcp", authKind: "oauth", modelCount: 0 },
+							{ id: "mcp_oauth_legacy", authKind: "oauth", modelCount: 0 },
+							{ id: "openai-codex", authKind: "oauth", modelCount: 1 },
+							...(parseDocument(fs.readFileSync(providerCardsConfig, "utf8")).hasIn([
+								"providers",
+								"mcp-model-gateway",
+							])
+								? [{ id: "mcp-model-gateway", authKind: "apikey", modelCount: 1 }]
+								: []),
+						].map(provider => ({
+							...provider,
+							name: provider.id,
+							authenticated: true,
+							loginAvailable: false,
+							disabled: false,
+						}))
+					: [];
 				ok({
 					providers: [
 						{
@@ -430,6 +451,7 @@ if (process.argv.includes("stats")) {
 							...(browserOnboardingMarker ? { loginAvailable: false, disabled: false } : {}),
 							modelCount: modelLinked ? 1 : 0,
 						},
+						...providerCards,
 						...(jevFixture
 							? [
 									{

@@ -5,8 +5,8 @@ import { useTabRpc } from "../../lib/tab-rpc";
  * Login triggers the existing extension_ui open_url flow via rpc.login().
  */
 
-import { Edit, ExternalLink, Globe, KeyRound, LogIn, LogOut, Monitor, Plus, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Edit, ExternalLink, Globe, KeyRound, LogIn, LogOut, Monitor, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { customProviderNeedsApiKey } from "../../../shared/custom-provider";
 import type { CustomProviderView } from "../../../shared/ipc-types";
 import { DEFAULT_LOCAL_MODEL_SEARCH } from "../../../shared/local-models";
@@ -152,6 +152,16 @@ export function providerDiscoveryErrors(
 		.filter(state => state.status === "unavailable" && !state.optional && inUse.has(state.provider))
 		.map(state => `${state.provider}: ${describeProviderError(state.error ?? fallbackMessage)}`);
 }
+
+function ProviderDeleteButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+	const t = useT();
+	return (
+		<Button disabled={disabled} icon={<Trash2 aria-hidden size={12} />} onClick={onClick} size="sm" variant="ghost">
+			{t("providerCfg.list.delete")}
+		</Button>
+	);
+}
+
 export function ProviderRow({
 	provider,
 	customConfigs,
@@ -159,6 +169,7 @@ export function ProviderRow({
 	onApiKey,
 	onLogout,
 	onEdit,
+	onDelete,
 	busy,
 	signInStartedAt,
 	loginError,
@@ -171,6 +182,7 @@ export function ProviderRow({
 	onApiKey: (id: string) => void;
 	onLogout?: (id: string) => void;
 	onEdit?: (id: string) => void;
+	onDelete?: (id: string) => void;
 	busy: boolean;
 	/** When this row's login started; set while the user signs in in the browser. */
 	signInStartedAt?: number;
@@ -298,6 +310,9 @@ export function ProviderRow({
 						{t("providers.logout")}
 					</Button>
 				)}
+				{customConfig && onDelete && (
+					<ProviderDeleteButton disabled={busy} onClick={() => onDelete(customConfig.id)} />
+				)}
 			</div>
 		</div>
 	);
@@ -311,7 +326,14 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const openProviderConfig = useUiStore(s => s.openProviderConfig);
 	const providerConfigOpen = useUiStore(s => s.providerConfigOpen);
 	const sidecarReady = useSessionStore(s => s.status) === "ready";
-	const providers = useModelStore(s => s.providers);
+	const catalogProviders = useModelStore(s => s.providers);
+	const activeModel = useModelStore(s => s.model);
+	// Core's provider RPC also enumerates stored credentials. These are reserved
+	// IDs for MCP OAuth (legacy and URL/profile scoped), not model providers.
+	const providers = useMemo(
+		() => catalogProviders.filter(({ id }) => !id.startsWith("mcp_oauth:") && !id.startsWith("mcp_oauth_")),
+		[catalogProviders],
+	);
 	const discoveryStates = useModelStore(s => s.discoveryStates);
 	const refreshPending = useModelStore(s => s.catalogRefreshPending);
 	const refreshProviders = useModelStore(s => s.refreshProviders);
@@ -321,6 +343,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const [loading, setLoading] = useState(false);
 	const [localBusyProvider, setLocalBusyProvider] = useState<string | null>(null);
 	const [pendingLogout, setPendingLogout] = useState<{ id: string; name: string } | null>(null);
+	const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
 	const [showLocalModels, setShowLocalModels] = useState(false);
 	const localModelsOpen = open && showLocalModels;
@@ -471,6 +494,20 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 		setPendingLogout({ id: providerId, name: provider?.name ?? providerId });
 	};
 
+	const confirmDelete = async (id: string) => {
+		setLocalBusyProvider(id);
+		try {
+			await window.omp.models.deleteProvider(id);
+			setPendingDelete(null);
+			toast({ variant: "success", message: t("providerCfg.toast.deleted", { id }) });
+			await load(true);
+		} catch (cause) {
+			toast({ variant: "error", title: t("providerCfg.toast.deleteFailed"), message: describeError(cause) });
+		} finally {
+			setLocalBusyProvider(null);
+		}
+	};
+
 	const handleEdit = async (providerId: string) => {
 		setLocalBusyProvider(providerId);
 		try {
@@ -562,7 +599,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 				<ProviderLogo id={WISA_PROVIDER_ID} />
 				<span className="wrap-anywhere text-omp-lg font-semibold">{t("wisaAuth.title")}</span>
 			</div>
-			<div className="omp-provider-card-actions">
+			<div className="omp-provider-card-actions flex flex-wrap items-center gap-1.5">
 				<Button
 					size="sm"
 					variant="primary"
@@ -578,6 +615,9 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 				>
 					{t("wisaAuth.signIn")}
 				</Button>
+				{wisaConfig && (
+					<ProviderDeleteButton disabled={busyProvider !== null} onClick={() => setPendingDelete(wisaConfig.id)} />
+				)}
 			</div>
 		</div>
 	);
@@ -590,6 +630,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 			onApiKey={setApiKeyFor}
 			onLogout={requestLogout}
 			onEdit={handleEdit}
+			onDelete={setPendingDelete}
 			busy={busyProvider !== null}
 			signInStartedAt={signIn?.providerId === provider.id ? signIn.startedAt : undefined}
 			loginError={loginError?.providerId === provider.id ? loginError.message : undefined}
@@ -822,6 +863,25 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 				onCancel={() => setPendingLogout(null)}
 				onConfirm={() => {
 					if (pendingLogout) void handleLogout(pendingLogout.id);
+				}}
+			/>
+			<ConfirmDialog
+				open={pendingDelete !== null}
+				title={t("providerCfg.delete.title")}
+				message={t("providerCfg.delete.body", { id: pendingDelete ?? "" })}
+				warning={
+					pendingDelete && activeModel?.provider === pendingDelete
+						? t("providerCfg.delete.inUse", { model: activeModel.name ?? activeModel.id })
+						: undefined
+				}
+				confirmLabel={t("providerCfg.delete.confirm")}
+				cancelLabel={t("providerCfg.delete.cancel")}
+				busy={busyProvider !== null}
+				onCancel={() => {
+					if (!localBusyProvider) setPendingDelete(null);
+				}}
+				onConfirm={() => {
+					if (pendingDelete) void confirmDelete(pendingDelete);
 				}}
 			/>
 		</>
