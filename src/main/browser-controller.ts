@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { shell } from "electron";
 import { type BrowserCommand, type BrowserContent, type BrowserState, isBrowserHandoff } from "../shared/browser";
 import {
@@ -8,12 +9,13 @@ import {
 	BrowserHandshakeError,
 	type BrowserTaskSession,
 	BrowserToolError,
+	BrowserUnavailableError,
 } from "./browser-driver";
 import { discoverNeoEndpoints } from "./browser-preferences";
-import { detectNeoBrowser, provisionNeoBrowser } from "./browser-provision";
+import { neoBrowserExecutables, provisionNeoBrowser } from "./browser-provision";
 
 export interface BrowserControllerServices {
-	detect(data: string, managedLinux: boolean): string | null;
+	executables(data: string, preferManaged: boolean): string[];
 	provision(data: string, signal: AbortSignal, updateOnly: boolean): Promise<string>;
 	discover(): Promise<string[]>;
 	connect(
@@ -25,7 +27,7 @@ export interface BrowserControllerServices {
 	open(executable: string): Promise<void>;
 }
 const productionServices: BrowserControllerServices = {
-	detect: (data, managedLinux) => detectNeoBrowser(data, undefined, undefined, undefined, managedLinux),
+	executables: (data, preferManaged) => neoBrowserExecutables(data, undefined, undefined, undefined, preferManaged),
 	provision: provisionNeoBrowser,
 	discover: discoverNeoEndpoints,
 	connect: BrowserDriver.connect,
@@ -85,10 +87,12 @@ const INSTALL_REQUIRED = "BrowserOS neo is not installed. Ask the user to instal
 // A native initialize + tools/list can take longer than a loopback TCP probe.
 const MCP_HANDSHAKE_MS = 12_000;
 const BROWSER_STARTUP_MS = 35_000;
+const ALTERNATE_INSTALL_MS = 16_000;
+const OPEN_REQUEST_MS = 8_000;
 
 interface BrowserLaunchState {
-	opening?: Promise<void>;
-	waitUntil?: number;
+	opening?: Promise<boolean>;
+	burst?: { until: number; attempted: Set<string>; nextAt: number };
 }
 
 export class BrowserController {
@@ -117,20 +121,50 @@ export class BrowserController {
 		return new BrowserController(this.data, onChanged, this.services, this.provisionEnabled, this.launch);
 	}
 
-	#open(executable: string, explicit = false): Promise<void> {
-		if (this.launch.opening) return this.launch.opening;
-		// Native launch can return before BrowserOS publishes MCP. Other Agents
-		// poll for their own connection without launching the same app again.
-		if (!explicit && performance.now() < (this.launch.waitUntil ?? 0)) return Promise.resolve();
-		this.launch.opening = this.services
-			.open(executable)
-			.then(() => {
-				this.launch.waitUntil = performance.now() + BROWSER_STARTUP_MS;
-			})
-			.finally(() => {
-				this.launch.opening = undefined;
-			});
-		return this.launch.opening;
+	async #open(executables: string[], signal?: AbortSignal): Promise<void> {
+		if (!executables.length) throw new BrowserUnavailableError(INSTALL_REQUIRED);
+		if (!signal && !this.launch.opening) this.launch.burst = undefined;
+		while (true) {
+			signal?.throwIfAborted();
+			if (this.launch.opening) {
+				if (await this.launch.opening) return;
+				continue;
+			}
+			const now = performance.now();
+			let burst = this.launch.burst;
+			if (!burst || now >= burst.until) {
+				burst = { until: now + BROWSER_STARTUP_MS, attempted: new Set(), nextAt: 0 };
+				this.launch.burst = burst;
+			}
+			if (now < burst.nextAt) return;
+			const executable = executables.find(file => !burst.attempted.has(file));
+			if (!executable) {
+				if (burst.nextAt) return; // A launched copy may still publish its endpoint.
+				throw new BrowserUnavailableError(
+					"BrowserOS neo could not start from any detected installation. Open it directly to check the OS error.",
+				);
+			}
+			burst.attempted.add(executable);
+			const launch = burst;
+			const timer = new AbortController();
+			this.launch.opening = Promise.race([
+				this.services.open(executable).then(
+					() => true,
+					() => false,
+				),
+				delay(OPEN_REQUEST_MS, false, { signal: timer.signal, ref: false }),
+			])
+				.then(opened => {
+					if (opened) launch.nextAt = performance.now() + ALTERNATE_INSTALL_MS;
+					return opened;
+				})
+				.finally(() => {
+					timer.abort();
+					this.launch.opening = undefined;
+				});
+			// Other Agents can share this launch without inheriting this request's cancellation.
+			if (await this.launch.opening) return;
+		}
 	}
 	getState(): BrowserState {
 		const status = this.#install?.firstInstall
@@ -140,14 +174,14 @@ export class BrowserController {
 				: this.#paused
 					? "paused"
 					: this.#status;
-		const installed = Boolean(this.#driver || this.#detect());
+		const installed = Boolean(this.#driver || this.#executables()[0]);
 		return {
 			status: status === "ready" && !installed ? "missing" : status,
 			installed,
 			engine: this.#driver ? "browseros" : null,
 			version: this.#driver?.version ?? null,
 			error: this.#error,
-			endpoint: this.#endpoint,
+			endpoint: this.#driver ? this.#endpoint : "",
 		};
 	}
 	#publish(): BrowserState {
@@ -158,7 +192,7 @@ export class BrowserController {
 	startMaintenance(): void {
 		if (!this.provisionEnabled || this.#disposed || this.#maintenance) return;
 		const check = () => {
-			if (!this.services.detect(this.data, true)?.endsWith(".AppImage")) return;
+			if (!this.#executables()[0]?.endsWith(".AppImage")) return;
 			void this.#provision(true).catch(error => {
 				if (!this.#disposed) console.warn("[BrowserOS neo] Automatic update failed:", error);
 			});
@@ -167,20 +201,12 @@ export class BrowserController {
 		this.#maintenance = setInterval(check, 6 * 60 * 60_000).unref();
 	}
 
-	#detect(): string | null {
-		return this.provisionEnabled
-			? (this.services.detect(this.data, true) ?? this.services.detect(this.data, false))
-			: this.services.detect(this.data, false);
-	}
-
-	#executable(): string {
-		const installed = this.#detect();
-		if (!installed) throw new Error(INSTALL_REQUIRED);
-		return installed;
+	#executables(): string[] {
+		return this.services.executables(this.data, this.provisionEnabled);
 	}
 
 	#provision(updateOnly: boolean): Promise<string> {
-		const installed = this.#detect();
+		const installed = this.#executables()[0];
 		if (!updateOnly && installed) return Promise.resolve(installed);
 		if (this.#install) return this.#install.result;
 		if (!this.provisionEnabled) return Promise.reject(new Error(INSTALL_REQUIRED));
@@ -196,7 +222,6 @@ export class BrowserController {
 	async #disconnect(): Promise<void> {
 		const driver = this.#driver;
 		this.#driver = undefined;
-		this.#endpoint = "";
 		await driver?.close();
 	}
 	#interrupt(): void {
@@ -206,7 +231,12 @@ export class BrowserController {
 		this.#active?.abort();
 		this.#publish();
 	}
-	async #connect(endpoint: string, signal: AbortSignal, epoch: number): Promise<BrowserDriverApi> {
+	async #connect(
+		endpoint: string,
+		signal: AbortSignal,
+		epoch: number,
+		stopOtherAttempts: AbortController,
+	): Promise<BrowserDriverApi> {
 		let closed = false;
 		let driver: BrowserDriverApi | undefined;
 		driver = await this.services.connect(
@@ -216,7 +246,6 @@ export class BrowserController {
 				closed = true;
 				if (!driver || this.#driver !== driver) return;
 				this.#driver = undefined;
-				this.#endpoint = "";
 				this.#status = "ready";
 				this.#publish();
 			},
@@ -226,6 +255,8 @@ export class BrowserController {
 			await driver.close();
 			throw new Error("Browser connection cancelled or closed.");
 		}
+		stopOtherAttempts.abort();
+		if (this.#endpoint && this.#endpoint !== endpoint) this.#task.handle = undefined;
 		this.#driver = driver;
 		this.#endpoint = endpoint;
 		this.#status = "connected";
@@ -233,40 +264,66 @@ export class BrowserController {
 		return driver;
 	}
 	async #ensure(signal: AbortSignal, epoch: number): Promise<BrowserDriverApi> {
+		signal.throwIfAborted();
 		if (this.#driver) return this.#driver;
 		this.#status = "starting";
 		this.#error = null;
 		this.#publish();
-		const deadline = AbortSignal.any([signal, AbortSignal.timeout(BROWSER_STARTUP_MS)]);
-		let detail = "BrowserOS neo did not publish its local MCP endpoint after launch.";
-		const connectPublished = async () => {
-			const endpoints = await this.services.discover();
-			deadline.throwIfAborted();
-			for (const endpoint of endpoints) {
+		let detail: string | undefined;
+		const connectPublished = async (budget: AbortSignal) => {
+			let endpoints = await this.services.discover();
+			budget.throwIfAborted();
+			if (!endpoints.length) return;
+			detail ??= "BrowserOS neo did not complete its MCP handshake.";
+			const connect = (candidates: string[]) => {
+				const stop = new AbortController();
+				const handshake = AbortSignal.any([budget, stop.signal, AbortSignal.timeout(MCP_HANDSHAKE_MS)]);
+				return Promise.any(candidates.map(endpoint => this.#connect(endpoint, handshake, epoch, stop)));
+			};
+			// Keep the Agent's task on its last connected endpoint if it is still published and working.
+			const preferred = this.#endpoint;
+			if (endpoints.length > 1 && endpoints.includes(preferred)) {
 				try {
-					const handshake = AbortSignal.any([deadline, AbortSignal.timeout(MCP_HANDSHAKE_MS)]);
-					return await this.#connect(endpoint, handshake, epoch);
-				} catch (error) {
-					detail = error instanceof BrowserHandshakeError ? error.message : "BrowserOS neo MCP connection failed.";
-					deadline.throwIfAborted();
+					return await connect([preferred]);
+				} catch {
+					budget.throwIfAborted();
+					endpoints = endpoints.filter(endpoint => endpoint !== preferred);
 				}
 			}
+			// A stale endpoint can accept TCP and hang at initialize; it must not hold up the live one.
+			try {
+				return await connect(endpoints);
+			} catch (error) {
+				budget.throwIfAborted();
+				const errors: unknown[] = error instanceof AggregateError ? error.errors : [error];
+				const failure = errors.find(candidate => candidate instanceof BrowserHandshakeError);
+				detail =
+					failure instanceof BrowserHandshakeError ? failure.message : "BrowserOS neo MCP connection failed.";
+			}
 		};
+		const running = await connectPublished(signal);
+		if (running) return running;
+		const executables = this.#executables();
+		if (!executables.length) {
+			throw new BrowserUnavailableError(detail ? `${detail} ${INSTALL_REQUIRED}` : INSTALL_REQUIRED);
+		}
+		const deadline = AbortSignal.any([signal, AbortSignal.timeout(BROWSER_STARTUP_MS)]);
+		let interval = 200;
 		try {
-			const running = await connectPublished();
-			if (running) return running;
-			deadline.throwIfAborted();
-			await this.#open(this.#executable());
 			while (!deadline.aborted) {
-				const driver = await connectPublished();
+				await this.#open(executables, deadline);
+				const driver = await connectPublished(deadline);
 				if (driver) return driver;
-				await delay(300, undefined, { signal: deadline });
+				await delay(interval, undefined, { signal: deadline });
+				interval = Math.min(1000, interval * 2);
 			}
 		} catch (error) {
 			if (!deadline.aborted) throw error;
 		}
 		signal.throwIfAborted();
-		throw new Error(`${detail} Check the MCP page in BrowserOS neo, then try again.`);
+		throw new BrowserUnavailableError(
+			`${detail ?? "BrowserOS neo did not publish its local MCP endpoint after launch."} Check the MCP page in BrowserOS neo, then try again.`,
+		);
 	}
 	command(command: BrowserCommand): Promise<BrowserState> {
 		if (this.#disposed) return Promise.reject(new Error("Browser host has closed."));
@@ -281,8 +338,7 @@ export class BrowserController {
 						if (this.#status === "error") this.#status = "ready";
 						break;
 					case "open": {
-						const executable = this.#executable();
-						if (!this.#disposed) await this.#open(executable, true);
+						await this.#open(this.#executables());
 						if (this.#status === "error") this.#status = "ready";
 						break;
 					}
@@ -376,12 +432,23 @@ export class BrowserController {
 			signal?.addEventListener("abort", cancel, { once: true });
 			const { promise: cancelled, reject } = Promise.withResolvers<never>();
 			active.signal.addEventListener("abort", () => reject(active.signal.reason), { once: true });
+			let dispatched = false;
 			try {
 				const operation = async (): Promise<BrowserContent[]> => {
-					const driver = await this.#ensure(active.signal, epoch);
+					const previousEndpoint = this.#endpoint;
+					let driver = await this.#ensure(active.signal, epoch);
 					active.signal.throwIfAborted();
 					if (args.action === "tools") {
-						const tools = await driver.tools(active.signal);
+						let tools: Tool[];
+						try {
+							tools = await driver.tools(active.signal);
+						} catch (error) {
+							active.signal.throwIfAborted();
+							if (error instanceof BrowserToolError) throw error;
+							await this.#disconnect();
+							driver = await this.#ensure(active.signal, epoch);
+							tools = await driver.tools(active.signal);
+						}
 						if (args.tool === undefined) {
 							return [{ type: "text", text: JSON.stringify({ tools: tools.map(tool => tool.name) }) }];
 						}
@@ -389,6 +456,12 @@ export class BrowserController {
 						if (!tool) throw new BrowserToolError("Unknown BrowserOS tool. List names with action=tools.");
 						return [{ type: "text", text: JSON.stringify(tool) }];
 					}
+					if (previousEndpoint && previousEndpoint !== this.#endpoint) {
+						throw new BrowserToolError(
+							"BrowserOS neo reconnected to a different endpoint. No tool call was sent. List tools and inspect this Agent's tabs and a fresh snapshot before continuing.",
+						);
+					}
+					dispatched = true;
 					return driver.call(args.tool as string, args.arguments as Record<string, unknown>, active.signal);
 				};
 				return await Promise.race([operation(), cancelled]);
@@ -405,8 +478,15 @@ export class BrowserController {
 				if (error instanceof BrowserToolError) throw error;
 				await this.#disconnect();
 				this.#status = "error";
-				this.#error = error instanceof Error ? error.message : String(error);
+				const detail = error instanceof Error ? error.message : String(error);
+				this.#error = dispatched ? "BrowserOS neo lost the result of a tool call." : detail;
 				this.#publish();
+				if (dispatched) {
+					throw new Error(
+						"BrowserOS neo lost the tool result. Its outcome is unknown. Do not replay the call; reconnect with action=tools and inspect this Agent's tabs and a fresh snapshot.",
+						{ cause: error },
+					);
+				}
 				throw error;
 			} finally {
 				signal?.removeEventListener("abort", cancel);

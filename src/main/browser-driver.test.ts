@@ -165,7 +165,7 @@ describe("native Streamable HTTP MCP client (protocol fixture, not BrowserOS run
 			throw new Error("A live published endpoint must not relaunch BrowserOS.");
 		};
 		const controller = new BrowserController(root, undefined, {
-			detect: () => "chrome.exe",
+			executables: () => ["chrome.exe"],
 			discover: () => discoverNeoEndpoints("win32", { LOCALAPPDATA: root }, join(root, "home")),
 			connect: BrowserDriver.connect,
 			open: unexpectedLaunch,

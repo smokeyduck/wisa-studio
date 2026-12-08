@@ -109,35 +109,37 @@ function vendorDir(data: string): string {
 	return join(data, "browser", "vendor");
 }
 
-export function detectNeoBrowser(
+export function neoBrowserExecutables(
 	data: string,
 	platform = process.platform,
 	env = process.env,
 	exists = existsSync,
-	managedLinux = false,
-): string | null {
+	preferManaged = false,
+): string[] {
 	switch (platform) {
-		case "darwin":
-			for (const directory of ["/Applications", join(env.HOME || homedir(), "Applications")]) {
-				const bundle = join(directory, MAC_APP);
-				if (exists(join(bundle, "Contents", "MacOS", "BrowserOS neo"))) return bundle;
-			}
-			break;
-		case "win32":
-			for (const directory of [env.LOCALAPPDATA, env.ProgramW6432, env.ProgramFiles, env["ProgramFiles(x86)"]]) {
-				if (!directory) continue;
-				const executable = win32.join(directory, "BrowserClaw", "Application", "chrome.exe");
-				if (exists(executable)) return executable;
-			}
-			break;
-		case "linux": {
-			if (!managedLinux && exists(LINUX_DEB_LAUNCHER)) return LINUX_DEB_LAUNCHER;
-			const appImage = join(vendorDir(data), LINUX_MANAGED_APP);
-			if (exists(appImage)) return appImage;
-			break;
+		case "darwin": {
+			const candidates = ["/Applications", join(env.HOME || homedir(), "Applications")].map(directory =>
+				join(directory, MAC_APP),
+			);
+			return [...new Set(candidates)].filter(bundle => exists(join(bundle, "Contents", "MacOS", "BrowserOS neo")));
 		}
+		case "win32": {
+			const candidates = [env.LOCALAPPDATA, env.ProgramW6432, env.ProgramFiles, env["ProgramFiles(x86)"]].flatMap(
+				directory => (directory ? [win32.join(directory, "BrowserClaw", "Application", "chrome.exe")] : []),
+			);
+			return [...new Map(candidates.map(file => [file.toLowerCase(), file])).values()].filter(exists);
+		}
+		case "linux": {
+			const appImage = join(vendorDir(data), LINUX_MANAGED_APP);
+			return (preferManaged ? [appImage, LINUX_DEB_LAUNCHER] : [LINUX_DEB_LAUNCHER, appImage]).filter(exists);
+		}
+		default:
+			return [];
 	}
-	return null;
+}
+
+function detectNeoBrowser(data: string): string | undefined {
+	return neoBrowserExecutables(data)[0];
 }
 
 async function download(asset: ReleaseAsset, target: string, signal: AbortSignal): Promise<void> {

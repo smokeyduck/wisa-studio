@@ -19,6 +19,9 @@ export interface BrowserTaskSession {
 /** The native session answered; only the requested tool operation failed. */
 export class BrowserToolError extends Error {}
 
+/** Native BrowserOS is unavailable, not paused and not a rejected tool action. */
+export class BrowserUnavailableError extends Error {}
+
 type HandshakeStage = "initialize" | "identity" | "tools/list";
 
 /** Do not expose response bodies or request headers in Agent-facing startup errors. */

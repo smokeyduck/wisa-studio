@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import type { BrowserContent, BrowserState } from "../shared/browser";
 import type { HostToolCallRequest } from "../shared/rpc-types";
+import { BrowserUnavailableError } from "./browser-driver";
 import { BrowserUseHost } from "./browser-use-host";
 import type { SidecarManager } from "./sidecar";
 
@@ -82,6 +83,34 @@ describe("built-in browser host authorization", () => {
 		Object.assign(sidecar, { rpcClient: {} });
 		host.handleToolCall(sidecar, { ...request, id: "replaced" });
 		expect(browser.call).toHaveBeenCalledTimes(1);
+	});
+
+	it("allows only independent public research when native recovery is exhausted", async () => {
+		const { host, browser, sidecar, sendSideChannel } = fixture();
+		browser.call
+			.mockRejectedValueOnce(new BrowserUnavailableError("No native endpoint"))
+			.mockRejectedValueOnce(new Error("The tool result was lost; do not replay the call."));
+		host.register("tab", sidecar);
+		host.handleToolCall(sidecar, request);
+		await settled();
+		expect(sendSideChannel).toHaveBeenLastCalledWith({
+			type: "host_tool_result",
+			id: request.id,
+			result: {
+				content: [
+					{ type: "text", text: expect.stringMatching(/No native endpoint.*public HTTP.*Do not use.*handoff/) },
+				],
+			},
+			isError: true,
+		});
+		host.handleToolCall(sidecar, { ...request, id: "lost" });
+		await settled();
+		expect(sendSideChannel).toHaveBeenLastCalledWith({
+			type: "host_tool_result",
+			id: "lost",
+			result: { content: [{ type: "text", text: "The tool result was lost; do not replay the call." }] },
+			isError: true,
+		});
 	});
 
 	it("does not dispatch tools in restricted sessions or after disposal", async () => {

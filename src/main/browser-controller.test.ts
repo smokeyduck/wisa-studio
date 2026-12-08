@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserContent } from "../shared/browser";
 import { BrowserController, type BrowserControllerServices } from "./browser-controller";
-import { BrowserToolError } from "./browser-driver";
+import { BrowserHandshakeError, BrowserToolError, BrowserUnavailableError } from "./browser-driver";
 import { browserEndpoint, discoverNeoEndpoints } from "./browser-preferences";
 
 vi.mock("electron", () => ({ shell: { openPath: vi.fn() } }));
@@ -14,6 +14,7 @@ const endpoint = "http://127.0.0.1:19200/mcp";
 const executable = "/Applications/BrowserOS neo.app";
 afterEach(() => {
 	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
 	for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 function fixture({ installed = true, running = true, provisionEnabled = false } = {}) {
@@ -33,7 +34,7 @@ function fixture({ installed = true, running = true, provisionEnabled = false } 
 		close: vi.fn(async () => {}),
 	};
 	const services = {
-		detect: vi.fn<BrowserControllerServices["detect"]>(() => (installed ? executable : null)),
+		executables: vi.fn<BrowserControllerServices["executables"]>(() => (installed ? [executable] : [])),
 		provision: vi.fn<BrowserControllerServices["provision"]>(async () => executable),
 		discover: vi.fn<BrowserControllerServices["discover"]>(async () => (running ? [endpoint] : [])),
 		connect: vi.fn<BrowserControllerServices["connect"]>(async () => driver),
@@ -55,7 +56,7 @@ describe("BrowserOS native MCP host", () => {
 		const install = controller.command({ action: "install" });
 		const duplicate = controller.command({ action: "install" });
 		await vi.waitFor(() => expect(controller.getState().status).toBe("installing"));
-		services.detect.mockReturnValue(executable);
+		services.executables.mockReturnValue([executable]);
 		downloaded.resolve(executable);
 		await expect(install).resolves.toMatchObject({ status: "ready", installed: true });
 		await duplicate;
@@ -91,7 +92,7 @@ describe("BrowserOS native MCP host", () => {
 	it("checks for an update in the background without blocking browser use or restarting it", async () => {
 		const { controller, services } = fixture({ provisionEnabled: true });
 		const image = "/tmp/BrowserOS neo.AppImage";
-		services.detect.mockReturnValue(image);
+		services.executables.mockReturnValue([image]);
 		const update = Promise.withResolvers<string>();
 		services.provision.mockReturnValueOnce(update.promise);
 		controller.startMaintenance();
@@ -190,16 +191,112 @@ describe("BrowserOS native MCP host", () => {
 		expect(controller.getState()).toMatchObject({ status: "connected", endpoint: liveEndpoint });
 		await controller.dispose();
 	});
-	it("uses a second published Windows endpoint without relaunching when the first is stale", async () => {
+	it("uses the live publication even while the stale one still hangs at initialize", async () => {
 		const { controller, services } = fixture();
 		const liveEndpoint = "http://127.0.0.1:19201/mcp";
+		const abandoned = vi.fn();
 		services.discover.mockResolvedValue([endpoint, liveEndpoint]);
-		services.connect.mockRejectedValueOnce(new Error("Connection refused"));
+		services.connect.mockImplementationOnce((_address, signal) => {
+			const { promise, reject } = Promise.withResolvers<never>();
+			signal.addEventListener(
+				"abort",
+				() => {
+					abandoned();
+					reject(signal.reason);
+				},
+				{ once: true },
+			);
+			return promise;
+		});
 		await expect(controller.call({ action: "tools" })).resolves.toEqual([
 			{ type: "text", text: '{"tools":["snapshot"]}' },
 		]);
 		expect(controller.getState()).toMatchObject({ status: "connected", endpoint: liveEndpoint });
 		expect(services.open).not.toHaveBeenCalled();
+		expect(abandoned).toHaveBeenCalledOnce();
+		await controller.command({ action: "pause" });
+		await expect(controller.command({ action: "resume" })).resolves.toMatchObject({ endpoint: liveEndpoint });
+		expect(services.connect.mock.calls.map(([address]) => address)).toEqual([endpoint, liveEndpoint, liveEndpoint]);
+		await controller.dispose();
+	});
+	it.each(["rejected", "unpublished"])("starts the alternate install when the primary is %s", async primary => {
+		const { controller, services } = fixture({ running: false });
+		const alternate = "/usr/bin/browserclaw";
+		services.executables.mockReturnValue([executable, alternate]);
+		const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+		services.open.mockImplementation(async file => {
+			if (file === alternate) services.discover.mockResolvedValue([endpoint]);
+			else if (primary === "rejected") throw new Error("Cannot spawn");
+		});
+		if (primary === "unpublished") {
+			services.discover.mockImplementationOnce(async () => []);
+			services.discover.mockImplementationOnce(async () => {
+				clock.mockReturnValue(17_000);
+				return [];
+			});
+		}
+		try {
+			await expect(controller.call({ action: "tools" })).resolves.toEqual([
+				{ type: "text", text: '{"tools":["snapshot"]}' },
+			]);
+			expect(services.open.mock.calls).toEqual([[executable], [alternate]]);
+			expect(controller.getState()).toMatchObject({ status: "connected", endpoint });
+		} finally {
+			await controller.dispose();
+		}
+	});
+	it.each(["unpublished", "handshake"])("distinguishes %s after the startup deadline", async scenario => {
+		const { controller, services } = fixture({ running: scenario === "handshake" });
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => timeout(ms === 35_000 ? 50 : ms));
+		services.connect.mockRejectedValue(new BrowserHandshakeError("identity", new Error("internal response")));
+		try {
+			const result = controller.call({ action: "tools" });
+			const message = scenario === "handshake" ? "not BrowserOS neo MCP" : "did not publish its local MCP endpoint";
+			await expect(result).rejects.toBeInstanceOf(BrowserUnavailableError);
+			await expect(result).rejects.toThrow(message);
+			expect(controller.getState()).toMatchObject({ status: "error", error: expect.stringContaining(message) });
+		} finally {
+			await controller.dispose();
+		}
+	});
+	it("reconnects for inventory but does not repeat a native call with an unknown outcome", async () => {
+		const { controller, services, driver, tools } = fixture();
+		await controller.call({ action: "tools" });
+		driver.tools.mockRejectedValueOnce(new Error("Transport closed"));
+		await expect(controller.call({ action: "tools", tool: "snapshot" })).resolves.toEqual([
+			{ type: "text", text: JSON.stringify(tools[0]) },
+		]);
+		expect(services.connect).toHaveBeenCalledTimes(2);
+		driver.call.mockRejectedValueOnce(new Error("Transport closed after dispatch"));
+		await expect(controller.call({ action: "call", tool: "snapshot", arguments: { page: 4 } })).rejects.toThrow(
+			"Its outcome is unknown. Do not replay the call",
+		);
+		expect(driver.call).toHaveBeenCalledOnce();
+		expect(services.connect).toHaveBeenCalledTimes(2);
+		await expect(controller.call({ action: "tools" })).resolves.toEqual([
+			{ type: "text", text: '{"tools":["snapshot"]}' },
+		]);
+		expect(services.connect).toHaveBeenCalledTimes(3);
+		await controller.dispose();
+	});
+	it("requires fresh tab state before action after switching to a different native endpoint", async () => {
+		const { controller, services, driver } = fixture();
+		const alternate = "http://127.0.0.1:19201/mcp";
+		const initial = await controller.call({ action: "tools" });
+		const original = services.connect.mock.calls[0];
+		if (!original) throw new Error("Missing original BrowserOS connection");
+		const [, , onClosed, task] = original;
+		task.handle = "only-valid-on-original-endpoint";
+		onClosed();
+		services.discover.mockResolvedValue([alternate]);
+		await expect(controller.call({ action: "call", tool: "snapshot", arguments: { page: 4 } })).rejects.toThrow(
+			"No tool call was sent",
+		);
+		expect(driver.call).not.toHaveBeenCalled();
+		expect(task.handle).toBeUndefined();
+		await expect(controller.call({ action: "tools" })).resolves.toEqual(initial);
+		expect(controller.getState()).toMatchObject({ status: "connected", endpoint: alternate });
 		await controller.dispose();
 	});
 	it("preserves the native session after a tool rejection without replaying the action", async () => {
@@ -372,7 +469,7 @@ describe("BrowserOS native MCP host", () => {
 			error: "BrowserOS download failed",
 		});
 		services.provision.mockImplementationOnce(async () => {
-			services.detect.mockReturnValue(executable);
+			services.executables.mockReturnValue([executable]);
 			return executable;
 		});
 		expect(await controller.command({ action: "install" })).toMatchObject({ status: "ready", error: null });

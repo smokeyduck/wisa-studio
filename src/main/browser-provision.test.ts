@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, open, readdir, readFile, readlink, rm, writeFile } from
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { detectNeoBrowser, provisionNeoBrowser } from "./browser-provision";
+import { neoBrowserExecutables, provisionNeoBrowser } from "./browser-provision";
 
 // Never let a fixture depend on what's installed on the test host.
 vi.mock(import("node:fs"), async importOriginal => {
@@ -59,28 +59,35 @@ describe("BrowserOS neo detection", () => {
 		const bundle = join(home, "Applications", "BrowserOS neo.app");
 		const legacy = join("/Applications", "BrowserOS.app", "Contents", "MacOS", "BrowserOS");
 		const executable = join(bundle, "Contents", "MacOS", "BrowserOS neo");
-		expect(detectNeoBrowser("data", "darwin", { HOME: home }, path => path === bundle || path === legacy)).toBeNull();
-		expect(detectNeoBrowser("data", "darwin", { HOME: home }, path => path === executable)).toBe(bundle);
+		expect(
+			neoBrowserExecutables("data", "darwin", { HOME: home }, path => path === bundle || path === legacy),
+		).toEqual([]);
+		expect(neoBrowserExecutables("data", "darwin", { HOME: home }, path => path === executable)).toEqual([bundle]);
 	});
 
 	it("uses the separate BrowserClaw Windows product directory and real executable name", () => {
 		const env = { LOCALAPPDATA: String.raw`C:\Users\Test\AppData\Local`, ProgramW6432: String.raw`C:\Program Files` };
 		const user = String.raw`C:\Users\Test\AppData\Local\BrowserClaw\Application\chrome.exe`;
 		const system = String.raw`C:\Program Files\BrowserClaw\Application\chrome.exe`;
-		expect(detectNeoBrowser("data", "win32", env, path => path === user || path === system)).toBe(user);
-		expect(detectNeoBrowser("data", "win32", env, path => path === system)).toBe(system);
-		expect(detectNeoBrowser("data", "win32", env, path => /BrowserOS|Google/.test(String(path)))).toBeNull();
+		expect(
+			neoBrowserExecutables(
+				"data",
+				"win32",
+				{ ...env, ProgramFiles: env.ProgramW6432 },
+				path => path === user || path === system,
+			),
+		).toEqual([user, system]);
+		expect(neoBrowserExecutables("data", "win32", env, path => path === system)).toEqual([system]);
+		expect(neoBrowserExecutables("data", "win32", env, path => /BrowserOS|Google/.test(String(path)))).toEqual([]);
 	});
 
-	it("uses Wisa's AppImage without falling back to the system package in managed mode", () => {
+	it("prefers Wisa's AppImage in managed mode without discarding the native system package", () => {
 		const appImage = join("data", "browser", "vendor", "BrowserOS neo.AppImage");
-		expect(detectNeoBrowser("data", "linux", {}, path => path === appImage)).toBe(appImage);
-		expect(detectNeoBrowser("data", "linux", {}, path => path === appImage || path === "/usr/bin/browserclaw")).toBe(
-			"/usr/bin/browserclaw",
-		);
 		const system = "/usr/bin/browserclaw";
-		expect(detectNeoBrowser("data", "linux", {}, path => path === system, true)).toBeNull();
-		expect(detectNeoBrowser("data", "linux", {}, path => path === system || path === appImage, true)).toBe(appImage);
+		const exists = (path: unknown) => path === system || path === appImage;
+		expect(neoBrowserExecutables("data", "linux", {}, exists)).toEqual([system, appImage]);
+		expect(neoBrowserExecutables("data", "linux", {}, exists, true)).toEqual([appImage, system]);
+		expect(neoBrowserExecutables("data", "linux", {}, path => path === system, true)).toEqual([system]);
 	});
 });
 
@@ -221,7 +228,7 @@ describe("BrowserOS neo provisioner", () => {
 			"no verified asset metadata",
 		);
 		expect(fetcher).toHaveBeenCalledOnce();
-		expect(detectNeoBrowser(data)).toBeNull();
+		expect(neoBrowserExecutables(data)).toEqual([]);
 	});
 
 	it("rejects a conflicting declared size before reading the body", async () => {
