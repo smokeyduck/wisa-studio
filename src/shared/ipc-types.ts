@@ -208,6 +208,7 @@ export const IPC_COMMANDS = {
 	RUNTIME_LOG_PATH: "runtime:log-path",
 	RUNTIME_LOG_TAIL: "runtime:log-tail",
 	LOG_SNAPSHOT: "log:snapshot",
+	LOG_SUBSCRIPTION: "log:subscription",
 	/** Quit the app through the main-process guard, which confirms while sessions work. */
 	APP_QUIT: "app:quit",
 	APP_FILE_DRAFTS: "app:file-drafts",

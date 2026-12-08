@@ -7,7 +7,7 @@ import { WisaLogo } from "../common";
 
 const SCENE_MS = 10_000;
 
-/** Artwork and welcome copy share one slow scene loop; the composer stays put. */
+/** Artwork and copy animate only at scene changes; the composer stays put. */
 export function WelcomeScenes({ mode }: { mode: WelcomeMode }) {
 	const enabled = useUiStore(state => state.welcome.enabled);
 	return enabled ? <WelcomeSceneContent mode={mode} /> : null;
@@ -40,8 +40,6 @@ function WelcomeSceneContent({ mode }: { mode: WelcomeMode }) {
 			layers.forEach((layer, index) => {
 				layer.style.opacity = index === scene ? "1" : "0";
 				layer.style.transform = "translate3d(0px, 0px, 0px) scale(1)";
-				const artwork = layer.querySelector("svg");
-				if (artwork) artwork.style.transform = "translate3d(0px, 0px, 0px) scale(1)";
 			});
 			node.dataset.scene = SCENES[scene];
 			copyLayers.forEach((layer, index) => {
@@ -52,11 +50,6 @@ function WelcomeSceneContent({ mode }: { mode: WelcomeMode }) {
 		};
 		const schedule = () => {
 			if (mode === "chat" || media?.matches || document.hidden) return;
-			const artwork = layers[scene]?.querySelector("svg");
-			if (artwork) {
-				artwork.style.transform = "translate3d(0px, 0px, 0px) scale(1)";
-				tweens.push(tweenStyle(artwork.style, { transform: "translate3d(0px, -4px, 0px) scale(1.045)" }, 9.5));
-			}
 			timer = window.setTimeout(() => {
 				cancel();
 				const previous = layers[scene];
@@ -127,13 +120,7 @@ function WelcomeSceneContent({ mode }: { mode: WelcomeMode }) {
 							className="pointer-events-none absolute inset-0 text-[var(--omp-accent)]"
 							style={{ opacity: index === 0 ? 1 : 0, transitionProperty: "none" }}
 						>
-							<svg
-								viewBox="0 0 288 160"
-								fill="none"
-								className="h-full w-full"
-								focusable="false"
-								style={{ transitionProperty: "none", transformOrigin: "center" }}
-							>
+							<svg viewBox="0 0 288 160" fill="none" className="h-full w-full" focusable="false">
 								{scene === "constellation" && (
 									<>
 										<ellipse

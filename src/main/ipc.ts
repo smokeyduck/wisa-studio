@@ -477,7 +477,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	const projectAudits = new Map<number, { id: string; controller: AbortController }>();
 	const { sidecarPool, sessionIndex, statsClient, logWatcher, memoryWatcher, customThemesWatcher, windowManager } =
 		deps;
-	const isStudioSender = (event: Electron.IpcMainInvokeEvent): boolean =>
+	const isStudioSender = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): boolean =>
 		event.senderFrame === event.sender.mainFrame &&
 		windowManager.getAllWindows().some(window => !window.isDestroyed() && window.webContents === event.sender);
 	ipcMain.handle(BROWSER_CHANNELS.get, event => {
@@ -818,8 +818,34 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	);
 
 	logWatcher.onLines = (lines, nextSequence) => {
-		broadcast(windowManager, IPC_EVENTS.LOG_LINE, { lines, nextSequence });
+		for (const sender of logSubscribers.keys()) {
+			if (!sender.isDestroyed()) sender.send(IPC_EVENTS.LOG_LINE, { lines, nextSequence });
+		}
 	};
+	ipcMain.on(IPC_COMMANDS.LOG_SUBSCRIPTION, (event, subscribed: unknown) => {
+		if (!isStudioSender(event)) return;
+		const sender = event.sender;
+		if (subscribed === false) {
+			logSubscribers.get(sender)?.();
+			return;
+		}
+		if (subscribed !== true || logSubscribers.has(sender)) return;
+		const close = () => {
+			logSubscribers.delete(sender);
+			sender.removeListener("did-start-navigation", navigating);
+			sender.removeListener("render-process-gone", close);
+			sender.removeListener("destroyed", close);
+			if (!logSubscribers.size) logWatcher.stop();
+		};
+		const navigating = ({ isMainFrame, isSameDocument }: Electron.WebContentsDidStartNavigationEventParams) => {
+			if (isMainFrame && !isSameDocument) close();
+		};
+		logSubscribers.set(sender, close);
+		sender.on("did-start-navigation", navigating);
+		sender.on("render-process-gone", close);
+		sender.once("destroyed", close);
+		void logWatcher.start();
+	});
 
 	// ========================================================================
 	// IPC Command Handlers
@@ -851,7 +877,11 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			return [];
 		}
 	});
-	ipcMain.handle(IPC_COMMANDS.LOG_SNAPSHOT, () => logWatcher.getSnapshot());
+	ipcMain.handle(IPC_COMMANDS.LOG_SNAPSHOT, async event => {
+		if (!isStudioSender(event)) throw new Error("Logs are only available in Wisa windows.");
+		if (logSubscribers.has(event.sender)) await logWatcher.start();
+		return logWatcher.getSnapshot();
+	});
 
 	// RPC command passthrough — always returns a response, never throws.
 	// Throwing here causes "Error occurred in handler" console spam AND

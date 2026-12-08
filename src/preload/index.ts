@@ -161,6 +161,20 @@ function subscribe<T>(channel: string, callback: (data: T) => void): () => void 
 	};
 }
 
+let logSubscriptions = 0;
+
+function subscribeLogs(callback: (batch: LogBatch) => void): () => void {
+	const unsubscribe = subscribe(IPC_EVENTS.LOG_LINE, callback);
+	if (++logSubscriptions === 1) ipcRenderer.send(IPC_COMMANDS.LOG_SUBSCRIPTION, true);
+	let subscribed = true;
+	return () => {
+		if (!subscribed) return;
+		subscribed = false;
+		unsubscribe();
+		if (--logSubscriptions === 0) ipcRenderer.send(IPC_COMMANDS.LOG_SUBSCRIPTION, false);
+	};
+}
+
 let activeTabId: string | null = null;
 
 function subscribeActiveTab<T>(channel: string, callback: (data: T) => void): () => void {
@@ -299,9 +313,8 @@ const api: OmpApi = {
 		onSessionsChanged: (callback: () => void) => subscribe<undefined>(IPC_EVENTS.SESSIONS_CHANGED, () => callback()),
 		onMemoryChanged: (callback: (change: IpcMemoryChange) => void) =>
 			subscribe<IpcMemoryChange>(IPC_EVENTS.MEMORY_CHANGED, callback),
-		onLogLines: (callback: (lines: string[]) => void) =>
-			subscribe<LogBatch>(IPC_EVENTS.LOG_LINE, batch => callback(batch.lines)),
-		onLogBatch: (callback: (batch: LogBatch) => void) => subscribe<LogBatch>(IPC_EVENTS.LOG_LINE, callback),
+		onLogLines: callback => subscribeLogs(batch => callback(batch.lines)),
+		onLogBatch: subscribeLogs,
 		onPromptResult: (callback: (frame: PromptResultFrame) => void) =>
 			subscribeActiveTab<PromptResultFrame>(IPC_EVENTS.PROMPT_RESULT, callback),
 		onCommandOutput: (callback: (frame: CommandOutputFrame) => void) =>

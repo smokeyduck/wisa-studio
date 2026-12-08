@@ -16,10 +16,8 @@ import { ExtensionDialog } from "./components/dialogs/ExtensionDialog";
 import { FirstRunOnboardingDialog } from "./components/dialogs/FirstRunOnboardingDialog";
 import { ForceToolDialog } from "./components/dialogs/ForceToolDialog";
 import { HandoffDialog } from "./components/dialogs/HandoffDialog";
-import { LiveVoiceDialog } from "./components/dialogs/LiveVoiceDialog";
 import { ModelPicker } from "./components/dialogs/ModelPicker";
 import { ModelRestoreDialog } from "./components/dialogs/ModelRestoreDialog";
-import { PhoneDialog } from "./components/dialogs/PhoneDialog";
 import { RenameSessionDialog } from "./components/dialogs/RenameSessionDialog";
 import { SessionPickerDialog } from "./components/dialogs/SessionPickerDialog";
 import { SessionSwitchDialog } from "./components/dialogs/SessionSwitchDialog";
@@ -129,6 +127,10 @@ const StatsDashboard = lazy(() =>
 const FeedbackDialog = lazy(() =>
 	import("./components/dialogs/FeedbackDialog").then(m => ({ default: m.FeedbackDialog })),
 );
+const PhoneDialog = lazy(() => import("./components/dialogs/PhoneDialog").then(m => ({ default: m.PhoneDialog })));
+const LiveVoiceDialog = lazy(() =>
+	import("./components/dialogs/LiveVoiceDialog").then(m => ({ default: m.LiveVoiceDialog })),
+);
 const ModelCompare = lazy(() => import("./components/settings/ModelCompare").then(m => ({ default: m.ModelCompare })));
 const BenchmarkDialog = lazy(() =>
 	import("./components/dialogs/BenchmarkDialog").then(m => ({ default: m.BenchmarkDialog })),
@@ -212,6 +214,25 @@ function MountOnDemand({ open, children }: { open: boolean; children: ReactNode 
 		if (open) setMounted(true);
 	}, [open]);
 	return open || mounted ? children : null;
+}
+
+function ConnectionDialogs() {
+	const phoneOpen = useUiStore(s => s.phoneOpen);
+	const liveOpen = useUiStore(s => s.liveOpen);
+	return (
+		<>
+			<Suspense fallback={null}>
+				<MountOnDemand open={phoneOpen}>
+					<PhoneDialog />
+				</MountOnDemand>
+			</Suspense>
+			<Suspense fallback={null}>
+				<MountOnDemand open={liveOpen}>
+					<LiveVoiceDialog />
+				</MountOnDemand>
+			</Suspense>
+		</>
+	);
 }
 
 // Dev-only visual feedback overlay (dev/DevAgentation.tsx). The conditional is
@@ -1202,8 +1223,7 @@ export function App() {
 			<BranchPickerDialog />
 			<BtwDialog />
 			<CollabDialog />
-			<PhoneDialog />
-			<LiveVoiceDialog />
+			<ConnectionDialogs />
 			<CopySelectorDialog />
 			<ShareSessionDialog />
 			<ForceToolDialog />

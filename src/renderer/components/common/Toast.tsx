@@ -1,14 +1,14 @@
 /**
  * Toasts sit below the top navigation and any banners there (whose buttons they
  * would otherwise cover), clear of composer send/stop controls.
- * Auto-dismisses via a single pruning interval; slide-in per toast.
+ * Auto-dismisses at the next expiry or exit-animation deadline.
  */
 
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../../lib/i18n";
-import { type ToastVariant, useToastStore } from "../../stores/toast";
+import { TOAST_EXIT_MS, type ToastVariant, useToastStore } from "../../stores/toast";
 
 const VARIANT_STYLES: Record<ToastVariant, { border: string; icon: string; Icon: typeof Info }> = {
 	info: { border: "border-l-(--omp-link)", icon: "text-(--omp-link)", Icon: Info },
@@ -36,10 +36,27 @@ export function ToastStack() {
 	const pruneExpired = useToastStore(state => state.pruneExpired);
 
 	useEffect(() => {
-		if (toasts.length === 0) return;
-		const timer = setInterval(pruneExpired, 500);
-		return () => clearInterval(timer);
-	}, [toasts.length, pruneExpired]);
+		let deadline = Infinity;
+		for (const toast of toasts) {
+			deadline = Math.min(
+				deadline,
+				toast.exitingAt === undefined ? toast.expiresAt : toast.exitingAt + TOAST_EXIT_MS,
+			);
+		}
+		if (!Number.isFinite(deadline)) return;
+		let timer: ReturnType<typeof setTimeout>;
+		const schedule = () => {
+			timer = setTimeout(
+				() => {
+					if (Date.now() < deadline) schedule();
+					else pruneExpired();
+				},
+				Math.min(deadline - Date.now(), 2_147_483_647),
+			);
+		};
+		schedule();
+		return () => clearTimeout(timer);
+	}, [toasts, pruneExpired]);
 
 	const [top, setTop] = useState(STACK_TOP);
 	const visible = toasts.length > 0;

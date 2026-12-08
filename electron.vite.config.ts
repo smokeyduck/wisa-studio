@@ -123,6 +123,7 @@ const __dirname = import.meta.dirname;`,
 			},
 		},
 		build: {
+			minify: "esbuild",
 			rollupOptions: {
 				input: {
 					index: resolve(__dirname, "src/renderer/index.html"),

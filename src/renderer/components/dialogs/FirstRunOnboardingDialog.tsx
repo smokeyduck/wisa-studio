@@ -98,7 +98,11 @@ export function FirstRunOnboardingDialog() {
 		};
 	}, []);
 
+	// Finished onboarding still checks for missing providers, but ordinary DOM
+	// changes matter only during first-run setup or while that prompt is visible.
+	const watchDialogs = completed === false || open;
 	useEffect(() => {
+		if (!watchDialogs) return;
 		const update = () =>
 			setDialogBlocked(
 				[...document.querySelectorAll('[role="dialog"]')].some(dialog => !dialog.querySelector("[data-first-run]")),
@@ -107,7 +111,7 @@ export function FirstRunOnboardingDialog() {
 		const observer = new MutationObserver(update);
 		observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
 		return () => observer.disconnect();
-	}, []);
+	}, [watchDialogs]);
 
 	const checkReadiness = useCallback(
 		async (manual: boolean) => {

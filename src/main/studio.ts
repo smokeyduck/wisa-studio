@@ -619,7 +619,7 @@ app.whenReady().then(async () => {
 		spawnWindow();
 	});
 	sessionIndex.start();
-	logWatcher.start();
+	void logWatcher.prepare();
 	memoryWatcher.start();
 	void customThemesWatcher.start();
 	// /record: renderer getDisplayMedia resolves to the window that asked, so a
@@ -662,9 +662,6 @@ app.whenReady().then(async () => {
 	browserRuntime.startMaintenance();
 	// Catalog metadata only. Let the window and its session start first.
 	setTimeout(() => localModels?.warmCatalog(), 1500).unref();
-
-	// Probe stats server (non-blocking)
-	statsClient.probe().catch(() => {});
 });
 
 // macOS Dock clicks restore a retained shell before creating another session.

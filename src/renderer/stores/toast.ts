@@ -32,13 +32,13 @@ interface ToastStore {
 	/** Push a toast; returns its id. */
 	push: (toast: ToastInput) => number;
 	dismiss: (id: number) => void;
-	/** Drop every toast whose expiry has passed. */
+	/** Start the exit animation for expired toasts and remove finished exits. */
 	pruneExpired: () => void;
 }
 
 let nextId = 1;
 /** How long a dismissed toast lingers for its exit animation (`--omp-motion-fast` plus a frame). */
-const TOAST_EXIT_MS = 160;
+export const TOAST_EXIT_MS = 160;
 
 export const useToastStore = create<ToastStore>()(set => ({
 	toasts: [],

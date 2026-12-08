@@ -207,6 +207,7 @@ afterEach(async () => {
 	deleteSessionRuntime("tab-bg");
 	deleteSessionRuntime("tab-fg");
 	setFocusedSessionRuntime(null);
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	document.title = "";
 });
@@ -484,6 +485,48 @@ describe("ExtensionDialog non-dialog mutations", () => {
 });
 
 describe("ExtensionDialog cross-tab requests", () => {
+	it("expires only the due background question and keeps the later deadline after removal", async () => {
+		createTabRuntime("tab-fg");
+		createTabRuntime("tab-bg");
+		setFocusedSessionRuntime("tab-fg");
+		const bg = sessionRuntimeStore<ExtensionUiStore>("tab-bg", "extensionUi")!;
+		await mount();
+		vi.useFakeTimers();
+		await act(async () => {
+			for (const [id, timeout] of [
+				["first", 100],
+				["later", 250],
+			] as const) {
+				bg.getState().pushRequest({
+					type: "extension_ui_request",
+					id,
+					method: "input",
+					title: id,
+					timeout,
+				});
+			}
+		});
+		await act(async () => vi.advanceTimersByTime(99));
+		expect(respondExtensionUi).not.toHaveBeenCalled();
+		await act(async () => vi.advanceTimersByTime(1));
+		expect(respondExtensionUi).toHaveBeenCalledExactlyOnceWith({
+			type: "extension_ui_response",
+			id: "first",
+			cancelled: true,
+			timedOut: true,
+		});
+		expect(bg.getState().pendingRequests.map(req => req.id)).toEqual(["later"]);
+		await act(async () => vi.advanceTimersByTime(150));
+		expect(respondExtensionUi).toHaveBeenCalledTimes(2);
+		expect(respondExtensionUi).toHaveBeenLastCalledWith({
+			type: "extension_ui_response",
+			id: "later",
+			cancelled: true,
+			timedOut: true,
+		});
+		expect(bg.getState().pendingRequests).toEqual([]);
+	});
+
 	it("uses the pending approval’s tab policy and answers the exact cached one-time choice", async () => {
 		createTabRuntime("tab-fg");
 		createTabRuntime("tab-bg");

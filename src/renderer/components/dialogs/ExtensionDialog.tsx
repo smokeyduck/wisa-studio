@@ -11,10 +11,8 @@
  * dropped silently.
  */
 
-import { json } from "@codemirror/lang-json";
-import { EditorView } from "@codemirror/view";
 import { Copy, ExternalLink, Eye, EyeOff } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { isApprovalRequest } from "../../../shared/approval-prompt";
 import type { ExtensionAskDialogResult, ExtensionUIRequest } from "../../../shared/rpc-types";
 import { AnsiText } from "../../lib/ansi";
@@ -32,6 +30,8 @@ import { toast } from "../../stores/toast";
 import { Button, Input, Modal, Spinner, TextArea } from "../common";
 import { ApprovalDialog } from "./ApprovalDialog";
 import { ChoiceRow, FormDialog, QuestionForm, QuestionSurface, useQuestionDraft } from "./FormDialog";
+
+const ExtensionEditor = lazy(() => import("./ExtensionEditor").then(m => ({ default: m.ExtensionEditor })));
 
 /** The `open_url` request a sign-in prompt says it belongs to. */
 function signInOwner(request: ExtensionUIRequest): string | undefined {
@@ -451,11 +451,6 @@ function AskDialog({
 	);
 }
 
-function looksLikeJson(text: string): boolean {
-	const trimmed = text.trim();
-	return (trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"));
-}
-
 function EditorDialog({
 	request,
 	onValue,
@@ -466,52 +461,20 @@ function EditorDialog({
 	onCancel: () => void;
 }) {
 	const t = useT();
-	const hostRef = useRef<HTMLDivElement>(null);
 	const valueRef = useRef(request.prefill ?? "");
-
-	useEffect(() => {
-		const host = hostRef.current;
-		if (!host) return;
-		// The editor view is rebuilt per request — resync the submit ref so text
-		// left over from a previous request can't leak into this one's value.
-		valueRef.current = request.prefill ?? "";
-		const view = new EditorView({
-			doc: request.prefill ?? "",
-			extensions: [
-				EditorView.lineWrapping,
-				...(looksLikeJson(request.prefill ?? "") ? [json()] : []),
-				EditorView.theme({
-					"&": {
-						backgroundColor: "var(--omp-code-bg)",
-						color: "var(--omp-text)",
-						fontSize: "12px",
-						height: "100%",
-					},
-					"&.cm-focused": { outline: "none" },
-					".cm-content": { fontFamily: "var(--font-mono, monospace)", padding: "8px 0" },
-					".cm-line": { padding: "0 10px" },
-					".cm-cursor": { borderLeftColor: "var(--omp-accent)" },
-					".cm-selectionBackground": { backgroundColor: "var(--omp-selected-bg) !important" },
-					".cm-gutters": {
-						backgroundColor: "transparent",
-						borderRight: "1px solid var(--omp-border-muted)",
-						color: "var(--omp-dim)",
-					},
-				}),
-				EditorView.updateListener.of(update => {
-					if (update.docChanged) valueRef.current = update.state.doc.toString();
-				}),
-			],
-			parent: host,
-		});
-		view.focus();
-		return () => view.destroy();
-	}, [request.prefill]);
 
 	return (
 		<Modal bodyClassName="p-0" onClose={onCancel} open size="lg" title={request.title}>
 			<div className="flex h-[55vh] flex-col">
-				<div className="min-h-0 flex-1 overflow-hidden border-b border-(--omp-border-muted)" ref={hostRef} />
+				<Suspense
+					fallback={
+						<div className="grid flex-1 place-items-center">
+							<Spinner size="sm" />
+						</div>
+					}
+				>
+					<ExtensionEditor prefill={request.prefill ?? ""} valueRef={valueRef} />
+				</Suspense>
 				<div className="flex items-center justify-end gap-2 p-3">
 					<Button onClick={onCancel} size="sm" variant="ghost">
 						{t("common.cancel")}
@@ -890,10 +853,27 @@ export function ExtensionDialog() {
 	const pending = useAllPendingRequests();
 	const focusedPending = useExtensionUiStore(state => state.pendingRequests);
 	useEffect(() => {
+		if (pending.length === 0) return;
+		// Hidden questions still expire, but untimed requests never wake this effect.
+		const timed: { id: string; deadline: number }[] = [];
+		let first = Infinity;
+		for (const req of pending) {
+			if (!isInlineQuestion(req) || !("timeout" in req) || req.timeout === undefined) continue;
+			const deadline = extensionRequestReceivedAt(req) + req.timeout;
+			timed.push({ id: req.id, deadline });
+			first = Math.min(first, deadline);
+		}
+		if (first === Infinity) return;
+		let timer: ReturnType<typeof setTimeout>;
 		const expire = () => {
-			for (const req of pending) {
-				if (!isInlineQuestion(req) || !("timeout" in req) || req.timeout === undefined) continue;
-				if (Date.now() - extensionRequestReceivedAt(req) < req.timeout) continue;
+			const now = Date.now();
+			if (now < first) {
+				timer = setTimeout(expire, Math.min(first - now, 2_147_483_647));
+				return;
+			}
+			// Removing the due entries updates `pending` and schedules the next deadline.
+			for (const req of timed) {
+				if (req.deadline > now) continue;
 				window.omp.ui.respondExtensionUi({
 					type: "extension_ui_response",
 					id: req.id,
@@ -903,8 +883,8 @@ export function ExtensionDialog() {
 				removeExtensionRequest(req.id);
 			}
 		};
-		const timer = setInterval(expire, 200);
-		return () => clearInterval(timer);
+		timer = setTimeout(expire, Math.min(first - Date.now(), 2_147_483_647));
+		return () => clearTimeout(timer);
 	}, [pending]);
 
 	const request = useMemo(

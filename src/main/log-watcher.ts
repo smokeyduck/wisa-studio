@@ -1,18 +1,6 @@
-/**
- * Tails the selected WISA profile's logs/omp.*.log files.
- * Uses fs.watch + createReadStream from last offset, with a directory
- * watcher for new-file discovery. A slow 15s poll is the safety net for
- * platforms where fs.watch is unreliable or a watcher silently detaches
- * (file replaced). Lines are batched: delivered via onLines at most every
- * 150ms instead of one callback per line. Maintains a 1000-line ring buffer.
- *
- * Every process writes its own dated file, so the directory only grows. Files
- * untouched for a day are not watched (each watch holds a file handle, and a
- * long-lived install had hundreds); a write to one brings it back through the
- * directory watcher.
- */
-import { createReadStream, type FSWatcher, type Stats, watch } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+/** Replays this Studio run's Core logs and follows them only while a viewer is subscribed. */
+import { type FSWatcher, type Stats, watch } from "node:fs";
+import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { LogBatch } from "../shared/ipc-types";
 import { agentDir } from "./agent-paths";
@@ -20,29 +8,43 @@ import { agentDir } from "./agent-paths";
 const RING_BUFFER_SIZE = 1000;
 const FLUSH_INTERVAL_MS = 150;
 const FALLBACK_POLL_MS = 15_000;
-/** A log file untouched this long belongs to a process that is gone. */
-const IDLE_LOG_MS = 24 * 60 * 60 * 1000;
+const MAX_READ_BYTES = 256 * 1024;
+const EMPTY = Buffer.alloc(0);
 
-interface WatchedFile {
-	path: string;
+interface Cursor {
+	dev: number;
+	ino: number;
 	offset: number;
+	/** Null means the first bytes of this line were skipped. */
+	partial: Buffer | null;
+}
+
+interface WatchRun {
+	ready: Promise<void>;
 	watcher: FSWatcher | null;
-	reading: boolean;
-	partial: string;
+	poll?: NodeJS.Timeout;
+	dirty: Set<string>;
+	scan: boolean;
+	draining: boolean;
+}
+
+function isLogFile(name: string): boolean {
+	return name.startsWith("omp.") && name.endsWith(".log");
+}
+
+function sameFile(cursor: Cursor | undefined, file: Stats): cursor is Cursor {
+	return cursor?.dev === file.dev && cursor.ino === file.ino;
 }
 
 export class LogWatcher {
 	#logsDir: string;
-	#files = new Map<string, WatchedFile>();
-	/** Log files left unwatched because nothing has written them for a day, with their size then. */
-	#idle = new Map<string, number>();
+	#cursors = new Map<string, Cursor>();
+	#baseline?: Promise<void>;
 	#buffer: string[] = [];
 	#pending: string[] = [];
 	#sequence = 0;
-	#flushTimer: NodeJS.Timeout | null = null;
-	#pollTimer: NodeJS.Timeout | null = null;
-	#dirWatcher: FSWatcher | null = null;
-	#running = false;
+	#flushTimer?: NodeJS.Timeout;
+	#run: WatchRun | null = null;
 
 	onLines: ((lines: string[], nextSequence: number) => void) | null = null;
 
@@ -50,35 +52,48 @@ export class LogWatcher {
 		this.#logsDir = logsDir ?? join(agentDir(), "..", "logs");
 	}
 
-	async start(): Promise<void> {
-		if (this.#running) return;
-		this.#running = true;
-		await this.#discoverFiles();
-		if (!this.#running) return;
-		this.#watchDirectory();
-		// Safety net only — fs.watch drives the hot path.
-		this.#pollTimer = setInterval(() => this.#poll(), FALLBACK_POLL_MS);
+	/** Record existing offsets, without opening data streams or holding any watch handles. */
+	prepare(): Promise<void> {
+		this.#baseline ??= this.#recordBaseline();
+		return this.#baseline;
+	}
+
+	start(): Promise<void> {
+		if (this.#run) return this.#run.ready;
+		const run: WatchRun = {
+			ready: this.prepare().then(async () => {
+				if (this.#run !== run) return;
+				this.#watchDirectory(run);
+				for (const path of (await this.#logPaths()) ?? []) {
+					if (this.#run !== run) return;
+					await this.#read(run, path);
+				}
+				if (this.#run !== run) return;
+				run.draining = false;
+				run.poll = setInterval(() => {
+					run.scan = true;
+					void this.#drain(run);
+				}, FALLBACK_POLL_MS);
+				// New writes queued during replay are live frames, not part of the snapshot wait.
+				void this.#drain(run);
+			}),
+			watcher: null,
+			dirty: new Set(),
+			scan: false,
+			draining: true,
+		};
+		this.#run = run;
+		return run.ready;
 	}
 
 	stop(): void {
-		this.#running = false;
-		if (this.#pollTimer) {
-			clearInterval(this.#pollTimer);
-			this.#pollTimer = null;
-		}
-		if (this.#flushTimer) {
-			clearTimeout(this.#flushTimer);
-			this.#flushTimer = null;
-		}
-		this.#flush();
-		this.#dirWatcher?.close();
-		this.#dirWatcher = null;
-		for (const file of this.#files.values()) {
-			file.watcher?.close();
-		}
-		this.#files.clear();
-		this.#idle.clear();
-		this.#buffer = [];
+		const run = this.#run;
+		this.#run = null;
+		run?.watcher?.close();
+		clearInterval(run?.poll);
+		clearTimeout(this.#flushTimer);
+		this.#flushTimer = undefined;
+		this.#pending = [];
 	}
 
 	getBuffer(): string[] {
@@ -89,152 +104,138 @@ export class LogWatcher {
 		return { lines: this.getBuffer(), nextSequence: this.#sequence };
 	}
 
-	async #discoverFiles(): Promise<void> {
+	async #logPaths(): Promise<string[] | undefined> {
 		try {
-			const entries = await readdir(this.#logsDir);
-			for (const entry of entries) {
-				if (entry.startsWith("omp.") && entry.endsWith(".log")) {
-					const fullPath = join(this.#logsDir, entry);
-					if (!this.#files.has(fullPath)) {
-						await this.#watchFile(fullPath);
-					}
-				}
-			}
+			return (await readdir(this.#logsDir)).filter(isLogFile).map(name => join(this.#logsDir, name));
 		} catch {
-			// Directory may not exist yet
+			return undefined; // Core may not have created the directory yet.
 		}
 	}
 
-	/** Watch the logs directory itself so new/rotated log files are picked up. */
-	#watchDirectory(): void {
+	async #recordBaseline(): Promise<void> {
+		for (const path of (await this.#logPaths()) ?? []) {
+			const file = await stat(path).catch(() => null);
+			if (file?.isFile()) {
+				this.#cursors.set(path, { dev: file.dev, ino: file.ino, offset: file.size, partial: EMPTY });
+			}
+		}
+	}
+
+	#watchDirectory(run: WatchRun): void {
 		try {
-			const watcher = watch(this.#logsDir, (_eventType, filename) => {
-				if (!filename?.startsWith("omp.") || !filename.endsWith(".log")) return;
-				const fullPath = join(this.#logsDir, filename);
-				if (!this.#files.has(fullPath)) {
-					// Something just wrote it, so an idle file is live again from where it stopped.
-					void this.#watchFile(fullPath);
-				}
+			const watcher = watch(this.#logsDir, (_eventType, name) => {
+				if (this.#run !== run) return;
+				if (!name) run.scan = true;
+				else if (isLogFile(name)) run.dirty.add(join(this.#logsDir, name));
+				else return;
+				void this.#drain(run);
 			});
 			watcher.on("error", () => {
 				watcher.close();
-				if (this.#dirWatcher === watcher) this.#dirWatcher = null;
+				run.watcher = null; // Next poll reattaches to a replaced directory.
 			});
-			this.#dirWatcher = watcher;
+			run.watcher = watcher;
 		} catch {
-			// Logs dir may not exist yet; the fallback poll keeps discovering.
+			// The fallback poll discovers the directory if it appears later.
 		}
 	}
 
-	/** Promote an idle file from its last offset, even if two directory events arrive together. */
-	async #watchFile(filePath: string): Promise<void> {
-		let fileStat: Stats;
+	async #drain(run: WatchRun): Promise<void> {
+		if (this.#run !== run || run.draining) return;
+		run.draining = true;
 		try {
-			fileStat = await stat(filePath);
-		} catch {
-			return;
-		}
-
-		if (!this.#running || this.#files.has(filePath)) return;
-		const resumeAt = this.#idle.get(filePath);
-		if (Date.now() - fileStat.mtimeMs > IDLE_LOG_MS && (resumeAt === undefined || resumeAt === fileStat.size)) {
-			this.#idle.set(filePath, fileStat.size);
-			return;
-		}
-		this.#idle.delete(filePath);
-		const watched: WatchedFile = {
-			path: filePath,
-			// Start from the end (only new content), or where an idle file left off.
-			offset: resumeAt !== undefined && resumeAt <= fileStat.size ? resumeAt : fileStat.size,
-			watcher: null,
-			reading: false,
-			partial: "",
-		};
-
-		try {
-			const watcher = watch(filePath, eventType => {
-				if (eventType === "change") {
-					this.#readNewContent(watched);
+			while (this.#run === run && (run.scan || run.dirty.size)) {
+				if (run.scan) {
+					run.scan = false;
+					if (!run.watcher) this.#watchDirectory(run);
+					const paths = await this.#logPaths();
+					if (this.#run !== run) return;
+					for (const path of paths ?? []) run.dirty.add(path);
 				}
-			});
-			watcher.on("error", () => {
-				// fs.watch unreliable; the fallback poll covers this file
-				watcher.close();
-				watched.watcher = null;
-			});
-			watched.watcher = watcher;
-		} catch {
-			// Fall back to polling only
-		}
-
-		this.#files.set(filePath, watched);
-		// A woken file was written before its watcher existed; read that write now.
-		if (watched.offset < fileStat.size) void this.#readNewContent(watched);
-	}
-
-	/** Stop watching a file nothing has written for a day. */
-	#retire(file: WatchedFile): void {
-		file.watcher?.close();
-		this.#files.delete(file.path);
-		this.#idle.set(file.path, file.offset);
-	}
-
-	#poll(): void {
-		if (!this.#running) return;
-		this.#discoverFiles();
-		for (const file of this.#files.values()) {
-			this.#readNewContent(file);
-		}
-	}
-
-	async #readNewContent(file: WatchedFile): Promise<void> {
-		if (file.reading || !this.#running) return;
-		file.reading = true;
-		try {
-			const fileStat = await stat(file.path);
-			if (fileStat.size < file.offset) {
-				file.offset = 0;
-				file.partial = "";
+				for (const path of run.dirty) {
+					if (this.#run !== run) return;
+					// Delete before reading so a write during the read queues another pass.
+					run.dirty.delete(path);
+					await this.#read(run, path);
+				}
 			}
-			if (fileStat.size === file.offset) {
-				if (Date.now() - fileStat.mtimeMs > IDLE_LOG_MS) this.#retire(file);
-				return;
-			}
-			const stream = createReadStream(file.path, { start: file.offset, end: fileStat.size - 1, encoding: "utf-8" });
-			let text = file.partial;
-			for await (const chunk of stream) text += chunk;
-			if (!this.#running) return;
-			const lines = text.split("\n");
-			file.partial = lines.pop() ?? "";
-			file.offset = fileStat.size;
-			for (const line of lines) if (line.trim()) this.#pushLine(line);
-		} catch {
-			// A rotated or temporarily unreadable file is retried by the poll.
 		} finally {
-			file.reading = false;
+			run.draining = false;
 		}
 	}
 
-	#pushLine(line: string): void {
-		this.#sequence++;
-		this.#buffer.push(line);
-		if (this.#buffer.length > RING_BUFFER_SIZE) {
-			this.#buffer.shift();
-		}
-		this.#pending.push(line);
-		if (!this.#flushTimer) {
-			this.#flushTimer = setTimeout(() => this.#flush(), FLUSH_INTERVAL_MS);
+	async #read(run: WatchRun, path: string): Promise<void> {
+		const previous = this.#cursors.get(path);
+		try {
+			const observed = await stat(path);
+			if (this.#run !== run || !observed.isFile()) return;
+			if (sameFile(previous, observed) && previous.offset === observed.size) return;
+			const fd = await open(path, "r");
+			try {
+				const file = await fd.stat();
+				if (this.#run !== run || !file.isFile()) return;
+				const resume = sameFile(previous, file) && previous.offset <= file.size ? previous : undefined;
+				const offset = resume?.offset ?? 0;
+				if (file.size === offset) {
+					if (!resume) this.#cursors.set(path, { dev: file.dev, ino: file.ino, offset, partial: EMPTY });
+					return;
+				}
+				const skipped = file.size - offset > MAX_READ_BYTES;
+				// Include the byte before the tail to detect a cut exactly at a line boundary.
+				const start = skipped ? file.size - MAX_READ_BYTES - 1 : offset;
+				const buffer = Buffer.allocUnsafe(file.size - start);
+				let length = 0;
+				while (length < buffer.length && this.#run === run) {
+					const { bytesRead } = await fd.read(buffer, length, buffer.length - length, start + length);
+					if (bytesRead === 0) break;
+					length += bytesRead;
+				}
+				if (this.#run !== run || !length) return;
+				let content = buffer.subarray(0, length);
+				if (skipped || resume?.partial === null) {
+					const first = content.indexOf(10);
+					if (first === -1) {
+						this.#cursors.set(path, { dev: file.dev, ino: file.ino, offset: start + length, partial: null });
+						return;
+					}
+					content = content.subarray(first + 1);
+				} else if (resume?.partial.length) {
+					content = Buffer.concat([resume.partial, content]);
+				}
+				const last = content.lastIndexOf(10) + 1;
+				const tail = content.subarray(last);
+				const partial = tail.length > MAX_READ_BYTES ? null : tail.length ? Buffer.from(tail) : EMPTY;
+				this.#cursors.set(path, { dev: file.dev, ino: file.ino, offset: start + length, partial });
+				if (last)
+					this.#pushLines(
+						content
+							.toString("utf8", 0, last)
+							.split("\n")
+							.filter(line => line.trim()),
+					);
+			} finally {
+				await fd.close();
+			}
+		} catch (error) {
+			if (this.#run === run && (error as NodeJS.ErrnoException).code === "ENOENT") this.#cursors.delete(path);
+			// A rotated or temporarily unreadable log is retried by the poll.
 		}
 	}
 
-	#flush(): void {
-		if (this.#flushTimer) {
-			clearTimeout(this.#flushTimer);
-			this.#flushTimer = null;
+	#pushLines(lines: string[]): void {
+		if (!lines.length) return;
+		this.#sequence += lines.length;
+		const recent = lines.length > RING_BUFFER_SIZE ? lines.slice(-RING_BUFFER_SIZE) : lines;
+		for (const target of [this.#buffer, this.#pending]) {
+			const overflow = target.length + recent.length - RING_BUFFER_SIZE;
+			if (overflow > 0) target.splice(0, overflow);
+			target.push(...recent);
 		}
-		if (this.#pending.length === 0) return;
-		const batch = this.#pending;
-		this.#pending = [];
-		this.onLines?.(batch, this.#sequence);
+		this.#flushTimer ??= setTimeout(() => {
+			this.#flushTimer = undefined;
+			const batch = this.#pending;
+			this.#pending = [];
+			this.onLines?.(batch, this.#sequence);
+		}, FLUSH_INTERVAL_MS);
 	}
 }
