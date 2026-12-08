@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, statSync } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { get } from "node:http";
 import { createServer } from "node:net";
 import { release } from "node:os";
@@ -11,7 +11,8 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { setTimeout as delay } from "node:timers/promises";
 import { createZstdDecompress } from "node:zlib";
-import { LOCAL_MODEL_CONTEXT_WINDOW, LOCAL_MODEL_KEEP_ALIVE_SECONDS } from "../shared/local-models";
+import { LOCAL_MODEL_CONTEXT_WINDOW, LOCAL_MODEL_KEEP_ALIVE_SECONDS, type LocalModelGpu } from "../shared/local-models";
+import { localModelGpuEnv, parseOllamaGpu } from "./local-model-hardware";
 
 const VERSION = "0.40.21";
 const HOST = "127.0.0.1";
@@ -84,6 +85,8 @@ export interface LocalModelRuntime {
 	/** Peak disk budget for a fresh install, not including any models. */
 	readonly setupDiskBytes: number;
 	installed(): boolean;
+	appliedGpu(): string | undefined;
+	discoverGpus(signal: AbortSignal): Promise<LocalModelGpu[]>;
 	start(onProgress?: LocalModelRuntimeProgress, signal?: AbortSignal): Promise<string>;
 	dispose(): void;
 }
@@ -194,16 +197,17 @@ async function install(asset: Asset, target: string, lifetime: AbortSignal, prog
 	}
 }
 
-function checkPort(port: number): Promise<void> {
-	const { promise, resolve, reject } = Promise.withResolvers<void>();
+function checkPort(port: number): Promise<number> {
+	const { promise, resolve, reject } = Promise.withResolvers<number>();
 	const socket = createServer();
 	socket.once("error", (error: NodeJS.ErrnoException) => {
 		reject(error.code === "EADDRINUSE" ? new Error(`Wisa's local Ollama port ${port} is already in use.`) : error);
 	});
 	socket.listen(port, HOST, () => {
+		const bound = socket.address();
 		socket.close(error => {
 			if (error) reject(error);
-			else resolve();
+			else resolve(typeof bound === "object" && bound ? bound.port : port);
 		});
 	});
 	return promise;
@@ -257,7 +261,95 @@ function stop(child: ChildProcess) {
 	}
 }
 
-export function createLocalModelRuntime(dataPath: string): LocalModelRuntime {
+type GpuChoice = LocalModelGpu | "auto" | "cpu";
+
+async function launchOllama(
+	executable: string,
+	root: string,
+	address: string,
+	gpuEnv: NodeJS.ProcessEnv,
+	lifetimeSignal: AbortSignal,
+) {
+	const home = join(root, "home");
+	const models = join(root, "models");
+	await Promise.all([mkdir(home, { recursive: true, mode: 0o700 }), mkdir(models, { recursive: true, mode: 0o700 })]);
+	lifetimeSignal.throwIfAborted();
+	const env = { ...process.env };
+	for (const key of Object.keys(env)) {
+		const upper = key.toUpperCase();
+		if (
+			upper.startsWith("OLLAMA_") ||
+			upper === "HOME" ||
+			upper === "USERPROFILE" ||
+			(process.platform !== "darwin" &&
+				[
+					"CUDA_VISIBLE_DEVICES",
+					"HIP_VISIBLE_DEVICES",
+					"ROCR_VISIBLE_DEVICES",
+					"GPU_DEVICE_ORDINAL",
+					"GGML_VK_VISIBLE_DEVICES",
+				].includes(upper))
+		)
+			delete env[key];
+	}
+	const server = spawn(executable, ["serve"], {
+		cwd: dirname(executable),
+		detached: process.platform !== "win32",
+		env: {
+			...env,
+			...gpuEnv,
+			HOME: home,
+			USERPROFILE: home,
+			OLLAMA_HOST: address,
+			OLLAMA_MODELS: models,
+			OLLAMA_NO_CLOUD: "1",
+			OLLAMA_CONTEXT_LENGTH: String(LOCAL_MODEL_CONTEXT_WINDOW),
+			OLLAMA_KEEP_ALIVE: String(LOCAL_MODEL_KEEP_ALIVE_SECONDS),
+		},
+		stdio: ["ignore", "ignore", "pipe"],
+		windowsHide: true,
+	});
+	const ended = new AbortController();
+	server.once("error", error => ended.abort(new Error("Could not launch Ollama.", { cause: error })));
+	server.once("exit", (code, signal) => ended.abort(new Error(`Ollama stopped (${signal ?? `exit ${code}`}).`)));
+	// The daemon logs hardware discovery before it starts serving requests.
+	const expected = `Listening on ${address} (version ${VERSION})`;
+	const gpus: LocalModelGpu[] = [];
+	let tail = "";
+	let listening = false;
+	const readStderr = (chunk: string) => {
+		const lines = (tail + chunk).split("\n");
+		tail = lines.pop()!.slice(-8192);
+		for (const line of lines) {
+			if (line.includes(expected)) listening = true;
+			else if (process.platform !== "darwin") {
+				const gpu = parseOllamaGpu(line);
+				if (gpu) gpus.push(gpu);
+			}
+		}
+	};
+	server.stderr.setEncoding("utf8");
+	server.stderr.on("data", readStderr);
+	const signal = AbortSignal.any([lifetimeSignal, ended.signal, AbortSignal.timeout(START_TIMEOUT)]);
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			if (listening && (await ready(`http://${address}`, signal))) {
+				signal.throwIfAborted();
+				return { server, gpus };
+			}
+			await delay(200, undefined, { signal });
+		}
+	} catch (error) {
+		stop(server);
+		throw signal.reason ?? error;
+	} finally {
+		server.stderr.off("data", readStderr);
+		server.stderr.resume();
+	}
+}
+
+export function createLocalModelRuntime(dataPath: string, gpuChoice: () => GpuChoice): LocalModelRuntime {
 	const platform = `${process.platform}-${process.arch}`;
 	// Upstream builds both slices of the universal CLI for macOS 14+.
 	const asset = process.platform === "darwin" && Number.parseInt(release(), 10) < 23 ? undefined : ASSETS[platform];
@@ -274,6 +366,7 @@ export function createLocalModelRuntime(dataPath: string): LocalModelRuntime {
 	let starting: { controller: AbortController; ready: Promise<string> } | undefined;
 	let consumers = 0;
 	let child: ChildProcess | undefined;
+	let appliedGpu: string | undefined;
 	const report: LocalModelRuntimeProgress = (...progress) => {
 		lastProgress = progress;
 		for (const listener of listeners) listener(...progress);
@@ -282,6 +375,8 @@ export function createLocalModelRuntime(dataPath: string): LocalModelRuntime {
 
 	async function start(lifetimeSignal: AbortSignal) {
 		if (!asset || !executable) throw new Error("Ollama has no managed runtime for this system.");
+		const gpu = gpuChoice();
+		appliedGpu = typeof gpu === "string" ? gpu : gpu.id;
 		await checkPort(port);
 		lifetimeSignal.throwIfAborted();
 		if (!installed()) {
@@ -289,75 +384,36 @@ export function createLocalModelRuntime(dataPath: string): LocalModelRuntime {
 			await checkPort(port);
 		}
 
-		const home = join(root, "home");
-		const models = join(root, "models");
-		await Promise.all([
-			mkdir(home, { recursive: true, mode: 0o700 }),
-			mkdir(models, { recursive: true, mode: 0o700 }),
-		]);
 		report("starting");
-		lifetimeSignal.throwIfAborted();
-		const env = { ...process.env };
-		for (const key of Object.keys(env)) {
-			const upper = key.toUpperCase();
-			if (upper.startsWith("OLLAMA_") || upper === "HOME" || upper === "USERPROFILE") delete env[key];
+		const { server, gpus } = await launchOllama(
+			executable,
+			root,
+			address,
+			localModelGpuEnv(process.platform, gpu),
+			lifetimeSignal,
+		);
+		const device = gpus.length === 1 ? gpus[0] : undefined;
+		const matched =
+			gpu === "auto" ||
+			(gpu === "cpu"
+				? gpus.length === 0
+				: device?.backend === gpu.backend &&
+					(gpu.pciId && device.pciId
+						? device.pciId === gpu.pciId
+						: device.id === gpu.id && device.name === gpu.name));
+		if (!matched || lifetimeSignal.aborted) {
+			stop(server);
+			lifetimeSignal.throwIfAborted();
+			throw new Error("Ollama did not activate the selected device. Select another GPU or use Automatic.");
 		}
-		const server = spawn(executable, ["serve"], {
-			cwd: dirname(executable),
-			detached: process.platform !== "win32",
-			env: {
-				...env,
-				HOME: home,
-				USERPROFILE: home,
-				OLLAMA_HOST: address,
-				OLLAMA_MODELS: models,
-				OLLAMA_NO_CLOUD: "1",
-				OLLAMA_CONTEXT_LENGTH: String(LOCAL_MODEL_CONTEXT_WINDOW),
-				OLLAMA_KEEP_ALIVE: String(LOCAL_MODEL_KEEP_ALIVE_SECONDS),
-			},
-			stdio: ["ignore", "ignore", "pipe"],
-			windowsHide: true,
-		});
 		child = server;
-		const ended = new AbortController();
-		server.once("error", error => ended.abort(new Error("Could not launch Ollama.", { cause: error })));
-		server.once("exit", (code, signal) => {
-			if (child === server) child = undefined;
-			ended.abort(new Error(`Ollama stopped (${signal ?? `exit ${code}`}).`));
-		});
-		// Tie the readiness response to our own child, not a process that raced us to the port.
-		const expected = `Listening on ${address} (version ${VERSION})`;
-		let tail = "";
-		let listening = false;
-		const readStderr = (chunk: string) => {
-			const text = tail + chunk;
-			listening = text.includes(expected);
-			if (listening) {
-				server.stderr.off("data", readStderr);
-				// Keep the runner's pipe draining through model loading and inference.
-				server.stderr.resume();
-			} else tail = text.slice(1 - expected.length);
-		};
-		server.stderr.setEncoding("utf8");
-		server.stderr.on("data", readStderr);
-
-		const signal = AbortSignal.any([lifetimeSignal, ended.signal, AbortSignal.timeout(START_TIMEOUT)]);
-		try {
-			while (true) {
-				signal.throwIfAborted();
-				if (listening && (await ready(origin, signal))) {
-					signal.throwIfAborted();
-					return origin;
-				}
-				await delay(200, undefined, { signal });
-			}
-		} catch (error) {
+		server.once("exit", () => {
 			if (child === server) {
 				child = undefined;
-				stop(server);
+				appliedGpu = undefined;
 			}
-			throw signal.reason ?? error;
-		}
+		});
+		return origin;
 	}
 
 	return {
@@ -365,6 +421,25 @@ export function createLocalModelRuntime(dataPath: string): LocalModelRuntime {
 		origin,
 		setupDiskBytes: asset?.setupDiskBytes ?? 0,
 		installed,
+		appliedGpu: () => appliedGpu,
+		async discoverGpus(signal) {
+			if (!executable || !installed() || process.platform === "darwin") return [];
+			const staging = await mkdtemp(join(root, "gpu-probe-"));
+			try {
+				const address = `${HOST}:${await checkPort(0)}`;
+				const { server, gpus } = await launchOllama(
+					executable,
+					staging,
+					address,
+					{ OLLAMA_IGPU_ENABLE: "1" },
+					signal,
+				);
+				stop(server);
+				return gpus;
+			} finally {
+				await rm(staging, { recursive: true, force: true });
+			}
+		},
 		async start(onProgress, signal = lifetime.signal) {
 			lifetime.signal.throwIfAborted();
 			signal.throwIfAborted();

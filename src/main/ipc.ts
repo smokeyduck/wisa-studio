@@ -1741,6 +1741,14 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
 		return deps.localModels.inspect();
 	});
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.discoverGpus, event => {
+		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		return deps.localModels.discoverGpus();
+	});
+	ipcMain.handle(LOCAL_MODEL_CHANNELS.gpu, (event, id: unknown) => {
+		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		return deps.localModels.setGpu(id);
+	});
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.search, (event, options: unknown) => {
 		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
 		return deps.localModels.search(options);

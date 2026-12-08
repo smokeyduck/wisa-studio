@@ -400,6 +400,10 @@ app.whenReady().then(async () => {
 				}
 			},
 		},
+		{
+			value: prefsStore().get("localModelGpu"),
+			save: value => prefsStore().set("localModelGpu", value),
+		},
 	);
 	try {
 		await localModels.restore();

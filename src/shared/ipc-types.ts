@@ -1898,6 +1898,8 @@ export interface OmpApi {
 	};
 	localModels: {
 		inspect(): Promise<LocalModelSystem>;
+		discoverGpus(): Promise<void>;
+		setGpu(id: string): Promise<void>;
 		search(options: OllamaSearch): Promise<OllamaSearchPage>;
 		variants(family: string): Promise<LocalModelVariant[]>;
 		downloads(): Promise<LocalModelDownloads>;

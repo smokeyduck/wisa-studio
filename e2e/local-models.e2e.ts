@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { constants } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,12 @@ import { type ElectronApplication, _electron as electron, type Page } from "play
 import { CONTEXT_SETTING_PATHS } from "../src/renderer/lib/context-strategy";
 import { en } from "../src/renderer/locales/en";
 import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
-import { LOCAL_MODEL_CONTEXT_WINDOW, LOCAL_MODEL_PROVIDER } from "../src/shared/local-models";
+import {
+	LOCAL_MODEL_CHANNELS,
+	LOCAL_MODEL_CONTEXT_WINDOW,
+	LOCAL_MODEL_PROVIDER,
+	type LocalModelSystem,
+} from "../src/shared/local-models";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { AgentMessage, RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
 
@@ -111,16 +116,16 @@ async function withStudio(
 			entry = fixture;
 		}
 		await run(async () => {
-			const env = {
-				...process.env,
-				WISA_PROFILE_ROOT: profile,
-				WISA_BROWSER_USE_AUTO_UPDATE: "0",
-				OMP_BUNDLED_OMP: resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
-			};
-			Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
-			Reflect.deleteProperty(env, "OMP_SIDECAR");
-			Reflect.deleteProperty(env, "OMP_SIDECAR_CLI");
-			app = await electron.launch({ args: [entry, project], env });
+			const env: Record<string, string> = {};
+			for (const [key, value] of Object.entries(process.env)) {
+				if (value !== undefined && !/^(?:ELECTRON_|OMP_|PI_|WISA_)/i.test(key)) env[key] = value;
+			}
+			env.WISA_PROFILE_ROOT = profile;
+			env.WISA_BROWSER_USE_AUTO_UPDATE = "0";
+			env.OMP_BUNDLED_OMP =
+				process.env.OMP_BUNDLED_OMP ??
+				resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp");
+			app = await electron.launch({ args: [entry, project], env, timeout: 30_000 });
 			await expect
 				.poll(() => app?.windows().some(page => page.url().endsWith("/out/renderer/index.html")))
 				.toBe(true);
@@ -222,9 +227,9 @@ test("warms the catalog and versions before selection and reopens without the ne
 		await open.click();
 		await expect(variants.getByRole("button", { name: /^latest\b/ })).toBeVisible();
 		const openMs = Math.round(performance.now() - start);
-		expect((await requests()).requests.sort()).toEqual([...warmed].sort());
+		const attempted = [...warmed, route(7), route(8)].sort();
 		const seventh = catalog.getByRole("button", { name: /^fixture-7\b/ });
-		await seventh.hover();
+		await expect(seventh.getByRole("img", { name: /should run/ })).toBeVisible();
 		await expect.poll(async () => (await requests()).completed).toContain(route(7));
 		await app.evaluate(() => {
 			Reflect.get(globalThis, "catalogFixture").allowed = "";
@@ -233,10 +238,25 @@ test("warms the catalog and versions before selection and reopens without the ne
 		await seventh.click();
 		await expect(catalog.getByText("fixture-7:latest", { exact: true })).toBeVisible();
 		const selectMs = Math.round(performance.now() - selectStart);
+		await expect.poll(async () => (await requests()).requests.sort()).toEqual(attempted);
+		const eighth = catalog.getByRole("button", { name: /^fixture-8\b/ });
+		await eighth.click();
+		const retry = catalog.getByRole("button", { name: en["common.retry"], exact: true });
+		await expect(retry).toBeVisible();
+		await expect(eighth.getByRole("img", { name: /should run/ })).toHaveCount(0);
+		await app.evaluate(() => {
+			Reflect.get(globalThis, "catalogFixture").allowed = "/library/fixture-8/tags";
+		});
+		await retry.click();
+		await expect(eighth.getByRole("img", { name: /should run/ })).toBeVisible();
+		await expect(catalog.getByText("fixture-8:latest", { exact: true })).toBeVisible();
+		await app.evaluate(() => {
+			Reflect.get(globalThis, "catalogFixture").allowed = "";
+		});
 		await catalog.getByRole("button", { name: en["localModels.back"], exact: true }).click();
 		await open.click();
 		await expect(catalog.getByText("fixture-1:latest", { exact: true })).toBeVisible();
-		expect((await requests()).requests.sort()).toEqual([...warmed, route(7)].sort());
+		expect((await requests()).requests.sort()).toEqual([...attempted, route(8)].sort());
 		console.log(
 			`Warm catalog and first versions: ${openMs}ms; prefetched selection: ${selectMs}ms; no network reads.`,
 		);
@@ -256,15 +276,213 @@ function installSlowCatalog() {
 		await new Promise(resolve => setTimeout(resolve, 250));
 		fixture.completed.push(path);
 		if (path === "/search") {
-			const rows = Array.from({ length: 7 }, (_, index) => {
+			const rows = Array.from({ length: 8 }, (_, index) => {
 				const name = `fixture-${index + 1}`;
 				return `<li><a href="/library/${name}"><h2>${name}</h2><span>tools</span></a></li>`;
 			}).join("");
-			return new Response(`<div data-result-count="7"></div>${rows}`);
+			return new Response(`<div data-result-count="8"></div>${rows}`);
 		}
 		return new Response(`<a href="${path.replace(/\/tags$/, ":latest")}">latest • 123MB</a>`);
 	});
 }
+
+function installPaginatedCatalog() {
+	const fixture = { offline: false, requests: [] as string[] };
+	Reflect.set(globalThis, "paginationFixture", fixture);
+	const fetch = globalThis.fetch;
+	Reflect.set(globalThis, "fetch", async (input: URL | RequestInfo, init?: RequestInit) => {
+		const url = new URL(input instanceof Request ? input.url : String(input));
+		if (url.origin !== "https://ollama.com") return fetch(input, init);
+		if (url.pathname.endsWith("/tags")) {
+			if (url.pathname === "/library/all-1-1/tags") {
+				return new Response(
+					`<a href="/library/all-1-1:latest">latest <span>459a8d86cc84</span> • 2.4GB • 128K context</a>
+					<a href="/library/all-1-1:2b-q4">2b-q4 • 1GB • 16K context</a>
+					<a href="/library/all-1-1:2b-q8">2b-q8 • 1.2GB • 16K context</a>
+					<a href="/library/all-1-1:2b-fp16">2b-fp16 • 3GB • 16K context</a>
+					<a href="/library/all-1-1:4b-q4">4b-q4 <span>459a8d86cc84</span> • 2.4GB • 128K context</a>
+					<a href="/library/all-1-1:12b-q4">12b-q4 • 11GB • 128K context</a>`,
+				);
+			}
+			return new Response(`<a href="${url.pathname.replace(/\/tags$/, ":latest")}">latest • 123MB</a>`);
+		}
+		if (url.pathname !== "/search") return new Response(null, { status: 404 });
+		const page = Number(url.searchParams.get("page") ?? "1");
+		const query = url.searchParams.get("q");
+		const lastPage = query ? 2 : 6;
+		fixture.requests.push(`${query ?? "all"}:${page}`);
+		if (fixture.offline && !query) return new Response(null, { status: 503 });
+		if (page > lastPage) return new Response("");
+		const count = page < lastPage ? 20 : 2;
+		const head = page === 1 ? `<div data-result-count="${count}" data-has-more="true"></div>` : "";
+		const rows = Array.from({ length: count }, (_, index) => {
+			const name = `${query ?? "all"}-${page}-${index + 1}`;
+			return `<li><a href="/library/${name}"><h2>${name}</h2></a></li>`;
+		}).join("");
+		const suffix = query ? `&amp;q=${query}` : "";
+		const next = page < lastPage ? `<li hx-get="/search?page=${page + 1}${suffix}" hx-trigger="revealed"></li>` : "";
+		return new Response(`${head}${rows}${next}`);
+	});
+}
+
+test("jumps to a warmed catalog page and stops pagination at the filtered last page", async () => {
+	await withStudio(async launch => {
+		const { app, page } = await launch();
+		const catalog = await openLocalModels(page);
+		const pagination = catalog.getByRole("navigation", { name: en["localModels.browse"], exact: true });
+		const numbered = (number: number) =>
+			pagination.getByRole("button", {
+				name: en["localModels.page"].replace("{page}", String(number)),
+				exact: true,
+			});
+		const next = pagination.getByRole("button", { name: en["localModels.next"], exact: true });
+		const rows = catalog.getByRole("list", { name: en["localModels.browse"], exact: true });
+		await expect(numbered(6)).toBeVisible();
+		await expect(pagination.getByRole("button", { name: /^Page \d+$/ })).toHaveText(["1", "2", "3", "4", "5", "6"]);
+		await expect(numbered(1)).toHaveAttribute("aria-current", "page");
+		await app.evaluate(() => {
+			Reflect.get(globalThis, "paginationFixture").offline = true;
+		});
+		await numbered(6).click();
+		await expect(rows.getByRole("button", { name: /^all-6-1(?:\s|$)/ })).toBeVisible();
+		await expect(numbered(6)).toHaveAttribute("aria-current", "page");
+		await expect(next).toBeDisabled();
+		await numbered(1).click();
+		await expect(rows.getByRole("button", { name: /^all-1-1(?:\s|$)/ })).toBeVisible();
+		await catalog.getByRole("searchbox", { name: en["localModels.search"] }).fill("narrow");
+		await expect(rows.getByRole("button", { name: /^narrow-1-1(?:\s|$)/ })).toBeVisible();
+		await expect(pagination.getByRole("button", { name: /^Page \d+$/ })).toHaveText(["1", "2"]);
+		await numbered(2).press("Enter");
+		await expect(rows.getByRole("button", { name: /^narrow-2-1(?:\s|$)/ })).toBeVisible();
+		await expect(numbered(2)).toHaveAttribute("aria-current", "page");
+		await expect(next).toBeDisabled();
+		const requests = await app.evaluate(() => Reflect.get(globalThis, "paginationFixture").requests as string[]);
+		expect(requests).toEqual(["all:1", "all:2", "all:3", "all:4", "all:5", "all:6", "narrow:1", "narrow:2"]);
+		await (await app.browserWindow(page)).evaluate(window => window.setContentSize(720, 740));
+		const inferenceDevice = catalog.getByRole("combobox", { name: en["localModels.gpuDevice"] });
+		if (process.platform === "win32" || process.platform === "linux") {
+			await expect(inferenceDevice).toHaveValue("auto");
+			await inferenceDevice.selectOption("cpu");
+			await expect(inferenceDevice).toBeEnabled();
+			expect(await page.evaluate(() => window.omp.localModels.inspect())).toMatchObject({
+				gpu: { selected: "cpu", restartRequired: false },
+				graphics: { kind: "cpu" },
+				runtimeInstalled: false,
+			});
+			await inferenceDevice.selectOption("auto");
+			await expect(inferenceDevice).toBeEnabled();
+			await expect(page.evaluate(() => window.omp.localModels.setGpu("cuda:nonexistent"))).rejects.toThrow(
+				"Local inference device not found",
+			);
+		} else {
+			await expect(inferenceDevice).toHaveCount(0);
+		}
+	}, installPaginatedCatalog);
+});
+
+test("orders variants by estimated quality and summarizes device fit in one badge", async () => {
+	await withStudio(async launch => {
+		const { app, page } = await launch();
+		const gib = 2 ** 30;
+		const hardware: LocalModelSystem = {
+			graphics: { kind: "dedicated", bytes: 5 * gib },
+			memoryBytes: 8 * gib,
+			freeDiskBytes: 100e9,
+			supported: true,
+			runtimeInstalled: false,
+			setupDiskBytes: 4e9,
+			installedModels: [],
+			fastResponseModelIds: [],
+		};
+		const setHardware = (system: LocalModelSystem) =>
+			app.evaluate(
+				({ ipcMain }, { channel, system }) => {
+					ipcMain.removeHandler(channel);
+					ipcMain.handle(channel, () => system);
+				},
+				{ channel: LOCAL_MODEL_CHANNELS.inspect, system },
+			);
+		await setHardware(hardware);
+		const catalog = await openLocalModels(page);
+		const panel = catalog.getByRole("complementary", { name: en["localModels.requirements"] });
+		const variants = panel.getByRole("list", { name: en["localModels.variant"] });
+		const recommended = variants.getByText(en["localModels.recommended"], { exact: true });
+		const summary = panel.locator(".omp-local-overview");
+		const requirements = panel.locator("summary").filter({ hasText: en["localModels.requirements"] });
+		const context = summary.locator("dl > div").filter({ hasText: en["localModels.contextWindow"] });
+		const badge = catalog.getByRole("button", { name: /^all-1-1(?:\s|$)/ }).getByRole("img", { name: /should run/ });
+		const segments = badge.locator("[data-category]");
+		await expect(badge).toHaveAccessibleName("2 should run · 3 slow or unconfirmed · 1 below requirements");
+		await expect(segments).toHaveText(["2", "3", "1"]);
+		await expect(badge).toBeVisible();
+		const segmentColors = await segments.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color));
+		expect(new Set(segmentColors).size).toBe(3);
+		const secondFamily = catalog.getByRole("button", { name: /^all-1-2(?:\s|$)/ });
+		await expect(secondFamily).toHaveAttribute("aria-pressed", "false");
+		await expect(secondFamily.getByRole("img", { name: /1 should run/ })).toBeVisible();
+		await expect(panel.getByText(en["localModels.variantOrder"], { exact: true })).toBeVisible();
+		await expect(variants.getByRole("button")).toHaveText([
+			/^12b-q4/,
+			/^latest/,
+			/^4b-q4/,
+			/^2b-fp16/,
+			/^2b-q8/,
+			/^2b-q4/,
+		]);
+		await expect(variants.getByRole("button", { pressed: true })).toContainText("2b-q8");
+		await expect(variants.getByRole("button", { name: /^2b-q8/ })).toContainText(en["localModels.recommended"]);
+		await expect(recommended).toHaveCount(1);
+		await expect(summary).toContainText("1.2 GB");
+		await expect(context).toContainText("16 K");
+		await expect(summary.getByText(en["localModels.fit.smooth"], { exact: true })).toBeVisible();
+		await expect(panel.getByText(en["localModels.machineVram"], { exact: true })).toBeHidden();
+		await requirements.press("Enter");
+		const deviceVram = panel.locator("dl > div").filter({ hasText: en["localModels.machineVram"] });
+		await expect(deviceVram).toBeVisible();
+		await expect(deviceVram).toContainText("5 GiB");
+		await variants.getByRole("button", { name: /^12b-q4/ }).click();
+		await expect(summary).toContainText("11 GB");
+		await expect(context).toContainText("32 K");
+		await expect(summary.getByText(en["localModels.fit.unavailable"], { exact: true })).toBeVisible();
+		await expect(variants.getByRole("button", { name: /^2b-q8/ })).toContainText(en["localModels.recommended"]);
+		const back = catalog.getByRole("button", { name: en["localModels.back"], exact: true });
+		const reopenWith = async (system: LocalModelSystem) => {
+			await back.click();
+			await setHardware(system);
+			await page.getByRole("button", { name: en["localModels.title"], exact: true }).click();
+		};
+		await reopenWith({ ...hardware, memoryBytes: 4 * gib, graphics: { kind: "unknown" } });
+		await expect(summary.getByText(en["localModels.fit.unknown"], { exact: true })).toBeVisible();
+		await expect(recommended).toHaveCount(0);
+		await expect(badge).toHaveAccessibleName("0 should run · 6 slow or unconfirmed · 0 below requirements");
+		await requirements.click();
+		await expect(deviceVram).toContainText(en["localModels.vramUnknown"]);
+		await reopenWith({ ...hardware, graphics: { kind: "unified" } });
+		await expect(recommended).toBeVisible();
+		await requirements.click();
+		await expect(panel.getByText(en["localModels.machineUnified"], { exact: true })).toBeVisible();
+		await expect(deviceVram).toHaveCount(0);
+		const browser = catalog.locator(".omp-local-browser");
+		await expect
+			.poll(async () => {
+				const bounds = (await browser.boundingBox())!;
+				return (await panel.boundingBox())!.x - bounds.x - bounds.width;
+			})
+			.toBeGreaterThan(0);
+		await (await app.browserWindow(page)).evaluate(window => window.setContentSize(800, 700));
+		await expect
+			.poll(async () => {
+				const bounds = (await browser.boundingBox())!;
+				return (await panel.boundingBox())!.y - bounds.y - bounds.height;
+			})
+			.toBeGreaterThan(0);
+		await expect.poll(() => catalog.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThan(2);
+		await expect(badge).toBeVisible();
+		await summary.scrollIntoViewIfNeeded();
+		await expect(context).toBeInViewport();
+		await expect(catalog.getByRole("button", { name: en["localModels.download"], exact: true })).toBeInViewport();
+	}, installPaginatedCatalog);
+});
 
 test("square provider cards and local model details at desktop and narrow widths", async () => {
 	await withStudio(async launch => {
@@ -437,12 +655,13 @@ test("square provider cards and local model details at desktop and narrow widths
 		await expect(large.locator("[data-fit]")).toBeVisible();
 		const displayedFit = () =>
 			variants.locator("[data-fit]").evaluateAll(badges => badges.map(badge => badge.getAttribute("data-fit")));
-		const order = ["smooth", "normal", "weak", "unknown", "unavailable"];
-		const ranks = (await displayedFit()).map(fit => order.indexOf(fit ?? ""));
-		expect(ranks[0]).toBeGreaterThanOrEqual(0);
-		expect(new Set(ranks).size).toBeGreaterThan(1);
-		expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
-		await expect(variants.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+		const fits = await displayedFit();
+		expect(new Set(fits).size).toBeGreaterThan(1);
+		const versionNames = variants.locator(".omp-local-variant-name");
+		const namesInOrder = await versionNames.allTextContents();
+		expect(namesInOrder.findIndex(name => name.startsWith("235b"))).toBeLessThan(
+			namesInOrder.findIndex(name => name.startsWith("0.6b")),
+		);
 		const dock = catalog.locator(".omp-local-action");
 		const download = dock.getByRole("button", { name: en["localModels.download"], exact: true });
 		const dockClearance = () =>
@@ -460,12 +679,13 @@ test("square provider cards and local model details at desktop and narrow widths
 		const hardware = await page.evaluate(() => window.omp.localModels.inspect());
 		const memoryLabel =
 			hardware.graphics.kind === "unified" ? en["localModels.unifiedNeeded"] : en["localModels.cpuRam"];
+		await details.locator("summary").filter({ hasText: en["localModels.requirements"] }).click();
 		const estimate = details.locator(".omp-local-specs > div").filter({ hasText: memoryLabel }).locator("dd");
 		const smallEstimate = await estimate.innerText();
 		await large.click();
 		await expect(large).toHaveAttribute("aria-pressed", "true");
 		await expect(dock.getByText("qwen3:235b", { exact: true })).toBeVisible();
-		expect((await displayedFit()).map(fit => order.indexOf(fit ?? ""))).toEqual(ranks);
+		expect(await displayedFit()).toEqual(fits);
 		await expect.poll(dockClearance).toBeLessThan(2);
 		await expect(estimate).not.toHaveText(smallEstimate);
 		const browser = catalog.locator(".omp-local-browser");
@@ -492,6 +712,68 @@ test("square provider cards and local model details at desktop and narrow widths
 		await expect(add).toBeVisible();
 		const narrow = (await first.boundingBox())!;
 		expect(Math.abs(narrow.height - narrow.width)).toBeLessThan(2);
+	});
+});
+
+test("uses the selected NVIDIA GPU and defers switching to CPU until relaunch", async () => {
+	test.skip(process.env.WISA_TEST_OLLAMA_GPU !== "1", "Set WISA_TEST_OLLAMA_GPU=1 on a machine with CUDA");
+	test.setTimeout(480_000);
+	await withStudio(async launch => {
+		const { app, page } = await launch();
+		const catalog = await openLocalModels(page);
+		const device = catalog.getByRole("combobox", { name: en["localModels.gpuDevice"] });
+		const system = await page.evaluate(() => window.omp.localModels.inspect());
+		const gpu = system.gpu?.options.find(
+			option => option.backend === "cuda" && option.bytes && option.bytes >= 2 ** 31,
+		);
+		if (!gpu) throw new Error("Expected a CUDA GPU with at least 2 GiB of dedicated VRAM");
+		await device.selectOption(gpu.id);
+		await expect(device).toBeEnabled();
+		await expect(page.evaluate(() => window.omp.localModels.inspect())).resolves.toMatchObject({
+			gpu: { selected: gpu.id, restartRequired: false },
+			graphics: { kind: "dedicated", bytes: gpu.bytes },
+		});
+		await page.evaluate(id => window.omp.localModels.enqueue(id), modelId);
+		const transfer = catalog.locator(`[data-download-id="${modelId}"]`);
+		await expect(transfer).toHaveAttribute("data-download-phase", /^(complete|failed)$/, { timeout: 360_000 });
+		if ((await transfer.getAttribute("data-download-phase")) === "failed") {
+			const userData = await app.evaluate(({ app }) => app.getPath("userData"));
+			const log = await readFile(join(userData, "logs", "gui-runtime.jsonl"), "utf8").catch(() => "");
+			throw new Error(
+				`Managed Ollama setup failed: ${log.split("\n").findLast(line => line.includes('"local-models"')) ?? "no runtime log"}`,
+			);
+		}
+		const baseUrl = await page.evaluate(async provider => {
+			return (await window.omp.models.listProviders()).find(model => model.id === provider)?.baseUrl;
+		}, LOCAL_MODEL_PROVIDER);
+		if (!baseUrl) throw new Error("Expected the managed Ollama provider");
+		async function generateAndReadVram() {
+			const reply = await fetch(new URL("/api/generate", baseUrl), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					model: modelId,
+					prompt: "Reply with one word: hello",
+					stream: false,
+					options: { num_predict: 4 },
+				}),
+			});
+			expect(reply.ok, await reply.text()).toBe(true);
+			const running = await fetch(new URL("/api/ps", baseUrl));
+			expect(running.ok).toBe(true);
+			const data = (await running.json()) as { models: { model: string; size_vram: number }[] };
+			return data.models.find(model => model.model === modelId)?.size_vram;
+		}
+		expect(await generateAndReadVram()).toBeGreaterThan(0);
+		await device.selectOption("cpu");
+		await expect(catalog.getByRole("status").filter({ hasText: en["localModels.gpuRestart"] })).toBeVisible();
+		expect(await generateAndReadVram()).toBeGreaterThan(0);
+		await close(app);
+		const { page: reopened } = await launch();
+		const reopenedCatalog = await openLocalModels(reopened);
+		await expect(reopenedCatalog.getByRole("combobox", { name: en["localModels.gpuDevice"] })).toHaveValue("cpu");
+		await expect(reopenedCatalog.getByText(en["localModels.gpuRestart"])).toHaveCount(0);
+		expect(await generateAndReadVram()).toBe(0);
 	});
 });
 

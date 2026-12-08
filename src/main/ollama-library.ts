@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
 	type LocalModelVariant,
 	OLLAMA_CAPABILITIES,
+	OLLAMA_PAGE_WINDOW,
 	OLLAMA_SIZES,
 	OLLAMA_SORTS,
 	type OllamaFamily,
@@ -52,6 +53,7 @@ export function parseOllamaSearch(html: string, page: number): OllamaSearchPage 
 	// Infinite-scroll responses are bare <li> fragments (empty after the last page).
 	if (page > 1 && !html.trim()) return { families: [] };
 	const { document } = parseHTML(html);
+	// With data-has-more, data-result-count counts this page (normally 20), not all matches.
 	const count = document.querySelector("[data-result-count]");
 	if (page === 1 && !count) throw new Error("Ollama changed its catalog response.");
 	const families: OllamaFamily[] = [];
@@ -62,11 +64,6 @@ export function parseOllamaSearch(html: string, page: number): OllamaSearchPage 
 		names.add(name);
 		const badges = new Set(Array.from(anchor.querySelectorAll("span"), node => text(node)));
 		const downloads = anchor.querySelector('[title$=" downloads"]')?.getAttribute("title")?.split(" ")[0];
-		const tagCount = Number(
-			Array.from(badges)
-				.find(label => /^\d+ tags?$/.test(label))
-				?.split(" ")[0],
-		);
 		const description = text(anchor.querySelector("p"));
 		families.push({
 			name,
@@ -74,7 +71,6 @@ export function parseOllamaSearch(html: string, page: number): OllamaSearchPage 
 			description: /\bollama\b/i.test(description) ? "" : description,
 			capabilities: OLLAMA_CAPABILITIES.filter(capability => badges.has(capability)),
 			downloads,
-			tagCount: tagCount || undefined,
 		});
 	}
 	if (!families.length && count?.getAttribute("data-result-count") !== "0") {
@@ -121,6 +117,7 @@ export function parseOllamaVariants(html: string, family: string): LocalModelVar
 			id: `${family}:${tag}`,
 			bytes,
 			minBytes,
+			manifestId: /\b([a-f0-9]{12})$/.exec(fields[0].trimEnd())?.[1],
 			contextWindow: context
 				? Math.floor(Number(context[1]) * (context[2] === "M" ? 1048576 : context[2] === "K" ? 1024 : 1))
 				: undefined,
@@ -201,10 +198,17 @@ export class OllamaLibrary {
 		if (query) url.searchParams.set("q", query);
 		if (size) url.searchParams.set("s", size);
 		if (page > 1) url.searchParams.set("page", String(page));
+		return this.#loadPage(url, page);
+	}
+
+	#loadPage(url: URL, page: number): Promise<OllamaSearchPage> {
 		return this.#pages.get(url.search, async () => {
 			const response = await request(url, this.#signal, { "HX-Request": "true", "HX-Target": "searchresults" });
 			const result = parseOllamaSearch(await response.text(), page);
-			if (url.search === "?c=local") this.#preloadVariants(result.families);
+			if (url.search === "?c=local") {
+				this.#preloadVariants(result.families);
+				if (result.nextPage) void this.#preloadPages(new URL(url), result.nextPage);
+			}
 			return result;
 		});
 	}
@@ -216,6 +220,15 @@ export class OllamaLibrary {
 			const response = await request(new URL(`${path}/tags`, LIBRARY), this.#signal);
 			return parseOllamaVariants(await response.text(), family);
 		});
+	}
+
+	async #preloadPages(url: URL, nextPage: number): Promise<void> {
+		while (nextPage <= OLLAMA_PAGE_WINDOW && !this.#signal.aborted) {
+			url.searchParams.set("page", String(nextPage));
+			const result = await this.#loadPage(url, nextPage).catch(() => undefined);
+			if (!result?.nextPage) return;
+			nextPage = result.nextPage;
+		}
 	}
 
 	#preloadVariants(families: readonly OllamaFamily[]): void {

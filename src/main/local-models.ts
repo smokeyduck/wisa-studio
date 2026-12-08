@@ -1,6 +1,7 @@
 import { statfs } from "node:fs/promises";
 import { totalmem } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
 	DEFAULT_LOCAL_MODEL_SEARCH,
 	LOCAL_MODEL_CONTEXT_WINDOW,
@@ -8,13 +9,15 @@ import {
 	LOCAL_MODEL_PROVIDER,
 	type LocalModelDownload,
 	type LocalModelDownloads,
+	type LocalModelGpu,
+	type LocalModelGpuInventory,
 	type LocalModelGraphics,
 	type LocalModelRemoval,
 	type LocalModelSystem,
 	type LocalModelVariant,
 } from "../shared/local-models";
 import type { ModelInfo } from "../shared/rpc-types";
-import { inspectLocalModelGraphics } from "./local-model-hardware";
+import { inspectLocalModelGraphics, preferCudaUuid } from "./local-model-hardware";
 import { createLocalModelRuntime } from "./local-model-runtime";
 import { ensureLocalModelProvider, listModelsProviders, listRegisteredLocalModelIds } from "./models-config";
 import { OllamaLibrary, registryDownloadParts, splitOllamaId } from "./ollama-library";
@@ -185,6 +188,24 @@ async function pullModel(
 	if (!accept(pending)) throw new Error("Ollama ended the download before confirming success.");
 }
 
+const gpuPreference = z.union([
+	z.enum(["auto", "cpu"]),
+	z.object({
+		id: z.string(),
+		name: z.string(),
+		backend: z.enum(["cuda", "rocm", "vulkan"]),
+		filterId: z.string().regex(/^[\da-zA-Z-]+$/),
+		bytes: z.number().positive().optional(),
+		integrated: z.boolean().optional(),
+		pciId: z.string().optional(),
+	}),
+]);
+type GpuPreference = z.infer<typeof gpuPreference>;
+
+function gpuId(gpu: GpuPreference): string {
+	return typeof gpu === "string" ? gpu : gpu.id;
+}
+
 export class LocalModels {
 	readonly #runtime;
 	readonly #userData: string;
@@ -201,7 +222,11 @@ export class LocalModels {
 	#warmQueue = Promise.resolve();
 	#fastModels: Set<string>;
 	readonly #saveFastModels: (ids: string[]) => void;
-	#graphics?: Promise<LocalModelGraphics>;
+	#hardware?: Promise<LocalModelGpuInventory>;
+	#discovery?: Promise<void>;
+	#detected?: LocalModelGpu[];
+	#gpu: GpuPreference;
+	readonly #saveGpu: (value: GpuPreference) => void;
 
 	constructor(
 		userData: string,
@@ -209,6 +234,7 @@ export class LocalModels {
 		saveTurbo: (enabled: boolean) => void,
 		publish: (snapshot: LocalModelDownloads) => void,
 		fastModels: { ids: unknown; save: (ids: string[]) => void },
+		gpu: { value: unknown; save: (value: GpuPreference) => void },
 	) {
 		this.#turbo = turbo;
 		this.#saveTurbo = saveTurbo;
@@ -217,7 +243,9 @@ export class LocalModels {
 		this.#fastModels = new Set(ids.filter(id => typeof id === "string"));
 		this.#saveFastModels = fastModels.save;
 		this.#userData = userData;
-		this.#runtime = createLocalModelRuntime(join(userData, "ollama"));
+		this.#gpu = process.platform === "darwin" ? "auto" : (gpuPreference.safeParse(gpu.value).data ?? "auto");
+		this.#saveGpu = gpu.save;
+		this.#runtime = createLocalModelRuntime(join(userData, "ollama"), () => this.#gpu);
 		// Core uses the configured URL for inference and strips /v1 for Ollama discovery.
 		this.#baseUrl = `${this.#runtime.origin}/v1`;
 	}
@@ -235,17 +263,81 @@ export class LocalModels {
 		void this.search(DEFAULT_LOCAL_MODEL_SEARCH).catch(() => {});
 	}
 
+	#inspectHardware(): Promise<LocalModelGpuInventory> {
+		this.#hardware ??= inspectLocalModelGraphics(this.#abort.signal);
+		return this.#hardware;
+	}
+
+	get #canSelectGpu(): boolean {
+		return this.#runtime.supported && (process.platform === "win32" || process.platform === "linux");
+	}
+
+	async discoverGpus(): Promise<void> {
+		if (!this.#canSelectGpu || !this.#runtime.installed()) return;
+		this.#discovery ??= Promise.all([this.#runtime.discoverGpus(this.#abort.signal), this.#inspectHardware()])
+			.then(([detected, host]) => {
+				this.#detected = detected.map(gpu => preferCudaUuid(gpu, host.gpus));
+			})
+			.catch(error => {
+				if (!this.#abort.signal.aborted) writeRuntimeLog({ source: "local-models", message: String(error) });
+				this.#discovery = undefined;
+			});
+		await this.#discovery;
+	}
+
+	async setGpu(id: unknown): Promise<void> {
+		if (!this.#canSelectGpu || typeof id !== "string") throw new Error("Invalid local inference device.");
+		const host = await this.#inspectHardware();
+		const gpu = id === "auto" || id === "cpu" ? id : (this.#detected ?? host.gpus).find(entry => entry.id === id);
+		if (!gpu) throw new Error("Local inference device not found.");
+		this.#saveGpu(gpu);
+		this.#gpu = gpu;
+	}
+
 	async inspect(): Promise<LocalModelSystem> {
-		this.#graphics ??= inspectLocalModelGraphics(this.#abort.signal);
-		const [disk, installed, graphics] = await Promise.all([
+		const [disk, installed, host] = await Promise.all([
 			statfs(this.#userData).catch(() => null),
 			this.#origin ? installedModels(this.#origin, probeTimeout()).catch(() => []) : [],
-			this.#graphics,
+			this.#inspectHardware(),
 		]);
+		let graphics: LocalModelGraphics = host.graphics;
+		let gpu: LocalModelSystem["gpu"];
+		if (this.#canSelectGpu) {
+			const options = this.#detected ?? host.gpus;
+			const selected = gpuId(this.#gpu);
+			const applied = this.#runtime.appliedGpu();
+			gpu = { options, selected, restartRequired: applied !== undefined && applied !== selected };
+			if (this.#gpu === "cpu") graphics = { kind: "cpu" };
+			else if (this.#gpu === "auto") {
+				if (this.#detected) {
+					let max = 0;
+					let totalBytes = 0;
+					let unknown = false;
+					for (const device of this.#detected) {
+						if (device.integrated) continue;
+						if (device.bytes === undefined) unknown = true;
+						else {
+							max = Math.max(max, device.bytes);
+							totalBytes += device.bytes;
+						}
+					}
+					graphics = max
+						? { kind: "dedicated", bytes: max, totalBytes: unknown ? undefined : totalBytes }
+						: { kind: unknown ? "unknown" : "cpu" };
+				}
+			} else {
+				const device = options.find(option => option.id === selected) ?? this.#gpu;
+				if (device.integrated) graphics = { kind: "unified" };
+				else if (device.bytes) graphics = { kind: "dedicated", bytes: device.bytes };
+				else graphics = { kind: "unknown" };
+				if (!options.some(option => option.id === selected)) gpu.options = [...options, device];
+			}
+		}
 		return {
 			memoryBytes: totalmem(),
 			freeDiskBytes: disk ? disk.bsize * disk.bavail : null,
 			graphics,
+			gpu,
 			supported: this.#runtime.supported,
 			runtimeInstalled: this.#runtime.installed(),
 			setupDiskBytes: this.#runtime.setupDiskBytes,

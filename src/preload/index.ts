@@ -598,6 +598,8 @@ const api: OmpApi = {
 
 	localModels: {
 		inspect: () => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.inspect) as Promise<LocalModelSystem>,
+		discoverGpus: () => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.discoverGpus) as Promise<void>,
+		setGpu: (id: string) => ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.gpu, id) as Promise<void>,
 		search: (options: OllamaSearch) =>
 			ipcRenderer.invoke(LOCAL_MODEL_CHANNELS.search, options) as Promise<OllamaSearchPage>,
 		variants: (family: string) =>

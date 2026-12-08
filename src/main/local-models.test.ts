@@ -13,6 +13,8 @@ vi.mock("./local-model-runtime", () => ({
 		origin,
 		setupDiskBytes: 0,
 		installed: () => true,
+		appliedGpu: () => undefined,
+		discoverGpus: async () => [],
 		start: async () => origin,
 		dispose() {},
 	}),
@@ -106,6 +108,7 @@ function fixture() {
 		enabled => saves.push(enabled),
 		() => {},
 		{ ids: [], save: ids => fastSaves.push(ids) },
+		{ value: "auto", save: () => {} },
 	);
 	return {
 		models,

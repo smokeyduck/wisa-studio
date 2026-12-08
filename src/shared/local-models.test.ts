@@ -32,11 +32,19 @@ describe("local model suitability", () => {
 	});
 
 	it("uses dedicated VRAM before requiring enough host RAM for the entire model", () => {
-		const pc = { ...device, memoryBytes: 6 * gib, graphics: { kind: "dedicated", bytes: 8 * gib } } as const;
+		const pc = {
+			...device,
+			freeDiskBytes: 100e9,
+			memoryBytes: 6 * gib,
+			graphics: { kind: "dedicated", bytes: 8 * gib },
+		} as const;
 		expect(localModelFit(model, pc)).toBe("smooth");
 		expect(localModelFit(model, { ...pc, graphics: { ...pc.graphics, bytes: 6 * gib } })).toBe("normal");
 		expect(localModelFit(model, { ...pc, graphics: { ...pc.graphics, bytes: 4 * gib } })).toBe("weak");
 		expect(localModelFit(model, { ...pc, memoryBytes: 3 * gib })).toBe("unavailable");
+		expect(localModelFit({ id: "qwen4:35b", bytes: 36e9 }, { ...pc, memoryBytes: 16 * gib })).toBe("unavailable");
+		const multiple = { ...pc, graphics: { ...pc.graphics, totalBytes: 16 * gib } };
+		expect(localModelFit({ id: "model:split", bytes: 11e9 }, multiple)).toBe("weak");
 	});
 
 	it("separates a CPU fallback from unreadable VRAM", () => {

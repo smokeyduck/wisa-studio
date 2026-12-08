@@ -5,6 +5,8 @@ export const LOCAL_MODEL_CONTEXT_WINDOW = 32 * 1024;
 
 export const LOCAL_MODEL_CHANNELS = {
 	inspect: "local-models:inspect",
+	discoverGpus: "local-models:discover-gpus",
+	gpu: "local-models:gpu",
 	search: "local-models:search",
 	variants: "local-models:variants",
 	downloads: "local-models:downloads",
@@ -27,6 +29,7 @@ export const OLLAMA_SORTS = ["popular", "newest", "name", "context"] as const;
 export type OllamaSort = (typeof OLLAMA_SORTS)[number];
 export const OLLAMA_SIZES = ["", "8", "16", "32", "64", "over64"] as const;
 export type OllamaSize = (typeof OLLAMA_SIZES)[number];
+export const OLLAMA_PAGE_WINDOW = 6;
 
 export interface OllamaSearch {
 	query: string;
@@ -49,11 +52,11 @@ export interface OllamaFamily {
 	description: string;
 	capabilities: OllamaCapability[];
 	downloads?: string;
-	tagCount?: number;
 }
 
 export interface OllamaSearchPage {
 	families: OllamaFamily[];
+	/** Ollama advertises one successor at a time, not a total page count. */
 	nextPage?: number;
 }
 
@@ -62,6 +65,7 @@ export interface LocalModelVariant {
 	bytes: number;
 	minBytes?: number;
 	contextWindow?: number;
+	manifestId?: string;
 }
 
 export function localModelRequirements(model: LocalModelVariant) {
@@ -74,12 +78,36 @@ export function localModelRequirements(model: LocalModelVariant) {
 
 const HOST_RESERVE_GIB = 3;
 
-export type LocalModelGraphics = { kind: "unified" | "cpu" | "unknown" } | { kind: "dedicated"; bytes: number };
+export type LocalModelGraphics =
+	| { kind: "unified" | "cpu" | "unknown" }
+	| { kind: "dedicated"; bytes: number; totalBytes?: number };
+
+export interface LocalModelGpu {
+	id: string;
+	name: string;
+	bytes?: number;
+	backend: "cuda" | "rocm" | "vulkan";
+	filterId: string;
+	integrated?: boolean;
+	pciId?: string;
+}
+
+export interface LocalModelGpuInventory {
+	graphics: LocalModelGraphics;
+	gpus: LocalModelGpu[];
+}
+
+export interface LocalModelGpuSettings {
+	options: LocalModelGpu[];
+	selected: string;
+	restartRequired: boolean;
+}
 
 export interface LocalModelSystem {
 	memoryBytes: number;
 	freeDiskBytes: number | null;
 	graphics: LocalModelGraphics;
+	gpu?: LocalModelGpuSettings;
 	supported: boolean;
 	runtimeInstalled: boolean;
 	setupDiskBytes: number;
@@ -115,8 +143,8 @@ export function localModelFit(model: LocalModelVariant, system: LocalModelSystem
 		if (gpuBudget >= vramGiB + Math.max(1, vramGiB * 0.15)) return "smooth";
 		if (gpuBudget >= vramGiB) return "normal";
 		if (memoryGiB >= ramGiB || gpuBudget + hostBudget >= vramGiB) return "weak";
+		return (graphics.totalBytes ?? graphics.bytes) / 2 ** 30 + hostBudget >= vramGiB ? "weak" : "unavailable";
 	}
-	// The largest measured adapter alone doesn't rule out other adapters or shared GPU memory.
 	return "unknown";
 }
 
