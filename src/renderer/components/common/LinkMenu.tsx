@@ -29,6 +29,7 @@ interface LinkMenu {
 	target: LinkTarget | null;
 	/** Text selected when the menu opened; offered as Copy. */
 	selection: string;
+	additionalItems?: ContextMenuItem[];
 }
 
 const useLinkMenuStore = create<{ menu: LinkMenu | null }>(() => ({ menu: null }));
@@ -61,13 +62,16 @@ export function showPathMenu(
 	event: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void },
 	path: string,
 	tabId: string | null,
+	additionalItems?: ContextMenuItem[],
 ): void {
 	event.preventDefault();
 	event.stopPropagation();
 	const { clientX: x, clientY: y } = event;
 	const selection = selectedText();
 	void resolvePath(path, tabId).then(resolved => {
-		useLinkMenuStore.setState({ menu: { x, y, target: { kind: "path", target: { path }, resolved }, selection } });
+		useLinkMenuStore.setState({
+			menu: { x, y, target: { kind: "path", target: { path }, resolved }, selection, additionalItems },
+		});
 	});
 }
 
@@ -171,7 +175,7 @@ export function LinkMenuHost() {
 	}, []);
 	if (!menu) return null;
 	const close = () => useLinkMenuStore.setState({ menu: null });
-	const items = linkMenuItems(menu, t).map(item => ({
+	const items = [...linkMenuItems(menu, t), ...(menu.additionalItems ?? [])].map(item => ({
 		...item,
 		onSelect: () => {
 			close();

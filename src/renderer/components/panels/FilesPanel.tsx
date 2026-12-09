@@ -13,17 +13,21 @@ import {
 	Eye,
 	EyeOff,
 	File,
+	FilePlus,
 	FileX,
 	Folder,
 	FolderOpen,
 	FolderX,
+	Pencil,
 	RefreshCw,
+	Trash2,
 	X,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type DocumentPage, HTML_DOCUMENT, OFFICE_DOCUMENT, TABLE_DOCUMENT } from "../../../shared/document-preview";
 import type { FileEditFailure, FsTreeEntry } from "../../../shared/ipc-types";
 import { isSessionOutputPath } from "../../../shared/session-output";
+import { VIDEO_EXTENSION } from "../../../shared/video-preview";
 import { describeError } from "../../lib/errors";
 import { basename, copyText, formatBytes } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -34,10 +38,13 @@ import { useSessionStore } from "../../stores/session";
 import { useRuntimeTabId } from "../../stores/session-runtime-context";
 import { useTabsStore } from "../../stores/tabs";
 import { useUiStore } from "../../stores/ui";
-import { Button, Spinner } from "../common";
+import { Button, Input, Spinner } from "../common";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import type { ContextMenuItem } from "../common/ContextMenu";
 import { ZoomableImage } from "../common/ImageViewer";
 import { showPathMenu } from "../common/LinkMenu";
+import { LocalVideoPlayer } from "../common/LocalVideoPlayer";
+import { Modal } from "../common/Modal";
 import { type TreeNode, TreeView } from "../common/TreeView";
 import { PathLink } from "../tools/PathLink";
 import { DelimitedTable, DocumentPreview } from "./DocumentPreview";
@@ -73,6 +80,15 @@ interface PreviewState {
 	notice: { title: string; hint?: string } | null;
 	loading: boolean;
 	truncated: boolean;
+}
+
+interface FileMutation {
+	scope: string;
+	action: "create" | "rename" | "trash";
+	path: string;
+	name: string;
+	busy?: boolean;
+	error?: string;
 }
 
 const NOTHING_LOADED = { content: null, image: null, pages: null, notice: null, loading: false, truncated: false };
@@ -133,13 +149,21 @@ export function FilesPanel() {
 	const cwd = useSessionStore(state => state.cwd);
 	const sessionFile = useSessionStore(state => state.sessionFile);
 	const sessionScope = `${tabId ?? ""}\0${sessionFile ?? ""}`;
+	const panelScope = `${cwd}\0${sessionScope}`;
+	const mountedScope = useRef<string | null>(null);
+	useLayoutEffect(() => {
+		mountedScope.current = panelScope;
+		return () => {
+			mountedScope.current = null;
+		};
+	}, [panelScope]);
 	const activeTabId = useTabsStore(state => state.activeTabId);
 	const previewScope = useUiStore(s => s.filePreviewScope);
 	const inScope = previewScope?.tabId === (tabId ?? activeTabId) && previewScope?.cwd === cwd;
-	const requestedPath = useUiStore(s => inScope ? s.filePreviewPath : null);
-	const requestedLine = useUiStore(s => inScope ? s.filePreviewLine : null);
+	const requestedPath = useUiStore(s => (inScope ? s.filePreviewPath : null));
+	const requestedLine = useUiStore(s => (inScope ? s.filePreviewLine : null));
 	const requestId = useUiStore(s => s.filePreviewRequestId);
-	const filePreviewImage = useUiStore(s => inScope ? s.filePreviewImage : null);
+	const filePreviewImage = useUiStore(s => (inScope ? s.filePreviewImage : null));
 	const openFilePreview = useUiStore(s => s.openFilePreview);
 	const closeFilePreview = useUiStore(s => s.closeFilePreview);
 	const workspace = useFileTabs(state => state.workspaces.get(cwd) ?? EMPTY_FILE_TABS);
@@ -151,6 +175,7 @@ export function FilesPanel() {
 					(!isSessionOutputPath(tab.path) || workspace.sessionScope === sessionScope),
 			);
 	const filePreviewPath = activeTab?.path ?? null;
+	const isVideo = filePreviewPath !== null && VIDEO_EXTENSION.test(filePreviewPath);
 	const filePreviewLine = activeTab?.line ?? null;
 	useLayoutEffect(() => {
 		const changed = useFileTabs.getState().scopeSession(cwd, sessionScope);
@@ -170,7 +195,10 @@ export function FilesPanel() {
 	const [preview, setPreview] = useState<PreviewState | null>(null);
 	const [treeShare, setTreeShare] = useState(32);
 	const [editError, setEditError] = useState<{ id: string; failure: FileEditFailure; detail?: string } | null>(null);
-	const [closingTab, setClosingTab] = useState<WorkspaceFileTab | null>(null);
+	const [closeRequest, setCloseRequest] = useState<{ scope: string; tabs: WorkspaceFileTab[] } | null>(null);
+	const closingTabs = closeRequest?.scope === panelScope ? closeRequest.tabs : null;
+	const [mutationRequest, setMutationRequest] = useState<FileMutation | null>(null);
+	const mutation = mutationRequest?.scope === panelScope ? mutationRequest : null;
 	const panelRef = useRef<HTMLDivElement>(null);
 	const resizing = useRef(false);
 
@@ -189,22 +217,107 @@ export function FilesPanel() {
 	const hasDraft = useFileDrafts(state => state.drafts.has(draftId));
 	const editStatus = editError?.id === draftId ? editError : null;
 
-	function removeTab(tab: WorkspaceFileTab) {
-		if (useFileDrafts.getState().drafts.get(tab.id)?.saving) return;
-		useFileTabs.getState().remove(cwd, tab.id);
-		setFileDraft(tab.id, null);
-		setClosingTab(null);
-		if (tab.id !== activeTab?.id) return;
+	function removeTabs(tabs: WorkspaceFileTab[]) {
+		const drafts = useFileDrafts.getState().drafts;
+		if (tabs.some(tab => drafts.get(tab.id)?.saving)) return;
+		const ids = new Set(tabs.map(tab => tab.id));
+		const files = useFileTabs.getState();
+		const previous = files.workspaces.get(cwd);
+		files.remove(cwd, ids);
+		for (const id of ids) if (drafts.has(id)) setFileDraft(id, null);
+		setCloseRequest(null);
+		if (filePreviewImage || !previous?.activeId || !ids.has(previous.activeId)) return;
 		const remaining = useFileTabs.getState().workspaces.get(cwd);
 		const next = remaining?.tabs.find(item => item.id === remaining.activeId);
 		if (next) openFilePreview(next.path);
 		else closeFilePreview();
 	}
 
-	function requestTabClose(tab: WorkspaceFileTab) {
-		const draft = useFileDrafts.getState().drafts.get(tab.id);
-		if (draft && draft.content !== draft.initial) setClosingTab(tab);
-		else removeTab(tab);
+	const drafts = useFileDrafts(state => (closingTabs ? state.drafts : null));
+	const dirtyClosingTabs = closingTabs?.filter(tab => {
+		const draft = drafts?.get(tab.id);
+		return draft && draft.content !== draft.initial;
+	});
+
+	function requestTabClose(tabs: WorkspaceFileTab[]) {
+		const drafts = useFileDrafts.getState().drafts;
+		if (tabs.some(tab => drafts.get(tab.id)?.saving)) return;
+		const dirty = tabs.some(tab => {
+			const draft = drafts.get(tab.id);
+			return draft && draft.content !== draft.initial;
+		});
+		if (dirty) setCloseRequest({ scope: panelScope, tabs });
+		else removeTabs(tabs);
+	}
+
+	const requestMutation = useCallback(
+		(action: FileMutation["action"], path: string) => {
+			if (mountedScope.current !== panelScope) return;
+			setMutationRequest({ scope: panelScope, action, path, name: action === "rename" ? basename(path) : "" });
+		},
+		[panelScope],
+	);
+
+	function dismissMutation() {
+		if (!mutation?.busy) setMutationRequest(null);
+	}
+
+	async function submitMutation() {
+		if (!mutation || mutation.busy || !tabId) return;
+		const { action, path, name } = mutation;
+		const openTab =
+			action === "create"
+				? undefined
+				: useFileTabs
+						.getState()
+						.workspaces.get(cwd)
+						?.tabs.find(tab => projectRelativeFile(cwd, tab.path) === path);
+		const draft = openTab && useFileDrafts.getState().drafts.get(openTab.id);
+		if (draft && (draft.saving || draft.content !== draft.initial)) {
+			setMutationRequest({ ...mutation, error: t("filesPanel.mutationUnsaved") });
+			return;
+		}
+		setMutationRequest({ ...mutation, busy: true, error: undefined });
+		try {
+			const result = await window.omp.fs.mutate({
+				action,
+				path,
+				name: action === "trash" ? undefined : name.trim(),
+				tabId,
+			});
+			if (!result.ok) throw new Error(result.error);
+			const isCurrent = mountedScope.current === panelScope;
+			if (openTab) {
+				const files = useFileTabs.getState();
+				const wasActive = files.workspaces.get(cwd)?.activeId === openTab.id;
+				const currentDraft = useFileDrafts.getState().drafts.get(openTab.id);
+				// Do not discard a draft edited from another view while IPC was in flight.
+				if (!currentDraft || (!currentDraft.saving && currentDraft.content === currentDraft.initial)) {
+					if (currentDraft) setFileDraft(openTab.id, null);
+					if (action === "rename") files.rename(cwd, openTab.id, result.path);
+					else files.remove(cwd, new Set([openTab.id]));
+					if (isCurrent && wasActive && !filePreviewImage) {
+						const remaining = useFileTabs.getState().workspaces.get(cwd);
+						const next = remaining?.tabs.find(tab => tab.id === remaining.activeId);
+						if (next) openFilePreview(next.path);
+						else closeFilePreview();
+					}
+				}
+			}
+			if (isCurrent) {
+				if (action === "create") {
+					setQuery("");
+					if (path) setExpanded(current => new Set([...current, ...expandedFolders(path)]));
+					openFilePreview(result.path);
+				}
+				refresh();
+			}
+			setMutationRequest(current => (current?.scope === panelScope ? null : current));
+		} catch (error) {
+			setMutationRequest(current =>
+				current?.scope === panelScope ? { ...current, busy: false, error: describeError(error) } : current,
+			);
+		}
 	}
 
 	const openPreview = useCallback(
@@ -284,13 +397,14 @@ export function FilesPanel() {
 		});
 	}, [t]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the same relative path can name a different file after changing workspaces.
 	useEffect(() => {
-		if (filePreviewPath) void openPreview(filePreviewPath);
+		if (filePreviewPath && !isVideo) void openPreview(filePreviewPath);
 		else setPreview(null);
 		return () => {
 			previewVersion.current++;
 		};
-	}, [cwd, filePreviewPath, openPreview]);
+	}, [cwd, filePreviewPath, isVideo, openPreview]);
 
 	const insertMention = useCallback(
 		(path: string) => {
@@ -332,7 +446,36 @@ export function FilesPanel() {
 				label: term ? <FileLabel path={entry.path} /> : entry.name,
 				icon: isDir ? expanded.has(id) ? <FolderOpen size={14} /> : <Folder size={14} /> : <File size={14} />,
 				onClick: () => onNodeClick(id),
-				onContextMenu: event => showPathMenu(event, entry.path, tabId),
+				onContextMenu: event => {
+					let items: ContextMenuItem[] | undefined;
+					if (tabId && !entry.symlink && !isSessionOutputPath(entry.path)) {
+						items = isDir
+							? [
+									{
+										id: "new-file",
+										label: t("filesPanel.newFile"),
+										icon: FilePlus,
+										onSelect: () => requestMutation("create", entry.path),
+									},
+								]
+							: [
+									{
+										id: "rename-file",
+										label: t("filesPanel.renameFile"),
+										icon: Pencil,
+										onSelect: () => requestMutation("rename", entry.path),
+									},
+									{
+										id: "trash-file",
+										label: t("filesPanel.trashFile"),
+										icon: Trash2,
+										danger: true,
+										onSelect: () => requestMutation("trash", entry.path),
+									},
+								];
+					}
+					showPathMenu(event, entry.path, tabId, items);
+				},
 				hasChildren: isDir && !term && (!entries || entries.length > 0 || children?.ok === false),
 				children:
 					isDir && !term
@@ -348,7 +491,7 @@ export function FilesPanel() {
 			};
 		};
 		return (directory?.entries ?? []).map(toNode);
-	}, [directory, directories, term, expanded, onNodeClick, tabId, t]);
+	}, [directory, directories, term, expanded, onNodeClick, requestMutation, tabId, t]);
 
 	const activePreview = preview?.path === filePreviewPath ? preview : null;
 	const formattedFile = !!filePreviewPath && hasFormattedPreview(filePreviewPath);
@@ -501,7 +644,15 @@ export function FilesPanel() {
 						}}
 						className="min-h-0 flex-1 overflow-auto bg-(--omp-code-bg) outline-none"
 					>
-						{!activePreview || activePreview.loading || (wantsEditor && !editStatus) ? (
+						{isVideo ? (
+							<LocalVideoPlayer
+								key={activeTab.id}
+								path={filePreviewPath}
+								label={basename(filePreviewPath)}
+								tabId={tabId}
+								className="mx-auto block h-auto max-h-full w-full object-contain"
+							/>
+						) : !activePreview || activePreview.loading || (wantsEditor && !editStatus) ? (
 							<div className="flex items-center gap-2 p-4">
 								<Spinner size="sm" />
 								<span className="text-omp-sm text-(--omp-dim)">{t("filesPanel.reading")}</span>
@@ -621,12 +772,17 @@ export function FilesPanel() {
 					/>
 					{previewBody}
 					<ConfirmDialog
-						open={closingTab !== null}
+						open={closingTabs !== null}
 						title={t("filesPanel.discard")}
-						message={t("filesPanel.discardHint")}
+						message={
+							closingTabs && closingTabs.length > 1
+								? `${t("filesPanel.discardTabsHint")}\n${dirtyClosingTabs?.map(tab => tab.path).join("\n") ?? ""}`
+								: t("filesPanel.discardHint")
+						}
 						confirmLabel={t("filesPanel.discard")}
-						onConfirm={() => closingTab && removeTab(closingTab)}
-						onCancel={() => setClosingTab(null)}
+						busy={closingTabs?.some(tab => drafts?.get(tab.id)?.saving)}
+						onConfirm={() => closingTabs && removeTabs(closingTabs)}
+						onCancel={() => setCloseRequest(null)}
 					/>
 				</section>
 			)}
@@ -662,6 +818,13 @@ export function FilesPanel() {
 			<section className="flex min-h-0 min-w-0 flex-col">
 				<PanelToolbar className="gap-1 px-2">
 					<span className="min-w-0 flex-1 truncate text-omp-sm font-medium">{t("filesPanel.title")}</span>
+					<ToolbarIconButton
+						label={t("filesPanel.newFile")}
+						disabled={!tabId}
+						onClick={() => requestMutation("create", "")}
+					>
+						<FilePlus size={14} />
+					</ToolbarIconButton>
 					<ToolbarIconButton
 						label={t(showIgnored ? "filesPanel.hideIgnored" : "filesPanel.showIgnored")}
 						pressed={showIgnored}
@@ -709,6 +872,57 @@ export function FilesPanel() {
 					)}
 				</div>
 			</section>
+			<Modal
+				open={!!mutation && mutation.action !== "trash"}
+				title={t(mutation?.action === "rename" ? "filesPanel.renameFile" : "filesPanel.newFile")}
+				size="sm"
+				onClose={dismissMutation}
+			>
+				<form
+					onSubmit={event => {
+						event.preventDefault();
+						void submitMutation();
+					}}
+				>
+					<Input
+						aria-label={t("filesPanel.fileName")}
+						autoFocus
+						disabled={mutation?.busy}
+						error={mutation?.error}
+						label={t("filesPanel.fileName")}
+						onChange={event =>
+							mutation && setMutationRequest({ ...mutation, name: event.currentTarget.value, error: undefined })
+						}
+						value={mutation?.name ?? ""}
+					/>
+					<div className="mt-4 flex justify-end gap-2">
+						<Button disabled={mutation?.busy} onClick={dismissMutation} size="sm" variant="ghost">
+							{t("common.cancel")}
+						</Button>
+						<Button
+							disabled={
+								!mutation?.name.trim() ||
+								mutation.busy ||
+								(mutation.action === "rename" && mutation.name.trim() === basename(mutation.path))
+							}
+							size="sm"
+							type="submit"
+						>
+							{t(mutation?.action === "rename" ? "common.save" : "filesPanel.newFile")}
+						</Button>
+					</div>
+				</form>
+			</Modal>
+			<ConfirmDialog
+				open={mutation?.action === "trash"}
+				title={t("filesPanel.trashFile")}
+				message={t("filesPanel.trashFileHint", { name: mutation?.path ?? "" })}
+				warning={mutation?.error && <span role="alert">{mutation.error}</span>}
+				confirmLabel={t("filesPanel.trashFile")}
+				busy={mutation?.busy}
+				onConfirm={() => void submitMutation()}
+				onCancel={dismissMutation}
+			/>
 		</div>
 	);
 }

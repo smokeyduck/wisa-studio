@@ -8,7 +8,7 @@ import * as fs from "node:fs/promises";
 import os from "node:os";
 import * as path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { resolveExistingPath, toAbsolutePath } from "./workspace-paths";
+import { resolveExistingPath, resolveWorkspacePreview, toAbsolutePath } from "./workspace-paths";
 
 let root: string;
 let workspace: string;
@@ -73,6 +73,20 @@ describe("resolveExistingPath", () => {
 		expect(await resolveExistingPath("  ", workspace)).toBeNull();
 		expect(await resolveExistingPath(42, workspace)).toBeNull();
 	});
+});
+
+it("auto-preview accepts only regular files whose real path stays inside the workspace", async () => {
+	const outside = path.join(root, "outside-folder");
+	await fs.mkdir(outside);
+	await fs.writeFile(path.join(outside, "poster.svg"), "external");
+	await fs.symlink(outside, path.join(workspace, "linked"), "junction");
+	expect(await resolveWorkspacePreview("./src/app.ts", workspace)).toMatchObject({
+		absolutePath: path.join(workspace, "src", "app.ts"),
+		kind: "file",
+	});
+	for (const target of ["src", "linked/poster.svg", "../outside.txt", path.join(root, "outside.txt")]) {
+		expect(await resolveWorkspacePreview(target, workspace)).toBeNull();
+	}
 });
 
 describe("toAbsolutePath on Windows", () => {

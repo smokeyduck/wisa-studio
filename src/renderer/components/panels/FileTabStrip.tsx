@@ -1,9 +1,10 @@
 import { File, X } from "lucide-react";
-import { useRef } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 import { basename, cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { scrollStripOnWheel, useActiveChipInView } from "../../lib/strip-scroll";
 import { useFileDrafts } from "../../stores/file-drafts";
+import { ContextMenu } from "../common/ContextMenu";
 import type { WorkspaceFileTab } from "./file-tabs";
 
 function FileTab({
@@ -11,11 +12,13 @@ function FileTab({
 	active,
 	onActivate,
 	onClose,
+	onMenu,
 }: {
 	tab: WorkspaceFileTab;
 	active: boolean;
 	onActivate: () => void;
 	onClose: () => void;
+	onMenu: (x: number, y: number) => void;
 }) {
 	const t = useT();
 	const ref = useActiveChipInView<HTMLButtonElement>(active);
@@ -25,17 +28,31 @@ function FileTab({
 	});
 	const saving = useFileDrafts(state => state.drafts.get(tab.id)?.saving === true);
 	const name = basename(tab.path);
+	const openMenu = (event: MouseEvent) => {
+		event.preventDefault();
+		event.stopPropagation();
+		const bounds = ref.current?.getBoundingClientRect();
+		ref.current?.focus();
+		onMenu(event.clientX || bounds?.left || 0, event.clientY || bounds?.bottom || 0);
+	};
 	return (
 		<div
 			className={cx(
 				"group/file-tab flex h-9 shrink-0 items-center gap-0.5 border-r border-(--omp-border-muted) pr-1.5",
 				active ? "bg-(--omp-selected-bg) text-(--omp-text)" : "text-(--omp-muted) hover:bg-(--omp-selected-bg)",
 			)}
+			onContextMenu={openMenu}
 		>
 			<button
 				aria-selected={active}
 				className="flex h-full min-w-0 max-w-48 items-center gap-1.5 pl-2.5 text-omp-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--omp-accent)"
 				onClick={onActivate}
+				onKeyDown={event => {
+					if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+					event.preventDefault();
+					const bounds = event.currentTarget.getBoundingClientRect();
+					onMenu(bounds.left, bounds.bottom);
+				}}
 				ref={ref}
 				role="tab"
 				tabIndex={active ? 0 : -1}
@@ -82,10 +99,13 @@ export function FileTabStrip({
 	tabs: WorkspaceFileTab[];
 	activeId?: string;
 	onActivate: (tab: WorkspaceFileTab) => void;
-	onClose: (tab: WorkspaceFileTab) => void;
+	onClose: (tabs: WorkspaceFileTab[]) => void;
 }) {
 	const t = useT();
 	const list = useRef<HTMLDivElement>(null);
+	const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+	const menuIndex = menu ? tabs.findIndex(tab => tab.id === menu.id) : -1;
+	const drafts = useFileDrafts(state => (menu ? state.drafts : null));
 	if (!tabs.length) return null;
 	return (
 		<div
@@ -119,9 +139,36 @@ export function FileTabStrip({
 					tab={tab}
 					active={tab.id === activeId}
 					onActivate={() => onActivate(tab)}
-					onClose={() => onClose(tab)}
+					onClose={() => onClose([tab])}
+					onMenu={(x, y) => setMenu({ id: tab.id, x, y })}
 				/>
 			))}
+			{menu && menuIndex >= 0 && (
+				<ContextMenu
+					key={menu.id}
+					x={menu.x}
+					y={menu.y}
+					onClose={() => setMenu(null)}
+					items={[
+						{ id: "close", label: t("common.close"), targets: [tabs[menuIndex]] },
+						{
+							id: "others",
+							label: t("filesPanel.closeOtherTabs"),
+							targets: tabs.filter(tab => tab.id !== menu.id),
+						},
+						{ id: "right", label: t("tabs.menu.closeRight"), targets: tabs.slice(menuIndex + 1) },
+						{ id: "all", label: t("tabs.menu.closeAll"), targets: tabs },
+					].map(({ id, label, targets }) => ({
+						id,
+						label,
+						disabled: !targets.length || targets.some(tab => drafts?.get(tab.id)?.saving),
+						onSelect: () => {
+							setMenu(null);
+							onClose(targets);
+						},
+					}))}
+				/>
+			)}
 		</div>
 	);
 }

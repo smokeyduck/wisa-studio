@@ -59,3 +59,18 @@ export async function resolveExistingPath(target: unknown, cwd: string | null): 
 		return null;
 	}
 }
+
+/** Auto-preview only opens ordinary files whose real path stays in the active workspace. */
+export async function resolveWorkspacePreview(target: unknown, cwd: string | null): Promise<IpcResolvedPath | null> {
+	if (typeof target !== "string" || !cwd) return null;
+	const resolved = toAbsolutePath(target, cwd);
+	if (!("path" in resolved)) return null;
+	try {
+		const [root, absolutePath] = await Promise.all([fsp.realpath(cwd), fsp.realpath(resolved.path)]);
+		if (absolutePath === root || !resolveWithin(root, absolutePath) || !(await fsp.stat(absolutePath)).isFile())
+			return null;
+		return { absolutePath, kind: "file", relativePath: path.relative(root, absolutePath) };
+	} catch {
+		return null;
+	}
+}

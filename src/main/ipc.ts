@@ -28,6 +28,8 @@ import type {
 	IpcFsEditPayload,
 	IpcFsExplorePayload,
 	IpcFsListPayload,
+	IpcFsMutatePayload,
+	IpcFsMutateResult,
 	IpcFsReadImagePayload,
 	IpcFsReadImageResult,
 	IpcFsReadPayload,
@@ -86,6 +88,7 @@ import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
 import type { DroppedProxy } from "../shared/proxy";
 import type { ModelInfo, RpcCommand, RpcSessionState } from "../shared/rpc-types";
 import { isSessionOutputPath } from "../shared/session-output";
+import { agentTempDir } from "./agent-paths";
 import { handleAgentResourceLookup } from "./agent-resources-tool";
 import { quitRisk, requestRestart } from "./app-quit";
 import { BenchmarkRunner } from "./benchmark-runner";
@@ -141,7 +144,8 @@ import { WALLPAPER_EXTENSIONS, WallpaperStore } from "./wallpaper";
 import type { SpawnWindow, WindowManager } from "./window";
 import { browseWorkspace, searchWorkspace } from "./workspace-explorer";
 import { openWorkspaceEdit, saveWorkspaceEdit } from "./workspace-file-editor";
-import { resolveExistingPath, resolveWithin, toAbsolutePath } from "./workspace-paths";
+import { mutateWorkspaceFile } from "./workspace-file-mutations";
+import { resolveExistingPath, resolveWithin, resolveWorkspacePreview, toAbsolutePath } from "./workspace-paths";
 
 // ipc.ts is imported before app.whenReady(): Chromium needs the scheme privileges then.
 protocol.registerSchemesAsPrivileged([
@@ -1389,14 +1393,19 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	// something on disk, so prose like "and/or" never links to nothing.
 	ipcMain.handle(
 		IPC_COMMANDS.SYSTEM_RESOLVE_PATHS,
-		async (event, payload: { paths?: unknown; tabId?: string }): Promise<Array<IpcResolvedPath | null>> => {
+		async (
+			event,
+			payload: { paths?: unknown; tabId?: string; workspaceOnly?: boolean },
+		): Promise<Array<IpcResolvedPath | null>> => {
 			const paths = Array.isArray(payload?.paths) ? payload.paths.slice(0, 500) : [];
 			const cwd = cwdFor(deps, event, payload?.tabId);
 			return Promise.all(
 				paths.map(target =>
 					typeof target === "string" && isSessionOutputPath(target)
 						? resolveSessionOutputPath(target, sessionFileFor(deps, event, payload?.tabId))
-						: resolveExistingPath(target, cwd),
+						: payload.workspaceOnly === true
+							? resolveWorkspacePreview(target, cwd)
+							: resolveExistingPath(target, cwd),
 				),
 			);
 		},
@@ -1916,6 +1925,16 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			? { ok: false, reason: "readOnly" }
 			: saveWorkspaceEdit(cwdFor(deps, event, payload?.tabId), payload?.path, payload?.revision, payload?.content),
 	);
+	ipcMain.handle(IPC_COMMANDS.FS_MUTATE, async (event, payload: IpcFsMutatePayload): Promise<IpcFsMutateResult> => {
+		const tabId = payload?.tabId;
+		if (typeof tabId !== "string" || !tabId) return { ok: false, error: "No workspace" };
+		const cwd = cwdFor(deps, event, tabId);
+		if (!cwd) return { ok: false, error: "No workspace" };
+		const protectedRoots = [deps.sessionIndex.sessionsDir, path.join(agentTempDir(), "omp-local")];
+		const sessionFile = sessionFileFor(deps, event, tabId);
+		if (sessionFile?.endsWith(".jsonl")) protectedRoots.push(sessionFile.slice(0, -".jsonl".length));
+		return mutateWorkspaceFile(cwd, payload, file => shell.trashItem(file), protectedRoots);
+	});
 
 	ipcMain.handle(IPC_COMMANDS.FS_READ, async (event, payload: IpcFsReadPayload) => {
 		const fail = (error: string) => ({ ok: false, content: "", truncated: false, binary: false, size: 0, error });

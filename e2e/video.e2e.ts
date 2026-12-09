@@ -78,6 +78,7 @@ test("restored local MP4 and WebM play and seek without agent autoplay", async (
 			JSON.stringify({
 				language: "en",
 				firstRunComplete: true,
+				onboarding: { tutorialCompleted: { v1: true } },
 				tabLayouts: [{ version: 1, tabs: [{ cwd: project, sessionPath, kind: "agent" }], activeIndex: 0 }],
 			}),
 		);
@@ -87,8 +88,22 @@ test("restored local MP4 and WebM play and seek without agent autoplay", async (
 		Reflect.deleteProperty(env, "OMP_SIDECAR_CLI");
 		app = await electron.launch({ executablePath, args: executablePath ? [] : [resolve("out/main/index.js")], env });
 		const page = await app.firstWindow();
-		for (const label of ["MP4 clip", "WebM clip"]) {
-			const video = page.locator("video").and(page.getByLabel(label));
+		const welcome = page.getByRole("dialog", { name: "Welcome to WISA" });
+		await welcome.getByRole("button", { name: "Later", exact: true }).click();
+		await expect(welcome).toHaveCount(0);
+		const inspector = page.locator(".omp-inspector");
+		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		await inspector.getByRole("button", { name: "Files", exact: true }).click();
+		for (const [label, file] of [
+			["MP4 clip", "clip.mp4"],
+			["WebM clip", "clip.webm"],
+		] as const) {
+			await inspector.locator(`[data-tree-id="file:${file}"]`).click();
+			await expect(page.locator("video").and(page.getByLabel(label))).toHaveAttribute(
+				"src",
+				/^wisa-video:\/\/media\//,
+			);
+			const video = inspector.locator("video").and(inspector.getByLabel(file, { exact: true }));
 			await expect(video).toHaveAttribute("src", /^wisa-video:\/\/media\//);
 			await expect.poll(() => video.evaluate(node => (node as HTMLVideoElement).duration)).toBeCloseTo(4);
 			expect(

@@ -306,7 +306,7 @@ function installTabRoutedMockOmp(): {
 			getStatus: vi.fn(async () => ({ status: "ready", cwd: "/tmp" })),
 			getProxyWarnings: vi.fn(async () => []),
 		},
-		system: { notify },
+		system: { notify, resolvePaths: vi.fn<Window["omp"]["system"]["resolvePaths"]>() },
 		prefs: { get: vi.fn(async () => null), set: vi.fn(async () => {}) },
 	};
 	(window as unknown as { omp: typeof omp }).omp = omp;
@@ -1488,6 +1488,64 @@ describe("failure toasts", () => {
 			useToastStore.setState({ toasts: [] });
 		}
 	});
+});
+
+describe("completed turn output", () => {
+	const event: AgentSessionEvent = {
+		type: "agent_end",
+		isTerminal: true,
+		messages: [
+			{
+				role: "assistant",
+				stopReason: "stop",
+				content: [
+					{
+						type: "text",
+						text: "[External](https://example.test/poster.svg) [Missing](./missing.svg) [Poster](./my%20poster.svg)",
+					},
+				],
+			},
+		],
+	};
+
+	afterEach(() => {
+		useUiStore.getState().closeFilePreview();
+		useUiStore.getState().closePanel();
+	});
+
+	it.each(["focused", "background", "switched", "nonterminal"] as const)(
+		"reveals the first resolved output only for the focused, settled turn (%s)",
+		async scenario => {
+			const { emitTabBatch } = installTabRoutedMockOmp();
+			const result = Promise.withResolvers<Array<{ absolutePath: string; kind: "file" } | null>>();
+			const resolvePaths = vi.mocked(window.omp.system.resolvePaths).mockReturnValue(result.promise);
+			useTabsStore.setState({
+				tabs: [
+					{ id: "t0", kind: "agent", cwd: "/tmp", status: "ready", unreadDone: false },
+					{ id: "t1", kind: "agent", cwd: "/tmp", status: "ready", unreadDone: false },
+				],
+				activeTabId: "t0",
+			});
+			ensureTabRuntime("t0");
+			ensureTabRuntime("t1");
+			setFocusedSessionRuntime("t0");
+			await mount(<RpcEventsProbe />);
+			await act(async () => {
+				emitTabBatch(
+					[{ ...event, isTerminal: scenario !== "nonterminal" }],
+					scenario === "background" ? "t1" : "t0",
+				);
+			});
+			if (scenario === "focused" || scenario === "switched") {
+				expect(resolvePaths).toHaveBeenCalledWith(["./missing.svg", "./my poster.svg"], "t0", true);
+			} else {
+				expect(resolvePaths).not.toHaveBeenCalled();
+			}
+			if (scenario === "switched") useTabsStore.setState({ activeTabId: "t1" });
+			await act(async () => result.resolve([null, { absolutePath: "/tmp/my poster.svg", kind: "file" }]));
+			expect(useUiStore.getState().filePreviewPath).toBe(scenario === "focused" ? "/tmp/my poster.svg" : null);
+		},
+	);
 });
 
 describe("desktop notifications", () => {

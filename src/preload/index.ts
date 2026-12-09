@@ -28,6 +28,8 @@ import type {
 	IpcFsEditResult,
 	IpcFsExplorePayload,
 	IpcFsListResult,
+	IpcFsMutatePayload,
+	IpcFsMutateResult,
 	IpcFsReadImageResult,
 	IpcFsReadPlanPayload,
 	IpcFsReadPlanResult,
@@ -495,8 +497,8 @@ const api: OmpApi = {
 		openPath: (path: string) => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_OPEN_PATH, path) as Promise<IpcOpenPathResult>,
 		openTerminal: (tabId: string) =>
 			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_OPEN_TERMINAL, tabId) as Promise<IpcOpenPathResult>,
-		resolvePaths: (paths: string[], tabId?: string) =>
-			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_RESOLVE_PATHS, { paths, tabId }) as Promise<
+		resolvePaths: (paths: string[], tabId?: string, workspaceOnly?: boolean) =>
+			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_RESOLVE_PATHS, { paths, tabId, workspaceOnly }) as Promise<
 				Array<IpcResolvedPath | null>
 			>,
 		revealPath: (path: string) =>
@@ -626,6 +628,8 @@ const api: OmpApi = {
 			ipcRenderer.invoke(IPC_COMMANDS.FS_OPEN_EDIT, payload) as Promise<IpcFsEditResult>,
 		saveEdit: (payload: IpcFsSaveEditPayload) =>
 			ipcRenderer.invoke(IPC_COMMANDS.FS_SAVE_EDIT, payload) as Promise<IpcFsEditResult>,
+		mutate: (payload: IpcFsMutatePayload) =>
+			ipcRenderer.invoke(IPC_COMMANDS.FS_MUTATE, payload) as Promise<IpcFsMutateResult>,
 		list: (path?: string, maxDepth?: number, maxEntries?: number, tabId?: string) =>
 			ipcRenderer.invoke(IPC_COMMANDS.FS_LIST, { path, maxDepth, maxEntries, tabId }) as Promise<IpcFsListResult>,
 		read: (path: string, maxBytes?: number, tabId?: string) =>

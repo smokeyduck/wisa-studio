@@ -38,6 +38,7 @@ import {
 	type SessionInfoUpdateFrame,
 	type SubagentFrame,
 } from "../../shared/rpc-types";
+import { isSessionOutputPath } from "../../shared/session-output";
 import { localizeCompactionWarning } from "../lib/compaction-warning";
 import { describeProviderError } from "../lib/errors";
 import { isLegacyCompactionSuccess } from "../lib/event-parser";
@@ -47,6 +48,7 @@ import { ircNotice, ircSenderId } from "../lib/irc-notice";
 import { normalizeLoopUpdate } from "../lib/loop-mode";
 import { playNotificationChime } from "../lib/notify-sound";
 import { acceptsActiveTabEvents } from "../lib/tab-routing";
+import { isStyledOutput, turnOutputCandidates } from "../lib/turn-output";
 import { handleVoiceEvent } from "../lib/voice";
 import { type BtwStore, useBtwStore } from "../stores/btw";
 import { useExtensionUiStore } from "../stores/extension-ui";
@@ -145,6 +147,31 @@ async function maybeNotify(
 	} catch {
 		// Best-effort: a failed notification must never break event dispatch.
 	}
+}
+
+function revealTurnOutput(tabId: string, event: Extract<AgentSessionEvent, { type: "agent_end" }>): void {
+	const tabs = useTabsStore.getState();
+	if (!tabId || tabs.activeTabId !== tabId || retryPendingTabs.has(tabId)) return;
+	const ui = useUiStore.getState();
+	if (ui.workspacePage || agentTurnOutcome(event)?.tone !== "complete") return;
+	const paths = turnOutputCandidates(event);
+	if (!paths.length) return;
+	const { sessionId, cwd } = useSessionStore.getState();
+	void window.omp.system
+		.resolvePaths(paths, tabId, true)
+		.then(results => {
+			if (useTabsStore.getState().activeTabId !== tabId) return;
+			const state = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState();
+			if (!state || state.sessionId !== sessionId || state.cwd !== cwd || state.switchPending || state.isStreaming) {
+				return;
+			}
+			const current = useUiStore.getState();
+			if (current.workspacePage || current.panelSelectionVersion !== ui.panelSelectionVersion) return;
+			const index = results.findIndex(result => result?.kind === "file" && isStyledOutput(result.absolutePath));
+			const result = results[index];
+			if (result) current.openFilePreview(isSessionOutputPath(paths[index]) ? paths[index] : result.absolutePath);
+		})
+		.catch(() => {});
 }
 
 /**
@@ -415,6 +442,7 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 							useSessionStore.setState({ isStreaming: false, awaitingModelSince: null });
 							notifyOnAgentEnd(tabId, event);
 							toastOnAgentError(tabId, event);
+							revealTurnOutput(tabId, event);
 							// Reconcile rows omitted by the run commit, including Core's
 							// persisted todo reminders that have no message delivery frame.
 							const missingRows = useMessagesStore.getState().needsTranscriptSync;

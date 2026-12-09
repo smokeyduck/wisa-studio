@@ -18,10 +18,12 @@ import remarkCjkFriendly from "remark-cjk-friendly/parseOnly";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
+import { VIDEO_EXTENSION } from "../../shared/video-preview";
 import { CodeBlock as SharedCodeBlock } from "../components/chat/CodeBlock";
 import { MermaidBlock } from "../components/chat/MermaidBlock";
 import { ZoomableImage } from "../components/common/ImageViewer";
 import { FileLink, PathCode, WebLink } from "../components/common/Links";
+import { LocalVideoPlayer } from "../components/common/LocalVideoPlayer";
 import { useRuntimeTabId } from "../stores/session-runtime-context";
 import { useUiStore } from "../stores/ui";
 import { saveGuiPreference } from "./display-preferences";
@@ -207,8 +209,6 @@ const REHYPE_PLUGINS_TRANSCRIPT: Options["rehypePlugins"] = [
 	rehypeTranscriptTokens,
 	rehypeKatex,
 ];
-
-const VIDEO_EXTENSION = /\.(?:mp4|webm)$/i;
 
 // Keep local addresses for the components that resolve them via IPC, never
 // the media scheme itself (markdown may not name an existing capability).
@@ -673,56 +673,10 @@ function LocalMarkdownImage({ path: imagePath, alt, title }: { path: string; alt
 	);
 }
 
-function MarkdownVideoPlayer({ path, label, tabId }: { path: string; label: string; tabId: string | null }) {
-	const t = useT();
-	const [url, setUrl] = useState<string | null | undefined>(undefined);
-	useEffect(() => {
-		let cancelled = false;
-		let opened: string | null = null;
-		const { openVideo, releaseVideo } = window.omp.fs;
-		const release = (url: string) => void releaseVideo(url).catch(() => {});
-		openVideo(path, tabId ?? undefined).then(
-			result => {
-				if (cancelled) {
-					if (result) release(result);
-					return;
-				}
-				opened = result;
-				setUrl(result);
-			},
-			() => {
-				if (!cancelled) setUrl(null);
-			},
-		);
-		return () => {
-			cancelled = true;
-			if (opened) release(opened);
-		};
-	}, [path, tabId]);
-	if (!url) {
-		return (
-			<span title={url === null ? t("markdown.videoUnavailable") : undefined}>
-				<MarkdownImageFallback alt={label} path={path} />
-			</span>
-		);
-	}
-	return (
-		<video
-			src={url}
-			aria-label={label || path}
-			controls
-			playsInline
-			preload="metadata"
-			className={MARKDOWN_IMAGE_CLASS}
-			onError={() => setUrl(null)}
-		/>
-	);
-}
-
 function LocalMarkdownVideo({ path: source, label }: { path: string; label: string }) {
 	const path = useMarkdownFilePath(source);
 	const tabId = useRuntimeTabId();
-	return <MarkdownVideoPlayer key={`${tabId ?? ""}:${path}`} path={path} label={label} tabId={tabId} />;
+	return <LocalVideoPlayer path={path} label={label} tabId={tabId} className={MARKDOWN_IMAGE_CLASS} />;
 }
 
 function MarkdownVideo({ src, title }: ComponentPropsWithoutRef<"video">) {

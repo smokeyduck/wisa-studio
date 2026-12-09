@@ -349,6 +349,7 @@ export const IPC_COMMANDS = {
 	FS_EXPLORE: "fs:explore",
 	FS_OPEN_EDIT: "fs:open-edit",
 	FS_SAVE_EDIT: "fs:save-edit",
+	FS_MUTATE: "fs:mutate",
 	/** Read a workspace file with a byte cap */
 	FS_READ: "fs:read",
 	/** Read the plan-mode document off the RPC bus (with session-local fallback) */
@@ -941,6 +942,17 @@ export type FileEditFailure = "outside" | "readOnly" | "notText" | "tooLarge" | 
 export type IpcFsEditResult =
 	| { ok: true; content: string; revision: string }
 	| { ok: false; reason: FileEditFailure; detail?: string };
+
+export interface IpcFsMutatePayload {
+	tabId: string;
+	action: "create" | "rename" | "trash";
+	/** Workspace-relative parent for create (empty for the root); source otherwise. */
+	path: string;
+	/** Required for create and rename; a single basename. */
+	name?: string;
+}
+
+export type IpcFsMutateResult = { ok: true; path: string } | { ok: false; error: string };
 
 export interface IpcFsReadPayload {
 	/** Visible tab whose workspace resolves relative paths. */
@@ -1806,8 +1818,8 @@ export interface OmpApi {
 		openPath(path: string): Promise<IpcOpenPathResult>;
 		/** Open the OS terminal at this tab's current workspace. */
 		openTerminal(tabId: string): Promise<IpcOpenPathResult>;
-		/** Resolve paths like fs reads do (tab workspace for relative ones); null for paths that do not exist. */
-		resolvePaths(paths: string[], tabId?: string): Promise<Array<IpcResolvedPath | null>>;
+		/** Resolve paths for a tab; workspaceOnly restricts ordinary files to the real workspace root. */
+		resolvePaths(paths: string[], tabId?: string, workspaceOnly?: boolean): Promise<Array<IpcResolvedPath | null>>;
 		/** Show a file or folder in the system file manager. */
 		revealPath(path: string): Promise<IpcOpenPathResult>;
 		showSaveDialog(defaultPath?: string, filters?: { name: string; extensions: string[] }[]): Promise<string | null>;
@@ -1918,6 +1930,7 @@ export interface OmpApi {
 		explore(payload: IpcFsExplorePayload): Promise<IpcFsListResult>;
 		openEdit(payload: IpcFsEditPayload): Promise<IpcFsEditResult>;
 		saveEdit(payload: IpcFsSaveEditPayload): Promise<IpcFsEditResult>;
+		mutate(payload: IpcFsMutatePayload): Promise<IpcFsMutateResult>;
 		read(path: string, maxBytes?: number, tabId?: string): Promise<IpcFsReadResult>;
 		readPlan(payload: IpcFsReadPlanPayload): Promise<IpcFsReadPlanResult>;
 		readImage(path: string, tabId?: string): Promise<IpcFsReadImageResult>;

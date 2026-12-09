@@ -44,8 +44,13 @@ interface FileTabsStore {
 	scopeSession(cwd: string, scope: string): boolean;
 	workspaces: ReadonlyMap<string, WorkspaceFiles>;
 	open(cwd: string, path: string, line: number | null, request: number): void;
-	remove(cwd: string, id: string): void;
+	remove(cwd: string, ids: ReadonlySet<string>): void;
+	rename(cwd: string, id: string, path: string): void;
 	changeView(cwd: string, id: string, view: FileView): void;
+}
+
+function fileTabId(cwd: string, path: string): string {
+	return JSON.stringify([cwd, projectRelativeFile(cwd, path) ?? path]);
 }
 
 export const useFileTabs = create<FileTabsStore>()((set, get) => {
@@ -79,7 +84,7 @@ export const useFileTabs = create<FileTabsStore>()((set, get) => {
 		},
 		open: (cwd, path, line, request) =>
 			update(cwd, workspace => {
-				const id = JSON.stringify([cwd, projectRelativeFile(cwd, path) ?? path]);
+				const id = fileTabId(cwd, path);
 				const existing = workspace.tabs.find(tab => tab.id === id);
 				if (!existing) {
 					const view = line === null && hasFormattedPreview(path) ? "preview" : "source";
@@ -101,14 +106,29 @@ export const useFileTabs = create<FileTabsStore>()((set, get) => {
 								),
 				};
 			}),
-		remove: (cwd, id) =>
+		remove: (cwd, ids) =>
 			update(cwd, workspace => {
-				const index = workspace.tabs.findIndex(tab => tab.id === id);
-				if (index === -1) return workspace;
-				const tabs = workspace.tabs.filter(tab => tab.id !== id);
-				const activeId =
-					workspace.activeId === id ? (tabs[index]?.id ?? tabs[index - 1]?.id ?? null) : workspace.activeId;
+				const tabs = workspace.tabs.filter(tab => !ids.has(tab.id));
+				if (tabs.length === workspace.tabs.length) return workspace;
+				let activeId = workspace.activeId;
+				if (activeId && ids.has(activeId)) {
+					const index = workspace.tabs.findIndex(tab => tab.id === activeId);
+					const right = workspace.tabs.find((tab, i) => i > index && !ids.has(tab.id));
+					const left = workspace.tabs.findLast((tab, i) => i < index && !ids.has(tab.id));
+					activeId = right?.id ?? left?.id ?? null;
+				}
 				return { ...workspace, tabs, activeId };
+			}),
+		rename: (cwd, id, path) =>
+			update(cwd, workspace => {
+				const tab = workspace.tabs.find(item => item.id === id);
+				if (!tab) return workspace;
+				const renamedId = fileTabId(cwd, path);
+				const duplicate = id !== renamedId && workspace.tabs.some(item => item.id === renamedId);
+				const tabs = duplicate
+					? workspace.tabs.filter(item => item.id !== id)
+					: workspace.tabs.map(item => (item === tab ? { ...tab, id: renamedId, path } : item));
+				return { ...workspace, tabs, activeId: workspace.activeId === id ? renamedId : workspace.activeId };
 			}),
 		changeView: (cwd, id, view) =>
 			update(cwd, workspace => ({

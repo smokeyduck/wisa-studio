@@ -25,7 +25,7 @@ it("remembers each file's view and keeps open tabs scoped to their project", () 
 	expect(beta?.activeId).not.toBe(alpha?.activeId);
 	if (!alpha?.tabs[0] || !alpha.activeId) throw new Error("Missing project tabs");
 	tabs.changeView("/alpha", alpha.tabs[0].id, "source");
-	tabs.remove("/alpha", alpha.activeId);
+	tabs.remove("/alpha", new Set([alpha.activeId]));
 	expect(useFileTabs.getState().workspaces.get("/alpha")).toMatchObject({
 		activeId: alpha.tabs[0].id,
 		tabs: [{ path: "README.md", view: "source" }],
@@ -48,4 +48,30 @@ it("drops session output tabs on session switches without discarding project fil
 			.workspaces.get("/alpha")
 			?.tabs.map(tab => tab.path),
 	).toEqual(["README.md"]);
+});
+
+it("keeps surviving tabs in order and selects the nearest surviving tab to the right", () => {
+	const cwd = "/project";
+	const files = useFileTabs.getState();
+	for (const path of ["left.txt", "current.txt", "right.txt", "last.txt"]) files.open(cwd, path, null, 1);
+	files.open(cwd, "current.txt", null, 2);
+	const workspace = useFileTabs.getState().workspaces.get(cwd)!;
+	const [left, current, right, last] = workspace.tabs;
+	files.remove(cwd, new Set([current.id, right.id]));
+	expect(useFileTabs.getState().workspaces.get(cwd)).toMatchObject({ tabs: [left, last], activeId: last.id });
+});
+
+it("retargets an open file after rename without losing its position or source view", () => {
+	const cwd = "/project";
+	const files = useFileTabs.getState();
+	files.open(cwd, "docs/old.md", 23, 1);
+	files.open(cwd, "trail.txt", null, 2);
+	files.open(cwd, "docs/old.md", null, 3);
+	const id = useFileTabs.getState().workspaces.get(cwd)!.activeId!;
+	files.rename(cwd, id, "docs/new.md");
+	const renamed = useFileTabs.getState().workspaces.get(cwd)!;
+	expect(renamed.tabs).toMatchObject([{ path: "docs/new.md", view: "source", line: 23 }, { path: "trail.txt" }]);
+	expect(renamed.activeId).toBe(renamed.tabs[0].id);
+	files.open(cwd, "/project/docs/new.md", null, 4);
+	expect(useFileTabs.getState().workspaces.get(cwd)?.tabs).toEqual(renamed.tabs);
 });
