@@ -33,7 +33,7 @@ test("native APIs, session changes, BTW history and image paste stay usable acro
 		WISA_PROFILE_ROOT: profile,
 		OMP_SIDECAR: "source",
 		OMP_SIDECAR_CLI: resolve("e2e/sidecar-fixture.ts"),
-		OMP_BUNDLED_OMP: resolve("resources/omp"),
+		OMP_BUNDLED_OMP: resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 		OMP_GUI_TEST_MODEL_ID: "deepseek/deepseek-v4.1-flash",
 		OMP_GUI_TEST_MODEL_NAME: "DeepSeek V4.1 Flash",
 		OMP_GUI_TEST_VISION: "1",
@@ -89,7 +89,7 @@ test("native APIs, session changes, BTW history and image paste stay usable acro
 		await composer.fill("Keep this unsent draft.");
 		await page.screenshot({ path: "test-results/feedback-composer-dark.png", animations: "disabled" });
 		const thinkingTrigger = page.locator('[data-tour="thinking"]');
-		const thinking = page.locator(".omp-thinking-slider-panel");
+		const thinking = page.getByRole("dialog", { name: vi["input.thinking.label"], exact: true });
 		for (const modifier of ["Control", "Meta"]) {
 			await thinkingTrigger.click();
 			await expect(thinking.getByRole("slider")).toBeFocused();
@@ -98,7 +98,7 @@ test("native APIs, session changes, BTW history and image paste stay usable acro
 			await expect(feedback).toBeVisible();
 			await expect(thinkingTrigger).toHaveAttribute("aria-expanded", "true");
 			await expect(thinking).toBeVisible();
-			await thinking.getByText(vi["input.thinking.label"], { exact: true }).click();
+			await thinking.getByRole("slider").click();
 			const annotation = page.getByPlaceholder("What should change?", { exact: true });
 			await expect(annotation).toBeFocused();
 			await annotation.fill("Keep this reasoning popup open while I annotate it.");

@@ -66,5 +66,5 @@ export function useComposerMenuPosition(
 		};
 	}, [open, triggerRef, menuRef, preferredWidth]);
 
-	return position ?? { width: preferredWidth, visibility: "hidden" };
+	return position ?? { width: preferredWidth, opacity: 0 };
 }

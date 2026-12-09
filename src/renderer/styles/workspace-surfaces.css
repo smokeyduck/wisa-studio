@@ -59,191 +59,120 @@ optgroup {
 	color: var(--omp-text);
 }
 
-/* The diagram previews effort; the native range remains the only input. */
-.omp-thinking-neural {
-	position: relative;
-	height: 88px;
-	margin: 4px 0 8px;
-	border-radius: 12px;
-	background: radial-gradient(circle, var(--omp-border-muted) 0.7px, transparent 0.8px) 0 0 / 12px 12px;
-	pointer-events: none;
-}
-
-.omp-thinking-neural > svg {
-	display: block;
-	width: 100%;
-	height: 100%;
-	overflow: visible;
-}
-
-.omp-thinking-branch {
-	stroke: var(--omp-border-strong);
-	stroke-width: 1;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-	opacity: 0.35;
-	transition: opacity var(--omp-motion-med) var(--omp-ease), stroke var(--omp-motion-med) var(--omp-ease);
-}
-
-.omp-thinking-branch circle {
-	fill: var(--omp-bg-elevated);
-}
-
-.omp-thinking-branch[data-active="true"] {
-	stroke: var(--thinking-color);
-	opacity: 1;
-}
-
-.omp-thinking-branch[data-active="true"] circle {
-	fill: var(--thinking-color);
-}
-
-.omp-thinking-branch .omp-thinking-signal {
-	display: none;
-	stroke: var(--omp-text);
-	stroke-width: 1.8;
-	stroke-dasharray: 0.08 0.92;
-}
-
-.omp-thinking-branch[data-active="true"] .omp-thinking-signal {
-	display: block;
-	animation: omp-thinking-transmit var(--thinking-tempo) linear infinite; /* motion-ok: slow reasoning preview */
-}
-
-.omp-thinking-neural[data-mode="auto"] .omp-thinking-branch {
-	stroke-dasharray: 3 4;
-}
-
-.omp-thinking-core {
-	position: absolute;
-	top: 50%;
-	left: 50%;
-	display: grid;
-	width: 42px;
-	height: 42px;
-	margin: -21px 0 0 -21px;
-	place-items: center;
-	border: 1px solid color-mix(in srgb, var(--thinking-color) 50%, var(--omp-border-muted));
-	border-radius: 14px;
-	background: var(--omp-bg-elevated);
-	color: var(--thinking-color);
-	transform: scale(calc(0.9 + var(--thinking-strength) * 0.1));
-	transition: transform var(--omp-motion-med) var(--omp-ease), color var(--omp-motion-med) var(--omp-ease);
-}
-
-@keyframes omp-thinking-transmit {
-	from {
-		stroke-dashoffset: 1;
-	}
-	to {
-		stroke-dashoffset: 0;
-	}
-}
-
-.omp-thinking-slider-panel[aria-hidden="true"] .omp-thinking-signal {
-	animation: none;
-}
-
 .omp-thinking-instrument {
-	margin: 6px 0 12px;
-}
-
-.omp-thinking-ticks {
-	display: flex;
-	justify-content: space-between;
-	padding: 0 12px;
-	pointer-events: none;
-}
-
-.omp-thinking-ticks > span {
-	width: 3px;
-	height: 3px;
-	border-radius: 50%;
-	background: var(--omp-border-strong);
-}
-
-.omp-thinking-ticks > span[data-active="true"] {
-	background: var(--thinking-color);
+	position: relative;
+	isolation: isolate;
+	--thinking-hit-size: 32px;
+	--thinking-rail-size: 8px;
+	--thinking-thumb-size: 16px;
+	--thinking-fill: calc(100% * var(--thinking-progress));
+	--thinking-stop: calc(
+		var(--thinking-thumb-size) / 2 + (100% - var(--thinking-thumb-size)) * var(--thinking-progress)
+	);
+	--thinking-ink: color-mix(in oklab, #2563ac, #7327bc var(--thinking-fill));
+	--thinking-light: color-mix(in oklab, #38bdf8, #d59aff var(--thinking-fill));
 }
 
 .omp-thinking-range {
 	appearance: none;
+	position: relative;
+	z-index: 2;
+	display: block;
 	width: 100%;
-	height: 32px;
+	height: var(--thinking-hit-size);
 	margin: 0;
 	background: transparent;
 	cursor: ew-resize;
-	border-radius: 999px;
-	outline-offset: 2px;
-	accent-color: var(--thinking-color);
+}
+
+.omp-thinking-range:focus-visible {
+	outline: none;
 }
 
 .omp-thinking-range::-webkit-slider-runnable-track {
-	height: 8px;
-	border: 1px solid var(--omp-border-muted);
-	border-radius: 999px;
-	background: linear-gradient(
-		90deg,
-		var(--thinking-color) 0 var(--thinking-fill),
-		var(--omp-border-muted) var(--thinking-fill) 100%
-	);
+	height: var(--thinking-rail-size);
 }
 
 .omp-thinking-range::-webkit-slider-thumb {
 	appearance: none;
-	width: 24px;
-	height: 24px;
-	margin-top: -9px;
-	border: 1px solid var(--omp-border-strong);
+	width: var(--thinking-thumb-size);
+	height: var(--thinking-thumb-size);
+	margin-block-start: calc((var(--thinking-rail-size) - var(--thinking-thumb-size)) / 2);
+	border: 2px solid var(--thinking-light);
 	border-radius: 50%;
-	background:
-		radial-gradient(circle, var(--thinking-color) 0 3px, transparent 3.5px),
-		var(--omp-bg-elevated);
-	transition: box-shadow var(--omp-motion-fast) var(--omp-ease);
+	background: var(--omp-bg-elevated);
+	box-shadow: 0 1px 3px #0004;
 }
 
-.omp-thinking-range:is(:hover, :focus-visible)::-webkit-slider-thumb {
-	box-shadow: 0 0 0 4px var(--omp-accent-dim);
+.omp-thinking-range:focus-visible::-webkit-slider-thumb {
+	outline: 2px solid var(--omp-accent);
+	outline-offset: 2px;
 }
 
 .omp-thinking-range:disabled {
 	cursor: default;
-	opacity: 0.5;
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.omp-thinking-branch,
-	.omp-thinking-core,
-	.omp-thinking-range::-webkit-slider-thumb {
-		transition: none;
-	}
+.omp-thinking-range-label {
+	display: block;
+	overflow: hidden;
+	color: var(--omp-text);
+	font-size: var(--text-omp-sm);
+	font-weight: 600;
+	line-height: 18px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 
-	.omp-thinking-branch[data-active="true"] .omp-thinking-signal {
-		display: none;
-		animation: none;
+.omp-thinking-instrument::before,
+.omp-thinking-instrument::after {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: calc((var(--thinking-hit-size) - var(--thinking-rail-size)) / 2);
+	block-size: var(--thinking-rail-size);
+	border-radius: 999px;
+	content: "";
+	pointer-events: none;
+}
+
+.omp-thinking-instrument::after {
+	background: linear-gradient(90deg, var(--thinking-ink), var(--thinking-light)) left / var(--thinking-stop) 100%
+		no-repeat, var(--omp-border-strong);
+}
+
+.omp-thinking-instrument::before {
+	z-index: 1;
+	background-image: radial-gradient(circle at 6px 3px, #fffd 0.6px, transparent 1.3px),
+		radial-gradient(circle at 14px 6px, var(--thinking-light) 0.8px, transparent 1.6px);
+	background-size: 19px 8px, 29px 8px;
+	clip-path: inset(0 calc(100% - var(--thinking-stop)) 0 0 round 999px);
+	opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.omp-thinking-instrument:has(.omp-thinking-range:active:not(:disabled))::before {
+		animation: omp-thinking-drift 1.4s linear infinite;
+	}
+}
+
+@keyframes omp-thinking-drift {
+	to {
+		background-position: 19px 0, -29px 0;
 	}
 }
 
 @media (forced-colors: active) {
-	.omp-thinking-neural,
-	.omp-thinking-ticks {
-		display: none;
-	}
-
-	.omp-thinking-range {
-		appearance: auto;
-	}
-
-	.omp-thinking-range::-webkit-slider-runnable-track {
-		background: CanvasText;
-		box-shadow: none;
+	.omp-thinking-instrument::after {
+		border: 1px solid CanvasText;
 	}
 
 	.omp-thinking-range::-webkit-slider-thumb {
-		appearance: auto;
+		forced-color-adjust: none;
 		background: Highlight;
-		border-color: CanvasText;
-		box-shadow: none;
+	}
+
+	.omp-thinking-instrument::before {
+		content: none;
 	}
 }
 

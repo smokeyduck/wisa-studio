@@ -227,22 +227,6 @@ function buttonWithText(text: string): TestElement | undefined {
 	return buttons.find(button => button.textContent?.trim().startsWith(text));
 }
 
-async function openMoreMenu(): Promise<void> {
-	const more = document.querySelector(
-		`button[aria-label="${translate("input.more.label")}"]`,
-	) as unknown as TestElement | null;
-	if (!more) throw new Error("composer options trigger missing");
-	await click(more);
-}
-
-async function chooseFromMoreMenu(label: string): Promise<void> {
-	await openMoreMenu();
-	const items = Array.from(document.querySelectorAll('[role="menuitem"]')) as unknown as TestElement[];
-	const item = items.find(candidate => candidate.textContent?.trim().startsWith(label));
-	if (!item) throw new Error(`composer option missing: ${label}`);
-	await click(item);
-}
-
 function setWindowWidth(width: number): void {
 	Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
 }
@@ -274,7 +258,6 @@ async function mount(withRuntime = false): Promise<void> {
 			abort: vi.fn(async () => ok()),
 			setThinkingLevel,
 			setSetting,
-			setFastMode: vi.fn(async (enabled: boolean) => ok({ enabled, active: enabled })),
 			setPlanMode,
 		},
 	};
@@ -916,9 +899,9 @@ describe("InputArea prompt history", () => {
 		expect(useInputHistoryStore.getState().entries).toEqual([]);
 	});
 
-	it("opens history search from the composer's options menu", async () => {
+	it("opens history search with Ctrl+R", async () => {
 		await mount();
-		await chooseFromMoreMenu("History");
+		await pressComposerShortcut("r");
 		expect(document.querySelector('[role="dialog"][aria-label="History"]')).not.toBeNull();
 	});
 });
@@ -952,59 +935,34 @@ describe("InputArea transcript quote", () => {
 	});
 });
 
+async function pressComposerShortcut(key: string): Promise<void> {
+	const textarea = findTextarea();
+	const propsKey = Object.getOwnPropertyNames(textarea).find(key => key.startsWith("__reactProps$"));
+	const props = propsKey
+		? ((textarea as unknown as Record<string, unknown>)[propsKey] as {
+				onKeyDown?: (event: Record<string, unknown>) => void;
+			})
+		: undefined;
+	if (!props?.onKeyDown) throw new Error("textarea onKeyDown not found");
+	await act(async () =>
+		props.onKeyDown?.({
+			key,
+			shiftKey: false,
+			ctrlKey: true,
+			metaKey: false,
+			altKey: false,
+			nativeEvent: { isComposing: false },
+			preventDefault: () => {},
+		}),
+	);
+}
+
 describe("InputArea draft editor", () => {
-	// ⌃G alone was undiscoverable: the full-screen editor had no visible entry
-	// point, and both entries must hand it the expanded draft — a marker pasted
-	// into the editor would come back as literal "[Paste #1…]" text.
-
-	async function pressCtrlG(): Promise<void> {
-		const textarea = findTextarea();
-		const propsKey = Object.getOwnPropertyNames(textarea).find(key => key.startsWith("__reactProps$"));
-		const props = propsKey
-			? ((textarea as unknown as Record<string, unknown>)[propsKey] as {
-					onKeyDown?: (event: Record<string, unknown>) => void;
-				})
-			: undefined;
-		if (!props?.onKeyDown) throw new Error("textarea onKeyDown not found");
-		await act(async () =>
-			props.onKeyDown?.({
-				key: "g",
-				shiftKey: false,
-				ctrlKey: true,
-				metaKey: false,
-				altKey: false,
-				nativeEvent: { isComposing: false },
-				preventDefault: () => {},
-			}),
-		);
-	}
-
-	it("opens the editor from the options menu with paste markers resolved", async () => {
+	it("opens with paste markers resolved with Ctrl+G", async () => {
 		await mount();
 		const blob = storePaste("alpha\nbravo");
 		await typeInto(findTextarea(), `summary ${pasteMarkerText(blob.id, blob.content)}`);
-		await chooseFromMoreMenu(translate("editor.title"));
-
-		expect(useUiStore.getState().composerEditorOpen).toBe(true);
-		expect(useUiStore.getState().composerEditorInitial).toBe("summary alpha\nbravo");
-	});
-
-	it("advertises the effective editor binding and omits a disabled history binding without hiding either action", async () => {
-		useUiStore.setState({ keymapOverrides: { "composer.editor": ["⌃⇧E"] }, keymapDisabled: ["composer.history"] });
-		await mount();
-		await openMoreMenu();
-		const rows = Array.from(document.querySelectorAll('[role="menuitem"]'), item => item.textContent?.trim());
-		const editor = rows.find(text => text?.startsWith(translate("editor.title")));
-		expect(editor).toContain("Ctrl + Shift + E");
-		expect(editor).not.toContain("Ctrl + G");
-		expect(rows).toContain(translate("input.history.title"));
-	});
-
-	it("opens the same expanded draft from the ⌃G chord", async () => {
-		await mount();
-		const blob = storePaste("alpha\nbravo");
-		await typeInto(findTextarea(), `summary ${pasteMarkerText(blob.id, blob.content)}`);
-		await pressCtrlG();
+		await pressComposerShortcut("g");
 
 		expect(useUiStore.getState().composerEditorOpen).toBe(true);
 		expect(useUiStore.getState().composerEditorInitial).toBe("summary alpha\nbravo");
@@ -1046,31 +1004,6 @@ describe("InputArea run settings", () => {
 		expect(trigger?.getAttribute("aria-label")).toBe(`${translate("input.model")}: ${name}`);
 		expect(trigger?.getAttribute("title")).toContain(`${name} (${model.id})`);
 		expect(trigger?.querySelector("svg")?.getAttribute("data-brand")).toBe("anthropic");
-	});
-
-	it("turns off requested fast mode from the menu even when the provider has not activated it", async () => {
-		useModelStore.setState({ model: FAST_MODE_MODEL, fastModeEnabled: true, fastModeActive: false });
-		await mount();
-
-		await chooseFromMoreMenu(translate("input.fast.on"));
-		await flush();
-		expect(window.omp.rpc.setFastMode).toHaveBeenCalledWith(false);
-		await openMoreMenu();
-		expect(buttonWithText(translate("input.fast.off"))).toBeDefined();
-	});
-
-	it("hides the speed control for a model without a service tier", async () => {
-		// An OpenAI-shaped model ID is not a capability declaration from a third-party gateway.
-		useModelStore.setState({
-			model: { id: "gpt-6.2-sol", provider: "third-party", api: "openai-completions" },
-			fastModeEnabled: true,
-		});
-		await mount();
-
-		await openMoreMenu();
-		expect(buttonWithText(translate("input.fast.on"))).toBeUndefined();
-		expect(buttonWithText(translate("input.speed.title"))).toBeUndefined();
-		expect(document.querySelector('[data-tour="approvals"]')?.textContent).toContain("Full access");
 	});
 
 	it("shows the reasoning level in the compact composer and updates it after selection", async () => {
@@ -1336,39 +1269,5 @@ describe("InputArea pasted images", () => {
 		expect(useUiStore.getState().filePreviewImage?.src).toBe("data:image/png;base64,abc");
 		expect(document.querySelector('img[alt="attachment 1"]')).not.toBeNull();
 		expect(document.querySelector('button[title="Remove"]')).not.toBeNull();
-	});
-});
-
-describe("InputArea GPT sign-in speed", () => {
-	it.each([false, true])("only offers Ultrafast when the sidecar supports it (%s)", async supported => {
-		await mount();
-		const setFastMode = vi.fn(async () => ok({ enabled: true, active: true, ultrafast: true }));
-		window.omp.rpc.setFastMode = setFastMode;
-		await act(async () =>
-			useModelStore.setState({
-				model: {
-					id: "gpt-6.2-sol",
-					provider: "openai-codex",
-					api: "openai-codex-responses",
-					serviceTiers: ["priority", "ultrafast"],
-				},
-				fastModeUltrafastSupported: supported,
-			}),
-		);
-		await openMoreMenu();
-		const label = `${translate("input.speed.title")}: ${translate("input.speed.ultrafast")}`;
-		const option = buttonWithText(label);
-		if (!supported) {
-			expect(option).toBeUndefined();
-			await useModelStore.getState().setModelSpeed("ultrafast");
-			expect(setFastMode).not.toHaveBeenCalled();
-			return;
-		}
-		if (!option) throw new Error("Ultrafast unavailable in fixture");
-		await click(option);
-		await flush();
-		expect(setFastMode).toHaveBeenCalledExactlyOnceWith(true, true);
-		await openMoreMenu();
-		expect(buttonWithText(label)?.textContent).toContain(translate("tools.ask.selected"));
 	});
 });

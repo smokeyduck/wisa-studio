@@ -93,7 +93,7 @@ export function ComposerMicrophone({
 					setOpen(true);
 				}}
 				className={cx(
-					"flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-(--omp-accent)",
+					"flex size-7 shrink-0 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-(--omp-accent)",
 					canToggle && "omp-pressable",
 					recording
 						? "bg-(--omp-error-dim) text-(--omp-error)"
@@ -107,7 +107,7 @@ export function ComposerMicrophone({
 				) : recording ? (
 					<Square size={12} aria-hidden fill="currentColor" />
 				) : phase ? (
-					<Loader2 size={15} aria-hidden className="animate-spin" />
+					<Loader2 size={15} aria-hidden className="motion-safe:animate-spin" />
 				) : (
 					<Mic size={16} aria-hidden />
 				)}

@@ -2590,14 +2590,10 @@
 	margin-inline-start: -8px;
 }
 
-.omp-composer-toolbar > :is([data-tour="attachments"], .omp-composer-icon) {
+.omp-composer-toolbar > [data-tour="attachments"] {
 	display: flex;
 	flex: none;
 	margin-block-end: 1px;
-}
-
-.omp-composer-grow {
-	flex: 1;
 }
 
 .omp-composer-primary {
@@ -2690,27 +2686,8 @@
 	outline-offset: 2px;
 }
 
-.omp-run-indicator[data-warning] > svg:first-child {
+.omp-run-indicator[data-warning] > span {
 	color: var(--omp-warning);
-}
-
-.omp-effort-meter {
-	stroke: var(--omp-border-strong);
-	stroke-linecap: round;
-	stroke-width: 2;
-}
-
-.omp-effort-meter [data-filled="true"] {
-	stroke: currentColor;
-}
-
-@media (forced-colors: active) {
-	.omp-effort-meter {
-		stroke: GrayText;
-	}
-	.omp-effort-meter [data-filled="true"] {
-		stroke: ButtonText;
-	}
 }
 
 /* Isolate the human name's reading order; overflow drops the prefix, not the model/version. */
@@ -2751,11 +2728,6 @@
 
 	.omp-composer-model > .omp-local-fast-badge {
 		display: none;
-	}
-
-	.omp-composer-model-group > .omp-run-indicator > span {
-		position: absolute;
-		clip-path: inset(50%);
 	}
 }
 

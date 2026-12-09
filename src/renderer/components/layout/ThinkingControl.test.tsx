@@ -172,7 +172,7 @@ describe("ThinkingControl", () => {
 		expect(slider().getAttribute("max")).toBe("1");
 		expect(slider().value).toBe("1");
 		expect(slider().getAttribute("aria-valuetext")).toBe(labelFor("high"));
-		expect(document.body.textContent).toContain(labelFor("low"));
+		expect(document.querySelector('[role="dialog"]')?.textContent).toBe(labelFor("high"));
 	});
 
 	it("sends the explicitly picked value and applies the authoritative receipt", async () => {
@@ -192,7 +192,7 @@ describe("ThinkingControl", () => {
 		await act(async () => inputLevel(3));
 		expect(setThinkingLevelMock).not.toHaveBeenCalled();
 		expect(slider().getAttribute("aria-valuetext")).toBe(labelFor("high"));
-		expect(document.body.textContent).toContain(translate("input.thinking.level.high"));
+		expect(document.querySelector('[role="dialog"]')?.textContent).toBe(labelFor("high"));
 		await act(async () => release());
 		await flush();
 

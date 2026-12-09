@@ -7,7 +7,7 @@
  * overflow-hidden never clips it.
  */
 
-import { Check, ChevronDown, FilePenLine, LockKeyholeOpen, ShieldCheck, ShieldQuestion } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
@@ -20,12 +20,6 @@ import { ConfirmDialog } from "../common";
 import { useComposerMenuPosition } from "./use-composer-menu-position";
 
 const MODES: ApprovalMode[] = ["yolo", "write", "always-ask", "always-ask-cached"];
-const ICONS = {
-	yolo: LockKeyholeOpen,
-	write: FilePenLine,
-	"always-ask": ShieldQuestion,
-	"always-ask-cached": ShieldCheck,
-} satisfies Record<ApprovalMode, typeof LockKeyholeOpen>;
 
 export function ApprovalControl() {
 	const t = useT();
@@ -39,7 +33,6 @@ export function ApprovalControl() {
 	const menuStyle = useComposerMenuPosition(open, triggerRef, menuRef, 248);
 	const label = t(`input.approval.${mode}`);
 	const title = t("input.approval.title", { mode: label });
-	const Icon = ICONS[mode];
 
 	// Close on outside pointer press, and consume Escape (focus restored to
 	// the trigger) so it cannot fall through to the global abort handler.
@@ -103,7 +96,6 @@ export function ApprovalControl() {
 				className="omp-run-indicator omp-pressable rounded-md"
 				data-warning={mode === "yolo" || undefined}
 			>
-				<Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
 				<span className="min-w-0 truncate">{label}</span>
 				<ChevronDown aria-hidden size={13} className="shrink-0 text-(--omp-dim)" />
 			</button>

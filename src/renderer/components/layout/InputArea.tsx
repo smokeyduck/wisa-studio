@@ -1,18 +1,4 @@
-import {
-	ArrowUp,
-	Check,
-	Ellipsis,
-	History,
-	Lightbulb,
-	ListEnd,
-	Loader2,
-	Paperclip,
-	Square,
-	SquarePen,
-	VolumeX,
-	X,
-	Zap,
-} from "lucide-react";
+import { ArrowUp, Lightbulb, ListEnd, Loader2, Paperclip, Square, VolumeX, X, Zap } from "lucide-react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
@@ -32,7 +18,6 @@ import {
 	effectiveOverrides,
 	FOLLOW_UP_CHORD,
 	formatKeybinding,
-	formatShortcut,
 	isComposerShortcut,
 	isFollowUpSend,
 } from "../../lib/keymap";
@@ -51,20 +36,19 @@ import {
 import { manufacturerIcon } from "../../lib/provider-brand";
 import { parseQueueShorthand, splitQueuedMessages } from "../../lib/queue-input";
 import { insertQuote } from "../../lib/quote-selection";
-import { supportsPriorityMode, supportsUltrafastMode } from "../../lib/service-tier";
+import { supportsPriorityMode } from "../../lib/service-tier";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { stopTabSpeech, useSpeechPlaying } from "../../lib/voice";
 import { type ComposerStore, composerFileKey, useComposerStore } from "../../stores/composer";
 import { useInputHistoryStore } from "../../stores/input-history";
 import { useLocalFastResponse } from "../../stores/local-fast-response";
-import { type ModelSpeed, useModelStore } from "../../stores/model";
+import { useModelStore } from "../../stores/model";
 import { type SessionStore, useSessionStore } from "../../stores/session";
 import { sessionRuntimeStore, useRuntimeTabId, withSessionRuntime } from "../../stores/session-runtime-context";
 import { useSettingsStore } from "../../stores/settings";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
-import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
-import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
+import { useUiStore } from "../../stores/ui";
 import { FileAttachmentCard } from "../common/FileAttachmentCard";
 import { ZoomableImage } from "../common/ImageViewer";
 import { AdvisorBadge } from "./AdvisorBadge";
@@ -101,7 +85,6 @@ export function InputArea() {
 	const { attachFiles, attachImages, readingImages, readOnly: collabReadOnly } = useComposerFiles();
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const t = useT();
-	const shortcutHints = useEffectiveKeymapOverrides();
 	const rpc = useTabRpc();
 	const contextTabId = useRuntimeTabId();
 	const activeTabId = useTabsStore(state => state.activeTabId);
@@ -550,25 +533,9 @@ export function InputArea() {
 	const dictating = dictation.view !== null;
 	const dictationPhase = dictation.view?.phase;
 
-	/**
-	 * Fullscreen editor dialog (TUI app.editor.external parity, GUI-native form).
-	 * Opens with the EXPANDED draft (paste markers resolved). Reached by ⌃G and
-	 * by the composer options menu — the chord is otherwise undiscoverable.
-	 */
+	/** Open the fullscreen editor with paste markers resolved. */
 	const openDraftEditor = () => {
 		useUiStore.getState().openComposerEditor(expandPasteMarkers(text));
-	};
-
-	/** Types the `/` trigger at the caret so the completion menu opens on every command. */
-	const openCommandMenu = () => {
-		const el = textareaRef.current;
-		const needsSpace = text.length > 0 && !/\s$/.test(text);
-		editText(`${text}${needsSpace ? " " : ""}/`, { start: text.length, end: text.length });
-		requestAnimationFrame(() => {
-			el?.focus();
-			const end = el?.value.length ?? 0;
-			el?.setSelectionRange(end, end);
-		});
 	};
 
 	const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1038,24 +1005,6 @@ export function InputArea() {
 									}}
 								/>
 							</div>
-							<ComposerMore
-								disabled={collabReadOnly}
-								commands={openCommandMenu}
-								edit={openDraftEditor}
-								history={() => setHistorySearchOpen(true)}
-								editorShortcut={formatShortcut("composer.editor", shortcutHints)}
-								historyShortcut={formatShortcut("composer.history", shortcutHints)}
-							/>
-							<div className="omp-composer-voice">
-								<ComposerMicrophone
-									key={sessionId}
-									available={micAvailable}
-									dictation={dictation}
-									enabled={sttEnabled}
-									rpc={rpc}
-									tabId={runtimeTabId}
-								/>
-							</div>
 							<div className="omp-composer-primary">
 								<div className="omp-composer-model-group" inert={collabReadOnly}>
 									<button
@@ -1117,6 +1066,14 @@ export function InputArea() {
 											)}
 										</span>
 									)}
+									<ComposerMicrophone
+										key={sessionId}
+										available={micAvailable}
+										dictation={dictation}
+										enabled={sttEnabled}
+										rpc={rpc}
+										tabId={runtimeTabId}
+									/>
 									{(!isStreaming || hasDraft) && (
 										<button
 											type="button"
@@ -1189,105 +1146,5 @@ export function InputArea() {
 				</div>
 			</div>
 		</div>
-	);
-}
-
-function ComposerMore({
-	disabled,
-	commands,
-	edit,
-	history,
-	editorShortcut,
-	historyShortcut,
-}: {
-	disabled: boolean;
-	commands: () => void;
-	edit: () => void;
-	history: () => void;
-	editorShortcut: string;
-	historyShortcut: string;
-}) {
-	const t = useT();
-	const model = useModelStore(s => s.model);
-	const enabled = useModelStore(s => s.fastModeEnabled);
-	const active = useModelStore(s => s.fastModeActive);
-	const ultrafast = useModelStore(s => s.fastModeUltrafast);
-	const sidecarSupportsUltrafast = useModelStore(s => s.fastModeUltrafastSupported);
-	const toggleFastMode = useModelStore(s => s.toggleFastMode);
-	const setModelSpeed = useModelStore(s => s.setModelSpeed);
-	const [menu, setMenu] = useState<ContextMenuAnchor | null>(null);
-	const close = () => setMenu(null);
-	const menuItems = () => {
-		const select = (action: () => void) => () => {
-			close();
-			action();
-		};
-		const items: ContextMenuItem[] = [
-			{ id: "composer-commands", label: t("input.commands"), hint: "/", onSelect: select(commands) },
-			{
-				id: "composer-editor",
-				label: t("editor.title"),
-				icon: SquarePen,
-				hint: editorShortcut || undefined,
-				onSelect: select(edit),
-			},
-			{
-				id: "composer-history",
-				label: t("input.history.title"),
-				icon: History,
-				hint: historyShortcut || undefined,
-				onSelect: select(history),
-			},
-		];
-		const priority = supportsPriorityMode(model);
-		const ultra = sidecarSupportsUltrafast && supportsUltrafastMode(model);
-		if (ultra || (priority && model?.provider === "openai-codex")) {
-			const speeds: ModelSpeed[] = ["standard"];
-			if (priority) speeds.push("fast");
-			if (ultra) speeds.push("ultrafast");
-			const selected = active && ultrafast && ultra ? "ultrafast" : active && priority ? "fast" : "standard";
-			for (const speed of speeds) {
-				items.push({
-					id: speed,
-					label: `${t("input.speed.title")}: ${t(`input.speed.${speed}`)}`,
-					description: selected === speed ? t("tools.ask.selected") : undefined,
-					icon: selected === speed ? Check : undefined,
-					onSelect: select(() => void setModelSpeed(speed)),
-				});
-			}
-		} else if (priority) {
-			items.push({
-				id: "fast-mode",
-				label: `${enabled ? t("input.fast.on") : t("input.fast.off")}${active ? t("input.fast.active") : ""}`,
-				icon: enabled ? Check : Zap,
-				onSelect: select(() => void toggleFastMode()),
-			});
-		}
-		return items;
-	};
-	return (
-		<>
-			<button
-				type="button"
-				disabled={disabled}
-				aria-label={t("input.more.label")}
-				title={t("input.more.label")}
-				aria-haspopup="menu"
-				aria-expanded={menu !== null}
-				onPointerDown={event => {
-					if (menu) event.stopPropagation();
-				}}
-				onClick={event => {
-					const rect = event.currentTarget.getBoundingClientRect();
-					setMenu(current => (current ? null : { x: rect.left, y: rect.top - 4 }));
-				}}
-				className="omp-composer-icon omp-pressable"
-			>
-				<Ellipsis aria-hidden size={16} strokeWidth={1.7} />
-			</button>
-			{menu && !disabled && (
-				<ContextMenu x={menu.x} y={menu.y} placement="above" items={menuItems()} onClose={close} />
-			)}
-		</>
 	);
 }
