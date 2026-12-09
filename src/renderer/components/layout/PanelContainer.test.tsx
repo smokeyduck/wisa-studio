@@ -268,15 +268,22 @@ describe("PanelContainer chat tab filter", () => {
 		expect(panel?.querySelector('[role="separator"]')?.getAttribute("aria-valuemax")).toBe("1040");
 	});
 
-	it("keeps all tab names visible before and after selection", async () => {
+	it("shows only the selected tab label and keeps the close control independently operable", async () => {
 		seedActiveTab("agent");
 		await act(async () => useUiStore.getState().setPanelTab("files"));
 		await mount(<PanelContainer open />, 360);
 
-		const labels = () =>
-			[...document.querySelectorAll("aside > header button[aria-pressed]")].map(button => button.textContent);
-		const expected = ["Overview", "Plan", "Side questions", "Changes", "Files", "Terminal"];
-		expect(labels()).toEqual(expected);
+		const buttons = [...document.querySelectorAll("aside > header button[aria-pressed]")];
+		const labels = () => buttons.map(button => button.textContent).filter(Boolean);
+		expect(buttons.map(button => button.getAttribute("aria-label"))).toEqual([
+			"Overview",
+			"Plan",
+			"Side questions",
+			"Changes",
+			"Files",
+			"Terminal",
+		]);
+		expect(labels()).toEqual(["Files"]);
 		await act(async () =>
 			document
 				.querySelector('aside > header button[aria-label="Side questions"]')
@@ -285,7 +292,14 @@ describe("PanelContainer chat tab filter", () => {
 		expect(
 			document.querySelector('aside > header button[aria-label="Side questions"]')?.getAttribute("aria-pressed"),
 		).toBe("true");
-		expect(labels()).toEqual(expected);
+		expect(labels()).toEqual(["Side questions"]);
+		expect(useUiStore.getState().panelVisible).toBe(true);
+		await act(async () =>
+			document
+				.querySelector('aside > header button[aria-label="Close"]')
+				?.dispatchEvent(new Event("click", { bubbles: true })),
+		);
+		expect(useUiStore.getState().panelVisible).toBe(false);
 	});
 
 	it("opens a local markdown link inside the Files drawer", async () => {

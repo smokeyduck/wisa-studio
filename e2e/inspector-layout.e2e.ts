@@ -163,25 +163,53 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await divider.press("Home");
 		await expect(divider).toHaveAttribute("aria-valuenow", "360");
 		const inspectorTabs = inspector.locator(":scope > header button[aria-pressed]");
-		const expectFullTabLabels = async () => {
+		const expectSingleTabRow = async () => {
 			await expect(inspectorTabs).toHaveCount(6);
-			for (const button of await inspectorTabs.all()) {
-				const label = button.locator("span");
-				await expect(label).toBeVisible();
-				await expect(label).toHaveText((await button.getAttribute("aria-label")) ?? "");
-				expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-			}
-			expect(await inspector.locator(":scope > header").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(
-				true,
-			);
+			const tabs = inspector.locator(":scope > header .omp-segmented");
+			const close = inspector.locator(":scope > header").getByRole("button", {
+				name: en["common.close"],
+				exact: true,
+			});
+			await expect(close).toBeInViewport({ ratio: 1 });
+			const selected = tabs.getByRole("button", { pressed: true });
+			const label = selected.locator("span");
+			await expect(tabs.locator("button span")).toHaveCount(1);
+			await expect(label).toHaveText((await selected.getAttribute("aria-label")) ?? "");
+			await expect(label).toBeInViewport({ ratio: 1 });
+			expect(
+				await label.evaluate(node => {
+					const range = document.createRange();
+					range.selectNodeContents(node);
+					const text = range.getClientRects();
+					return text.length === 1 && text[0].width <= node.clientWidth + 1;
+				}),
+			).toBe(true);
+			await expect
+				.poll(() =>
+					tabs.evaluate(node => {
+						const style = getComputedStyle(node);
+						const track = node.getBoundingClientRect();
+						const buttons = [...node.querySelectorAll("button")].map(button => button.getBoundingClientRect());
+						const close = node.nextElementSibling?.getBoundingClientRect();
+						if (!close) return false;
+						return (
+							node.scrollWidth <= node.clientWidth &&
+							Math.abs(buttons[0].left - track.left - parseFloat(style.paddingLeft)) <= 1 &&
+							Math.abs(track.right - buttons[buttons.length - 1].right - parseFloat(style.paddingRight)) <= 1 &&
+							buttons.every(button => Math.abs(button.top - close.top) <= 1) &&
+							track.right <= close.left
+						);
+					}),
+				)
+				.toBe(true);
 		};
-		await expectFullTabLabels();
+		await expectSingleTabRow();
 		const dockedBounds = await inspector.boundingBox();
 		for (const button of await inspectorTabs.all()) {
 			await button.click();
 			await expect(button).toHaveAttribute("aria-pressed", "true");
 			expect(await inspector.boundingBox()).toEqual(dockedBounds);
-			await expectFullTabLabels();
+			await expectSingleTabRow();
 		}
 		await inspector.getByRole("button", { name: "Files", exact: true }).click();
 		await divider.focus();
@@ -199,7 +227,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect(inspector).toHaveAttribute("data-layout", "overlay");
 		await expect(inspector).toHaveCSS("backdrop-filter", "none");
 		await expect(inspector).toHaveCSS("background-color", /^rgb\(\d+, \d+, \d+\)$/);
-		await expectFullTabLabels();
+		await expectSingleTabRow();
 		const narrowComposer = conversation.locator(".omp-composer-box textarea");
 		await narrowComposer.click({ position: { x: 8, y: 8 } });
 		await expect(narrowComposer).toBeFocused();
@@ -245,6 +273,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await inspector.getByRole("button", { name: "Overview", exact: true }).click();
 		await expect(inspector.locator(".omp-overview-scroll")).toBeVisible();
 		await expect(inspector).toHaveAttribute("data-layout", "overlay");
+		await expectSingleTabRow();
 		await expect(page.locator('.omp-session-pane[data-active="false"] [data-todo-ribbon]')).toHaveCount(1);
 		await expect(todo).toHaveCount(0);
 		await continueTodos();

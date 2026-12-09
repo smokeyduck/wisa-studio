@@ -58,10 +58,10 @@ function InspectorTab({ label, icon: Icon, active, onSelect, ready }: InspectorT
 			aria-pressed={active}
 			type="button"
 			onClick={onSelect}
-			className="flex min-h-8 min-w-0 items-center justify-center gap-1.5 px-2 py-1 text-omp-xs wrap-anywhere"
+			className="flex h-8 min-w-8 grow items-center justify-center gap-1.5 px-2 text-omp-xs whitespace-nowrap"
 		>
 			<Icon aria-hidden size={14} className="shrink-0" />
-			<span className="min-w-0">{label}</span>
+			{active && <span className="min-w-0 truncate">{label}</span>}
 		</button>
 	);
 }
@@ -185,11 +185,11 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 			)}
 			style={{ width: panelWidth }}
 		>
-			<header className="flex shrink-0 items-start gap-2 border-b border-[var(--omp-border-muted)] px-3 py-2">
+			<header className="flex shrink-0 items-center gap-2 border-b border-[var(--omp-border-muted)] px-3 py-2">
 				<h2 className="sr-only">
 					{t("panel.title")} - {t("panel.subtitle")}
 				</h2>
-				<div className="omp-segmented min-w-0 flex-1 flex-wrap">
+				<div className="omp-segmented min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
 					{visibleTabs.map(({ id, labelKey, icon }) => (
 						<InspectorTab
 							key={id}
