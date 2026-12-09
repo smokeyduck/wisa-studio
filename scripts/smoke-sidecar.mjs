@@ -3,7 +3,7 @@
 // Pass the packaged executable, or omit it to probe the source CLI with Bun.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -21,6 +21,7 @@ const HARD_TIMEOUT_MS = Number(process.env.OMP_SIDECAR_SMOKE_TIMEOUT_MS ?? 40_00
 //   bun run packages/gui/scripts/smoke-sidecar.mjs
 //   bun run packages/gui/scripts/smoke-sidecar.mjs packages/gui/resources/omp
 const exe = process.argv[2];
+const pasteOnly = process.argv[3] === "--paste-only";
 const spawnCmd = exe ? resolve(exe) : "bun";
 const spawnArgs = [...(exe ? [] : [CLI]), "--mode", "rpc-ui", "--no-auto-resume"];
 console.log(`probing: ${spawnCmd} ${spawnArgs.join(" ")}`);
@@ -170,8 +171,24 @@ const initialReady = startChild();
 
 	await send("negotiate_protocol", { protocolVersion: 2 });
 
-	await send("get_state");
+	const state = await send("get_state");
 	console.log(`get_state[boot]         ${results.at(-1).ok ? "ok " : "ERR"} ${results.at(-1).ms}ms`);
+	const sample = "Đọc cấu trúc dự án";
+	const sessionId = state.success ? state.data?.sessionId : undefined;
+	const paste = sessionId ? await send("protect_paste", { sessionId, text: sample }) : undefined;
+	const pasteReady = paste?.success === true && paste.data?.text === sample;
+	console.log("protect_paste           " + (pasteReady ? "ok" : "ERR"));
+	if (!pasteReady) console.error(paste?.error ?? "Protected paste did not return the sample text.");
+	if (pasteOnly) {
+		await stopChild();
+		finished = true;
+		clearTimeout(hardKill);
+		await rm(home, { recursive: true, force: true, maxRetries: 5 }).catch(error => {
+			console.warn("Could not remove temporary sidecar probe profile:", error.message);
+		});
+		process.exitCode = pasteReady ? 0 : 1;
+		return;
+	}
 
 	await send("get_available_models");
 	const models = results.at(-1);
@@ -278,6 +295,7 @@ const initialReady = startChild();
 		provenance?.[thresholdPath]?.layers?.join(",") === "global,project";
 	console.log(`threshold override order ${thresholdPrecedenceMatch ? "ok " : "ERR"}`);
 	const pass =
+		pasteReady &&
 		!wedged &&
 		modelsReturned &&
 		settingsReadable &&

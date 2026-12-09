@@ -13,28 +13,50 @@ import { bundledOmpFilename, resolveOmpCandidate } from "../src/main/bundled-omp
 
 const guiRoot = path.join(import.meta.dir, "..");
 const override = process.env.OMP_BUNDLED_OMP;
+const buildScript = process.platform === "win32" ? "build:omp:win" : "build:omp";
+
+function checkSidecar(file: string): void {
+	const candidate = path.resolve(file);
+	const probe = Bun.spawnSync(["node", path.join(import.meta.dir, "smoke-sidecar.mjs"), candidate, "--paste-only"], {
+		stdio: ["ignore", "inherit", "inherit"],
+	});
+	if (probe.exitCode !== 0) {
+		const action = override
+			? "Update or unset OMP_BUNDLED_OMP."
+			: `Run bun run ${buildScript} (set WISA_CORE_ROOT for a standalone checkout).`;
+		console.error(`Dev sidecar failed the protected-paste check. Use the binary from sidecar-source.json. ${action}`);
+		process.exit(1);
+	}
+	console.log(`dev sidecar: ${candidate}`);
+}
+
 if (override) {
 	if (!statSync(override, { throwIfNoEntry: false })?.isFile()) {
 		console.error(`dev sidecar: OMP_BUNDLED_OMP is not a file: ${override}`);
 		process.exit(1);
 	}
-	console.log(`dev sidecar: ${path.resolve(override)}`);
+	checkSidecar(override);
 	process.exit(0);
 }
 
-const repoRoot = path.join(guiRoot, "..", "..");
+const repoRoot = process.env.WISA_CORE_ROOT ?? path.join(guiRoot, "..", "..");
 const monorepoReady = existsSync(path.join(repoRoot, "packages", "coding-agent", "scripts", "compile-binary.ts"));
 const sidecar = resolveOmpCandidate(guiRoot, "resources", bundledOmpFilename());
 
 if (sidecar) {
-	console.log(`dev sidecar: ${sidecar}`);
+	checkSidecar(sidecar);
 	process.exit(0);
 }
 
 if (monorepoReady) {
 	console.log("dev sidecar: none in resources/, building from monorepo source…");
-	const built = Bun.spawnSync(["bun", "run", "build:omp"], { cwd: guiRoot, stdio: ["inherit", "inherit", "inherit"] });
-	process.exit(built.exitCode ?? 1);
+	const built = Bun.spawnSync([process.execPath, "run", buildScript], {
+		cwd: guiRoot,
+		stdio: ["inherit", "inherit", "inherit"],
+	});
+	if (built.exitCode !== 0) process.exit(built.exitCode ?? 1);
+	checkSidecar(path.join(guiRoot, "resources", bundledOmpFilename()));
+	process.exit(0);
 }
 
 console.error(
