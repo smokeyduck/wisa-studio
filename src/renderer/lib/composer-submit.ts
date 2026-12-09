@@ -14,7 +14,6 @@ import { toast } from "../stores/toast";
 import { buildCurrentCommandMenu, type CommandAffordance, withGuiNativeCommands } from "./command-registry";
 import { translate } from "./i18n";
 import { parseComposerMode } from "./input-modes";
-import { isOfficeDesignCommand, OFFICE_DESIGN_COMMAND } from "./office-design-request";
 import { canonicalSecretsCommand, hasSecretsCommand } from "./secrets-command";
 import type { TabRpc } from "./tab-rpc";
 
@@ -77,11 +76,6 @@ function runGuiAffordance(affordance: CommandAffordance, args?: string): boolean
 function findGuiOnlyBuiltin(message: string, commands: AvailableCommand[]): AvailableCommand | undefined {
 	const name = /^\/([a-z0-9-]+)/i.exec(message)?.[1]?.toLowerCase();
 	if (!name) return undefined;
-	if (name === OFFICE_DESIGN_COMMAND) {
-		return isOfficeDesignCommand(message)
-			? { name, source: "builtin", description: name, textModeExecutable: false }
-			: undefined;
-	}
 	const matchingCommands = commands.filter(
 		command => command.name.toLowerCase() === name || command.aliases?.some(alias => alias.toLowerCase() === name),
 	);

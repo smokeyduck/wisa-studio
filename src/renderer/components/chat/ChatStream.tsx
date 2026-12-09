@@ -1661,7 +1661,7 @@ export function ProcessTurn({
 	);
 	const prose = streamingMessage && (
 		<div key="prose" className={cx("omp-streaming-turn flex", turnClass)}>
-			<div className="omp-transcript-content min-w-0" data-office-reply={hasText ? "" : undefined}>
+			<div className="omp-transcript-content min-w-0">
 				<StreamingText />
 			</div>
 		</div>

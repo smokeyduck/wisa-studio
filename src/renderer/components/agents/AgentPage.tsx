@@ -100,17 +100,7 @@ function transcriptText(messages: readonly AgentMessage[]): string {
 	return parts.join("\n\n");
 }
 
-export function AgentPage({
-	tabId,
-	agentId,
-	beside = false,
-	visible,
-}: {
-	tabId: string;
-	agentId: string;
-	beside?: boolean;
-	visible: boolean;
-}) {
+export function AgentPage({ tabId, agentId, beside = false }: { tabId: string; agentId: string; beside?: boolean }) {
 	const t = useT();
 	const parent = ensureTabRuntime(tabId);
 	const runtime = agentPageRuntime(parent, agentId);
@@ -122,7 +112,7 @@ export function AgentPage({
 	const gone = live === undefined;
 	const parentAgent = useParentAgent(agent);
 	const parentLabel = parentAgent ? subagentPrimaryLabel(parentAgent) : null;
-	const transcript = useAgentTranscript(runtime, gone ? undefined : agent, { visible });
+	const transcript = useAgentTranscript(runtime, gone ? undefined : agent, { visible: true });
 	const readOnly = useMemo(
 		() => ({
 			authorLabel: parentLabel ? t("agents.page.from", { parent: parentLabel }) : t("agents.page.fromConversation"),

@@ -38,7 +38,6 @@ import { useAgentPagesStore } from "../../stores/agent-pages";
 import { useAppPluginsStore } from "../../stores/app-plugins";
 import type { ComposerStore } from "../../stores/composer";
 import { useComposerStore } from "../../stores/composer";
-import { useMascotStore } from "../../stores/mascots";
 import type { MessagesStore } from "../../stores/messages";
 import { useMessagesStore } from "../../stores/messages";
 import type { QueueStore } from "../../stores/queue";
@@ -60,7 +59,6 @@ import {
 import { type TabWidth, useUiStore } from "../../stores/ui";
 import { isWorkCwd, useDefaultWorkspace } from "../../stores/workspace-mode";
 import { anchorFromEvent, ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
-import { TabMascotPerch } from "../mascots/TabMascotPerch";
 import { TabSearchMenu } from "./TabSearchMenu";
 
 /** Auto-cancel window for the armed close confirm (injectable for tests). */
@@ -106,8 +104,6 @@ function TabChip({
 	onCancelClose,
 	onContextMenu,
 	onKeyboardNavigate,
-	onOpenMascotOffice,
-	mascotOfficeOpen,
 }: {
 	tab: SessionTab;
 	active: boolean;
@@ -127,8 +123,6 @@ function TabChip({
 	onCancelClose: () => void;
 	onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
 	onKeyboardNavigate: (key: string) => void;
-	onOpenMascotOffice?: () => void;
-	mascotOfficeOpen?: boolean;
 }) {
 	const t = useT();
 	const waitingLabel = t("tabs.needsReply");
@@ -148,15 +142,6 @@ function TabChip({
 		void switchTab(tab.id);
 	};
 
-	const pose = needsReply
-		? "waiting"
-		: signal.running
-			? "working"
-			: tab.unreadDone && tab.attention !== "failed"
-				? "done"
-				: active && idle && tab.status === "ready"
-					? "idle"
-					: "still";
 	return (
 		<div
 			id={`omp-tab-${tab.id}`}
@@ -193,27 +178,14 @@ function TabChip({
 			}}
 			title={`${label} - ${workspaceLabel}${tab.worktree ? ` - ${tab.worktree.branch}` : ""}${needsReply ? ` - ${waitingLabel}` : ""}`}
 			className={cx(
-				"omp-tab-chip no-drag relative flex shrink cursor-pointer items-center gap-2 select-none",
+				"omp-tab-chip no-drag relative flex shrink cursor-pointer items-center gap-2 overflow-hidden select-none",
 				CHIP_WIDTH[width],
 				paired ? "rounded-sm ps-2" : "omp-tab-unit rounded-md ps-3",
 				width === "compact" ? "text-omp-md" : "text-omp-lg",
 				closable ? "pe-1.5" : "pe-3",
 				needsReply && "omp-tab-attention",
-				!onOpenMascotOffice && "overflow-hidden",
 			)}
 		>
-			{onOpenMascotOffice && (
-				<TabMascotPerch
-					tab={tab}
-					label={label}
-					pose={pose}
-					officeOpen={active && mascotOfficeOpen === true}
-					onOpenOffice={() => {
-						select();
-						onOpenMascotOffice();
-					}}
-				/>
-			)}
 			{needsReply ? (
 				<MessageCircleQuestion size={14} className="omp-tab-attention-icon shrink-0" aria-label={signalLabel} />
 			) : (
@@ -341,21 +313,12 @@ function PairChip({
 	);
 }
 
-export function TabBar({
-	confirmCloseMs = CONFIRM_CLOSE_MS,
-	onOpenMascotOffice,
-	mascotOfficeOpen,
-}: {
-	confirmCloseMs?: number;
-	onOpenMascotOffice?: () => void;
-	mascotOfficeOpen?: boolean;
-}) {
+export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?: number }) {
 	const t = useT();
 	const { sessions } = useSessionList("global");
 	const defaultWorkspace = useDefaultWorkspace();
 	const tabs = useTabsStore(s => s.tabs);
 	const activeTabId = useTabsStore(s => s.activeTabId);
-	const mascotsVisible = useMascotStore(s => s.prefs.visible) && onOpenMascotOffice != null;
 	const groups = useTabsStore(s => s.groups);
 	const split = useTabsStore(s => s.split);
 	const groupAliases = useSidebarPrefs(s => s.groupAliases);
@@ -475,8 +438,8 @@ export function TabBar({
 		const end = strip.scrollTop + strip.clientHeight < strip.scrollHeight - 1;
 		setOverflow(current => (current.start === start && current.end === end ? current : { start, end }));
 	}, []);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, width, labels and mascots change the strip's extent.
-	useLayoutEffect(measure, [measure, units, tabWidth, sessions, mascotsVisible, showSwitcher]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, width and labels change the strip's extent.
+	useLayoutEffect(measure, [measure, units, tabWidth, sessions, showSwitcher]);
 	useEffect(() => {
 		if (!showSwitcher) return;
 		const strip = stripRef.current;
@@ -487,11 +450,11 @@ export function TabBar({
 	}, [measure, showSwitcher]);
 
 	// Keep the selected top-level tab in view as the strip changes.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, row layout and mascots change scroll alignment.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count and row layout change scroll alignment.
 	useEffect(() => {
 		if (!activeTabId) return;
 		document.getElementById(`omp-tab-${activeTabId}`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	}, [activeTabId, stripTabs.length, tabRows, mascotsVisible, showSwitcher]);
+	}, [activeTabId, stripTabs.length, tabRows, showSwitcher]);
 
 	useEffect(() => {
 		if (!armedCloseTab) return;
@@ -672,8 +635,6 @@ export function TabBar({
 			width={tabWidth}
 			paired={paired}
 			needsReply={waitingTabIds.includes(tab.id)}
-			onOpenMascotOffice={mascotsVisible ? onOpenMascotOffice : undefined}
-			mascotOfficeOpen={mascotOfficeOpen && tab.id === activeTabId}
 			dropProps={dropProps}
 			confirmingClose={armedCloseTab?.tabId === tab.id}
 			closeNeedsConfirm={tabNeedsCloseConfirm(tab, liveRuntime)}
@@ -743,7 +704,6 @@ export function TabBar({
 							aria-label={t("tabs.strip")}
 							aria-orientation={multiRow ? "horizontal" : "vertical"}
 							data-rows={tabRows}
-							data-mascots={mascotsVisible || undefined}
 							data-fade-start={overflow.start || undefined}
 							data-fade-end={overflow.end || undefined}
 							className={cx(

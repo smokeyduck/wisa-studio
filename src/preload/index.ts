@@ -36,8 +36,6 @@ import type {
 	IpcFsReadResult,
 	IpcFsSaveEditPayload,
 	IpcMemoryChange,
-	IpcOfficePrefsSnapshot,
-	IpcOfficePrefsWriteResult,
 	IpcOpenPathResult,
 	IpcPhoneHubState,
 	IpcPluginInspection,
@@ -505,7 +503,6 @@ const api: OmpApi = {
 			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_REVEAL_PATH, path) as Promise<IpcOpenPathResult>,
 		showSaveDialog: (defaultPath?: string, filters?: { name: string; extensions: string[] }[]) =>
 			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_SAVE_DIALOG, defaultPath, filters),
-		exportOfficeTheme: (text: string) => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_EXPORT_OFFICE_THEME, text),
 		showOpenDialog: (filters?: { name: string; extensions: string[] }[], options?: { directory?: boolean }) =>
 			ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_OPEN_DIALOG, filters, options),
 		clipboardRead: () => ipcRenderer.invoke(IPC_COMMANDS.SYSTEM_CLIPBOARD_READ),
@@ -550,10 +547,6 @@ const api: OmpApi = {
 	prefs: {
 		onLanguageChanged: callback => subscribe<LanguagePreference>(IPC_EVENTS.LANGUAGE_CHANGED, callback),
 		onKeymapChanged: callback => subscribe<void>(IPC_EVENTS.KEYMAP_CHANGED, () => callback()),
-		onOfficeChanged: callback => subscribe<IpcOfficePrefsSnapshot>(IPC_EVENTS.OFFICE_PREFS_CHANGED, callback),
-		getOffice: () => ipcRenderer.invoke(IPC_COMMANDS.OFFICE_PREFS_GET) as Promise<IpcOfficePrefsSnapshot>,
-		saveOffice: (revision, value) =>
-			ipcRenderer.invoke(IPC_COMMANDS.OFFICE_PREFS_SAVE, revision, value) as Promise<IpcOfficePrefsWriteResult>,
 		windowToggleStatus: () =>
 			ipcRenderer.invoke(IPC_COMMANDS.PREFS_WINDOW_TOGGLE_STATUS) as Promise<IpcWindowToggleStatus>,
 		setKeyboardLayout: layout => ipcRenderer.invoke(IPC_COMMANDS.PREFS_KEYBOARD_LAYOUT, layout),

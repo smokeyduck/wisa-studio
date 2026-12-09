@@ -118,7 +118,6 @@ export const IPC_EVENTS = {
 	LANGUAGE_CHANGED: "prefs:language-changed",
 	/** The user's saved shortcuts changed in some app window. */
 	KEYMAP_CHANGED: "prefs:keymap-changed",
-	OFFICE_PREFS_CHANGED: "prefs:office-changed",
 	/** Batched agent session events (16ms cadence) */
 	EVENTS_BATCH: "rpc:events",
 	/** Sidecar connection status change */
@@ -275,7 +274,6 @@ export const IPC_COMMANDS = {
 	SYSTEM_REVEAL_PATH: "system:reveal-path",
 	/** Show save dialog */
 	SYSTEM_SAVE_DIALOG: "system:save-dialog",
-	SYSTEM_EXPORT_OFFICE_THEME: "system:export-office-theme",
 	/** Show open dialog */
 	SYSTEM_OPEN_DIALOG: "system:open-dialog",
 	/** Read clipboard */
@@ -317,8 +315,6 @@ export const IPC_COMMANDS = {
 	PREFS_GET: "prefs:get",
 	/** Set GUI preferences */
 	PREFS_SET: "prefs:set",
-	OFFICE_PREFS_GET: "prefs:office-get",
-	OFFICE_PREFS_SAVE: "prefs:office-save",
 	PREFS_RESET_SETTINGS: "prefs:reset-settings",
 	PREFS_UPDATE_LAUNCH_PROFILE: "prefs:update-launch-profile",
 	/** Whether the system-wide show/hide shortcut is registered (→ IpcWindowToggleStatus) */
@@ -865,13 +861,6 @@ export interface IpcPrefsSetPayload {
 	key: string;
 	value: unknown;
 }
-
-export interface IpcOfficePrefsSnapshot {
-	revision: number;
-	value: unknown;
-}
-
-export type IpcOfficePrefsWriteResult = { revision: number } | { current: IpcOfficePrefsSnapshot };
 
 /** The system-wide show/hide shortcut as the main process applied it. */
 export interface IpcWindowToggleStatus {
@@ -1823,7 +1812,6 @@ export interface OmpApi {
 		/** Show a file or folder in the system file manager. */
 		revealPath(path: string): Promise<IpcOpenPathResult>;
 		showSaveDialog(defaultPath?: string, filters?: { name: string; extensions: string[] }[]): Promise<string | null>;
-		exportOfficeTheme(text: string): Promise<boolean>;
 		showOpenDialog(
 			filters?: { name: string; extensions: string[] }[],
 			options?: { directory?: boolean },
@@ -1880,9 +1868,6 @@ export interface OmpApi {
 		onLanguageChanged(callback: (preference: LanguagePreference) => void): () => void;
 		/** Fires in every window after any window saves shortcut changes. */
 		onKeymapChanged(callback: () => void): () => void;
-		getOffice(): Promise<IpcOfficePrefsSnapshot>;
-		saveOffice(revision: number, value: unknown): Promise<IpcOfficePrefsWriteResult>;
-		onOfficeChanged(callback: (snapshot: IpcOfficePrefsSnapshot) => void): () => void;
 		windowToggleStatus(): Promise<IpcWindowToggleStatus>;
 		/** Report the keyboard layout in use: code → the character its key types unshifted. */
 		setKeyboardLayout(layout: Record<string, string>): Promise<void>;

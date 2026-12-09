@@ -41,8 +41,6 @@ import type {
 	IpcHostToolUpdatePayload,
 	IpcHostUriResultPayload,
 	IpcNotifyPayload,
-	IpcOfficePrefsSnapshot,
-	IpcOfficePrefsWriteResult,
 	IpcOpenPathResult,
 	IpcPhoneHubState,
 	IpcPluginInspectPayload,
@@ -83,7 +81,6 @@ import { parseLaunchProfile } from "../shared/launch-profile";
 import { LOCAL_MODEL_CHANNELS, LOCAL_MODEL_PROVIDER } from "../shared/local-models";
 import { NETWORK_LOOKUP_PREF, NETWORK_STATUS_CHANGED, NETWORK_STATUS_CHANNEL } from "../shared/network-status";
 import { NOTCH_APPS_CHANNELS } from "../shared/notch-apps";
-import { OFFICE_THEME_FILE_LIMIT } from "../shared/office-theme-file";
 import { PLUGIN_STUDIO_CHANNELS } from "../shared/plugin-studio";
 import type { DroppedProxy } from "../shared/proxy";
 import type { ModelInfo, RpcCommand, RpcSessionState } from "../shared/rpc-types";
@@ -243,8 +240,6 @@ async function previewPathFor(
 interface PrefsSchema {
 	[key: string]: unknown;
 }
-
-const OFFICE_PREFS_KEY = "mascots";
 
 /** Display and runtime preferences only: preserve projects, session layouts, and catalog trust records. */
 const RESETTABLE_GUI_PREFS: ReadonlySet<string> = new Set([
@@ -1431,21 +1426,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		},
 	);
 
-	ipcMain.handle(IPC_COMMANDS.SYSTEM_EXPORT_OFFICE_THEME, async (event, text: unknown) => {
-		const owner = BrowserWindow.fromWebContents(event.sender);
-		if (!owner || !windowManager.recordFor(owner) || event.senderFrame !== event.sender.mainFrame)
-			throw new Error("Untrusted Office theme export sender");
-		if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > OFFICE_THEME_FILE_LIMIT)
-			throw new Error("Invalid Office theme export size");
-		const result = await dialog.showSaveDialog(owner, {
-			defaultPath: "wisa-office.json",
-			filters: [{ name: "JSON", extensions: ["json"] }],
-		});
-		if (result.canceled || !result.filePath || owner.isDestroyed()) return false;
-		await fsp.writeFile(result.filePath, text, { encoding: "utf8", mode: 0o600 });
-		return true;
-	});
-
 	ipcMain.handle(
 		IPC_COMMANDS.SYSTEM_OPEN_DIALOG,
 		async (event, filters?: { name: string; extensions: string[] }[], options?: { directory?: boolean }) => {
@@ -1584,9 +1564,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			)
 				throw new Error("Invalid network lookup preference");
 		}
-		if (payload.key === OFFICE_PREFS_KEY || payload.key.startsWith(`${OFFICE_PREFS_KEY}.`)) {
-			throw new Error("Use the Office preferences channel");
-		}
 		prefsStore.set(payload.key, payload.value);
 		if (payload.key === NETWORK_LOOKUP_PREF) invalidateNetworkStatus();
 		// Spawn-time preferences must also replace a spare booted under the old values.
@@ -1612,30 +1589,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 			}
 		}
 	});
-
-	let officeRevision = 0;
-	const readOfficePrefs = (): IpcOfficePrefsSnapshot => ({
-		revision: officeRevision,
-		value: prefsStore.get(OFFICE_PREFS_KEY),
-	});
-	ipcMain.handle(IPC_COMMANDS.OFFICE_PREFS_GET, readOfficePrefs);
-	ipcMain.handle(
-		IPC_COMMANDS.OFFICE_PREFS_SAVE,
-		(event, revision: number, value: unknown): IpcOfficePrefsWriteResult => {
-			const owner = BrowserWindow.fromWebContents(event.sender);
-			if (!owner || !windowManager.recordFor(owner) || event.senderFrame !== event.sender.mainFrame)
-				throw new Error("Untrusted Office preferences sender");
-			if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid Office preferences");
-			// A renderer with an older snapshot must apply its edit to the newest saved data.
-			if (revision !== officeRevision) return { current: readOfficePrefs() };
-			prefsStore.set(OFFICE_PREFS_KEY, value);
-			const snapshot = { revision: ++officeRevision, value };
-			for (const window of windowManager.getAllWindows()) {
-				if (window !== owner) window.webContents.send(IPC_EVENTS.OFFICE_PREFS_CHANGED, snapshot);
-			}
-			return { revision: snapshot.revision };
-		},
-	);
 
 	let resettingSettings = false;
 	const resetBlocked = () => quitNeedsConfirmation(quitRisk()) || hasUnsavedFileDrafts();

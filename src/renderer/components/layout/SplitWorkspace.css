@@ -1,0 +1,46 @@
+.omp-file-drop {
+	position: absolute;
+	z-index: 35;
+	inset: 0.5rem;
+	display: grid;
+	place-items: center;
+	border: 2px solid var(--omp-accent);
+	border-radius: 0.875rem;
+	background: color-mix(in srgb, var(--omp-bg-primary) 72%, transparent);
+	perspective: 520px;
+	pointer-events: none;
+}
+
+.omp-file-drop-card {
+	display: flex;
+	max-inline-size: calc(100% - 1rem);
+	align-items: center;
+	gap: 0.625rem;
+	padding: 0.875rem 1rem;
+	border: 1px solid var(--omp-accent);
+	border-radius: 0.75rem;
+	background: var(--omp-bg-elevated);
+	box-shadow: var(--omp-shadow-md);
+	color: var(--omp-text);
+	font-weight: 600;
+	transform: translateZ(20px) rotateX(9deg) rotateY(-8deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.omp-file-drop-card {
+		animation: omp-file-drop-lift 180ms ease-out;
+	}
+
+	@keyframes omp-file-drop-lift {
+		from {
+			opacity: 0;
+			transform: translateZ(-20px) rotateX(20deg) rotateY(-12deg);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.omp-file-drop-card {
+		transform: none;
+	}
+}

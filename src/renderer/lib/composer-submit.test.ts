@@ -21,7 +21,6 @@ import {
 import { useToastStore } from "../stores/toast";
 import { useUiStore } from "../stores/ui";
 import { planComposerSubmit, settleComposerResponse } from "./composer-submit";
-import { officeDesignRequests } from "./office-design-request";
 
 function success(data: unknown): RpcResponse {
 	return { type: "response", command: "test", success: true, data };
@@ -88,7 +87,6 @@ function installMockOmp(): MockOmp {
 afterEach(() => {
 	vi.restoreAllMocks();
 	delete (globalThis as Record<string, unknown>).window;
-	officeDesignRequests.setState(undefined, true);
 	useToastStore.setState({ toasts: [] });
 	useUiStore.setState({
 		settingsOpen: false,
@@ -213,32 +211,6 @@ describe("planComposerSubmit", () => {
 		expect(omp.rpc.followUp).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		{ message: "/customize-office", request: { kind: "open" } },
-		{
-			message: '/customize-office\n```json\n{\n  "name": "Atrium :)"\n}\n```',
-			request: { kind: "json", text: '```json\n{\n  "name": "Atrium :)"\n}\n```' },
-		},
-		{
-			message: "/customize-office More daylight and curved desks",
-			request: { kind: "description", text: "More daylight and curved desks" },
-		},
-	])("routes $message to Office Settings without invoking an agent", ({ message, request }) => {
-		const omp = installMockOmp();
-		const submit = planComposerSubmit({
-			message,
-			wireMessage: `${message} @private.txt`,
-			images: [],
-			isStreaming: true,
-			mode: "followUp",
-			commands: [],
-		});
-		expect(submit.kind).toBe("handled");
-		expect(useUiStore.getState()).toMatchObject({ settingsOpen: true, settingsTab: "office" });
-		expect(officeDesignRequests.getState()).toMatchObject(request);
-		expect(omp.rpc.prompt).not.toHaveBeenCalled();
-		expect(omp.rpc.followUp).not.toHaveBeenCalled();
-	});
 	it.each(["customize-plugin", "customize-agent-pack"])("handles /%s on/off locally before discovery", async name => {
 		const omp = installMockOmp();
 		const customize = vi.fn(async (_tabId: string, enabled: boolean) => ({ enabled }));

@@ -924,10 +924,7 @@ export const MessageBubble = memo(function MessageBubble({
 				compactChrome ? "py-1" : "py-2",
 			)}
 		>
-			<div
-				className="omp-transcript-content min-w-0"
-				data-office-reply={isAssistant && !compactChrome && !reasoningOnly ? "" : undefined}
-			>
+			<div className="omp-transcript-content min-w-0">
 				{customLabel && (
 					<div className="mb-2 text-omp-sm font-semibold text-[var(--omp-status-context)]">{customLabel}</div>
 				)}

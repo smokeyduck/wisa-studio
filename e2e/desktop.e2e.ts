@@ -298,6 +298,67 @@ test("composer keeps shortcuts in the send tooltip without adding an inline row"
 	}
 });
 
+test("file drag keeps its drop target across descendants and attaches the local file", async () => {
+	const filename = "drop-fixture.txt";
+	const file = path.join(profile, filename);
+	await fs.writeFile(file, "Local attachment fixture");
+	const pane = page.locator(".omp-session-conversation");
+	const transcript = pane.locator(".omp-transcript-scroll");
+	const composer = pane.locator(".omp-composer-box textarea");
+	const dropCard = pane.locator(".omp-file-drop-card");
+	const attachment = pane.getByRole("button", { name: `Remove ${filename}`, exact: true });
+	await page.evaluate(() => {
+		const input = document.createElement("input");
+		input.type = "file";
+		input.id = "drag-test-file";
+		input.hidden = true;
+		document.body.appendChild(input);
+	});
+	const fixtureInput = page.locator("#drag-test-file");
+	const text = await page.evaluateHandle(() => {
+		const data = new DataTransfer();
+		data.setData("text/plain", "ordinary drag");
+		return data;
+	});
+	await fixtureInput.setInputFiles(file);
+	const data = await fixtureInput.evaluateHandle((input: HTMLInputElement) => {
+		const file = input.files?.[0];
+		if (!file) throw new Error("Missing drag fixture");
+		const transfer = new DataTransfer();
+		transfer.items.add(file);
+		return transfer;
+	});
+	try {
+		await page.emulateMedia({ reducedMotion: "no-preference" });
+		await transcript.dispatchEvent("dragenter", { dataTransfer: text });
+		await expect(dropCard).toHaveCount(0);
+		await transcript.dispatchEvent("dragenter", { dataTransfer: data });
+		await expect(dropCard).toHaveText("Drop files to attach");
+		await expect(dropCard).not.toHaveCSS("transform", "none");
+		await composer.dispatchEvent("dragenter", { dataTransfer: data });
+		await transcript.dispatchEvent("dragleave", { dataTransfer: data });
+		await expect(dropCard).toBeVisible();
+		await composer.dispatchEvent("dragleave", { dataTransfer: data });
+		await expect(dropCard).toHaveCount(0);
+		await expect(attachment).toHaveCount(0);
+
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await transcript.dispatchEvent("dragenter", { dataTransfer: data });
+		await expect(dropCard).toBeVisible();
+		await expect(dropCard).toHaveCSS("transform", "none");
+		await transcript.dispatchEvent("dragover", { dataTransfer: data });
+		await transcript.dispatchEvent("drop", { dataTransfer: data });
+		await expect(dropCard).toHaveCount(0);
+		await expect(attachment).toBeVisible();
+		await expect(composer).toBeFocused();
+		await attachment.click();
+	} finally {
+		await Promise.all([data.dispose(), text.dispose(), fixtureInput.evaluate(node => node.remove())]);
+		await page.emulateMedia({ reducedMotion: null });
+		await fs.rm(file, { force: true });
+	}
+});
+
 test("long approval remains complete and Enter is neutral", async () => {
 	await command("fixture approval");
 	const modal = page.getByRole("dialog");

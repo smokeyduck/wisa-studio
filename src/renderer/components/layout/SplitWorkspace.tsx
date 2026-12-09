@@ -1,4 +1,4 @@
-import { PanelRight, X } from "lucide-react";
+import { PanelRight, Paperclip, X } from "lucide-react";
 import {
 	type CSSProperties,
 	type DragEvent,
@@ -32,6 +32,7 @@ import { ModesPanel } from "../panels/ModesPanel";
 import { ConversationWallpaper } from "./ConversationWallpaper";
 import { InputArea } from "./InputArea";
 import { PanelContainer } from "./PanelContainer";
+import "./SplitWorkspace.css";
 import { useComposerFiles } from "./use-composer-files";
 
 const DIVIDER_SIZE = 5;
@@ -101,21 +102,7 @@ function PaneDropOverlay({ axis, ratio, firstPane }: { axis: SplitAxis; ratio: n
 	);
 }
 
-function SessionPane({
-	tabId,
-	split,
-	label,
-	showTodos,
-	visible,
-	focusedOnly,
-}: {
-	tabId: string;
-	split: boolean;
-	label: string;
-	showTodos: boolean;
-	visible: boolean;
-	focusedOnly: boolean;
-}) {
+function SessionPane({ tabId, split, label }: { tabId: string; split: boolean; label: string }) {
 	const t = useT();
 	const runtime = ensureTabRuntime(tabId);
 	const tab = useTabsStore(state => state.tabs.find(entry => entry.id === tabId));
@@ -203,13 +190,7 @@ function SessionPane({
 				<div className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
 					<div className="relative flex min-w-0 flex-1 overflow-hidden">
 						<div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-							<SessionPaneBody
-								active={active}
-								label={label}
-								showTodos={showTodos}
-								tabId={tabId}
-								visible={visible && (!focusedOnly || active)}
-							/>
+							<SessionPaneBody active={active} label={label} tabId={tabId} />
 						</div>
 						{active && <ModesPanel open={modesOpen} onClose={closeModes} initialTab={modesTab} split={split} />}
 					</div>
@@ -229,27 +210,23 @@ const SessionPaneBody = memo(function SessionPaneBody({
 	tabId,
 	label,
 	active,
-	showTodos,
-	visible,
 }: {
 	tabId: string;
 	label: string;
 	active: boolean;
-	showTodos: boolean;
-	visible: boolean;
 }) {
 	const shownPage = useAgentPagesStore(state => state.shown[tabId] ?? null);
 	const besidePage = useAgentPagesStore(state => state.beside[tabId] ?? null);
 	const sessionId = useSessionStore(state => state.sessionId);
-	useSubagentStreamPoll(visible);
+	useSubagentStreamPoll(true);
 	// Pages belong to a session: a new session in this tab closes them.
 	useEffect(() => {
 		const recorded = useAgentPagesStore.getState().sessions[tabId];
 		if (recorded && sessionId && recorded !== sessionId) useAgentPagesStore.getState().drop(tabId);
 	}, [sessionId, tabId]);
 
-	if (shownPage) return <AgentPage agentId={shownPage} key={shownPage} tabId={tabId} visible={visible} />;
-	const conversation = <SessionConversation active={active} showTodos={showTodos} visible={visible} />;
+	if (shownPage) return <AgentPage agentId={shownPage} key={shownPage} tabId={tabId} />;
+	const conversation = <SessionConversation active={active} />;
 	if (!besidePage) return conversation;
 	return (
 		<AgentBeside
@@ -261,44 +238,36 @@ const SessionPaneBody = memo(function SessionPaneBody({
 					{conversation}
 				</>
 			}
-			page={<AgentPage agentId={besidePage} beside key={besidePage} tabId={tabId} visible={visible} />}
+			page={<AgentPage agentId={besidePage} beside key={besidePage} tabId={tabId} />}
 		/>
 	);
 });
 
-function SessionConversation({
-	active,
-	showTodos,
-	visible,
-}: {
-	active: boolean;
-	showTodos: boolean;
-	visible: boolean;
-}) {
+function SessionConversation({ active }: { active: boolean }) {
+	const t = useT();
 	const { attachFiles, readOnly } = useComposerFiles();
 	const [draggingFiles, setDraggingFiles] = useState(false);
+	const fileDragDepth = useRef(0);
 	const [chatHost, setChatHost] = useState<HTMLDivElement | null>(null);
 	return (
 		<div
-			className={cx(
-				"omp-session-conversation relative isolate flex min-h-0 min-w-0 flex-1 flex-col",
-				draggingFiles &&
-					!readOnly &&
-					"after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-lg after:border-2 after:border-(--omp-accent)",
-			)}
+			className="omp-session-conversation relative isolate flex min-h-0 min-w-0 flex-1 flex-col"
+			onDragEnter={event => {
+				if (readOnly || !event.dataTransfer.types.includes("Files")) return;
+				if (fileDragDepth.current++ === 0) setDraggingFiles(true);
+			}}
 			onDragOver={event => {
 				if (!event.dataTransfer.types.includes("Files")) return;
 				event.preventDefault();
 				event.stopPropagation();
 				event.dataTransfer.dropEffect = readOnly ? "none" : "copy";
-				setDraggingFiles(!readOnly);
 			}}
 			onDragLeave={event => {
-				const next = event.relatedTarget;
-				if (next instanceof Node && event.currentTarget.contains(next)) return;
-				setDraggingFiles(false);
+				if (!event.dataTransfer.types.includes("Files") || fileDragDepth.current === 0) return;
+				if (--fileDragDepth.current === 0) setDraggingFiles(false);
 			}}
 			onDrop={event => {
+				fileDragDepth.current = 0;
 				setDraggingFiles(false);
 				if (event.dataTransfer.files.length === 0) return;
 				event.preventDefault();
@@ -309,14 +278,22 @@ function SessionConversation({
 				requestAnimationFrame(() => composer?.focus());
 			}}
 		>
-			<ConversationWallpaper active={visible} />
-			{showTodos && <TodoRibbon active={active} />}
+			<ConversationWallpaper />
+			<TodoRibbon active={active} />
 			<div ref={setChatHost} className="omp-conversation-log relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
 				<ChatStream footer={<WorkspaceDock />} subagentDialogHost={chatHost} />
 			</div>
 			<ComposerQuestions>
 				<InputArea />
 			</ComposerQuestions>
+			{draggingFiles && !readOnly && (
+				<div className="omp-file-drop" role="status">
+					<div className="omp-file-drop-card">
+						<Paperclip aria-hidden="true" size={20} strokeWidth={1.75} />
+						{t("input.dropFiles")}
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -328,15 +305,7 @@ function splitGrid(axis: SplitAxis, ratio: number): CSSProperties {
 		: { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: tracks };
 }
 
-export function SplitWorkspace({
-	showTodos,
-	visible,
-	focusedOnly,
-}: {
-	showTodos: boolean;
-	visible: boolean;
-	focusedOnly: boolean;
-}) {
+export function SplitWorkspace() {
 	const t = useT();
 	useDefaultWorkspace();
 	const { sessions } = useSessionList("global");
@@ -415,17 +384,7 @@ export function SplitWorkspace({
 		const first = split?.firstTabId === tabId;
 		const other = split && tabs.find(entry => entry.id === (first ? split.secondTabId : split.firstTabId));
 		const label = other && titleOf(other) === title ? title + (first ? " #1" : " #2") : title;
-		return (
-			<SessionPane
-				key={tabId}
-				tabId={tabId}
-				split={isSplit}
-				label={label}
-				showTodos={showTodos}
-				visible={visible}
-				focusedOnly={focusedOnly}
-			/>
-		);
+		return <SessionPane key={tabId} tabId={tabId} split={isSplit} label={label} />;
 	};
 
 	useLayoutEffect(() => {

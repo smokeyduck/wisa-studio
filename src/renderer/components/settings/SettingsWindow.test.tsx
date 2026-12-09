@@ -207,7 +207,6 @@ describe("GUI settings visibility", () => {
 		expect(isAgentSchemaTab("skills", null)).toBe(false);
 		expect(isAgentSchemaTab("app-help", null)).toBe(false);
 		expect(isAgentSchemaTab("notch", null)).toBe(false);
-		expect(isAgentSchemaTab("office", null)).toBe(false);
 		expect(isAgentSchemaTab("about", null)).toBe(false);
 	});
 
@@ -216,7 +215,6 @@ describe("GUI settings visibility", () => {
 		expect(pages).toContain("app-help");
 		expect(pages.filter(id => id === "shortcuts")).toHaveLength(1);
 		expect(pages.filter(id => id === "notch")).toHaveLength(1);
-		expect(pages.filter(id => id === "office")).toHaveLength(1);
 		expect(pages).not.toContain("capabilities");
 		expect(pages.at(-1)).toBe("about");
 		const futurePages = buildSettingsNavGroups({

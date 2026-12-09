@@ -30,7 +30,6 @@ import type {
 	RpcTerminalCliSubcommand,
 	RpcTuiSurface,
 } from "../../shared/rpc-types";
-import { OFFICE_TAB_ID } from "../components/settings/settings-window-model";
 import { hydrateSession, hydrateTabSession } from "../hooks/use-rpc-events";
 import { newSessionNow } from "../hooks/use-session-switch";
 import { useAppPluginsStore } from "../stores/app-plugins";
@@ -52,7 +51,6 @@ import { exportSessionHtml } from "./export-session";
 import { copyText } from "./format";
 import { translate } from "./i18n";
 import { clearSessionContext, messageText, retryLastTurn as retryLastTurnShared } from "./messages";
-import { OFFICE_DESIGN_COMMAND, requestOfficeDesign } from "./office-design-request";
 import {
 	capturePluginActivationOrigin,
 	handlePluginActivation,
@@ -1630,19 +1628,6 @@ export function buildCommandMenu(ctx: CommandRegistryContext): CommandMenuItem[]
 		affordance: { kind: "window", open: () => useUiStore.getState().openPhone() },
 	});
 	add({
-		name: OFFICE_DESIGN_COMMAND,
-		label: t("cmd.customizeOffice"),
-		description: t("cmd.customizeOffice.desc"),
-		category: "view",
-		affordance: {
-			kind: "action",
-			run: args => {
-				requestOfficeDesign(args);
-				ctx.openSettings(OFFICE_TAB_ID);
-			},
-		},
-	});
-	add({
 		name: "customize-notch",
 		label: t("cmd.customizeNotch"),
 		description: t("cmd.customizeNotch.desc"),
@@ -2142,7 +2127,6 @@ export function withGuiNativeCommands(commands: AvailableCommand[]): AvailableCo
 		"customize-notch",
 		"customize-plugin",
 		"customize-agent-pack",
-		OFFICE_DESIGN_COMMAND,
 	]) {
 		if (
 			supported.some(
@@ -2155,7 +2139,6 @@ export function withGuiNativeCommands(commands: AvailableCommand[]): AvailableCo
 			description: name === "tutorial" ? translate("tutorial.title") : translate(`cmd.${keyOf(name)}.desc`),
 			source: "builtin",
 			textModeExecutable: name === "computer",
-			...(name === OFFICE_DESIGN_COMMAND ? { allowArgs: true } : {}),
 			...(name === "computer" ? { allowArgs: true, subcommands: computerSubcommands } : {}),
 		});
 	}

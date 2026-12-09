@@ -33,7 +33,6 @@ export const COMMANDS_TAB_ID = "commands";
 export const SSH_TAB_ID = "ssh";
 export const UPDATES_TAB_ID = "updates";
 export const NOTCH_TAB_ID = "notch";
-export const OFFICE_TAB_ID = "office";
 /** Settings without UI metadata (advanced): searchable flat list. */
 export const ADVANCED_TAB_ID = "advanced";
 export const SHORTCUTS_TAB_ID = "shortcuts";
@@ -47,7 +46,6 @@ export const MANAGEMENT_TAB_IDS = new Set([
 	HOOKS_TAB_ID,
 	COMMANDS_TAB_ID,
 	SSH_TAB_ID,
-	OFFICE_TAB_ID,
 	UPDATES_TAB_ID,
 ]);
 
@@ -93,7 +91,6 @@ export function buildSettingsNavGroups(
 			items: [
 				{ id: GUI_TAB_ID, label: "General" },
 				{ id: NOTCH_TAB_ID, label: "Notch" },
-				{ id: OFFICE_TAB_ID, label: "Office" },
 				{ id: SHORTCUTS_TAB_ID, label: "Keyboard shortcuts" },
 				{ id: APP_HELP_TAB_ID, label: "App & help" },
 			],
@@ -219,12 +216,6 @@ export const GUI_SETTING_SEARCH_ITEMS = [
 		id: "networkLookup",
 		labelKey: "settings.gui.networkLookup",
 		aliases: "network ISP ASN provider VNPT Viettel FPT internet privacy nhà mạng 网络 运营商 сеть провайдер เครือข่าย",
-	},
-	{
-		id: "office",
-		tabId: OFFICE_TAB_ID,
-		labelKey: "settings.tabs.office",
-		aliases: "office workspace mascot floor plan theme animation import export văn phòng linh vật mặt bằng",
 	},
 	{
 		id: "agentNotch",
