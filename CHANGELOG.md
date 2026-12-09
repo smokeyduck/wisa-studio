@@ -23,12 +23,19 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Activity starts on one line with animated status text. Open it to read the reasoning and tool results; replies stay visible in the conversation, outside the activity details.
 - Eval titles appear as individual lines, shimmer while running, and stay visible after the reply. Open a line to inspect its code and output.
 - Overview shows the latest tool steps for the current request, with their titles and outcomes.
+- Activity shows what the agent is reading, writing or searching.
+- The Files panel opens previewable links from a completed reply, plays local MP4 and WebM, and lets you create, rename or move files to the Trash. Right-click a file tab to close other tabs or tabs to its right.
 - The conversation timeline sits on the left. Older turns group into short bars; open a bar to preview and jump to an individual message. Reply actions stay visible below the answer.
 - The workspace uses a single toolbar, a centered start page and composer, and flat navigation and Settings surfaces inspired by FreeHand. Files, changes, terminal and worktrees are available from the workspace menu; model, approval and session behavior are unchanged.
 - **New session** opens the composer without asking for a mode. Pick a project from the start page, or use **+** beside a project. Find older conversations outside your projects with **Search**.
 - The header shows the current session and project instead of a persistent tab strip, usage counters or an application menu. Right-click a session in the sidebar or press Shift+F10 on its row to manage it.
 - New sessions show the WISA logo and composer while the agent starts in the background. Notifications live in the session header. The tool directory opens over the conversation, and selecting a tool opens a full-size dialog above it.
 - Settings loads its interface before the first click when the window is idle. The tool directory and tool dialogs use the same frame as Settings.
+- Remove Agent Office, its settings, and session mascots.
+- Find sessions opened without a project under Work. Newly added projects appear first among unpinned projects. The sidebar scrolls while you drag projects to reorder them.
+- The composer puts the microphone beside Send, shows reasoning on a compact slider, and highlights where to drop files.
+- First-run setup offers WISA, another provider, or a model that runs on your device. It links to OMP release notes for subscription sign-in restrictions.
+- Tool Directory tiles keep their labels in the top-left corner, with the icon tucked into the background. The reasoning slider shows the selected level above a thin, rounded track that changes from blue to violet as the level increases.
 
 ## [1.1.18] - 2026-12-05
 
