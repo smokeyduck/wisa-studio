@@ -229,7 +229,8 @@ function hydrateReadyTab(tabId: string): Promise<void> | undefined {
 			toast({ variant: "error", title: translate("sidebar.openFailed"), message: response.error });
 			return;
 		}
-		const eventsUnchanged = sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion === eventVersion;
+		const eventsUnchanged =
+			sessionRuntimeStore<SessionStore>(tabId, "session")?.getState().eventVersion === eventVersion;
 		await hydrateTabSession(tabId, undefined, attached && eventsUnchanged ? state : undefined);
 	})().finally(() => pendingSessionBinds.delete(tabId));
 	pendingSessionBinds.set(tabId, bind);
@@ -1046,10 +1047,11 @@ export function settleTabPlanApproval(
 		)
 			return;
 		if (result.clear) usePlanApprovalStore.getState().clearProposal();
-		else usePlanApprovalStore.setState(state => ({
-			notice: result.notice === undefined ? state.notice : result.notice,
-			submitting: result.submitting === undefined ? state.submitting : result.submitting,
-		}));
+		else
+			usePlanApprovalStore.setState(state => ({
+				notice: result.notice === undefined ? state.notice : result.notice,
+				submitting: result.submitting === undefined ? state.submitting : result.submitting,
+			}));
 		if (result.exitPlanMode) useSessionStore.setState({ planModeEnabled: false });
 		return;
 	}
@@ -1057,10 +1059,11 @@ export function settleTabPlanApproval(
 	const plan = planStore.getState();
 	if (plan.pending !== target) return;
 	if (result.clear) plan.clearProposal();
-	else planStore.setState({
-		notice: result.notice === undefined ? plan.notice : result.notice,
-		submitting: result.submitting === undefined ? plan.submitting : result.submitting,
-	});
+	else
+		planStore.setState({
+			notice: result.notice === undefined ? plan.notice : result.notice,
+			submitting: result.submitting === undefined ? plan.submitting : result.submitting,
+		});
 	if (result.exitPlanMode) session.setState({ planModeEnabled: false });
 }
 
