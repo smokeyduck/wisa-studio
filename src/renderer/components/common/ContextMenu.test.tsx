@@ -266,4 +266,39 @@ describe("ContextMenu", () => {
 			Reflect.deleteProperty(originalProto, "offsetHeight");
 		}
 	});
+
+	it("keeps a tall menu below its header trigger while making the last action reachable", async () => {
+		const viewportHeight = 600;
+		const anchor = 50;
+		Object.assign(window, { innerWidth: 800, innerHeight: viewportHeight });
+		const prototype = Object.getPrototypeOf(document.createElement("div")) as object;
+		Object.defineProperty(prototype, "scrollHeight", { configurable: true, get: () => 680 });
+		try {
+			const onLast = vi.fn();
+			await mount(
+				<ContextMenu
+					items={[
+						{ id: "files", label: "Files", onSelect: () => {} },
+						{ id: "logs", label: "Logs", onSelect: onLast },
+					]}
+					x={750}
+					y={anchor}
+					onClose={() => {}}
+				/>,
+			);
+			const menu = document.body.querySelector('[role="menu"]') as unknown as HTMLElement;
+			const top = Number.parseFloat(menu.style.top);
+			const maxHeight = Number.parseFloat(menu.style.maxHeight);
+			expect(top).toBeGreaterThanOrEqual(anchor);
+			expect(maxHeight).toBeGreaterThan(0);
+			expect(top + maxHeight).toBeLessThanOrEqual(viewportHeight);
+			await menuKeyDown("ArrowUp");
+			await menuKeyDown("Enter");
+			expect(onLast).toHaveBeenCalledTimes(1);
+		} finally {
+			Reflect.deleteProperty(prototype, "scrollHeight");
+			Reflect.deleteProperty(window, "innerWidth");
+			Reflect.deleteProperty(window, "innerHeight");
+		}
+	});
 });

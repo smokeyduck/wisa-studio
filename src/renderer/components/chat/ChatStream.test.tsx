@@ -26,7 +26,7 @@ import {
 	TurnStatusRow,
 	tabAwaitsTranscript,
 } from "./ChatStream";
-import { mergeSubagentRows, processExpansionKey } from "./chat-stream-utils";
+import { foldConversationTurns, mergeSubagentRows, processExpansionKey, processTurnAnchor } from "./chat-stream-utils";
 import { foldSubagentNotices } from "./completion-events";
 
 it("explains local cache before the slow-wait threshold and offers Stop without a network diagnosis", async () => {
@@ -201,6 +201,46 @@ const toolRun: AgentMessage[] = [
 	toolResult("call-write"),
 	assistant([{ type: "text", text: "Implemented and verified." }]),
 ];
+
+it("keeps narration visible while running and folds it with tools on completion", () => {
+	const prompt: AgentMessage = { role: "user", id: "tool-run", content: "Inspect the source." };
+	const rows = buildHistoryRows([prompt, ...toolRun]);
+	const active = foldConversationTurns(rows, true);
+	expect(active.map(row => row.kind)).toEqual(["message", "message", "message", "process"]);
+	const settled = foldConversationTurns(rows, false);
+	expect(settled).toMatchObject([
+		{ kind: "message", message: prompt },
+		{
+			kind: "process",
+			toolCallIds: ["call-read", "call-write"],
+			messages: [{ content: [{ type: "text", text: "I will inspect the source." }] }, {}, {}],
+		},
+		{ kind: "message", message: toolRun.at(-1) },
+	]);
+	expect(buildHistoryRowKeys(active).at(-1)).toBe(buildHistoryRowKeys(settled)[1]);
+});
+
+it("keeps the same work anchor from the initial wait across a notice and multiple tool calls", () => {
+	const prompt: AgentMessage = { role: "user", id: "with-notice", content: "Inspect and update." };
+	const notice: AgentMessage = { role: "custom", customType: "test-notice", content: "Background check finished." };
+	const waiting = buildTranscriptRowKeys([{ kind: "working", anchor: processTurnAnchor(prompt) }])[0];
+	const active = foldConversationTurns(
+		buildHistoryRows([prompt, ...toolRun.slice(0, 2), notice, ...toolRun.slice(2)]),
+		true,
+	);
+	const work = active.findIndex(row => row.kind === "process");
+	expect(active[work]).toMatchObject({ toolCallIds: ["call-read", "call-write"] });
+	expect(active.filter(row => row.kind === "process")).toHaveLength(1);
+	expect(active).toContainEqual({ kind: "message", message: notice });
+	expect(buildTranscriptRowKeys(active)[work]).toBe(waiting);
+});
+
+it("keeps the last public update available after interruption without a final answer", () => {
+	const rows = buildHistoryRows(toolRun.slice(0, -1));
+	const interrupted = foldConversationTurns(rows, false);
+	expect(interrupted.map(row => row.kind)).toEqual(["message", "process"]);
+	expect(interrupted[1]).toMatchObject({ toolCallIds: ["call-read", "call-write"] });
+});
 
 describe("transcript process rows", () => {
 	it("splits final reasoning from final text so only the answer stays outside the process row", () => {
@@ -735,7 +775,7 @@ describe("summarizeTurnChanges", () => {
 				edit("src/b.ts", 1_200, 1, 4),
 				edit("src/c.ts", 1_300, 9, 9, { isError: true }), // failed edit
 				edit("memory://notes", 1_400, 5, 0, { isVirtual: true }), // not a file
-				edit("src/d.ts", 1_500, 0, 2), // counted without extending the inline preview
+				edit("src/d.ts", 1_500, 0, 2),
 			],
 			1_000,
 		);
@@ -743,10 +783,6 @@ describe("summarizeTurnChanges", () => {
 			files: 3,
 			adds: 6,
 			removes: 7,
-			preview: [
-				{ file: "src/a.ts", adds: 5, removes: 1 },
-				{ file: "src/b.ts", adds: 1, removes: 4 },
-			],
 		});
 		expect(summarizeTurnChanges([edit("src/a.ts", 900, 1, 1)], 1_000)).toBeNull();
 	});

@@ -101,7 +101,7 @@ kbd,
 }
 
 /* ============================================================================
-   App surface — structural defaults; liquid-glass.css owns material recipes
+   App surface — use opaque canvases and reserve elevation for overlays.
 
    SURFACE POLICY (enforced by scripts/lint-surfaces.mjs):
    1. Canvas      — this section only: body, workspace main, settings canvas.
@@ -112,10 +112,8 @@ kbd,
                     success, warning, info, diff, tool, user/custom message,
                     badges, buttons), code blocks (--omp-code-bg), and form
                     fields (--omp-input-bg) keep their paint.
-   5. Content     — shared Liquid Glass recipes in liquid-glass.css. Cards,
-                    panels and form sections share tint and hairlines without
-                    a backdrop blur per row. Static bg-primary/secondary/
-                    tertiary fills at individual call sites are lint errors.
+   5. Content     — transparent by default, with hairlines or elevation
+                    for bounded panels and cards defined in shared CSS.
    ============================================================================ */
 
 .omp-workspace-main,
@@ -221,7 +219,7 @@ kbd,
 .omp-window-caption {
 	display: none;
 	flex-shrink: 0;
-	height: 46px; /* The rows under it line up with the header's second row. */
+	height: 48px;
 }
 
 :root[data-platform="darwin"]:not([data-fullscreen]) .omp-window-caption {
@@ -230,11 +228,11 @@ kbd,
 
 /* Whichever pane reaches a top corner leaves room for the controls there. */
 [data-sidebar="closed"] .omp-titlebar {
-	padding-left: calc(var(--omp-caption-left) + 0.625rem);
+	padding-left: calc(var(--omp-caption-left) + 24px);
 }
 
 .omp-titlebar {
-	padding-right: calc(var(--omp-caption-right) + 0.625rem);
+	padding: 10px calc(var(--omp-caption-right) + 24px) 10px 24px;
 }
 
 .omp-docked-page-content > :first-child {
@@ -762,20 +760,14 @@ kbd,
 	background-color: var(--omp-bg-tertiary);
 }
 
-/* Empty state: the welcome content rises in as one centered group. */
-.omp-empty-content {
-	animation: omp-fade-up var(--omp-motion-slow) var(--omp-ease-enter) both;
-}
-
-@media (min-width: 1120px) {
-	.omp-session-sidebar {
-		width: 248px;
-	}
-}
 
 .omp-inspector {
-	background: var(--omp-bg-primary);
+	background: var(--omp-panel-bg);
 	-webkit-app-region: no-drag;
+}
+
+.omp-inspector[data-layout="overlay"] {
+	background: var(--omp-bg-primary);
 }
 
 /* ============================================================================

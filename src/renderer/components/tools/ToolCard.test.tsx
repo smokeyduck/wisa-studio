@@ -28,12 +28,16 @@ function call(id: string): AgentMessage {
 	};
 }
 
-async function renderCards(ids: string[]): Promise<{ root: Root; container: HTMLElement }> {
+async function renderCards(
+	ids: string[],
+	toolName = "read",
+	args?: Record<string, unknown>,
+): Promise<{ root: Root; container: HTMLElement }> {
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);
 	const cards: ReactElement[] = ids.map(id => (
-		<ToolCard key={id} toolCallId={id} toolName="read" args={{ path: `${id}.ts` }} />
+		<ToolCard key={id} toolCallId={id} toolName={toolName} args={args ?? { path: `${id}.ts` }} />
 	));
 	await act(async () => {
 		root.render(<I18nProvider>{cards}</I18nProvider>);
@@ -63,7 +67,7 @@ describe("ToolCard terminal states", () => {
 		await act(async () => root.unmount());
 	});
 
-	it("names a failed step for screen readers even where its icon is hidden", async () => {
+	it("names a failed step independently of its status icon", async () => {
 		useToolsStore.getState().hydrateMessages([
 			call("broken"),
 			{
@@ -78,24 +82,37 @@ describe("ToolCard terminal states", () => {
 		const { root, container } = await renderCards(["broken"]);
 
 		expect(container.innerHTML).toContain('data-tool-error="true"');
-		const label = Array.from(container.querySelectorAll(".sr-only")).map(node => node.textContent);
-		expect(label).toContain("Failed");
-		expect(container.querySelector(".omp-tool-status-icon .sr-only")).toBeNull();
+		expect(container.querySelector(".omp-tool-status")?.textContent).toBe("Failed");
 
 		await act(async () => root.unmount());
 	});
 
-	it("closes just the selected output from its footer", async () => {
+	it("closes just the selected step from its only disclosure", async () => {
 		useToolsStore.getState().hydrateMessages([call("first"), call("second")]);
 		useUiStore.getState().toggleToolsExpandAll();
 		const { root, container } = await renderCards(["first", "second"]);
 		try {
-			const headers = Array.from(container.querySelectorAll(".omp-tool-header"));
+			const headers = Array.from(container.querySelectorAll<HTMLButtonElement>(".omp-tool-header"));
 			expect(headers.map(header => header.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
-			const footer = container.querySelector<HTMLButtonElement>(".omp-collapse-button");
-			expect(footer?.textContent).toBe("Collapse tool output");
-			await act(async () => footer!.click());
+			expect(container.querySelector(".omp-collapse-button")).toBeNull();
+			await act(async () => headers[0]!.click());
 			expect(headers.map(header => header.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
+		} finally {
+			await act(async () => root.unmount());
+			container.remove();
+		}
+	});
+
+	it("uses a bash description as the step title and keeps the command in the opened body", async () => {
+		const args = { description: "Check the build", command: "bun run build" };
+		const { root, container } = await renderCards(["build"], "bash", args);
+		try {
+			const header = container.querySelector<HTMLButtonElement>(".omp-tool-header")!;
+			expect(header.textContent).toContain(args.description);
+			expect(header.textContent).not.toContain(args.command);
+			expect(container.querySelector(".omp-tool-body")).toBeNull();
+			await act(async () => header.click());
+			expect(container.querySelector(".omp-tool-body")?.textContent).toContain(args.command);
 		} finally {
 			await act(async () => root.unmount());
 			container.remove();

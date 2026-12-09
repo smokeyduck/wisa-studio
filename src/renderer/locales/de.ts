@@ -84,7 +84,7 @@ export const de: Record<string, string> = {
 	"pluginStudio.title": "Agent-Paket-Studio",
 	"pluginStudio.open": "Agent-Pakete erstellen",
 	"pluginStudio.scope":
-		"Erstellen Sie Pakete und Code-Erweiterungen für den Agenten. Dieses Studio fügt keine Bedienfelder oder Seitenleisten hinzu und verändert die Oberfläche von Wisa Studio nicht.",
+		"Erstellen Sie Pakete und Code-Erweiterungen für den Agenten. Dieses Studio fügt keine Bedienfelder oder Seitenleisten hinzu und verändert die Oberfläche von WISA nicht.",
 	"pluginStudio.example": "Beispiel erstellen",
 	"pluginStudio.import": "Paket importieren",
 	"pluginStudio.export": "Paket exportieren",
@@ -278,7 +278,7 @@ export const de: Record<string, string> = {
 	"plugins.title": "Agent-Pakete",
 	"plugins.search": "Agent-Pakete suchen",
 	"plugins.description":
-		"Durchsuchen Sie Pakete mit Fähigkeiten, MCP-Servern, Befehlen, Agenten, Hooks und Codeerweiterungen für den Agenten. Dies sind keine Plugins zur Änderung der Wisa-Oberfläche.",
+		"Durchsuchen Sie Pakete mit Fähigkeiten, MCP-Servern, Befehlen, Agenten, Hooks und Codeerweiterungen für den Agenten. Dies sind keine Plugins zur Änderung der WISA-Oberfläche.",
 	"plugins.clearSearch": "Suche löschen",
 	"plugins.view.all": "Alle",
 	"plugins.view.installed": "Installiert",
@@ -417,7 +417,7 @@ export const de: Record<string, string> = {
 	"titlebar.status.restarting": "Neustart läuft",
 	"titlebar.toggleSidebar": "Seitenleiste ein-/ausblenden",
 	"titlebar.openProjectFailed": "Projekt konnte nicht geöffnet werden",
-	"tabs.strip": "Sitzungstabs",
+	"tabs.strip": "Offene Sitzungen",
 	"tabs.new.worktree": "Neuer Worktree-Tab",
 	"tabs.new.worktreeHint": "Neuer Agenten-Tab in einem neuen Git-Worktree",
 	"tabs.kind.worktree": "Worktree-Tab",
@@ -658,7 +658,7 @@ export const de: Record<string, string> = {
 	"input.more.steeringAll": "Alle Nachrichten in der Warteschlange zur Steuerung verwenden",
 	"input.more.interruptImmediate": "Steuerungsnachrichten dürfen Werkzeuge unterbrechen",
 	"workspaces.title": "Arbeitsbereiche",
-	"workspaces.newSessionTitle": "Neue Sitzung: Arbeitsbereich auswählen",
+	"workspacePicker.noProject": "Kein Projekt",
 	"workspaces.add": "Projekt hinzufügen…",
 	"workspaces.displayName": "Anzeigename",
 	"workspaces.instructions": "Projektanweisungen",
@@ -678,16 +678,6 @@ export const de: Record<string, string> = {
 	"contextUsage.fullReport": "Vollständigen Kontextbericht öffnen",
 	"contextUsage.unavailable": "Die detaillierte Aufschlüsselung ist vorübergehend nicht verfügbar.",
 	"sidebar.newSession": "Neue Sitzung",
-	"sidebar.mode.aria": "Sitzungsbereich auswählen",
-	"sidebar.mode.code": "Code",
-	"sidebar.mode.codeDescription": "Projektsitzungen, nach Ordner gruppiert",
-	"sidebar.mode.work": "Arbeit",
-	"sidebar.mode.workDescription": "Agentensitzungen im Standardarbeitsbereich",
-	"sidebar.newCode": "Neue Sitzung",
-	"sidebar.newWork": "Neue Arbeitssitzung",
-	"sidebar.emptyCode": "Noch keine Projektsitzungen",
-	"sidebar.emptyWork": "Noch keine Arbeitssitzungen",
-	"sidebar.work": "Arbeit",
 	"sidebar.search": "Sitzungen durchsuchen",
 	"sidebar.projects": "Projekte",
 	"sidebar.navigation.expand": "Weitere Navigation anzeigen",
@@ -814,7 +804,7 @@ export const de: Record<string, string> = {
 	"sidebar.sort.byRecentHint": "Nach letzter Verwendung sortiert. Klicken, um Arbeitsbereiche nach Namen zu sortieren",
 	"sidebar.sort.byNameHint": "Nach Namen sortiert. Klicken, um Arbeitsbereiche nach letzter Verwendung zu sortieren",
 	"sidebar.sort.failed": "Sortierreihenfolge konnte nicht gespeichert werden",
-	"sidebar.recent": "Zuletzt verwendet",
+	"sidebar.recent": "Unterhaltungen",
 	"sidebar.chats": "Chats",
 	"sidebar.rename": "Sitzung umbenennen",
 	"sidebar.renameFailed": "Umbenennen fehlgeschlagen",
@@ -1478,14 +1468,13 @@ export const de: Record<string, string> = {
 		"Prüfen Sie das ausgewählte Projekt, bevor Sie WISA bitten, Dateien zu lesen oder zu ändern. Diese Einführung zeigt nur Bedienelemente und führt keine Aufgaben aus.",
 	"tutorial.workspace.title": "Den richtigen Arbeitsbereich auswählen",
 	"tutorial.workspace.body":
-		"Code organisiert Projektsitzungen auf Basis eines Ordners. Work verwendet den Standardarbeitsbereich und eine kleinere Auswahl an Werkzeugen; Chat kommt ohne Werkzeuge aus. Diese Arbeitsbereichsoptionen sind unabhängig von den Sitzungssteuerungen Vibe, Goal und Loop.",
-	"tutorial.workspace.tip":
-		"Verwenden Sie Code für die Arbeit an Repositorys, Work für allgemeine Aufgaben und Chat für Gespräche ohne Werkzeuge.",
-	"tutorial.tabs.title": "Aufgaben in getrennten Tabs organisieren",
+		"Eine neue Sitzung öffnet direkt das Eingabefeld. Wähle auf der Startseite ein Projekt aus, wenn der Agent in diesem Ordner arbeiten soll.",
+	"tutorial.workspace.tip": "Mit + neben einem Projekt startest du direkt in dessen Ordner.",
+	"tutorial.tabs.title": "Aufgaben in getrennten Sitzungen organisieren",
 	"tutorial.tabs.body":
-		"Jeder Agenten-Tab verfügt über eine eigene Sitzung und einen eigenen Agentenprozess. Beim Wechseln zwischen Tabs läuft die Arbeit im Hintergrund weiter. Sie können zwei Agentensitzungen nebeneinander oder übereinander anordnen.",
+		"Wechsle über die Seitenleiste oder den aktuellen Sitzungstitel zwischen offenen Sitzungen. Jede Agentensitzung hat einen eigenen Prozess; ein Wechsel stoppt keine Hintergrundarbeit. Zwei Sitzungen können nebeneinander oder übereinander stehen.",
 	"tutorial.tabs.tip":
-		"Verwende für eine unabhängige Aufgabe einen eigenen Tab. Tabs sind keine Sicherheitsgrenzen auf Betriebssystemebene.",
+		"Nutze für unabhängige Aufgaben eine neue Sitzung. Sitzungen sind keine Sicherheitsgrenzen des Betriebssystems.",
 	"tutorial.model.title": "Ein verfügbares Modell auswählen",
 	"tutorial.model.body":
 		"Die Modellauswahl zeigt Modelle aus dem verfügbaren Katalog. Vergleiche vor der Auswahl Fähigkeiten, Kontextfenster und Anbieterpreise. Ein größeres Kontextfenster bedeutet mehr Kapazität, ist aber keine Preis- oder Qualitätsgarantie.",
@@ -1543,7 +1532,7 @@ export const de: Record<string, string> = {
 		"Prüfe die erfassten Erkenntnisse und die Tokenanzeige. Wenn der ausgewählte Vault nicht verfügbar ist, behebe das Problem mit der Quelle, statt einen stillen Rückgriff auf lokales Wissen zu erwarten.",
 	"tutorial.modes.title": "Sitzungssteuerungen statt eines Arbeitsbereichs wählen",
 	"tutorial.modes.body":
-		"„Modi“ enthält Vibe / Agent Team, Goal und Loop für die aktuelle Sitzung. Agent Team delegiert an dauerhaft bestehende Arbeitsagenten; Goal verfolgt ein Ergebnis, während Loop eine Eingabe wiederholt. Diese Modi unterscheiden sich von den Arbeitsbereichen Code, Work und Chat.",
+		"„Modi“ enthält Vibe / Agent Team, Goal und Loop für die aktuelle Sitzung. Agent Team delegiert an dauerhaft bestehende Arbeitsagenten; Goal verfolgt ein Ergebnis, während Loop eine Eingabe wiederholt.",
 	"tutorial.modes.tip":
 		"Öffne einen Modus, um seinen Zustand vor dem Aktivieren zu prüfen. Das Aktivieren von Automatisierung kann zusätzliche Modell- und Werkzeugaktivitäten auslösen.",
 	"tutorial.goal.title": "Erfolg vor dem Start von Goal definieren",
@@ -1569,8 +1558,7 @@ export const de: Record<string, string> = {
 	"tutorial.tools.title": "Verfügbare Werkzeuge kennen",
 	"tutorial.tools.body":
 		"Werkzeuge erweitern den Agenten um Aktionen wie das Lesen und Bearbeiten von Dateien oder die Nutzung verbundener MCP-Dienste. Ihre Verfügbarkeit hängt vom Arbeitsbereich, der Konfiguration und der Unterstützung durch den Anbieter ab. Auch bei einem verfügbaren Werkzeug gelten weiterhin die Berechtigungen.",
-	"tutorial.tools.tip":
-		"Prüfe die Werkzeug- oder MCP-Konfiguration, bevor du Zugriff gewährst. Work verwendet einen kleineren Werkzeugsatz; Chat führt keine Werkzeuge aus.",
+	"tutorial.tools.tip": "Prüfe die Werkzeug- oder MCP-Konfiguration, bevor du Zugriff gewährst.",
 	"tutorial.inspector.title": "Die Aktivitäten der Sitzung prüfen",
 	"tutorial.inspector.body":
 		"Der Inspektor bündelt Sitzungsdetails wie Kontext, Kosten, Cache, Geschwindigkeit, Unteragenten und MCP-Aktivitäten. Nutze ihn, um eine langsame oder kostspielige Aufgabe zu verstehen, bevor du Einstellungen änderst. Er dient der Beobachtung und ist kein Beleg dafür, dass eine Aktion erfolgreich war.",
@@ -2218,16 +2206,12 @@ export const de: Record<string, string> = {
 	"welcome.enabled": "Willkommensbildschirm anzeigen",
 	"welcome.edit": "Willkommensinhalte bearbeiten",
 	"welcome.editHint":
-		"Bearbeite für jede Szene in den Modi Programmieren, Arbeiten und Chatten den Titel und die Beschreibung. Speichere die Änderungen, um sie anzuwenden. Lass ein Feld leer, um den jeweiligen Text auszublenden.",
-	"welcome.mode": "Modus",
-	"welcome.mode.code": "Programmieren",
-	"welcome.mode.work": "Arbeiten",
+		"Bearbeite Titel und Beschreibung der Startseite. Leere Felder blenden den zugehörigen Text aus.",
+	"welcome.mode": "Unterhaltungstyp",
 	"welcome.mode.chat": "Chatten",
-	"welcome.sceneLabel": "Szene",
-	"welcome.scene": "Szene {number}",
 	"welcome.title": "Titel",
 	"welcome.subtitle": "Beschreibung",
-	"welcome.resetScene": "Inhalt dieser Szene zurücksetzen",
+	"welcome.resetScene": "Begrüßung zurücksetzen",
 	"themePicker.galleryHint":
 		"Vergleiche die Vorschauen und wähle dann ein Design aus. Die Suche umfasst alle drei Sammlungen.",
 	"themePicker.dark": "Dunkel",
@@ -2748,17 +2732,15 @@ export const de: Record<string, string> = {
 	"settings.gui.configEditor.textedit": "TextEdit",
 	"settings.gui.configEditor.system": "Systemstandard",
 	"settings.gui.panelDefault": "Standard für Bereiche",
-	"settings.gui.tabStrip": "Registerkartenleiste",
+	"settings.gui.tabStrip": "Sitzungswechsler",
 	"settings.gui.tabWidth.compact": "Kompakt",
-	"settings.gui.tabWidth.compactDesc":
-		"Schmale Registerkarten: Mehr passen in die Leiste, bevor gescrollt werden muss.",
+	"settings.gui.tabWidth.compactDesc": "Schmalere Sitzungszeilen verwenden.",
 	"settings.gui.tabWidth.default": "Standard",
 	"settings.gui.tabWidth.defaultDesc": "Platz für einen kurzen Sitzungstitel.",
 	"settings.gui.tabWidth.wide": "Breit",
 	"settings.gui.tabWidth.wideDesc": "Lange Titel bleiben lesbar.",
-	"settings.gui.tabRows": "Registerkarten auf mehrere Zeilen umbrechen",
-	"settings.gui.tabRowsDesc":
-		"Bis zu drei Zeilen, bevor die Leiste gescrollt wird. Die Leiste wächst entsprechend mit.",
+	"settings.gui.tabRows": "Sitzungen mehrspaltig anordnen",
+	"settings.gui.tabRowsDesc": "Offene Sitzungen in umbrochenen Zeilen anzeigen.",
 	"settings.gui.collapseLargePastes": "Lange Einfügungen zu Markierungen zusammenklappen",
 	"settings.gui.collapseLargePastesDesc":
 		"Wandelt eingefügten Text mit mehr als 10 Zeilen oder 1.000 Zeichen in eine kompakte Markierung [Paste #N] um. Deaktivieren Sie diese Option, um den Text unverändert einzufügen.",
@@ -3476,6 +3458,7 @@ export const de: Record<string, string> = {
 	"chat.process.interrupted": "{count} unterbrochen",
 	"chat.process.active": "In Bearbeitung",
 	"chat.process.workedFor": "{duration} gearbeitet",
+	"chat.process.worked": "Gearbeitet",
 	"chat.process.collapse": "Ablauf zuklappen",
 	"chat.process.backgroundEvents": "Hintergrundereignisse: {count}",
 	"chat.process.statusComplete": "Schritte abgeschlossen: {total}",
@@ -3484,10 +3467,8 @@ export const de: Record<string, string> = {
 	"chat.navigator.jumpTo": "Zu Gespräch {current} von {total} springen: {preview}",
 	"chat.navigator.turn": "Gespräch {current} von {total}",
 	"chat.navigator.imagePrompt": "Bildanweisung",
-	"chat.navigator.hint": "Zum Springen klicken",
-	"chat.empty.title": "Was sollen wir entwickeln?",
-	"chat.empty.subtitle":
-		"Stelle eine Frage oder beschreibe eine Änderung. Wisa kann das Projekt untersuchen, Dateien bearbeiten und das Ergebnis ausführen.",
+	"chat.empty.title": "Wobei kann ich helfen?",
+	"chat.empty.subtitle": "Stelle eine Frage oder beschreibe eine Aufgabe.",
 	"chat.empty.title.work": "Was sollen wir erledigen?",
 	"chat.empty.subtitle.work":
 		"Stelle Fragen, plane, entwirf oder recherchiere im eigenen Arbeitsbereich von WISA, ohne ein Projekt zu öffnen.",
@@ -3708,7 +3689,7 @@ export const de: Record<string, string> = {
 	"hotkeys.customize": "Anpassen",
 	"hotkeys.off": "Aus",
 	"shortcuts.intro":
-		"Klicken Sie auf ein Tastenkürzel, um eine neue Tastenkombination aufzuzeichnen, oder deaktivieren Sie es über den zugehörigen Schalter. Änderungen gelten sofort in allen Wisa-Fenstern.",
+		"Klicken Sie auf ein Tastenkürzel, um eine neue Tastenkombination aufzuzeichnen, oder deaktivieren Sie es über den zugehörigen Schalter. Änderungen gelten sofort in allen WISA-Fenstern.",
 	"shortcuts.change": "Tastenkürzel für „{action}“ ändern",
 	"shortcuts.builtIn": "Integriert",
 	"shortcuts.composerHint": "Wenn das Nachrichtenfeld den Fokus hat",

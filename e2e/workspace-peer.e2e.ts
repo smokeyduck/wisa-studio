@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
+import { openSessionSwitcher } from "./session-switcher";
 
 const model = "split-proof";
 const handoff = "Reviewed the workspace; check report.md next.";
@@ -178,9 +179,12 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		await expect.poll(async () => (await tabs()).length).toBe(2);
 		const reviewer = (await tabs()).find(tab => tab.tabId !== writer)!.tabId;
 		expect(await setupTab(reviewer, "Reviewer proof")).not.toBe(writerSession);
+		await openSessionSwitcher(page);
 		await page.locator(`[id="omp-tab-${writer}"]`).click({ button: "right" });
 		await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
 		await expect(page.locator(".omp-session-pane")).toHaveCount(2);
+		await openSessionSwitcher(page);
+		await page.locator("[data-session-switcher-trigger]").click();
 		await expect(page.getByRole("button", { name: "Open WISA Browser", exact: true })).toHaveCount(0);
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 920));
 		await expect(page.getByRole("separator", { name: "Resize session panes" })).toHaveAttribute(

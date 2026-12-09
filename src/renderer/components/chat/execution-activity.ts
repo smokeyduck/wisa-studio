@@ -1,11 +1,11 @@
 import type { ToolEntry } from "../../stores/tools";
 
 export interface ExecutionActivity {
-	running: number;
 	failed: number;
 	interrupted: number;
-	active: boolean;
 	endedAt: number;
+	description?: string;
+	runningDescription?: string;
 }
 
 export function executionActivity(
@@ -14,10 +14,11 @@ export function executionActivity(
 	live: boolean,
 ): ExecutionActivity {
 	const seen = new Set<string>();
-	let running = 0;
 	let failed = 0;
 	let interrupted = 0;
 	let endedAt = 0;
+	let description: string | undefined;
+	let runningDescription: string | undefined;
 
 	for (const id of toolCallIds) {
 		if (seen.has(id)) continue;
@@ -26,21 +27,33 @@ export function executionActivity(
 		if (!tool) continue;
 
 		const isRunning = tool.status === "pending" || tool.status === "running";
-		const isFailed = tool.status === "error" || tool.isError;
 		const isInterrupted = tool.status === "aborted";
-		if (isRunning) running++;
+		const isFailed = !isInterrupted && (tool.status === "error" || tool.isError);
 		if (isFailed) failed++;
 		if (isInterrupted) interrupted++;
 
 		if (!isRunning && tool.endTime !== null) endedAt = Math.max(endedAt, tool.endTime);
+		if (live) {
+			const label = toolDescription(tool.args);
+			if (label) {
+				description = label;
+				if (isRunning) runningDescription = label;
+			}
+		}
 	}
-	const active = live || running > 0;
 
 	return {
-		running,
 		failed,
 		interrupted,
-		active,
 		endedAt,
+		...(description && { description }),
+		...(runningDescription && { runningDescription }),
 	};
+}
+
+/** Match the real human-readable tool purpose; raw arguments and command lines are not labels. */
+export function toolDescription(args: Record<string, unknown>): string | undefined {
+	return typeof args.description === "string"
+		? args.description.replace(/\s+/g, " ").trim().slice(0, 120) || undefined
+		: undefined;
 }

@@ -74,6 +74,11 @@ test("tour highlights real features, preserves the session and fits a small wind
 			await expect(card).toHaveCSS("background-color", /^rgb\(/);
 			await expect(tour.locator("[data-tour-spotlight]")).toBeAttached();
 			await expect(card.getByText(vi["tutorial.targetUnavailable"], { exact: true })).toHaveCount(0);
+			if (id === "tabs") {
+				const switcher = page.locator("[data-session-switcher-trigger]");
+				await expect(switcher).toBeVisible();
+				await expect(switcher).toHaveAttribute("aria-expanded", "false");
+			}
 			await expect.poll(() => card.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 			if (["sidebar", "model", "skills", "goal", "loop", "typesafe"].includes(id))
 				await page.screenshot({ path: test.info().outputPath(`tour-${id}.png`), animations: "disabled" });

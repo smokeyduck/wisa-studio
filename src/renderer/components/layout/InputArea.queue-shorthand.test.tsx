@@ -1,8 +1,4 @@
-/**
- * InputArea interaction contracts: queue shorthand routing and nested
- * run-settings portals. The latter protects option clicks from the parent
- * menu's outside-dismiss listener.
- */
+/** InputArea interaction contracts: prompt delivery, drafts, and run controls. */
 import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -214,14 +210,19 @@ function buttonWithText(text: string): TestElement | undefined {
 	return buttons.find(button => button.textContent?.trim().startsWith(text));
 }
 
-/** The composer's secondary inputs (attach, editor, history) live behind its "+" menu. */
-async function chooseFromAddMenu(label: string): Promise<void> {
-	const add = document.querySelector('button[aria-label="Add to message"]') as unknown as TestElement | null;
-	if (!add) throw new Error("add menu trigger missing");
-	await click(add);
+async function openMoreMenu(): Promise<void> {
+	const more = document.querySelector(
+		`button[aria-label="${translate("input.more.label")}"]`,
+	) as unknown as TestElement | null;
+	if (!more) throw new Error("composer options trigger missing");
+	await click(more);
+}
+
+async function chooseFromMoreMenu(label: string): Promise<void> {
+	await openMoreMenu();
 	const items = Array.from(document.querySelectorAll('[role="menuitem"]')) as unknown as TestElement[];
 	const item = items.find(candidate => candidate.textContent?.trim().startsWith(label));
-	if (!item) throw new Error(`add menu item missing: ${label}`);
+	if (!item) throw new Error(`composer option missing: ${label}`);
 	await click(item);
 }
 
@@ -256,6 +257,7 @@ async function mount(withRuntime = false): Promise<void> {
 			abort: vi.fn(async () => ok()),
 			setThinkingLevel,
 			setSetting,
+			setFastMode: vi.fn(async (enabled: boolean) => ok({ enabled, active: enabled })),
 			setPlanMode,
 		},
 	};
@@ -897,9 +899,9 @@ describe("InputArea prompt history", () => {
 		expect(useInputHistoryStore.getState().entries).toEqual([]);
 	});
 
-	it("opens history search from the composer's add menu", async () => {
+	it("opens history search from the composer's options menu", async () => {
 		await mount();
-		await chooseFromAddMenu("History");
+		await chooseFromMoreMenu("History");
 		expect(document.querySelector('[role="dialog"][aria-label="History"]')).not.toBeNull();
 	});
 });
@@ -960,11 +962,11 @@ describe("InputArea draft editor", () => {
 		);
 	}
 
-	it("opens the editor from the add menu with paste markers resolved", async () => {
+	it("opens the editor from the options menu with paste markers resolved", async () => {
 		await mount();
 		const blob = storePaste("alpha\nbravo");
 		await typeInto(findTextarea(), `summary ${pasteMarkerText(blob.id, blob.content)}`);
-		await chooseFromAddMenu(translate("editor.title"));
+		await chooseFromMoreMenu(translate("editor.title"));
 
 		expect(useUiStore.getState().composerEditorOpen).toBe(true);
 		expect(useUiStore.getState().composerEditorInitial).toBe("summary alpha\nbravo");
@@ -973,8 +975,7 @@ describe("InputArea draft editor", () => {
 	it("advertises the effective editor binding and omits a disabled history binding without hiding either action", async () => {
 		useUiStore.setState({ keymapOverrides: { "composer.editor": ["⌃⇧E"] }, keymapDisabled: ["composer.history"] });
 		await mount();
-		const add = document.querySelector('button[aria-label="Add to message"]') as unknown as TestElement;
-		await click(add);
+		await openMoreMenu();
 		const rows = Array.from(document.querySelectorAll('[role="menuitem"]'), item => item.textContent?.trim());
 		const editor = rows.find(text => text?.startsWith(translate("editor.title")));
 		expect(editor).toContain("Ctrl + Shift + E");
@@ -1014,7 +1015,6 @@ describe("InputArea run settings", () => {
 		expect(document.querySelector('[data-tour="thinking"]')?.textContent).toContain(
 			translate("input.thinking.name.high"),
 		);
-		expect(buttonWithText("Fast")).toBeDefined();
 		expect(document.querySelector('[data-tour="approvals"]')?.textContent).toContain("Full access");
 		expect(buttonWithText(translate("input.modes.label"))).toBeDefined();
 	});
@@ -1031,15 +1031,15 @@ describe("InputArea run settings", () => {
 		expect(trigger?.querySelector("svg")?.getAttribute("data-brand")).toBe("anthropic");
 	});
 
-	it("marks fast mode selected when the active model supports it", async () => {
+	it("turns off requested fast mode from the menu even when the provider has not activated it", async () => {
 		useModelStore.setState({ model: FAST_MODE_MODEL, fastModeEnabled: true, fastModeActive: false });
 		await mount();
 
-		const fast = buttonWithText("Fast");
-		if (!fast) throw new Error("fast mode trigger missing");
-		const button = fast as unknown as HTMLElement;
-		expect(button.getAttribute("aria-pressed")).toBe("true");
-		expect(button.className).toContain("text-[var(--omp-accent)]");
+		await chooseFromMoreMenu(translate("input.fast.on"));
+		await flush();
+		expect(window.omp.rpc.setFastMode).toHaveBeenCalledWith(false);
+		await openMoreMenu();
+		expect(buttonWithText(translate("input.fast.off"))).toBeDefined();
 	});
 
 	it("hides the speed control for a model without a service tier", async () => {
@@ -1050,8 +1050,9 @@ describe("InputArea run settings", () => {
 		});
 		await mount();
 
-		expect(buttonWithText("Fast")).toBeUndefined();
-		expect(document.querySelector('button[title="Response speed"]')).toBeNull();
+		await openMoreMenu();
+		expect(buttonWithText(translate("input.fast.on"))).toBeUndefined();
+		expect(buttonWithText(translate("input.speed.title"))).toBeUndefined();
 		expect(document.querySelector('[data-tour="approvals"]')?.textContent).toContain("Full access");
 	});
 
@@ -1337,10 +1338,9 @@ describe("InputArea GPT sign-in speed", () => {
 				fastModeUltrafastSupported: supported,
 			}),
 		);
-		const speed = document.querySelector('button[title="Response speed"]') as unknown as TestElement | null;
-		if (!speed) throw new Error("speed menu missing");
-		await click(speed);
-		const option = buttonWithText("Ultrafast");
+		await openMoreMenu();
+		const label = `${translate("input.speed.title")}: ${translate("input.speed.ultrafast")}`;
+		const option = buttonWithText(label);
 		if (!supported) {
 			expect(option).toBeUndefined();
 			await useModelStore.getState().setModelSpeed("ultrafast");
@@ -1351,6 +1351,7 @@ describe("InputArea GPT sign-in speed", () => {
 		await click(option);
 		await flush();
 		expect(setFastMode).toHaveBeenCalledExactlyOnceWith(true, true);
-		expect(speed.textContent).toContain("Ultrafast");
+		await openMoreMenu();
+		expect(buttonWithText(label)?.textContent).toContain(translate("tools.ask.selected"));
 	});
 });

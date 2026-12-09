@@ -865,7 +865,6 @@ export const MessageBubble = memo(function MessageBubble({
 		message.stopReason !== "aborted";
 	const actions = !compactChrome && (
 		<div className="omp-message-actions flex h-6 items-center gap-1 text-omp-xs tabular-nums text-(--omp-dim)">
-			{timestamp && <span className="me-1 font-mono">{timestamp}</span>}
 			<button
 				type="button"
 				onClick={handleCopy}
@@ -887,6 +886,7 @@ export const MessageBubble = memo(function MessageBubble({
 				</button>
 			)}
 			{skillRangeButton}
+			{timestamp && <span className="ms-2">{timestamp}</span>}
 			{skillDraft && onReviewSkillDraft && (
 				<button
 					className="flex h-6 items-center gap-1.5 rounded-md px-1.5 text-(--omp-accent) hover:bg-(--omp-selected-bg)"

@@ -5,40 +5,12 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Locator, type Page } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
-async function expectRestingGlass(surface: Locator, theme: "dark" | "light") {
+async function expectFlat(surface: Locator) {
 	await expect(surface).toBeVisible();
-	await expect(surface).not.toHaveCSS("background-image", "none");
-	await expect(surface).toHaveCSS("box-shadow", /inset/);
-	if (theme === "light") {
-		const edges = await surface.evaluate(node => {
-			const style = getComputedStyle(node);
-			const colors =
-				`${style.backgroundImage} ${style.boxShadow}`.match(
-					/(?:rgba?|hsla?|color|oklab|oklch|lab|lch)\([^()]+\)/g,
-				) ?? [];
-			const canvas = document.createElement("canvas");
-			canvas.width = canvas.height = 1;
-			const context = canvas.getContext("2d");
-			if (!context) throw new Error("Canvas unavailable");
-			return colors.map(color => {
-				context.clearRect(0, 0, 1, 1);
-				context.fillStyle = color;
-				context.fillRect(0, 0, 1, 1);
-				const [r, g, b, alpha] = context.getImageData(0, 0, 1, 1).data;
-				return { lightness: (r + g + b) / 3, alpha: alpha / 255 };
-			});
-		});
-		// Light mode needs a visible highlight AND a dark refractive edge,
-		// not just a transparent white wash over the canvas.
-		expect(edges.some(edge => edge.lightness >= 180 && edge.alpha >= 0.12)).toBe(true);
-		expect(edges.some(edge => edge.lightness <= 120 && edge.alpha >= 0.08)).toBe(true);
-	}
-}
-
-async function expectBackdrop(surface: Locator, enabled: boolean) {
-	if (enabled) await expect(surface).not.toHaveCSS("backdrop-filter", "none");
-	else await expect(surface).toHaveCSS("backdrop-filter", "none");
+	await expect(surface).toHaveCSS("background-image", "none");
+	await expect(surface).toHaveCSS("backdrop-filter", "none");
 }
 
 async function expectOpaque(surface: Locator) {
@@ -55,12 +27,12 @@ async function expectOpaque(surface: Locator) {
 	).toBe(255);
 }
 
-async function withGlassWorkspace(
+async function withWorkspace(
 	theme: "dark" | "light",
 	run: (page: Page, app: ElectronApplication) => Promise<void>,
 	{ openProject = false } = {},
 ) {
-	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-liquid-glass-"));
+	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-workspace-surfaces-"));
 	const { agentDir, userData } = appProfilePaths(profile, false);
 	const project = path.join(profile, "glass-project");
 	const alternateProject = path.join(profile, "client-workspace");
@@ -109,7 +81,6 @@ async function withGlassWorkspace(
 			themeName: theme,
 			theme,
 			sidebar: {
-				lane: "code",
 				pinnedNav: ["memory"],
 				pinnedSessions: [path.join(sessions, "review.jsonl")],
 				registeredWorkspaces: [project, alternateProject],
@@ -148,7 +119,7 @@ async function withGlassWorkspace(
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
 		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 		const mainWindow = await app.browserWindow(page);
-		await mainWindow.evaluate(window => window.setContentSize(1280, 900));
+		await mainWindow.evaluate(window => window.setContentSize(1280, 976));
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await run(page, app);
 	} finally {
@@ -159,12 +130,11 @@ async function withGlassWorkspace(
 	}
 }
 
-async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
+async function expectSidebar(page: Page, theme: "dark" | "light") {
 	await page.mouse.move(10, 10);
 	const sidebar = page.locator(".omp-session-sidebar");
-	// The fixture can settle into Work on startup; the surfaces below belong to Code.
-	const codeLane = sidebar.getByRole("button", { name: "Code", exact: true });
-	if ((await codeLane.getAttribute("aria-pressed")) !== "true") await codeLane.click();
+	await expect(sidebar.getByRole("group", { name: "Choose session lane" })).toHaveCount(0);
+	await expect(sidebar.getByText("WISA", { exact: true })).toBeVisible();
 	const workspaceRow = sidebar.locator(".omp-sidebar-workspace-row").filter({ hasText: "glass-project" });
 	const sessionRow = sidebar.locator(".omp-sidebar-session-row").filter({ hasText: "Glass sidebar session" });
 	const projectsHeader = sidebar.locator(".omp-sidebar-projects-header");
@@ -174,12 +144,8 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 		.locator(".omp-sidebar-tool-group:not([data-sidebar-index-item])")
 		.filter({ has: page.getByRole("button", { name: /^Memory(?:\s|$)/ }) });
 	const sidebarSurfaces = [sidebar, workspaceRow, sessionRow, projectsHeader, addProject, wallpaper, memoryGroup];
-	for (const surface of [workspaceRow, wallpaper, memoryGroup]) await expectRestingGlass(surface, theme);
-	await expect(sidebar).toBeVisible();
-	await expect(sidebar).not.toHaveCSS("background-image", "none");
-	await expect(workspaceRow).toHaveCSS("border-radius", "12px");
-	await expect(sessionRow).toHaveCSS("background-image", "none");
-	for (const row of [workspaceRow, sessionRow]) await expect(row).toHaveCSS("backdrop-filter", "none");
+	for (const surface of sidebarSurfaces) await expectFlat(surface);
+	await expectOpaque(sidebar);
 	const geometry = await sidebar.evaluate(node => {
 		const rows = [...node.querySelectorAll(".omp-sidebar-workspace-row, .omp-sidebar-session-row")];
 		return rows.every(row => {
@@ -210,7 +176,7 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 	}
 	const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
 	await page.screenshot({
-		path: `test-results/liquid-glass-${theme}-sidebar-rest-${viewport.width}x${viewport.height}.png`,
+		path: `test-results/workspace-${theme}-sidebar-${viewport.width}x${viewport.height}.png`,
 		scale: "css",
 		animations: "disabled",
 	});
@@ -238,17 +204,15 @@ async function expectSidebarGlass(page: Page, theme: "dark" | "light") {
 }
 
 for (const theme of ["dark", "light"] as const) {
-	test(`Liquid Glass remains readable and keyboard-accessible in ${theme} mode`, async () => {
-		await withGlassWorkspace(theme, async (page, app) => {
+	test(`Workspace remains readable and keyboard-accessible in ${theme} mode`, async () => {
+		await withWorkspace(theme, async (page, app) => {
 			const mainWindow = await app.browserWindow(page);
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
-			const liveGlass = process.platform !== "win32";
-			const composerBlur = liveGlass && process.platform !== "linux";
-
 			const composer = page.locator(".omp-composer-box");
 			await expect(composer).toBeVisible();
-			await expectBackdrop(composer, composerBlur);
+			await expectFlat(composer);
+			await expectOpaque(composer);
 			await expect(composer.locator('[aria-label^="Workspace:"]')).toHaveCount(0);
 			await expect(composer.locator(".omp-composer-model svg[data-brand]")).toBeVisible();
 			const reasoning = composer.getByTitle("Thinking: Medium - click to change", { exact: true });
@@ -256,8 +220,8 @@ for (const theme of ["dark", "light"] as const) {
 			const reasoningPanel = page.getByRole("dialog", { name: "Reasoning", exact: true });
 			const range = reasoningPanel.getByRole("slider", { name: "Reasoning", exact: true });
 			await expect(range).toBeFocused();
-			await expectBackdrop(reasoningPanel, liveGlass);
-			if (!liveGlass) await expectOpaque(reasoningPanel);
+			await expectFlat(reasoningPanel);
+			await expectOpaque(reasoningPanel);
 			await range.press("End");
 			await expect(range).toHaveAttribute("aria-valuetext", "High");
 			await expect(composer.getByTitle("Thinking: High - click to change", { exact: true })).toBeVisible();
@@ -270,11 +234,10 @@ for (const theme of ["dark", "light"] as const) {
 			await page.mouse.up();
 			await expect(range).toHaveAttribute("aria-valuetext", "Low");
 			await expect(composer.getByTitle("Thinking: Low - click to change", { exact: true })).toBeVisible();
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-reasoning.png`, animations: "disabled" });
+			await page.screenshot({ path: `test-results/workspace-${theme}-reasoning.png`, animations: "disabled" });
 			await range.press("Escape");
 			await expect(reasoningPanel).toHaveCount(0);
-			// Measure the welcome group against the actual free transcript area,
-			// not the window (the composer and chrome occupy their own space).
+			// The editor and empty conversation share a center without moving the mounted draft.
 			for (const [width, height] of [
 				[1280, 900],
 				[1000, 720],
@@ -288,18 +251,18 @@ for (const theme of ["dark", "light"] as const) {
 				await expect(transcript.locator(".omp-starter-card, .omp-starter-grid, .omp-card")).toHaveCount(0);
 				await expect
 					.poll(() =>
-						transcript.evaluate(node => {
-							const group = node.querySelector(".omp-empty-content");
-							if (!group) return Number.POSITIVE_INFINITY;
+						page.locator(".omp-session-conversation").evaluate(node => {
+							const welcome = node.querySelector(".omp-empty-canvas")?.getBoundingClientRect();
+							const editor = node.querySelector(".omp-composer-region")?.getBoundingClientRect();
+							if (!welcome || !editor) return Number.POSITIVE_INFINITY;
 							const area = node.getBoundingClientRect();
-							const content = group.getBoundingClientRect();
 							return Math.max(
-								Math.abs(content.x + content.width / 2 - (area.x + area.width / 2)),
-								Math.abs(content.y + content.height / 2 - (area.y + area.height / 2)),
+								Math.abs(welcome.x + welcome.width / 2 - (area.x + area.width / 2)),
+								Math.abs((welcome.top + editor.bottom) / 2 - (area.top + area.height / 2)),
 							);
 						}),
 					)
-					.toBeLessThanOrEqual(2);
+					.toBeLessThanOrEqual(3);
 				const geometry = await transcript.evaluate(node => ({
 					width: node.clientWidth,
 					scrollWidth: node.scrollWidth,
@@ -320,7 +283,7 @@ for (const theme of ["dark", "light"] as const) {
 					expect(transcriptBox.y + transcriptBox.height).toBeLessThanOrEqual(composerBox.y + 1);
 				}
 				await page.screenshot({
-					path: `test-results/liquid-glass-${theme}-empty-${width}x${height}.png`,
+					path: `test-results/workspace-${theme}-empty-${width}x${height}.png`,
 					animations: "disabled",
 				});
 			}
@@ -349,7 +312,7 @@ for (const theme of ["dark", "light"] as const) {
 				expect(contextBox.y + contextBox.height).toBeLessThanOrEqual(900);
 			}
 			await page.screenshot({
-				path: `test-results/liquid-glass-${theme}-context-strategy.png`,
+				path: `test-results/workspace-${theme}-context-strategy.png`,
 				animations: "disabled",
 			});
 			await contextSettings
@@ -358,63 +321,58 @@ for (const theme of ["dark", "light"] as const) {
 			await page.keyboard.press("Escape");
 			await expect(contextSettings).toHaveCount(0);
 			const draft = composer.locator("textarea");
-			await draft.fill("Liquid Glass keyboard draft");
+			await draft.fill("Keep this workspace draft");
 			await expect(draft).toBeFocused();
 			await expect(draft).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 			await expect(page.getByRole("button", { name: "Send (Enter)", exact: true })).toBeEnabled();
 
-			await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
-			await expect(page.locator(".omp-inspector")).toBeVisible();
-			const frames = await page.evaluate(async () => {
-				const intervals: number[] = [];
-				let previous = await new Promise<number>(resolve => requestAnimationFrame(resolve));
-				for (let i = 0; i < 24; i++) {
-					const current = await new Promise<number>(resolve => requestAnimationFrame(resolve));
-					intervals.push(current - previous);
-					previous = current;
-				}
-				intervals.sort((a, b) => a - b);
-				return { medianMs: intervals[12], p95Ms: intervals[22] };
-			});
-			console.log(`Liquid Glass ${theme} idle frame intervals: ${JSON.stringify(frames)}`);
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-workspace.png`, animations: "disabled" });
-			const { sidebarSurfaces, memoryGroup, wallpaper } = await expectSidebarGlass(page, theme);
-			// The sidebar must react locally, not just inherit the canvas gradient.
+			const titlebar = page.locator(".omp-titlebar");
+			await expect(titlebar.getByRole("tablist")).toHaveCount(0);
+			await expect(titlebar.locator(".omp-session-metrics")).toHaveCount(0);
+			await expect(titlebar.getByRole("button", { name: "Application menu", exact: true })).toHaveCount(0);
+			await expect(titlebar.locator("[data-current-session-title]")).toBeVisible();
+			await openSessionSwitcher(page);
+			await expect(titlebar.getByRole("tablist", { name: "Open sessions" })).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(titlebar.getByRole("tablist")).toHaveCount(0);
+			const sidebar = page.locator(".omp-session-sidebar");
+			await sidebar.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+			await expect(sidebar).toHaveCount(0);
+			await titlebar.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
+			await expect(sidebar).toBeVisible();
+			const workspace = titlebar.getByRole("button", { name: "Session actions", exact: true });
+			await workspace.click();
+			await expect(page.getByRole("menuitem", { name: "Files", exact: true })).toBeFocused();
+			await workspace.click();
+			await expect(page.getByRole("menu")).toHaveCount(0);
+			await workspace.press("Enter");
+			await page.keyboard.press("Enter");
+			const inspector = page.locator(".omp-inspector");
+			await expectFlat(inspector);
+			await expect(inspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
+				"aria-pressed",
+				"true",
+			);
+			await expect(draft).toHaveValue("Keep this workspace draft");
+			await page.screenshot({ path: `test-results/workspace-${theme}-inspector.png`, animations: "disabled" });
+			await inspector.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+			await expect(inspector).toBeHidden();
+			const { sidebarSurfaces, memoryGroup, wallpaper } = await expectSidebar(page, theme);
 			const navigation = page.getByRole("button", { name: /^Commands(?:\s|$)/ });
-			await page.mouse.move(10, 10);
-			await expect(navigation).not.toHaveCSS("background-image", "none");
-			await expect(navigation).not.toHaveCSS("box-shadow", "none");
-			const restingGlass = await navigation.evaluate(node => getComputedStyle(node).backgroundImage);
-			await navigation.hover({ position: { x: 12, y: 8 } });
-			if (liveGlass) {
-				await expect(navigation).not.toHaveCSS("background-image", restingGlass);
-				const leftLight = await navigation.evaluate(node => getComputedStyle(node).backgroundImage);
-				await navigation.hover({ position: { x: 150, y: 24 } });
-				await expect(navigation).not.toHaveCSS("background-image", leftLight);
-			} else {
-				await expect(navigation).toHaveCSS("background-image", restingGlass);
-				await navigation.hover({ position: { x: 150, y: 24 } });
-				await page.evaluate(() => {
-					const { promise, resolve } = Promise.withResolvers<void>();
-					requestAnimationFrame(() => resolve());
-					return promise;
-				});
-				await expect(navigation).toHaveCSS("background-image", restingGlass);
-			}
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-navigation.png`, animations: "disabled" });
-			await page.getByRole("button", { name: /^Commands(?:\s|$)/ }).click();
+			await expectFlat(navigation);
+			await navigation.click();
 			const palette = page.getByRole("dialog", { name: "Search commands", exact: true });
 			await expect(palette).toBeVisible();
-			await expectBackdrop(palette, liveGlass);
-			if (!liveGlass) await expectOpaque(palette);
+			await expectFlat(palette);
+			await expectOpaque(palette);
 			await expect(page.locator(".omp-dialog-overlay")).toHaveCSS("backdrop-filter", "none");
 			const search = palette.getByRole("textbox", { name: "Search commands", exact: true });
 			await expect(search).toBeFocused();
 			await search.fill("theme");
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-palette.png`, animations: "disabled" });
+			await page.screenshot({ path: `test-results/workspace-${theme}-palette.png`, animations: "disabled" });
 			await search.press("Escape");
 			await expect(palette).toHaveCount(0);
-			await expect(draft).toHaveValue("Liquid Glass keyboard draft");
+			await expect(draft).toHaveValue("Keep this workspace draft");
 
 			await navigation.click();
 			await expect(palette).toBeVisible();
@@ -422,83 +380,40 @@ for (const theme of ["dark", "light"] as const) {
 			await palette.locator('button[data-command-name="model-roles"]').click();
 			const assignments = page.getByRole("region", { name: "Model Roles", exact: true });
 			const ghost = assignments.getByRole("button", { name: "Refresh", exact: true });
-			await ghost.hover();
-			await page.mouse.down();
-			await expect(ghost).toHaveCSS("scale", liveGlass ? "0.975" : "none");
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-pressed.png`, animations: "disabled" });
-			await page.mouse.move(10, 10);
-			await page.mouse.up();
 			await ghost.focus();
 			await expect(ghost).toBeFocused();
-			await page.emulateMedia({ reducedMotion: "reduce" });
-			await expect(ghost).toHaveCSS("scale", "none");
-			await ghost.hover({ position: { x: 5, y: 5 } });
-			await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-			const stationaryLight = await ghost.evaluate(node => getComputedStyle(node).backgroundImage);
-			await ghost.hover({ position: { x: 40, y: 15 } });
-			await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-			expect(await ghost.evaluate(node => getComputedStyle(node).backgroundImage)).toBe(stationaryLight);
 			await assignments.getByRole("button", { name: "Back to chat", exact: true }).click();
-			await expect(draft).toHaveValue("Liquid Glass keyboard draft");
+			await expect(draft).toHaveValue("Keep this workspace draft");
 
 			await page.getByRole("button", { name: "Settings", exact: true }).click();
 			const settings = page.locator(".omp-settings-window");
-			await expect(settings).toBeVisible();
-			await expect(settings.locator(".settings-sidebar")).toBeVisible();
+			await expectFlat(settings);
+			await expectOpaque(settings);
+			await expectFlat(settings.locator(".settings-sidebar"));
 			const backToChat = settings.getByRole("button", { name: "Back to chat", exact: true });
-			await expect(backToChat).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-			await expect(backToChat).not.toHaveCSS("background-image", "none");
-			await expect(backToChat).not.toHaveCSS("box-shadow", "none");
-			await expect
-				.poll(() =>
-					settings.locator(".settings-nav-item").evaluateAll(nodes => {
-						const bounds = nodes.map(node => node.getBoundingClientRect());
-						return Math.min(...bounds.slice(1).map((box, index) => box.top - bounds[index].bottom));
-					}),
-				)
-				.toBeGreaterThanOrEqual(6);
-			await expect(settings).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-			// Settings form sections are real shared material cards; the welcome
-			// canvas deliberately no longer supplies interactive sample cards.
-			const card = settings.locator(".settings-form-measure > section").first();
-			await expect(card).toBeVisible();
-			await card.hover({ position: { x: 20, y: 20 } });
-			await expect(card).toHaveCSS("border-radius", "20px");
-			await expect(card).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-cards.png`, animations: "disabled" });
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-settings.png`, animations: "disabled" });
-			await settings.getByRole("button", { name: "Back to chat", exact: true }).click();
+			await expect(backToChat).toBeVisible();
+			await expect(settings.locator(".settings-nav-item").first()).toBeVisible();
+			await expect(settings.locator(".settings-form-measure > section").first()).toBeVisible();
+			const bounds = await settings.boundingBox();
+			if (!bounds) throw new Error("Settings not visible");
+			expect(bounds.x).toBeGreaterThan(0);
+			expect(bounds.y).toBeGreaterThan(0);
+			await page.screenshot({ path: `test-results/workspace-${theme}-settings.png`, animations: "disabled" });
+			await page.setViewportSize({ width: 740, height: 650 });
+			await expect.poll(async () => (await settings.boundingBox())?.width).toBe(740);
+			await backToChat.focus();
+			await expect(backToChat).toBeFocused();
+			await backToChat.click();
 			await expect(settings).toHaveCount(0);
-			await expect(draft).toHaveValue("Liquid Glass keyboard draft");
+			await expect(draft).toHaveValue("Keep this workspace draft");
+			await page.setViewportSize({ width: 1280, height: 900 });
 
-			const cdp = await page.context().newCDPSession(page);
-			await cdp.send("Emulation.setEmulatedMedia", {
-				features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
-			});
-			await expect(composer).toHaveCSS("backdrop-filter", "none");
-			for (const surface of sidebarSurfaces) {
-				await expect(surface).toHaveCSS("backdrop-filter", "none");
-			}
-			await expectOpaque(composer);
-			await page.screenshot({ path: `test-results/liquid-glass-${theme}-opaque.png`, animations: "disabled" });
-			await cdp.send("Emulation.setEmulatedMedia", {
-				features: [{ name: "forced-colors", value: "active" }],
-			});
-			await expect(composer).toHaveCSS("backdrop-filter", "none");
-			for (const surface of sidebarSurfaces) {
-				await expect(surface).toHaveCSS("backdrop-filter", "none");
-				await expect(surface).toHaveCSS("background-image", "none");
-			}
+			await page.emulateMedia({ forcedColors: "active" });
+			for (const surface of [composer, ...sidebarSurfaces]) await expectFlat(surface);
 			await wallpaper.focus();
 			await expect(wallpaper).toBeFocused();
-			await page.screenshot({
-				path: `test-results/liquid-glass-${theme}-forced-colors.png`,
-				animations: "disabled",
-			});
 			await expect(draft).toBeEditable();
-			await cdp.send("Emulation.setEmulatedMedia", { features: [] });
-			await cdp.detach();
-			await expectBackdrop(composer, composerBlur);
+			await page.emulateMedia({ forcedColors: null });
 			const memory = memoryGroup.getByRole("button", { name: /^Memory(?:\s|$)/ });
 			const unpin = memoryGroup.getByRole("button", { name: "Unpin: Memory", exact: true });
 			await memory.focus();
@@ -510,21 +425,21 @@ for (const theme of ["dark", "light"] as const) {
 			await expect.poll(() => page.evaluate(() => window.omp.prefs.get("sidebar"))).toMatchObject({ pinnedNav: [] });
 			// Unpin is its own action: it must not also navigate to Memory.
 			await expect(composer).toBeVisible();
-			await expect(draft).toHaveValue("Liquid Glass keyboard draft");
+			await expect(draft).toHaveValue("Keep this workspace draft");
 			expect(errors).toEqual([]);
 		});
 	});
 
-	test(`Compact project tree and shared glass preserve keyboard actions in ${theme} mode`, async () => {
-		await withGlassWorkspace(theme, async page => {
+	test(`Compact project tree preserves keyboard actions in ${theme} mode`, async () => {
+		await withWorkspace(theme, async page => {
 			await page.setViewportSize({ width: 1402, height: 993 });
 			await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1402, 993]);
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
 			const composer = page.locator(".omp-composer-box");
 			const draft = composer.locator("textarea");
-			await draft.fill("Sidebar glass keyboard draft");
-			const { sidebarSurfaces, memoryGroup, wallpaper } = await expectSidebarGlass(page, theme);
+			await draft.fill("Keep this project draft");
+			const { sidebarSurfaces, memoryGroup, wallpaper } = await expectSidebar(page, theme);
 			const projectsHeader = page.locator(".omp-sidebar-projects-header");
 			const projectPosition = await projectsHeader.boundingBox();
 			if (!projectPosition) throw new Error("Projects header is missing");
@@ -540,13 +455,11 @@ for (const theme of ["dark", "light"] as const) {
 			expect(await toolIndex.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
 			expect(await toolIndex.evaluate(panel => panel.scrollTop)).toBe(0);
 			expect(await projectsHeader.boundingBox()).toEqual(projectPosition);
-			const overlayCoversProjects = await toolIndex.evaluate((panel, y) => {
-				const box = panel.getBoundingClientRect();
-				return panel.contains(document.elementFromPoint(box.x + box.width / 2, y + 4));
-			}, projectPosition.y);
-			expect(overlayCoversProjects).toBe(true);
+			const toggleBounds = await indexToggle.boundingBox();
+			expect(toggleBounds).not.toBeNull();
+			expect(indexBounds.y + indexBounds.height).toBeLessThanOrEqual((toggleBounds?.y ?? 0) + 1);
 			await page.screenshot({
-				path: `test-results/liquid-glass-${theme}-tool-index-overlay.png`,
+				path: `test-results/workspace-${theme}-tool-index-overlay.png`,
 				animations: "disabled",
 			});
 			expect(
@@ -567,7 +480,7 @@ for (const theme of ["dark", "light"] as const) {
 			const session = page.locator(".omp-sidebar-session-row").filter({ hasText: "Glass sidebar session" });
 			await workspace.hover();
 			await page.screenshot({
-				path: `test-results/liquid-glass-${theme}-workspace-actions.png`,
+				path: `test-results/workspace-${theme}-project-actions.png`,
 				animations: "disabled",
 			});
 			await disclosure.click();
@@ -608,23 +521,12 @@ for (const theme of ["dark", "light"] as const) {
 			expect((await sessionTitle.boundingBox())?.x).toBe(titleBeforeMenu?.x);
 			await select.click();
 			await expect(session).not.toHaveAttribute("aria-pressed");
-			const cdp = await page.context().newCDPSession(page);
-			for (const [name, value] of [
-				["prefers-reduced-transparency", "reduce"],
-				["prefers-contrast", "more"],
-				["forced-colors", "active"],
-			] as const) {
-				await cdp.send("Emulation.setEmulatedMedia", { features: [{ name, value }] });
-				for (const surface of sidebarSurfaces) {
-					await expect(surface).toHaveCSS("backdrop-filter", "none");
-					await expect(surface).toHaveCSS("background-image", "none");
-				}
-				await wallpaper.focus();
-				await expect(wallpaper).toBeFocused();
-				await expect(draft).toBeEditable();
-			}
-			await cdp.send("Emulation.setEmulatedMedia", { features: [] });
-			await cdp.detach();
+			await page.emulateMedia({ forcedColors: "active" });
+			for (const surface of sidebarSurfaces) await expectFlat(surface);
+			await wallpaper.focus();
+			await expect(wallpaper).toBeFocused();
+			await expect(draft).toBeEditable();
+			await page.emulateMedia({ forcedColors: null });
 			const memory = memoryGroup.getByRole("button", { name: /^Memory(?:\s|$)/ });
 			const unpin = memoryGroup.getByRole("button", { name: "Unpin: Memory", exact: true });
 			await memory.focus();
@@ -634,49 +536,60 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(memoryGroup).toHaveCount(0);
 			await expect.poll(() => page.evaluate(() => window.omp.prefs.get("sidebar"))).toMatchObject({ pinnedNav: [] });
 			await expect(composer).toBeVisible();
-			await expect(draft).toHaveValue("Sidebar glass keyboard draft");
-			const strip = page.getByRole("tablist", { name: "Session tabs", exact: true });
-			const active = strip.getByRole("tab", { selected: true });
+			await expect(draft).toHaveValue("Keep this project draft");
 			await session.click();
-			const title = active.locator("[data-tab-title]");
-			const workspaceLabel = active.locator("[data-tab-workspace]");
+			const title = page.locator("[data-current-session-title]");
+			const workspaceLabel = page.locator("[data-current-workspace]");
 			await expect(title).toHaveText("Glass sidebar session");
 			await expect(workspaceLabel).toHaveText("glass-project");
 			const titleBounds = await title.boundingBox();
 			const workspaceBounds = await workspaceLabel.boundingBox();
-			if (!titleBounds || !workspaceBounds) throw new Error("Missing session tab labels");
-			expect(workspaceBounds.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height);
+			if (!titleBounds || !workspaceBounds) throw new Error("Missing session heading");
+			expect(titleBounds.y).toBeGreaterThanOrEqual(workspaceBounds.y + workspaceBounds.height);
 			const client = page.locator(".omp-sidebar-workspace-row").filter({ hasText: "client-workspace" });
 			await client.getByRole("button", { name: "client-workspace", exact: true }).focus();
 			await page.keyboard.press("Tab");
 			const add = client.getByRole("button", { name: "New agent session here", exact: true });
 			await expect(add).toBeFocused();
 			await page.keyboard.press("Enter");
-			await expect(active).toContainText("client-workspace");
+			await expect(workspaceLabel).toHaveText("client-workspace");
 			expect(errors).toEqual([]);
 		});
 	});
 
 	test(`Tab close stays easy to hit on single tabs and split pairs in ${theme} mode`, async () => {
 		const verifyClose = async (page: Page) => {
+			const startPicker = page
+				.locator(".omp-empty-canvas")
+				.getByRole("button", { name: "Open project", exact: true });
+			await expect(startPicker).toContainText("glass-project");
+			await startPicker.press("Enter");
+			const projects = page.getByRole("dialog", { name: "Workspaces", exact: true });
+			await expect(projects.getByRole("option", { name: /^client-workspace/ })).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(projects).toHaveCount(0);
+			await expect(startPicker).toBeFocused();
 			await page.setViewportSize({ width: 1536, height: 1088 });
 			const strip = page.locator(".omp-tab-scroller");
 			for (const label of ["Tab actions", "All tabs", "New Agent Tab", "New Chat Tab"]) {
 				await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
 			}
 			const titlebar = page.locator(".omp-titlebar");
-			const worktree = titlebar.getByRole("button", { name: "New Worktree Tab", exact: true });
-			await expect(titlebar.locator('button[aria-label="New Worktree Tab"] + button')).toHaveAccessibleName(
-				/BrowserOS neo/,
-			);
-			await worktree.click();
+			const workspace = titlebar.getByRole("button", { name: "Session actions", exact: true });
+			await workspace.click();
+			await page.getByRole("menuitem", { name: "New Worktree Tab" }).click();
 			const worktreeDialog = page.getByRole("dialog", { name: "New worktree tab", exact: true });
 			await expect(worktreeDialog).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(worktreeDialog).toHaveCount(0);
 			await page.keyboard.press("ControlOrMeta+t");
+			await expect(strip).toHaveCount(0);
+			await openSessionSwitcher(page);
 			await expect(strip.getByRole("tab")).toHaveCount(2);
-			// Startup legitimately adds a status light; measure hover once both tabs are idle.
+			// A process can be ready before get_state hydrates its model and replaces the temporary tab title.
+			await expect(page.locator("[data-model-picker-trigger]")).toContainText("Local fixture");
+			await expect(strip.locator("[data-tab-title]")).toHaveText(["Audit session", "Audit session"]);
+			await page.evaluate(() => document.fonts.ready.then(() => undefined));
 			for (const tab of await strip.getByRole("tab").all()) {
 				await expect(tab.getByRole("img", { name: "Ready", exact: true })).toHaveCount(1);
 			}
@@ -684,13 +597,10 @@ for (const theme of ["dark", "light"] as const) {
 			const tabBounds = () =>
 				strip.getByRole("tab").evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().toJSON()));
 			const expectSteadyClose = async (tab: Locator) => {
-				await worktree.focus();
+				await workspace.focus();
 				await page.mouse.move(5, 150);
 				const close = closeOf(tab);
 				await expect(close).toBeHidden();
-				await expect(tab).toHaveCSS("border-top-style", "solid");
-				await expect(tab).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
-				await expect(tab).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 				const atRest = await tabBounds();
 				await tab.hover({ position: { x: 24, y: 12 } });
 				await expect(close).toBeVisible();
@@ -730,7 +640,9 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(remaining).toHaveCount(1);
 			await expect(remaining).toHaveAttribute("id", partnerId ?? "");
 			await expect(closeOf(remaining)).toHaveCount(0);
+			await page.keyboard.press("Escape");
+			await expect(strip).toHaveCount(0);
 		};
-		await withGlassWorkspace(theme, verifyClose, { openProject: true });
+		await withWorkspace(theme, verifyClose, { openProject: true });
 	});
 }

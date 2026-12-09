@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 test("streaming with 50k history preserves the reading anchor, supports five tasks, and recovers a draft after restart", async () => {
 	test.setTimeout(180_000);
@@ -79,9 +80,11 @@ test("streaming with 50k history preserves the reading anchor, supports five tas
 		await expect(input).toHaveValue("retained stream draft");
 		for (let index = 1; index < 5; index++) {
 			await page.keyboard.press("Meta+t");
-			await expect(page.locator('[role="tablist"] [role="tab"]')).toHaveCount(index + 1);
+			await expect.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).length).toBe(index + 1);
 			await expect(page.locator("[data-transcript-kind]").first()).toBeVisible();
 		}
+		// Keep the switcher open for the timed interactions.
+		await openSessionSwitcher(page);
 		const switchMs: number[] = [];
 		const profiler = process.env.OMP_GUI_PROFILE === "1" ? await page.context().newCDPSession(page) : null;
 		if (profiler) {
@@ -91,7 +94,7 @@ test("streaming with 50k history preserves the reading anchor, supports five tas
 		for (let index = 0; index < 20; index++) {
 			const started = performance.now();
 			await page
-				.locator('[role="tablist"] [role="tab"]')
+				.locator('.omp-tab-scroller [role="tab"]')
 				.nth(index % 5)
 				.click();
 			await expect(input).toBeEditable();
@@ -102,7 +105,8 @@ test("streaming with 50k history preserves the reading anchor, supports five tas
 			await fs.writeFile("test-results/switch.cpuprofile", JSON.stringify(captured.profile));
 			await profiler.detach();
 		}
-		await page.locator('[role="tablist"] [role="tab"]').first().click();
+		await page.locator('.omp-tab-scroller [role="tab"]').first().click();
+		await page.locator("[data-session-switcher-trigger]").click();
 		await expect(input).toHaveValue("retained stream draft");
 		await page.getByRole("button", { name: "Abort", exact: true }).click();
 		await expect(page.getByRole("button", { name: "Abort", exact: true })).toHaveCount(0);

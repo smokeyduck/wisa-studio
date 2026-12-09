@@ -167,14 +167,13 @@ export type HistoryRow =
 	| ProcessRow
 	| { kind: "subagent"; id: string; timestamp: number; reuse?: string };
 
-export type ProcessRow = { kind: "process"; messages: AgentMessage[] } & ProcessMeta;
+export type ProcessRow = { kind: "process"; messages: AgentMessage[]; anchor?: string } & ProcessMeta;
 
 /** What one run changed on disk: distinct files and their line totals. */
 export interface TurnChangeSummary {
 	files: number;
 	adds: number;
 	removes: number;
-	preview: { file: string; adds: number; removes: number }[];
 }
 
 /**
@@ -195,29 +194,22 @@ export function summarizeTurnChanges(
 	sinceMs: number,
 ): TurnChangeSummary | null {
 	const files = new Set<string>();
-	const preview: TurnChangeSummary["preview"] = [];
 	let adds = 0;
 	let removes = 0;
 	for (const edit of edits) {
 		if (edit.timestamp < sinceMs || edit.isError || edit.isVirtual) continue;
-		const existing = preview.find(item => item.file === edit.file);
-		if (existing) {
-			existing.adds += edit.adds;
-			existing.removes += edit.removes;
-		} else if (preview.length < 2) {
-			preview.push({ file: edit.file, adds: edit.adds, removes: edit.removes });
-		}
 		files.add(edit.file);
 		adds += edit.adds;
 		removes += edit.removes;
 	}
-	return files.size > 0 ? { files: files.size, adds, removes, preview } : null;
+	return files.size > 0 ? { files: files.size, adds, removes } : null;
 }
 
 /** Virtualized row: finalized history or one of the live streaming rows. */
 export type Row =
 	| HistoryRow
-	| { kind: "streaming"; message: AgentMessage; process?: ProcessRow }
+	| { kind: "streaming"; message: AgentMessage; process?: ProcessRow; anchor?: string }
+	| { kind: "working"; anchor?: string }
 	| { kind: "pending" }
 	| { kind: "turnChanges"; since: number; summary: TurnChangeSummary }
 	| { kind: "noReply"; since: number }
@@ -235,6 +227,18 @@ export function processExpansionKey(message: AgentMessage): string {
 	return `message-${messageKey(message)}`;
 }
 
+/** A user turn already has an identity before any assistant event arrives. */
+export function processTurnAnchor(prompt: AgentMessage): string {
+	return `work-${messageKey(prompt)}`;
+}
+
+export function processRowKey(row: ProcessRow | Extract<Row, { kind: "streaming" | "working" }>): string {
+	if (row.kind === "process") return row.anchor ?? processExpansionKey(row.messages[0]!);
+	if (row.kind === "working") return row.anchor ?? "work-pending";
+	if (row.process) return processRowKey(row.process);
+	return row.anchor ?? processExpansionKey(row.message);
+}
+
 function transcriptRowBaseKey(row: Row): string {
 	switch (row.kind) {
 		case "queued":
@@ -242,20 +246,14 @@ function transcriptRowBaseKey(row: Row): string {
 		case "message":
 			return `message-${messageKey(row.message)}`;
 		case "process":
-			// Compact mode may replace one live assistant row with a process row,
-			// or split it into process + answer rows. Key the first finalized row
-			// by the same assistant identity so the viewport anchor survives both.
-			return processExpansionKey(row.messages[0]!);
+			return processRowKey(row);
 		case "readGroup":
 			return `read-${row.entries.map(entry => entry.toolKey).join("-")}`;
 		case "subagent":
 			return row.reuse ? `subagent-${row.id}-reuse-${row.reuse}` : `subagent-${row.id}`;
 		case "streaming":
-			// message_start and message_end carry the same assistant identity.
-			// Reusing it prevents the virtualizer from replacing one huge measured
-			// streaming row with a fresh 72px estimate, briefly clamping scrollTop
-			// to the end before the finalized row is measured.
-			return processExpansionKey(row.process?.messages[0] ?? row.message);
+		case "working":
+			return processRowKey(row);
 		case "pending":
 			return row.kind;
 		case "turnChanges":
@@ -641,6 +639,81 @@ export function buildHistoryRows(
 	}
 	flushProcess();
 	return rows;
+}
+
+/** Keep public text above the live work row; fold it into the settled turn around the final answer. */
+export function foldConversationTurns(rows: HistoryRow[], live: boolean): HistoryRow[] {
+	const result: HistoryRow[] = [];
+	// Do not hide images, notices or independent agents; explicit complete
+	// answers delimit runs even during an automatic continuation.
+	const isProse = (row: HistoryRow) =>
+		row.kind === "message" &&
+		row.message.role === "assistant" &&
+		!row.message.errorMessage &&
+		!row.message.steering &&
+		row.message.stopReason !== "aborted" &&
+		!row.todoReminders?.length &&
+		(typeof row.message.content === "string" || row.message.content?.every(block => block.type === "text"));
+	const fold = (start: number, end: number, running: boolean) => {
+		const previous = rows[start - 1];
+		const anchor =
+			previous?.kind === "message" && previous.message.role === "user"
+				? processTurnAnchor(previous.message)
+				: undefined;
+		let lastTool = -1;
+		let lastAnswer = -1;
+		let firstProcess: ProcessRow | undefined;
+		for (let i = start; i < end; i++) {
+			const row = rows[i]!;
+			if (row.kind === "process") {
+				firstProcess ??= row;
+				if (row.toolCallIds.length) lastTool = i;
+			} else if (isProse(row)) lastAnswer = i;
+		}
+		const messages: AgentMessage[] = [];
+		let insertAt = -1;
+		for (let i = start; i < end; i++) {
+			const row = rows[i]!;
+			if (
+				row.kind === "process" ||
+				(!running && lastTool >= 0 && lastAnswer > lastTool && i < lastAnswer && isProse(row))
+			) {
+				if (insertAt === -1) insertAt = result.length;
+				if (row.kind === "process") {
+					for (const message of row.messages) messages.push(message);
+				} else if (row.kind === "message") messages.push(row.message);
+			} else result.push(row);
+		}
+		if (messages.length)
+			result.splice(running ? result.length : insertAt, 0, {
+				kind: "process",
+				anchor: anchor ?? (firstProcess && processRowKey(firstProcess)),
+				messages,
+				...summarizeProcess(messages),
+			});
+	};
+	let start = 0;
+	const lastReplyOrWork = live
+		? rows.findLastIndex(
+				row => row.kind === "process" || (row.kind === "message" && row.message.role === "assistant"),
+			)
+		: -1;
+	for (let i = 0; i < rows.length; i++) {
+		const row = rows[i]!;
+		if (row.kind === "process") continue;
+		// A notice remains visible without splitting the current disclosure in two.
+		if (row.kind === "message" && (row.message.role === "custom" || row.message.role === "hookMessage")) continue;
+		if (isProse(row)) {
+			if (row.kind !== "message" || row.message.stopReason !== "stop" || i === lastReplyOrWork) continue;
+			fold(start, i + 1, false);
+		} else {
+			fold(start, i, false);
+			result.push(row);
+		}
+		start = i + 1;
+	}
+	fold(start, rows.length, live);
+	return result;
 }
 
 /** A permanent transcript row at the agent's first observed spawn, never at its completion. */

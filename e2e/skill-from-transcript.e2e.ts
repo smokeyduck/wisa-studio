@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 const model = "skill-draft-proof";
 const proposal =
@@ -150,7 +151,9 @@ test("mark a transcript range, draft it privately, and save only the reviewed sk
 		await expect(dialog).toHaveCount(0);
 		await expect(readFile(skillFile, "utf8")).resolves.toContain(body);
 		await expect(page.getByText("Managed skill created", { exact: true })).toBeVisible();
+		await openSessionSwitcher(page);
 		await page.locator(`[role="tab"][id="omp-tab-${source.tabId}"]`).click();
+		await page.locator("[data-session-switcher-trigger]").click();
 		await expect(composer).toHaveValue("Unsent work in the original tab");
 	} finally {
 		await app?.evaluate(({ app }) => app.exit(0));

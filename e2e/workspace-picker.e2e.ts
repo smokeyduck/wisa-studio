@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
 
-test("New session stays responsive with hundreds of projects and can open the last project", async () => {
+test("New session opens without a project and the picker stays responsive with hundreds of projects", async () => {
 	const profile = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "wisa-workspace-picker-"));
 	const { userData } = appProfilePaths(profile, false);
 	const projects = Array.from({ length: 600 }, (_, i) => path.join(profile, `project-${String(i).padStart(3, "0")}`));
@@ -17,7 +17,7 @@ test("New session stays responsive with hundreds of projects and can open the la
 		JSON.stringify({
 			language: "en",
 			firstRunComplete: true,
-			sidebar: { lane: "code", registeredWorkspaces: projects },
+			sidebar: { registeredWorkspaces: projects },
 		}),
 	);
 	const env: Record<string, string> = {
@@ -33,11 +33,15 @@ test("New session stays responsive with hundreds of projects and can open the la
 	try {
 		const page = await app.firstWindow();
 		const win = await app.browserWindow(page);
-		await win.evaluate(window => window.setContentSize(1280, 900));
-		const trigger = page.locator("[data-sidebar-new-agent]");
-		const dialog = page.getByRole("dialog", { name: "New session: choose workspace" });
-		await expect(trigger).toHaveText("New session");
+		await win.evaluate(window => window.setContentSize(1280, 976));
+		const newSession = page.getByRole("button", { name: "New session", exact: true });
 		await expect.poll(() => page.evaluate(() => window.omp.rpc.getState())).toMatchObject({ success: true });
+		await newSession.click();
+		const trigger = page.locator("[data-start-workspace-picker]");
+		const dialog = page.getByRole("dialog", { name: "Workspaces" });
+		await expect(trigger).toHaveText("No project");
+		await expect(dialog).toHaveCount(0);
+		await page.screenshot({ path: "test-results/wisa-new-session-1280x976.png", animations: "disabled" });
 		// Two rAFs include the first paint opportunity rather than just the React commit.
 		const samples: { ms: number; mounted: number; backdrop: string }[] = [];
 		for (let i = 0; i < 5; i++) {
@@ -110,6 +114,7 @@ test("New session stays responsive with hundreds of projects and can open the la
 		await expect
 			.poll(() => page.evaluate(() => window.omp.rpc.getState()))
 			.toMatchObject({ success: true, data: { cwd: last } });
+		await expect.poll(() => page.evaluate(async () => (await window.omp.tabs.list()).length)).toBe(2);
 		await test.info().attach("workspace-ready-timing", {
 			body: JSON.stringify({ selectToWorkspaceReadyMs: Math.round(performance.now() - selectedAt) }),
 			contentType: "application/json",

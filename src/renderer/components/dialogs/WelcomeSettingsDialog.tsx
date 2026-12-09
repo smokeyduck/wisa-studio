@@ -1,15 +1,7 @@
 import { useState } from "react";
 import { saveGuiPreference } from "../../lib/display-preferences";
 import { useT } from "../../lib/i18n";
-import {
-	WELCOME_MODES,
-	type WelcomeCopy,
-	type WelcomeCopyId,
-	type WelcomeMode,
-	type WelcomeScene,
-	welcomeCopy,
-	welcomeScenes,
-} from "../../lib/welcome";
+import { type WelcomeCopy, type WelcomeCopyId, welcomeCopy } from "../../lib/welcome";
 import { useUiStore } from "../../stores/ui";
 import { Button, Input, Modal, TextArea } from "../common";
 
@@ -19,11 +11,10 @@ const SELECT_CLASS =
 export function WelcomeSettingsDialog({ onClose }: { onClose: () => void }) {
 	const t = useT();
 	const [draft, setDraft] = useState(() => useUiStore.getState().welcome);
-	const [mode, setMode] = useState<WelcomeMode>("code");
-	const [scene, setScene] = useState<WelcomeScene>("constellation");
+	const [mode, setMode] = useState<"code" | "chat">("code");
 	const [saving, setSaving] = useState(false);
-	const copy = welcomeCopy(mode, scene, t, draft);
-	const id: WelcomeCopyId = `${mode}.${scene}`;
+	const copy = welcomeCopy(mode, "constellation", t, draft);
+	const id: WelcomeCopyId = `${mode}.constellation`;
 	const change = (field: keyof WelcomeCopy, value: string) => {
 		setDraft(previous => ({
 			...previous,
@@ -42,39 +33,17 @@ export function WelcomeSettingsDialog({ onClose }: { onClose: () => void }) {
 		<Modal open onClose={onClose} title={t("welcome.edit")} size="md">
 			<p className="mb-4 text-omp-sm text-(--omp-muted)">{t("welcome.editHint")}</p>
 			<fieldset disabled={saving} className="space-y-4">
-				<div className="grid grid-cols-2 gap-3">
-					<label className="space-y-1 text-omp-sm">
-						<span className="block">{t("welcome.mode")}</span>
-						<select
-							className={SELECT_CLASS}
-							value={mode}
-							onChange={event => {
-								setMode(event.target.value as WelcomeMode);
-								setScene("constellation");
-							}}
-						>
-							{WELCOME_MODES.map(value => (
-								<option key={value} value={value}>
-									{t(`welcome.mode.${value}`)}
-								</option>
-							))}
-						</select>
-					</label>
-					<label className="space-y-1 text-omp-sm">
-						<span className="block">{t("welcome.sceneLabel")}</span>
-						<select
-							className={SELECT_CLASS}
-							value={scene}
-							onChange={event => setScene(event.target.value as WelcomeScene)}
-						>
-							{welcomeScenes(mode).map((value, index) => (
-								<option key={value} value={value}>
-									{t("welcome.scene", { number: index + 1 })}
-								</option>
-							))}
-						</select>
-					</label>
-				</div>
+				<label className="block space-y-1 text-omp-sm">
+					<span className="block">{t("welcome.mode")}</span>
+					<select
+						className={SELECT_CLASS}
+						value={mode}
+						onChange={event => setMode(event.target.value === "chat" ? "chat" : "code")}
+					>
+						<option value="code">{t("sidebar.newSession")}</option>
+						<option value="chat">{t("welcome.mode.chat")}</option>
+					</select>
+				</label>
 				<Input
 					label={t("welcome.title")}
 					value={copy.title}

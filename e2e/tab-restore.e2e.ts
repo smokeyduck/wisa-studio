@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
 import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 const tabs = (page: Page) => page.evaluate(() => window.omp.tabs.list());
 const chip = (page: Page, tabId: string) => page.locator(`[id="omp-tab-${tabId}"]`);
@@ -148,15 +149,17 @@ test("reopens the same session tabs after quit and force kill, even when reopene
 		await expect(transcriptText(page, first.text)).toBeVisible();
 		await expect(transcriptText(page, second.text)).toBeVisible();
 		await expect(transcriptText(await windowWithSession(app, secondary.sessionPath), secondary.text)).toBeVisible();
-		// This offline profile has no model provider. Dismiss setup before driving the tab strip.
+		// This offline profile has no model provider. Dismiss setup before opening the session switcher.
 		await page.getByRole("dialog", { name: "Welcome to WISA" }).getByRole("button", { name: "Later" }).click();
 
 		const parkedChip = chip(page, restored[0]!.tabId);
+		await openSessionSwitcher(page);
 		await parkedChip.click();
 		await expect(transcriptText(page, parked.text)).toBeVisible();
 		await parkedChip.getByRole("button", { name: "Close tab", exact: true }).click();
 		await expect(parkedChip).toHaveCount(0);
 		await chip(page, restored[2]!.tabId).click();
+		await page.locator("[data-session-switcher-trigger]").click();
 		const divider = page.locator(".omp-split-divider");
 		await expect(divider).toHaveAttribute("aria-valuenow", "45");
 		await divider.press("ArrowDown");

@@ -344,7 +344,7 @@ export function tabChipLabel(tab: SessionTab, tabs: readonly SessionTab[]): stri
 	const untitledBase = (entry: SessionTab) => {
 		if (entry.kind === "chat") return translate("sidebar.newSession");
 		if (entry.worktree?.name) return entry.worktree.name;
-		if (isWorkCwd(entry.cwd, defaultWorkspace)) return translate("sidebar.mode.work");
+		if (isWorkCwd(entry.cwd, defaultWorkspace)) return translate("sidebar.newSession");
 		return basename(entry.cwd) || translate("sidebar.newSession");
 	};
 	const base = tab.title || untitledBase(tab);

@@ -1,14 +1,13 @@
 import {
 	ArrowUp,
 	Check,
-	ChevronDown,
 	ClipboardList,
+	Ellipsis,
 	History,
 	Lightbulb,
 	ListEnd,
 	Loader2,
 	Paperclip,
-	Plus,
 	Square,
 	SquarePen,
 	VolumeX,
@@ -66,8 +65,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
 import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
-import { useTabIsWork } from "../../stores/workspace-mode";
-import { ContextMenu, type ContextMenuAnchor } from "../common/ContextMenu";
+import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
 import { FileAttachmentCard } from "../common/FileAttachmentCard";
 import { ZoomableImage } from "../common/ImageViewer";
 import { AdvisorBadge } from "./AdvisorBadge";
@@ -86,58 +84,12 @@ import { useComposerFiles } from "./use-composer-files";
 import { useComposerSubmit } from "./use-composer-submit";
 import { useDictation } from "./use-dictation";
 import { WallpaperControl } from "./WallpaperControl";
-import "./composer-model-material.css";
 
 const MENTION_FS_DEBOUNCE_MS = 150;
 
 const ENTER = formatKeybinding("Enter");
 const NEWLINE = formatKeybinding("⇧Enter");
 const FOLLOW_UP = formatKeybinding(FOLLOW_UP_CHORD);
-
-/** Local brand tints, keyed by the same manufacturer aliases as the bundled marks. */
-const COMPOSER_MODEL_COLORS: Readonly<Record<string, string>> = {
-	openai: "#10a37f",
-	openaicodex: "#10a37f",
-	gpt: "#10a37f",
-	chatgpt: "#10a37f",
-	codex: "#10a37f",
-	anthropic: "#d97757",
-	claude: "#d97757",
-	google: "#4285f4",
-	googleai: "#4285f4",
-	googlevertex: "#4285f4",
-	gemini: "#4285f4",
-	xai: "#8899a6",
-	grok: "#8899a6",
-	meta: "#0866ff",
-	metallama: "#0866ff",
-	metaai: "#0866ff",
-	llama: "#0866ff",
-	mistral: "#f5a623",
-	mistralai: "#f5a623",
-	mixtral: "#f5a623",
-	codestral: "#f5a623",
-	deepseek: "#4d6bfe",
-	deepseekai: "#4d6bfe",
-	qwen: "#615ced",
-	qwenai: "#615ced",
-	alibaba: "#615ced",
-	dashscope: "#615ced",
-	tongyi: "#615ced",
-	minimax: "#ed4e68",
-	minimaxi: "#ed4e68",
-	moonshot: "#7884e8",
-	moonshotai: "#7884e8",
-	kimi: "#7884e8",
-	kimicode: "#7884e8",
-	zai: "#5378f6",
-	zhipu: "#5378f6",
-	zhipuai: "#5378f6",
-	glm: "#5378f6",
-	nvidia: "#76b900",
-	stepfun: "#2878ff",
-	capcut: "#25a9b8",
-};
 
 /**
  * Composer: auto-growing textarea, Enter to send / Shift+Enter for newline,
@@ -159,9 +111,6 @@ export function InputArea() {
 	/** Chat tabs are tool-free: approval/mode chrome is meaningless there. */
 	const tabKind = useActiveTabKind();
 	const isChat = tabKind === "chat";
-	// Work sessions run in the GUI's own folder, so "build / explain / fix" (and
-	// the `/` command menu) describe a project that is not there.
-	const isWork = useTabIsWork(runtimeTabId);
 	const status = useSessionStore(s => s.status);
 	const sessionId = useSessionStore(s => s.sessionId);
 	const placeholder =
@@ -171,9 +120,7 @@ export function InputArea() {
 				? t("input.placeholder.streaming", { chord: FOLLOW_UP })
 				: isChat
 					? t("input.placeholder.chat")
-					: isWork
-						? t("input.placeholder.work")
-						: t("input.placeholder.idle");
+					: t("input.placeholder.idle");
 	const queuedMessageCount = useSessionStore(s => s.queuedMessageCount);
 	const cwd = useSessionStore(s => s.cwd);
 	const model = useModelStore(s => s.model);
@@ -188,10 +135,6 @@ export function InputArea() {
 		: "";
 	const modelManufacturer = modelFamilyManufacturer || (model ? manufacturerLabel(model) : "");
 	const ModelBrand = manufacturerIcon(modelManufacturer);
-	const manufacturerKey = modelManufacturer.toLowerCase().replace(/[^a-z0-9]+/g, "");
-	const modelMaterialColor = Object.hasOwn(COMPOSER_MODEL_COLORS, manufacturerKey)
-		? COMPOSER_MODEL_COLORS[manufacturerKey]
-		: undefined;
 	const modelPickerOpen = useUiStore(s => s.modelPickerOpen) && runtimeTabId === activeTabId;
 	const sttEnabled = useSettingsStore(s => s.sttEnabled);
 	/** Agent `paste.largeMenuThreshold` setting: line count that triggers the paste menu. */
@@ -224,7 +167,6 @@ export function InputArea() {
 	const setSubmissionUncertain = useComposerStore(state => state.setSubmissionUncertain);
 	const [filePaths, setFilePaths] = useState<string[]>([]);
 	const [historySearchOpen, setHistorySearchOpen] = useState(false);
-	const [addMenu, setAddMenu] = useState<ContextMenuAnchor | null>(null);
 	/** Pending large-paste choice: the paste already happened, this picks the form. */
 	const [pasteMenu, setPasteMenu] = useState<{ content: string; lineCount: number } | null>(null);
 	const pasteMenuRef = useRef<HTMLDivElement>(null);
@@ -617,7 +559,7 @@ export function InputArea() {
 	/**
 	 * Fullscreen editor dialog (TUI app.editor.external parity, GUI-native form).
 	 * Opens with the EXPANDED draft (paste markers resolved). Reached by ⌃G and
-	 * by the toolbar button — the chord is genuinely undiscoverable otherwise.
+	 * by the composer options menu — the chord is otherwise undiscoverable.
 	 */
 	const openDraftEditor = () => {
 		useUiStore.getState().openComposerEditor(expandPasteMarkers(text));
@@ -828,8 +770,8 @@ export function InputArea() {
 	const queueTitle = queueBody !== undefined && queueSplitCount <= 1 ? t("input.queue.title") : queueLabel;
 
 	return (
-		<div className="omp-composer-region relative shrink-0 bg-transparent pb-1">
-			<div className="omp-composer-shell relative w-full">
+		<div className="omp-composer-region omp-composer-dock">
+			<div className="omp-composer-shell">
 				{pasteMenu && (
 					<div
 						ref={pasteMenuRef}
@@ -936,20 +878,11 @@ export function InputArea() {
 						/>
 					)}
 					<div
-						className="omp-composer-box overflow-hidden"
-						data-working={isStreaming}
+						className="omp-composer-box"
+						data-mode={composerMode?.mode}
 						style={modeColor ? { borderColor: modeColor } : undefined}
 					>
-						{modelMaterialColor && (
-							<div
-								className="omp-composer-model-material"
-								style={{ color: modelMaterialColor }}
-								aria-hidden="true"
-							>
-								<ModelBrand className="omp-composer-model-watermark" focusable="false" />
-							</div>
-						)}
-						<div className="px-4 pb-1 pt-3" data-tour="commands">
+						<div className="min-w-0" data-tour="commands">
 							{submissionUncertain && (
 								<div
 									role="alert"
@@ -966,24 +899,25 @@ export function InputArea() {
 								</div>
 							)}
 							{(images.length > 0 || attachedFiles.length > 0) && (
-								<div className="mb-3 flex flex-wrap items-start gap-2" data-composer-attachments>
+								<div className="omp-composer-thumbs" data-composer-attachments>
 									{images.map((image, index) => (
-										<div key={index} className="group relative max-w-full shrink-0">
+										<div key={index} className="omp-composer-thumb">
 											<ZoomableImage
 												src={image.preview}
 												alt={t("input.attachmentAlt", { index: index + 1 })}
 												onOpen={() =>
 													useUiStore.getState().openImagePreview(image.preview, t("chat.attachedImage"))
 												}
-												className="h-[6.25rem] w-28 max-w-full rounded-lg border border-(--omp-border-muted) object-cover"
+												className="omp-composer-thumb-preview"
 											/>
 											<button
 												type="button"
+												aria-label={t("input.removeAttachment")}
 												title={t("input.removeAttachment")}
 												onClick={() =>
 													setImages(previous => previous.filter((_, itemIndex) => itemIndex !== index))
 												}
-												className="absolute top-1 right-1 grid size-5 place-items-center rounded-full border border-(--omp-border-muted) bg-(--omp-bg-elevated) text-(--omp-muted) hover:text-(--omp-text)"
+												className="omp-composer-thumb-remove"
 											>
 												<X size={11} />
 											</button>
@@ -1059,10 +993,11 @@ export function InputArea() {
 								onKeyDown={handleKeyDown}
 								onClick={() => setMenu(null)}
 								onPaste={handlePaste}
-								rows={2}
+								rows={1}
 								wrap="soft"
+								aria-label={placeholder}
 								placeholder={placeholder}
-								className="omp-composer-input min-h-[44px] w-full resize-none bg-transparent text-omp-xl leading-[1.5] text-[var(--omp-text)] outline-none placeholder:text-[var(--omp-dim)]"
+								className="omp-composer-input"
 							/>
 						</div>
 
@@ -1071,19 +1006,19 @@ export function InputArea() {
 						)}
 
 						{argHint && (
-							<div className="flex items-center gap-1 px-3.5 pb-1 font-mono text-omp-sm text-[var(--omp-dim)]">
+							<div className="flex items-center gap-1 pb-1 font-mono text-omp-sm text-[var(--omp-dim)]">
 								<Lightbulb aria-hidden="true" className="shrink-0" size={12} />
 								{argHint}
 							</div>
 						)}
 
 						{collabReadOnly && (
-							<div role="status" className="px-4 pb-1 text-omp-sm text-(--omp-warning)">
+							<div role="status" className="pb-1 text-omp-sm text-(--omp-warning)">
 								{t("collab.readOnlyInput")}
 							</div>
 						)}
 						{!isChat && planModeEnabled && (
-							<div className="px-3 pt-1">
+							<div className="pb-1">
 								<span
 									data-composer-plan-mode
 									role="status"
@@ -1095,13 +1030,40 @@ export function InputArea() {
 								</span>
 							</div>
 						)}
-						<div
-							aria-busy={!routeReady}
-							className="omp-composer-toolbar flex min-h-12 min-w-0 items-end gap-2 px-3 pb-2 pt-1"
-							inert={!routeReady}
-						>
-							<div className="omp-composer-controls flex min-w-0 flex-1 flex-wrap-reverse items-center gap-x-2 gap-y-1">
-								<div className="omp-composer-primary flex max-w-full min-w-0 items-center gap-2">
+						<div aria-busy={!routeReady} className="omp-composer-toolbar" inert={!routeReady}>
+							<div data-tour="attachments">
+								<button
+									type="button"
+									disabled={collabReadOnly}
+									aria-label={t("input.attach")}
+									title={t("input.attach")}
+									onClick={() => fileInputRef.current?.click()}
+									className="omp-composer-icon omp-pressable"
+								>
+									<Paperclip aria-hidden size={16} strokeWidth={1.7} />
+								</button>
+								<input
+									ref={fileInputRef}
+									type="file"
+									multiple
+									className="hidden"
+									onChange={event => {
+										attachFiles(Array.from(event.target.files ?? []));
+										event.target.value = "";
+									}}
+								/>
+							</div>
+							<ComposerMore
+								disabled={collabReadOnly}
+								commands={openCommandMenu}
+								edit={openDraftEditor}
+								history={() => setHistorySearchOpen(true)}
+								editorShortcut={formatShortcut("composer.editor", shortcutHints)}
+								historyShortcut={formatShortcut("composer.history", shortcutHints)}
+							/>
+							<div className="omp-composer-grow" aria-hidden />
+							<div className="omp-composer-primary">
+								<div className="omp-composer-model-group" inert={collabReadOnly}>
 									<button
 										type="button"
 										onClick={() => {
@@ -1120,9 +1082,9 @@ export function InputArea() {
 												? `${modelPickerTitle} · ${t("localModels.fastResponse")}`
 												: modelPickerTitle
 										}
-										className="omp-composer-model omp-pressable flex h-8 min-w-8 items-center gap-1.5 rounded-full px-2 text-omp-md font-medium text-[var(--omp-text-secondary)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
+										className="omp-composer-model omp-pressable"
 									>
-										<ModelBrand size={18} className="shrink-0" />
+										<ModelBrand size={14} className="shrink-0" />
 										<span className="omp-composer-model-label min-w-0 flex-1 truncate">
 											<bdi dir="auto">{modelName ?? t("input.chooseModel")}</bdi>
 										</span>
@@ -1134,212 +1096,142 @@ export function InputArea() {
 												<Zap size={11} fill="currentColor" />
 											</span>
 										)}
-										<ChevronDown aria-hidden="true" size={13} className="shrink-0 text-[var(--omp-dim)]" />
 									</button>
-
-									{!isChat && (
-										<div className="shrink-0" inert={collabReadOnly}>
-											<ComposerModes />
-										</div>
-									)}
-								</div>
-								<div
-									inert={collabReadOnly}
-									className="omp-composer-run-settings flex max-w-full min-w-0 flex-wrap items-center gap-1.5"
-								>
-									{!isChat && <AdvisorBadge />}
 									<ThinkingControl />
-									<FastModeControl />
-									{!isChat && <ApprovalControl />}
 								</div>
-							</div>
 
-							<div
-								className="omp-composer-attachments flex shrink-0 items-center gap-1.5"
-								data-tour="attachments"
-							>
-								<button
-									type="button"
-									disabled={collabReadOnly}
-									aria-label={t("input.add")}
-									aria-haspopup="menu"
-									aria-expanded={addMenu !== null}
-									title={t("input.add")}
-									onClick={event => {
-										const rect = event.currentTarget.getBoundingClientRect();
-										setAddMenu({
-											x: Number.isFinite(rect.left) ? rect.left : 8,
-											y: Number.isFinite(rect.top) ? rect.top - 4 : 8,
-										});
-									}}
-									className={cx(
-										"omp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]",
-										addMenu && "bg-[var(--omp-selected-bg)] text-[var(--omp-text)]",
+								<div className="omp-composer-send-cluster flex shrink-0 items-center gap-1">
+									{queueLabel && (
+										<span
+											role="status"
+											aria-label={queueLabel}
+											title={queueTitle ?? undefined}
+											className={cx(
+												"omp-composer-queue flex h-7 min-w-7 items-center justify-center gap-1 rounded-full border border-current px-1.5 text-omp-xs font-medium",
+												queueBody !== undefined ? "text-[var(--omp-warning)]" : "text-[var(--omp-accent)]",
+											)}
+										>
+											<ListEnd aria-hidden size={13} className="shrink-0" />
+											<span className="omp-composer-queue-label truncate">{queueLabel}</span>
+											{queueSplitCount > 1 && (
+												<span
+													className="omp-composer-queue-count max-w-7 truncate tabular-nums"
+													aria-hidden
+												>
+													{queueSplitCount}
+												</span>
+											)}
+										</span>
 									)}
-								>
-									<Plus size={17} />
-								</button>
-								<input
-									ref={fileInputRef}
-									type="file"
-									multiple
-									className="hidden"
-									onChange={event => {
-										attachFiles(Array.from(event.target.files ?? []));
-										event.target.value = "";
-									}}
-								/>
-								{addMenu && (
-									<ContextMenu
-										x={addMenu.x}
-										y={addMenu.y}
-										placement="above"
-										onClose={() => setAddMenu(null)}
-										items={[
-											{
-												id: "composer-attach",
-												label: t("input.attach"),
-												icon: Paperclip,
-												onSelect: () => {
-													setAddMenu(null);
-													fileInputRef.current?.click();
-												},
-											},
-											{
-												id: "composer-commands",
-												label: t("input.commands"),
-												hint: "/",
-												onSelect: () => {
-													setAddMenu(null);
-													openCommandMenu();
-												},
-											},
-											{
-												id: "composer-editor",
-												label: t("editor.title"),
-												icon: SquarePen,
-												hint: formatShortcut("composer.editor", shortcutHints) || undefined,
-												onSelect: () => {
-													setAddMenu(null);
-													openDraftEditor();
-												},
-											},
-											{
-												id: "composer-history",
-												label: t("input.history.title"),
-												icon: History,
-												hint: formatShortcut("composer.history", shortcutHints) || undefined,
-												onSelect: () => {
-													setAddMenu(null);
-													setHistorySearchOpen(true);
-												},
-											},
-										]}
-									/>
-								)}
-
-								{runtimeTabId && speechPlaying && (
-									<button
-										type="button"
-										onClick={() => stopTabSpeech(runtimeTabId)}
-										aria-label={t("voice.speak.stop")}
-										title={t("voice.speak.stop")}
-										className="omp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
-									>
-										<VolumeX size={16} />
-									</button>
-								)}
-
-								<ComposerMicrophone
-									key={sessionId}
-									available={micAvailable}
-									dictation={dictation}
-									enabled={sttEnabled}
-									rpc={rpc}
-									tabId={runtimeTabId}
-								/>
-							</div>
-
-							<div className="omp-composer-send-cluster flex shrink-0 items-center gap-1">
-								{queueLabel && (
-									<span
-										role="status"
-										aria-label={queueLabel}
-										title={queueTitle ?? undefined}
-										className={cx(
-											"omp-composer-queue flex h-7 min-w-7 items-center justify-center gap-1 rounded-full border border-current px-1.5 text-omp-xs font-medium",
-											queueBody !== undefined ? "text-[var(--omp-warning)]" : "text-[var(--omp-accent)]",
-										)}
-									>
-										<ListEnd aria-hidden size={13} className="shrink-0" />
-										<span className="omp-composer-queue-label truncate">{queueLabel}</span>
-										{queueSplitCount > 1 && (
-											<span className="omp-composer-queue-count max-w-7 truncate tabular-nums" aria-hidden>
-												{queueSplitCount}
-											</span>
-										)}
-									</span>
-								)}
-								{(!isStreaming || hasDraft) && (
-									<button
-										type="button"
-										onClick={event => send(undefined, isFollowUpSend(event) ? "followUp" : "steer")}
-										disabled={
-											!routeReady ||
-											collabReadOnly ||
-											status !== "ready" ||
-											sending ||
-											readingImages ||
-											protectingPaste ||
-											submissionUncertain ||
-											dictating ||
-											!hasDraft
-										}
-										aria-label={followUpHeld ? t("input.sendFollowUp") : t("input.send")}
-										title={
-											readingImages || protectingPaste
-												? t("common.loading")
-												: isStreaming
-													? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })
-													: t("input.sendIdle", { enter: ENTER, newline: NEWLINE })
-										}
-										className={cx("omp-send-button", followUpHeld && "omp-send-button--follow-up")}
-									>
-										{readingImages ? (
-											<Loader2 aria-hidden size={16} className="animate-spin" />
-										) : followUpHeld ? (
-											<ListEnd size={16} strokeWidth={2.2} />
-										) : (
-											<ArrowUp size={16} strokeWidth={2.2} />
-										)}
-									</button>
-								)}
-								{isStreaming && (
-									<button
-										type="button"
-										disabled={!routeReady || collabReadOnly}
-										onClick={() => void abortActiveTurn(rpc, runtimeTabId)}
-										aria-label={t("input.abort")}
-										title={t("input.abort")}
-										className={cx("omp-send-button", hasDraft && "omp-send-button--secondary")}
-									>
-										<Square size={11} fill="currentColor" />
-									</button>
-								)}
+									{(!isStreaming || hasDraft) && (
+										<button
+											type="button"
+											onClick={event => send(undefined, isFollowUpSend(event) ? "followUp" : "steer")}
+											disabled={
+												!routeReady ||
+												collabReadOnly ||
+												status !== "ready" ||
+												sending ||
+												readingImages ||
+												protectingPaste ||
+												submissionUncertain ||
+												dictating ||
+												!hasDraft
+											}
+											aria-label={followUpHeld ? t("input.sendFollowUp") : t("input.send")}
+											data-empty={!hasDraft || undefined}
+											title={
+												readingImages || protectingPaste
+													? t("common.loading")
+													: isStreaming
+														? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })
+														: t("input.sendIdle", { enter: ENTER, newline: NEWLINE })
+											}
+											className={cx("omp-send-button", followUpHeld && "omp-send-button--follow-up")}
+										>
+											{readingImages ? (
+												<Loader2 aria-hidden size={16} className="animate-spin" />
+											) : followUpHeld ? (
+												<ListEnd size={16} strokeWidth={2.2} />
+											) : (
+												<ArrowUp size={16} strokeWidth={2.2} />
+											)}
+										</button>
+									)}
+									{isStreaming && (
+										<button
+											type="button"
+											disabled={!routeReady || collabReadOnly}
+											onClick={() => void abortActiveTurn(rpc, runtimeTabId)}
+											aria-label={t("input.abort")}
+											title={t("input.abort")}
+											className={cx("omp-send-button", hasDraft && "omp-send-button--secondary")}
+										>
+											<Square size={11} fill="currentColor" />
+										</button>
+									)}
+								</div>
 							</div>
 						</div>
 					</div>
 				</div>
-				<div className="omp-composer-footer flex min-w-0 items-center gap-1">
-					<WallpaperControl />
-					<div className="min-w-0 flex-1">{isChat ? <ChatContextBar /> : <ContextStrategyBar />}</div>
+				<div className="omp-composer-footer">
+					<span className="omp-composer-hint">
+						{isStreaming
+							? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })
+							: t("input.sendIdle", { enter: ENTER, newline: NEWLINE })}
+					</span>
+					<div className="omp-composer-utilities" inert={!routeReady}>
+						<WallpaperControl />
+						{runtimeTabId && speechPlaying && (
+							<button
+								type="button"
+								onClick={() => stopTabSpeech(runtimeTabId)}
+								aria-label={t("voice.speak.stop")}
+								title={t("voice.speak.stop")}
+								className="omp-composer-icon omp-pressable"
+							>
+								<VolumeX aria-hidden size={14} />
+							</button>
+						)}
+						<ComposerMicrophone
+							key={sessionId}
+							available={micAvailable}
+							dictation={dictation}
+							enabled={sttEnabled}
+							rpc={rpc}
+							tabId={runtimeTabId}
+						/>
+						{!isChat && (
+							<div className="omp-composer-run-settings" inert={collabReadOnly}>
+								<ComposerModes />
+								<AdvisorBadge />
+								<ApprovalControl />
+							</div>
+						)}
+					</div>
+					<div className="omp-composer-context">{isChat ? <ChatContextBar /> : <ContextStrategyBar />}</div>
 				</div>
 			</div>
 		</div>
 	);
 }
 
-function FastModeControl() {
+function ComposerMore({
+	disabled,
+	commands,
+	edit,
+	history,
+	editorShortcut,
+	historyShortcut,
+}: {
+	disabled: boolean;
+	commands: () => void;
+	edit: () => void;
+	history: () => void;
+	editorShortcut: string;
+	historyShortcut: string;
+}) {
 	const t = useT();
 	const model = useModelStore(s => s.model);
 	const enabled = useModelStore(s => s.fastModeEnabled);
@@ -1349,62 +1241,77 @@ function FastModeControl() {
 	const toggleFastMode = useModelStore(s => s.toggleFastMode);
 	const setModelSpeed = useModelStore(s => s.setModelSpeed);
 	const [menu, setMenu] = useState<ContextMenuAnchor | null>(null);
-	const priority = supportsPriorityMode(model);
-	const ultra = sidecarSupportsUltrafast && supportsUltrafastMode(model);
-	if (!priority && !ultra) return null;
-	const speedMenu = model?.provider === "openai-codex" || ultra;
-	const selected: ModelSpeed = !active
-		? "standard"
-		: ultrafast && ultra
-			? "ultrafast"
-			: priority
-				? "fast"
-				: "standard";
-	const speeds: ModelSpeed[] = ["standard"];
-	if (priority) speeds.push("fast");
-	if (ultra) speeds.push("ultrafast");
-	const options = speeds.map(id => ({
-		id,
-		label: t(`input.speed.${id}`),
-		icon: id === selected ? Check : undefined,
-		onSelect: () => {
-			setMenu(null);
-			void setModelSpeed(id);
-		},
-	}));
-	const triggerTitle = speedMenu
-		? t("input.speed.title")
-		: `${enabled ? t("input.fast.on") : t("input.fast.off")}${active ? t("input.fast.active") : ""}`;
+	const close = () => setMenu(null);
+	const menuItems = () => {
+		const select = (action: () => void) => () => {
+			close();
+			action();
+		};
+		const items: ContextMenuItem[] = [
+			{ id: "composer-commands", label: t("input.commands"), hint: "/", onSelect: select(commands) },
+			{
+				id: "composer-editor",
+				label: t("editor.title"),
+				icon: SquarePen,
+				hint: editorShortcut || undefined,
+				onSelect: select(edit),
+			},
+			{
+				id: "composer-history",
+				label: t("input.history.title"),
+				icon: History,
+				hint: historyShortcut || undefined,
+				onSelect: select(history),
+			},
+		];
+		const priority = supportsPriorityMode(model);
+		const ultra = sidecarSupportsUltrafast && supportsUltrafastMode(model);
+		if (ultra || (priority && model?.provider === "openai-codex")) {
+			const speeds: ModelSpeed[] = ["standard"];
+			if (priority) speeds.push("fast");
+			if (ultra) speeds.push("ultrafast");
+			const selected = active && ultrafast && ultra ? "ultrafast" : active && priority ? "fast" : "standard";
+			for (const speed of speeds) {
+				items.push({
+					id: speed,
+					label: `${t("input.speed.title")}: ${t(`input.speed.${speed}`)}`,
+					description: selected === speed ? t("tools.ask.selected") : undefined,
+					icon: selected === speed ? Check : undefined,
+					onSelect: select(() => void setModelSpeed(speed)),
+				});
+			}
+		} else if (priority) {
+			items.push({
+				id: "fast-mode",
+				label: `${enabled ? t("input.fast.on") : t("input.fast.off")}${active ? t("input.fast.active") : ""}`,
+				icon: enabled ? Check : Zap,
+				onSelect: select(() => void toggleFastMode()),
+			});
+		}
+		return items;
+	};
 	return (
 		<>
 			<button
 				type="button"
-				aria-pressed={speedMenu ? undefined : enabled}
-				aria-haspopup={speedMenu ? "menu" : undefined}
-				aria-expanded={speedMenu ? menu !== null : undefined}
-				onClick={event => {
-					if (!speedMenu) {
-						void toggleFastMode();
-						return;
-					}
-					const rect = event.currentTarget.getBoundingClientRect();
-					setMenu(menu ? null : { x: rect.left, y: rect.top - 6 });
+				disabled={disabled}
+				aria-label={t("input.more.label")}
+				title={t("input.more.label")}
+				aria-haspopup="menu"
+				aria-expanded={menu !== null}
+				onPointerDown={event => {
+					if (menu) event.stopPropagation();
 				}}
-				title={triggerTitle}
-				aria-label={triggerTitle}
-				className={cx(
-					"omp-pressable flex h-8 items-center gap-1.5 rounded-full px-2.5 text-omp-md font-medium hover:bg-[var(--omp-selected-bg)]",
-					enabled ? "text-[var(--omp-accent)]" : "text-[var(--omp-muted)]",
-				)}
+				onClick={event => {
+					const rect = event.currentTarget.getBoundingClientRect();
+					setMenu(current => (current ? null : { x: rect.left, y: rect.top - 4 }));
+				}}
+				className="omp-composer-icon omp-pressable"
 			>
-				<Zap aria-hidden size={14} fill={active ? "currentColor" : "none"} />
-				<span className="omp-composer-control-label">
-					{speedMenu ? t(`input.speed.${selected}`) : t("input.fast.label")}
-				</span>
-				{speedMenu && <ChevronDown aria-hidden size={11} />}
+				<Ellipsis aria-hidden size={16} strokeWidth={1.7} />
 			</button>
-			{speedMenu && menu && (
-				<ContextMenu x={menu.x} y={menu.y} placement="above" items={options} onClose={() => setMenu(null)} />
+			{menu && !disabled && (
+				<ContextMenu x={menu.x} y={menu.y} placement="above" items={menuItems()} onClose={close} />
 			)}
 		</>
 	);

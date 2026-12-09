@@ -27,9 +27,9 @@ import {
 	ListChecks,
 	LoaderCircle,
 	type LucideIcon,
-	MessageCircle,
 	MoreHorizontal,
 	Palette,
+	PanelLeft,
 	Pencil,
 	Pin,
 	PinOff,
@@ -103,11 +103,10 @@ import {
 import { Button } from "../common";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { anchorFromEvent, ContextMenu, type ContextMenuAnchor } from "../common/ContextMenu";
-import { Glide } from "../common/Glide";
 import { LangSwitcher } from "../common/LangSwitcher";
 import { ProjectSettingsDialog } from "../dialogs/ProjectSettingsDialog";
 import { AppPluginSlot } from "../plugins/AppPluginHost";
-import { useUnreadNoticeCount } from "./NotificationBell";
+import { NotificationBell, useUnreadNoticeCount } from "./NotificationBell";
 import { SidebarQuotas } from "./SidebarQuotas";
 
 const STATUS_COLOR: Record<SessionInfo["status"], string> = {
@@ -204,7 +203,7 @@ const SIDEBAR_MAX = 420;
 
 function SidebarRail({ children }: { children: ReactNode }) {
 	const rail = useRef<HTMLElement>(null);
-	const [width, setWidth] = useState(236);
+	const [width, setWidth] = useState(264);
 	const widthRef = useRef(width);
 	const viewportWidth = useViewportWidth();
 	const limit = Math.round(Math.max(152, Math.min(SIDEBAR_MAX, viewportWidth * 0.27)));
@@ -284,8 +283,6 @@ export function Sidebar() {
 		return chords;
 	}, [keymapOverrides]);
 	const paletteShortcut = (actionChords.get("palette") ?? []).join(" / ");
-	// Shared with the empty canvas and the composer placeholder, which need the
-	// same path to tell a Work session from a project one.
 	const defaultWorkspace = useDefaultWorkspace();
 	const switchPendingTo = useSessionStore(s => s.switchPending?.toId ?? null);
 	const [deleting, setDeleting] = useState(false);
@@ -344,7 +341,6 @@ export function Sidebar() {
 		return pairs;
 	}, [tabGroups, tabIndex, shownPair]);
 	const [hoveredPair, setHoveredPair] = useState<string | null>(null);
-	const lane = useSidebarPrefs(s => s.lane);
 	const registeredWorkspaces = useSidebarPrefs(s => s.registeredWorkspaces);
 	const pinnedGroups = useSidebarPrefs(s => s.pinnedGroups);
 	const pinnedGroupPaths = useMemo(() => new Set(pinnedGroups), [pinnedGroups]);
@@ -364,22 +360,22 @@ export function Sidebar() {
 	const toolIndexRef = useRef<HTMLElement>(null);
 	const toolIndexTrigger = useRef<HTMLButtonElement>(null);
 	const toolIndexPanelRef = useRef<HTMLDivElement>(null);
-	const [toolIndexPosition, setToolIndexPosition] = useState({ left: 0, top: 0, width: 0, maxHeight: 0 });
+	const [toolIndexPosition, setToolIndexPosition] = useState({ left: 0, bottom: 0, width: 0, maxHeight: 0 });
 	useLayoutEffect(() => {
 		if (!toolIndexOpen) return;
 		const trigger = toolIndexTrigger.current;
 		if (!trigger) return;
 		const position = () => {
 			const rect = trigger.getBoundingClientRect();
-			const top = rect.bottom + 6;
+			const edge = rect.top - 6;
 			const viewportHeight = window.innerHeight || 0;
 			const viewportWidth = window.innerWidth || 0;
 			const width = Math.min(Math.max(rect.width, 360), Math.max(0, viewportWidth - 16));
 			setToolIndexPosition({
 				left: Math.max(8, Math.min(rect.left, viewportWidth - width - 8)),
-				top,
+				bottom: viewportHeight - edge,
 				width,
-				maxHeight: Math.max(0, Math.min(viewportHeight * 0.34, viewportHeight - top - 8)),
+				maxHeight: Math.max(0, Math.min(viewportHeight * 0.5, edge - 8)),
 			});
 		};
 		position();
@@ -488,51 +484,9 @@ export function Sidebar() {
 	useEffect(() => {
 		setOpenFamilies(prev => Object.fromEntries(Object.entries(prev).filter(([, open]) => open)));
 	}, [sessionId]);
-	// The lane follows the session on screen. A session can arrive from a tab
-	// click, the picker, search, a deep link or a restored layout — none of
-	// those go through the lane switch, so a Work session could open while the
-	// list below still showed projects (and the row was not even in it). Keyed
-	// on the session, not on the lane: flipping the switch by hand while a
-	// session is open is a deliberate choice and stays put until another
-	// session arrives. Chats carry no folder, so they never move the lane.
-	// Only a CHANGE of session moves it: the lane is a saved preference, and the
-	// session restored at startup (or the workspace path arriving a beat later)
-	// must not silently rewrite it.
-	const setLane = useSidebarPrefs(s => s.setLane);
-	const laneKeyRef = useRef<string | null>(null);
-	const laneKey = `${sessionId ?? ""}|${activeTab?.id ?? ""}|${activeTab?.cwd ?? ""}`;
-	useEffect(() => {
-		const previous = laneKeyRef.current;
-		laneKeyRef.current = laneKey;
-		if (previous === null || previous === laneKey || !defaultWorkspace) return;
-		const active =
-			sessions.find(candidate => candidate.id === sessionId) ??
-			(activeTab?.sessionPath ? sessions.find(candidate => candidate.path === activeTab.sessionPath) : undefined);
-		if (active && active.kind === "chat") return;
-		// A tab whose session is not in the list yet (fresh, or the list is still
-		// loading) still knows its folder — enough to tell the two lanes apart.
-		const cwd = active ? familyRoot(active).cwd : activeTab?.kind === "chat" ? null : activeTab?.cwd;
-		if (!cwd) return;
-		const next = isWorkCwd(cwd, defaultWorkspace) ? "work" : "code";
-		if (next !== useSidebarPrefs.getState().lane) void setLane(next);
-	}, [
-		activeTab?.kind,
-		activeTab?.sessionPath,
-		activeTab?.cwd,
-		defaultWorkspace,
-		familyRoot,
-		laneKey,
-		sessionId,
-		sessions,
-		setLane,
-	]);
-	// Three kinds of session, three places to find them: a project's agent work
-	// (grouped by folder), the default-workspace agent work ("Work"), and chats
-	// with no folder at all ("Recent"). Mixing the last two hid the difference
-	// between an agent session and a throwaway chat.
-	const { projectSessions, workSessions, projectlessSessions, archivedSessions } = useMemo(() => {
+	// Default-workspace sessions and legacy chats are both outside projects.
+	const { projectSessions, projectlessSessions, archivedSessions } = useMemo(() => {
 		const projectSessions: SessionInfo[] = [];
-		const workSessions: SessionInfo[] = [];
 		const projectlessSessions: SessionInfo[] = [];
 		const archivedSessions: SessionInfo[] = [];
 		for (const session of sessions) {
@@ -541,29 +495,16 @@ export function Sidebar() {
 				continue;
 			}
 			const root = familyRoot(session);
-			if (root.kind === "chat" || !root.cwd) projectlessSessions.push(session);
-			else if (isWorkCwd(root.cwd, defaultWorkspace)) workSessions.push(session);
-			else projectSessions.push(session);
+			if (root.kind === "chat" || !root.cwd || isWorkCwd(root.cwd, defaultWorkspace)) {
+				projectlessSessions.push(session);
+			} else projectSessions.push(session);
 		}
 		return {
 			projectSessions,
-			workSessions,
 			projectlessSessions,
 			archivedSessions: archivedSessions.sort((a, b) => modifiedAt(b) - modifiedAt(a)),
 		};
 	}, [sessions, defaultWorkspace, familyRoot, isArchived]);
-
-	/** An archived session belongs to the lane that would have listed it. */
-	const inLane = useMemo(
-		() =>
-			(session: SessionInfo): boolean => {
-				const root = familyRoot(session);
-				const isWork = root.kind !== "chat" && isWorkCwd(root.cwd, defaultWorkspace);
-				return lane === "work" ? isWork : !isWork;
-			},
-		[lane, familyRoot, defaultWorkspace],
-	);
-	const laneArchived = useMemo(() => archivedSessions.filter(inLane), [archivedSessions, inLane]);
 
 	// Pinned workspaces stay first. Paths give unranked workspaces a stable order independent of activity.
 	const groups = useMemo<WorkspaceGroup[]>(() => {
@@ -575,7 +516,7 @@ export function Sidebar() {
 			byCwd.set(groupCwd, list);
 		}
 		for (const project of registeredWorkspaces) {
-			if (project !== defaultWorkspace && !byCwd.has(project)) byCwd.set(project, []);
+			if (!isWorkCwd(project, defaultWorkspace) && !byCwd.has(project)) byCwd.set(project, []);
 		}
 		const result: WorkspaceGroup[] = [...byCwd.entries()].map(([groupCwd, groupSessions]) => ({
 			cwd: groupCwd,
@@ -609,10 +550,8 @@ export function Sidebar() {
 	]);
 	// Counts name the sessions you started; subagent transcripts sit inside them.
 	const listedCount = (list: readonly SessionInfo[]) => list.filter(session => !isSubagentSession(session)).length;
-	const workCollapsed = collapsed.__work__ ?? false;
-	const projectlessCollapsed = collapsed.__projectless__ ?? false;
 	const archivedCollapsed = collapsed.__archived__ ?? true;
-	const archiveListId = `__archived__:${lane}`;
+	const archiveListId = "__archived__";
 	// A tab knows its session file from the start; the id comes later, from the sidecar.
 	const tabForSession = useCallback(
 		(session: SessionInfo) => {
@@ -620,7 +559,8 @@ export function Sidebar() {
 			const byId = tabIndex.bySessionId.get(session.id);
 			// Preserve the first tab in strip order when the file and id match different tabs.
 			return (
-				tabs[Math.min(byPath ?? tabs.length, byId ?? tabs.length)] ?? (session.id === sessionId ? activeTab : undefined)
+				tabs[Math.min(byPath ?? tabs.length, byId ?? tabs.length)] ??
+				(session.id === sessionId ? activeTab : undefined)
 			);
 		},
 		[activeTab, sessionId, tabIndex, tabs],
@@ -639,138 +579,132 @@ export function Sidebar() {
 	// agents shown there are not listed a second time. Its other transcripts
 	// (agents of earlier turns), forks and continuations still are, and so is a
 	// transcript open in a tab of its own.
-	const rowsOf = useCallback((list: readonly SessionInfo[], listId: string): SessionListPreview => {
-		const expanded = expandedLists.includes(listId);
-		const { roots, byPath, hidden } = previewSessionForest(treeForSessions(list), {
-			pinned: session => pinnedSessionPaths.has(session.path),
-			recency: modifiedAt,
-			essential: session => isOnScreen(session) || session.id === switchPendingTo,
-			partnerPath: path => {
-				const pair = sessionPairs.get(path);
-				if (pair) return pair.first === path ? pair.second : pair.first;
-			},
-			limit: SESSION_PREVIEW_LIMIT,
-			expanded,
-		});
-		const placed = new Set<string>();
-		const specs: SessionRowSpec[] = [];
-		const listedChildren = (node: SessionNode): SessionNode[] => {
-			if (node.children.length === 0) return node.children;
-			const tab = tabForSession(node.session);
-			if (!tab || !sessionRuntime(tab.id)) return node.children;
-			// Until the agent rows have said which transcripts they show: all of them.
-			const shown = agentTranscripts[node.session.path];
-			return node.children.filter(
-				child =>
-					!isSubagentSession(child.session) ||
-					tabForSession(child.session) !== undefined ||
-					(shown !== undefined && !shown.has(transcriptKey(child.session.path))),
-			);
-		};
-		const holdsActive = (children: readonly SessionNode[]): boolean =>
-			children.some(child => isOnScreen(child.session) || holdsActive(listedChildren(child)));
-		const appendChildren = (
-			node: SessionNode,
-			children: readonly SessionNode[],
-			depth: number,
-			guides: readonly number[],
-		) => {
-			children.forEach((child, index) => {
-				appendNode(child, depth, node.session.path, index < children.length - 1, guides);
-			});
-		};
-		// The pair frame the rows being appended are drawn in.
-		let frame: string | undefined;
-		const appendNode = (
-			node: SessionNode,
-			depth: number,
-			parentPath: string | undefined,
-			moreSiblings: boolean,
-			guides: readonly number[],
-		) => {
-			const children = listedChildren(node);
-			const expanded = children.length > 0 && openFamilies[node.session.path] === true;
-			specs.push({
-				session: node.session,
-				depth,
-				childCount: children.length,
+	const rowsOf = useCallback(
+		(list: readonly SessionInfo[], listId: string): SessionListPreview => {
+			const expanded = expandedLists.includes(listId);
+			const { roots, byPath, hidden } = previewSessionForest(treeForSessions(list), {
+				pinned: session => pinnedSessionPaths.has(session.path),
+				recency: modifiedAt,
+				essential: session => isOnScreen(session) || session.id === switchPendingTo,
+				partnerPath: path => {
+					const pair = sessionPairs.get(path);
+					if (pair) return pair.first === path ? pair.second : pair.first;
+				},
+				limit: SESSION_PREVIEW_LIMIT,
 				expanded,
-				parentPath,
-				moreSiblings,
-				guides,
-				holdsActive: !expanded && holdsActive(children),
-				inPair: false,
-				frame,
 			});
-			if (!expanded) return;
-			// Below a child that has a later sibling, that sibling line runs on.
-			appendChildren(node, children, depth + 1, depth > 0 && moreSiblings ? [...guides, depth] : guides);
-		};
-		for (const node of roots) {
-			if (placed.has(node.session.path)) continue;
-			const pair = sessionPairs.get(node.session.path);
-			if (pair && byPath.has(pair.first) && byPath.has(pair.second)) {
-				const first = byPath.get(pair.first);
-				const second = byPath.get(pair.second);
-				if (!first || !second) continue;
-				placed.add(pair.first);
-				placed.add(pair.second);
-				// Each member is followed by its own family, inside the frame.
-				frame = pair.key;
-				for (const member of [first, second]) {
-					const start = specs.length;
-					appendNode(member, 0, undefined, false, []);
-					const lead = specs[start];
-					if (lead) specs[start] = { ...lead, inPair: true, pair };
+			const placed = new Set<string>();
+			const specs: SessionRowSpec[] = [];
+			const listedChildren = (node: SessionNode): SessionNode[] => {
+				if (node.children.length === 0) return node.children;
+				const tab = tabForSession(node.session);
+				if (!tab || !sessionRuntime(tab.id)) return node.children;
+				// Until the agent rows have said which transcripts they show: all of them.
+				const shown = agentTranscripts[node.session.path];
+				return node.children.filter(
+					child =>
+						!isSubagentSession(child.session) ||
+						tabForSession(child.session) !== undefined ||
+						(shown !== undefined && !shown.has(transcriptKey(child.session.path))),
+				);
+			};
+			const holdsActive = (children: readonly SessionNode[]): boolean =>
+				children.some(child => isOnScreen(child.session) || holdsActive(listedChildren(child)));
+			const appendChildren = (
+				node: SessionNode,
+				children: readonly SessionNode[],
+				depth: number,
+				guides: readonly number[],
+			) => {
+				children.forEach((child, index) => {
+					appendNode(child, depth, node.session.path, index < children.length - 1, guides);
+				});
+			};
+			// The pair frame the rows being appended are drawn in.
+			let frame: string | undefined;
+			const appendNode = (
+				node: SessionNode,
+				depth: number,
+				parentPath: string | undefined,
+				moreSiblings: boolean,
+				guides: readonly number[],
+			) => {
+				const children = listedChildren(node);
+				const expanded = children.length > 0 && openFamilies[node.session.path] === true;
+				specs.push({
+					session: node.session,
+					depth,
+					childCount: children.length,
+					expanded,
+					parentPath,
+					moreSiblings,
+					guides,
+					holdsActive: !expanded && holdsActive(children),
+					inPair: false,
+					frame,
+				});
+				if (!expanded) return;
+				// Below a child that has a later sibling, that sibling line runs on.
+				appendChildren(node, children, depth + 1, depth > 0 && moreSiblings ? [...guides, depth] : guides);
+			};
+			for (const node of roots) {
+				if (placed.has(node.session.path)) continue;
+				const pair = sessionPairs.get(node.session.path);
+				if (pair && byPath.has(pair.first) && byPath.has(pair.second)) {
+					const first = byPath.get(pair.first);
+					const second = byPath.get(pair.second);
+					if (!first || !second) continue;
+					placed.add(pair.first);
+					placed.add(pair.second);
+					// Each member is followed by its own family, inside the frame.
+					frame = pair.key;
+					for (const member of [first, second]) {
+						const start = specs.length;
+						appendNode(member, 0, undefined, false, []);
+						const lead = specs[start];
+						if (lead) specs[start] = { ...lead, inPair: true, pair };
+					}
+					frame = undefined;
+					continue;
 				}
-				frame = undefined;
-				continue;
+				placed.add(node.session.path);
+				appendNode(node, 0, undefined, false, []);
 			}
-			placed.add(node.session.path);
-			appendNode(node, 0, undefined, false, []);
-		}
-		return { rows: specs, hidden, expanded };
-	}, [
-		agentTranscripts,
-		expandedLists,
-		isOnScreen,
-		openFamilies,
-		pinnedSessionPaths,
-		sessionPairs,
-		switchPendingTo,
-		tabForSession,
-	]);
+			return { rows: specs, hidden, expanded };
+		},
+		[
+			agentTranscripts,
+			expandedLists,
+			isOnScreen,
+			openFamilies,
+			pinnedSessionPaths,
+			sessionPairs,
+			switchPendingTo,
+			tabForSession,
+		],
+	);
 	const projectRows = useMemo(() => {
 		const rows = new Map<string, SessionListPreview>();
-		if (lane === "code") {
-			for (const group of groups) {
-				if (!collapsed[group.cwd]) {
-					rows.set(group.cwd, group.sessions.length ? rowsOf(group.sessions, group.cwd) : EMPTY_PREVIEW);
-				}
+		for (const group of groups) {
+			if (!collapsed[group.cwd]) {
+				rows.set(group.cwd, group.sessions.length ? rowsOf(group.sessions, group.cwd) : EMPTY_PREVIEW);
 			}
 		}
 		return rows;
-	}, [collapsed, groups, lane, rowsOf]);
-	const workRows = useMemo(
-		() => (lane === "work" && !workCollapsed ? rowsOf(workSessions, "__work__") : null),
-		[lane, rowsOf, workCollapsed, workSessions],
-	);
-	const projectlessRows = useMemo(
-		() => (lane === "code" && !projectlessCollapsed ? rowsOf(projectlessSessions, "__projectless__") : null),
-		[lane, projectlessCollapsed, projectlessSessions, rowsOf],
-	);
+	}, [collapsed, groups, rowsOf]);
+	const projectlessRows = useMemo(() => rowsOf(projectlessSessions, "__projectless__"), [projectlessSessions, rowsOf]);
 	const archiveRows = useMemo(
-		() => (!archivedCollapsed ? rowsOf(laneArchived, archiveListId) : null),
-		[archiveListId, archivedCollapsed, laneArchived, rowsOf],
+		() => (!archivedCollapsed ? rowsOf(archivedSessions, archiveListId) : null),
+		[archivedCollapsed, archivedSessions, rowsOf],
 	);
 	// Select all and shift-click use the actual preview, in the same order as the DOM.
 	const visibleSessions = useMemo(() => {
 		const visible: SessionInfo[] = [];
-		for (const list of [...projectRows.values(), workRows, projectlessRows, archiveRows]) {
+		for (const list of [projectlessRows, ...projectRows.values(), archiveRows]) {
 			if (list) for (const spec of list.rows) visible.push(spec.session);
 		}
 		return visible;
-	}, [archiveRows, projectRows, projectlessRows, workRows]);
+	}, [archiveRows, projectRows, projectlessRows]);
 	const selectedSessions = selection ? sessions.filter(session => selection.has(session.path)) : [];
 	const bulkLabel =
 		selectedSessions.length > 0
@@ -782,23 +716,26 @@ export function Sidebar() {
 		(from: string, to: string) => from !== to && pinnedGroupPaths.has(from) === pinnedGroupPaths.has(to),
 		[pinnedGroupPaths],
 	);
-	const moveWorkspace = useCallback((from: string, to: string, side: DropSide) => {
-		if (!canMoveWorkspace(from, to)) return;
-		const order = groups.map(group => group.cwd);
-		const source = order.indexOf(from);
-		const target = order.indexOf(to);
-		if (source < 0 || target < 0) return;
-		const destination = target + (side === "after" ? 1 : 0) - (source < target ? 1 : 0);
-		if (destination === source) return;
-		order.splice(source, 1);
-		order.splice(destination, 0, from);
-		const seen = new Set(order);
-		// A workspace that temporarily has no listed sessions keeps its saved slot.
-		const visibleOrder = order[Symbol.iterator]();
-		const persisted = workspaceOrder.map(path => (seen.has(path) ? (visibleOrder.next().value ?? path) : path));
-		for (const path of visibleOrder) persisted.push(path);
-		void useSidebarPrefs.getState().setWorkspaceOrder(persisted);
-	}, [canMoveWorkspace, groups, workspaceOrder]);
+	const moveWorkspace = useCallback(
+		(from: string, to: string, side: DropSide) => {
+			if (!canMoveWorkspace(from, to)) return;
+			const order = groups.map(group => group.cwd);
+			const source = order.indexOf(from);
+			const target = order.indexOf(to);
+			if (source < 0 || target < 0) return;
+			const destination = target + (side === "after" ? 1 : 0) - (source < target ? 1 : 0);
+			if (destination === source) return;
+			order.splice(source, 1);
+			order.splice(destination, 0, from);
+			const seen = new Set(order);
+			// A workspace that temporarily has no listed sessions keeps its saved slot.
+			const visibleOrder = order[Symbol.iterator]();
+			const persisted = workspaceOrder.map(path => (seen.has(path) ? (visibleOrder.next().value ?? path) : path));
+			for (const path of visibleOrder) persisted.push(path);
+			void useSidebarPrefs.getState().setWorkspaceOrder(persisted);
+		},
+		[canMoveWorkspace, groups, workspaceOrder],
+	);
 	const dragSide = useCallback((event: ReactDragEvent): DropSide => {
 		const bounds = event.currentTarget.getBoundingClientRect();
 		return event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
@@ -832,21 +769,14 @@ export function Sidebar() {
 		if (session.id === sessionId) return;
 		void openSessionFromSidebar(session);
 	};
-	// The lane decides what "New" creates: a code session needs a folder, so it
-	// asks which one; a work session runs in the default workspace and starts at
-	// once. (The "+" on a project frame always starts there, whatever the lane.)
-	const startNew = () => {
-		if (lane === "code") {
-			useUiStore.getState().openNewCodeSession();
-			return;
-		}
-		useUiStore.getState().returnToConversation();
-		void openTab({ kind: "agent", work: true });
-	};
-	const startProjectSession = useCallback((projectCwd: string) => {
-		useUiStore.getState().returnToConversation();
-		void openTab({ cwd: projectCwd });
-	}, [openTab]);
+	const startNew = () => void useUiStore.getState().openNewAgentTab();
+	const startProjectSession = useCallback(
+		(projectCwd: string) => {
+			useUiStore.getState().returnToConversation();
+			void openTab({ cwd: projectCwd });
+		},
+		[openTab],
+	);
 
 	// Explicit parallel action: open this session in a NEW window with its own
 	// sidecar, leaving the current window's running session untouched.
@@ -1352,182 +1282,191 @@ export function Sidebar() {
 	};
 
 	/** One collapsible group header with optional project actions. */
-	const renderGroupHeader = useCallback(({
-		id,
-		name,
-		expandable = true,
-		icon: Icon,
-		collapsedState,
-		onToggle,
-		pinned,
-		actions,
-		onContextMenu,
-		current,
-		reorderable,
-	}: {
-		id: string;
-		name: string;
-		expandable?: boolean;
-		icon: LucideIcon;
-		collapsedState: boolean;
-		onToggle: () => void;
-		pinned?: boolean;
-		actions?: ReactNode;
-		onContextMenu?: (event: ReactMouseEvent) => void;
-		current?: boolean;
-		reorderable?: boolean;
-	}) => (
-		<div
-			data-workspace-group={id.startsWith("__") ? undefined : id}
-			draggable={reorderable || undefined}
-			data-workspace-drop={dropTarget?.cwd === id ? dropTarget.side : undefined}
-			onDragStart={
-				reorderable
-					? event => {
-							draggedWorkspace.current = id;
-							event.dataTransfer.effectAllowed = "move";
-							event.dataTransfer.setData("application/x-omp-workspace", id);
-						}
-					: undefined
-			}
-			onDragOver={
-				reorderable
-					? event => {
-							const from = draggedWorkspace.current;
-							if (!from || !canMoveWorkspace(from, id)) return;
-							event.preventDefault();
-							event.dataTransfer.dropEffect = "move";
-							const side = dragSide(event);
-							setDropTarget(previous =>
-								previous?.cwd === id && previous.side === side ? previous : { cwd: id, side },
-							);
-						}
-					: undefined
-			}
-			onDragLeave={
-				reorderable
-					? event => {
-							if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
-								return;
-							setDropTarget(previous => (previous?.cwd === id ? null : previous));
-						}
-					: undefined
-			}
-			onDrop={
-				reorderable
-					? event => {
-							const from = draggedWorkspace.current;
-							if (!from || !canMoveWorkspace(from, id)) return;
-							event.preventDefault();
-							moveWorkspace(from, id, dragSide(event));
-							clearWorkspaceDrag();
-						}
-					: undefined
-			}
-			onDragEnd={reorderable ? clearWorkspaceDrag : undefined}
-			onContextMenu={onContextMenu}
-			className={cx(
-				"omp-sidebar-workspace-row omp-sidebar-tree-row group/folder flex h-8 w-full items-center rounded-md pe-1 ps-2 text-omp-sm",
-				current ? "text-(--omp-text)" : "text-(--omp-text-secondary)",
-				reorderable && "select-none",
-				dropTarget?.cwd === id &&
-					(dropTarget.side === "before"
-						? "shadow-[inset_0_2px_var(--omp-accent)]"
-						: "shadow-[inset_0_-2px_var(--omp-accent)]"),
-			)}
-		>
-			<button
-				type="button"
-				onClick={onToggle}
-				aria-expanded={expandable ? !collapsedState : undefined}
-				className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-start"
+	const renderGroupHeader = useCallback(
+		({
+			id,
+			name,
+			expandable = true,
+			icon: Icon,
+			collapsedState,
+			onToggle,
+			pinned,
+			actions,
+			onContextMenu,
+			current,
+			reorderable,
+		}: {
+			id: string;
+			name: string;
+			expandable?: boolean;
+			icon: LucideIcon;
+			collapsedState: boolean;
+			onToggle: () => void;
+			pinned?: boolean;
+			actions?: ReactNode;
+			onContextMenu?: (event: ReactMouseEvent) => void;
+			current?: boolean;
+			reorderable?: boolean;
+		}) => (
+			<div
+				data-workspace-group={id.startsWith("__") ? undefined : id}
+				draggable={reorderable || undefined}
+				data-workspace-drop={dropTarget?.cwd === id ? dropTarget.side : undefined}
+				onDragStart={
+					reorderable
+						? event => {
+								draggedWorkspace.current = id;
+								event.dataTransfer.effectAllowed = "move";
+								event.dataTransfer.setData("application/x-omp-workspace", id);
+							}
+						: undefined
+				}
+				onDragOver={
+					reorderable
+						? event => {
+								const from = draggedWorkspace.current;
+								if (!from || !canMoveWorkspace(from, id)) return;
+								event.preventDefault();
+								event.dataTransfer.dropEffect = "move";
+								const side = dragSide(event);
+								setDropTarget(previous =>
+									previous?.cwd === id && previous.side === side ? previous : { cwd: id, side },
+								);
+							}
+						: undefined
+				}
+				onDragLeave={
+					reorderable
+						? event => {
+								if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
+									return;
+								setDropTarget(previous => (previous?.cwd === id ? null : previous));
+							}
+						: undefined
+				}
+				onDrop={
+					reorderable
+						? event => {
+								const from = draggedWorkspace.current;
+								if (!from || !canMoveWorkspace(from, id)) return;
+								event.preventDefault();
+								moveWorkspace(from, id, dragSide(event));
+								clearWorkspaceDrag();
+							}
+						: undefined
+				}
+				onDragEnd={reorderable ? clearWorkspaceDrag : undefined}
+				onContextMenu={onContextMenu}
+				className={cx(
+					"omp-sidebar-workspace-row omp-sidebar-tree-row group/folder flex h-8 w-full items-center rounded-md pe-1 ps-2 text-omp-sm",
+					current ? "text-(--omp-text)" : "text-(--omp-text-secondary)",
+					reorderable && "select-none",
+					dropTarget?.cwd === id &&
+						(dropTarget.side === "before"
+							? "shadow-[inset_0_2px_var(--omp-accent)]"
+							: "shadow-[inset_0_-2px_var(--omp-accent)]"),
+				)}
 			>
-				<span className="grid size-4 shrink-0 place-items-center text-(--omp-muted)">
-					<Icon
-						aria-hidden="true"
-						size={14}
-						strokeWidth={1.5}
-						className={cx(
-							"col-start-1 row-start-1",
-							expandable && "group-hover/folder:invisible group-focus-within/folder:invisible",
-						)}
-					/>
-					{expandable && (
-						<ChevronRight
+				<button
+					type="button"
+					onClick={onToggle}
+					aria-expanded={expandable ? !collapsedState : undefined}
+					className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-start"
+				>
+					<span className="grid size-4 shrink-0 place-items-center text-(--omp-muted)">
+						<Icon
 							aria-hidden="true"
 							size={14}
 							strokeWidth={1.5}
 							className={cx(
-								"invisible col-start-1 row-start-1 group-hover/folder:visible group-focus-within/folder:visible",
-								!collapsedState && "rotate-90",
+								"col-start-1 row-start-1",
+								expandable && "group-hover/folder:invisible group-focus-within/folder:invisible",
 							)}
 						/>
+						{expandable && (
+							<ChevronRight
+								aria-hidden="true"
+								size={14}
+								strokeWidth={1.5}
+								className={cx(
+									"invisible col-start-1 row-start-1 group-hover/folder:visible group-focus-within/folder:visible",
+									!collapsedState && "rotate-90",
+								)}
+							/>
+						)}
+					</span>
+					<SidebarRowTitle className="text-start font-medium" title={name} />
+					{pinned && (
+						<Pin
+							size={12}
+							strokeWidth={1.5}
+							className="shrink-0 text-(--omp-muted)"
+							aria-label={t("sidebar.pinned")}
+						/>
 					)}
-				</span>
-				<SidebarRowTitle className="text-start font-medium" title={name} />
-				{pinned && (
-					<Pin size={12} strokeWidth={1.5} className="shrink-0 text-(--omp-muted)" aria-label={t("sidebar.pinned")} />
-				)}
-			</button>
-			{actions}
-		</div>
-	), [canMoveWorkspace, clearWorkspaceDrag, dragSide, dropTarget, moveWorkspace, t]);
+				</button>
+				{actions}
+			</div>
+		),
+		[canMoveWorkspace, clearWorkspaceDrag, dragSide, dropTarget, moveWorkspace, t],
+	);
 	const openGroupMenuPath = groupMenu?.group.cwd;
 	const projectHeaders = useMemo(() => {
 		const headers = new Map<string, ReactNode>();
-		if (lane !== "code") return headers;
 		for (const group of groups) {
 			const groupCollapsed = collapsed[group.cwd] ?? false;
 			const menuOpen = openGroupMenuPath === group.cwd;
-			headers.set(group.cwd, renderGroupHeader({
-				id: group.cwd,
-				name: group.name,
-				expandable: group.sessions.length > 0,
-				icon: group.sessions.length > 0 && !groupCollapsed ? FolderOpen : Folder,
-				collapsedState: groupCollapsed,
-				onToggle: () => {
-					if (group.sessions.length > 0) void setListCollapsed(group.cwd, !groupCollapsed);
-					else startProjectSession(group.cwd);
-				},
-				pinned: pinnedGroupPaths.has(group.cwd),
-				current: group.cwd === cwd,
-				reorderable: groups.length > 1 && !selecting,
-				onContextMenu: event => setGroupMenu({ anchor: anchorFromEvent(event), group }),
-				actions: (
-					<span className="ms-1 flex shrink-0 items-center gap-0.5">
-						<button
-							type="button"
-							title={t("sidebar.menu.newAgentHere")}
-							aria-label={t("sidebar.menu.newAgentHere")}
-							className={rowActionButton}
-							onClick={() => startProjectSession(group.cwd)}
-						>
-							<Plus aria-hidden="true" size={15} strokeWidth={1.75} />
-						</button>
-						<button
-							type="button"
-							title={t("sidebar.groupMenu")}
-							aria-label={t("sidebar.groupMenu")}
-							aria-haspopup="menu"
-							aria-expanded={menuOpen}
-							className={cx(rowActionButton, "omp-sidebar-row-menu")}
-							onClick={event => {
-								const rect = event.currentTarget.getBoundingClientRect();
-								setGroupMenu(menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group });
-							}}
-						>
-							<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
-						</button>
-					</span>
-				),
-			}));
+			headers.set(
+				group.cwd,
+				renderGroupHeader({
+					id: group.cwd,
+					name: group.name,
+					expandable: group.sessions.length > 0,
+					icon: group.sessions.length > 0 && !groupCollapsed ? FolderOpen : Folder,
+					collapsedState: groupCollapsed,
+					onToggle: () => {
+						if (group.sessions.length > 0) void setListCollapsed(group.cwd, !groupCollapsed);
+						else startProjectSession(group.cwd);
+					},
+					pinned: pinnedGroupPaths.has(group.cwd),
+					current: group.cwd === cwd,
+					reorderable: groups.length > 1 && !selecting,
+					onContextMenu: event => setGroupMenu({ anchor: anchorFromEvent(event), group }),
+					actions: (
+						<span className="ms-1 flex shrink-0 items-center gap-0.5">
+							<button
+								type="button"
+								title={t("sidebar.menu.newAgentHere")}
+								aria-label={t("sidebar.menu.newAgentHere")}
+								className={rowActionButton}
+								onClick={() => startProjectSession(group.cwd)}
+							>
+								<Plus aria-hidden="true" size={15} strokeWidth={1.75} />
+							</button>
+							<button
+								type="button"
+								title={t("sidebar.groupMenu")}
+								aria-label={t("sidebar.groupMenu")}
+								aria-haspopup="menu"
+								aria-expanded={menuOpen}
+								className={cx(rowActionButton, "omp-sidebar-row-menu")}
+								onClick={event => {
+									const rect = event.currentTarget.getBoundingClientRect();
+									setGroupMenu(menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group });
+								}}
+							>
+								<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
+							</button>
+						</span>
+					),
+				}),
+			);
 		}
 		return headers;
 	}, [
 		collapsed,
 		cwd,
 		groups,
-		lane,
 		openGroupMenuPath,
 		pinnedGroupPaths,
 		renderGroupHeader,
@@ -1539,7 +1478,6 @@ export function Sidebar() {
 
 	interface NavigationItem {
 		id: string;
-		fixedPin?: boolean;
 		page?: WorkspacePageId;
 		active?: boolean;
 		icon: LucideIcon;
@@ -1548,28 +1486,25 @@ export function Sidebar() {
 		shortcut?: string;
 		/** Count of things waiting for the person (e.g. learned skills to review). */
 		badge?: number;
-		/** Something finished that the user has not looked at yet: a red dot. */
+		/** Something finished that the user has not looked at yet. */
 		unread?: boolean;
 		onClick: () => void;
 	}
-	// Keep session actions and personal shortcuts visible; group the rest by purpose.
-	const primaryNavigation: NavigationItem[] = [
-		{
-			id: "commands",
-			icon: Command,
-			label: t("titlebar.commands"),
-			title: paletteShortcut ? t("titlebar.commandsHint", { shortcut: paletteShortcut }) : t("titlebar.commands"),
-			onClick: () => useUiStore.getState().openCommandPalette(),
-		},
-		{
-			id: "search",
-			icon: TextSearch,
-			label: t("titlebar.search"),
-			title: t("titlebar.searchHint"),
-			shortcut: actionChords.get("search.conversations")?.[0],
-			onClick: () => useUiStore.getState().openConversationSearch(),
-		},
-	];
+	const commandNavigation: NavigationItem = {
+		id: "commands",
+		icon: Command,
+		label: t("titlebar.commands"),
+		title: paletteShortcut ? t("titlebar.commandsHint", { shortcut: paletteShortcut }) : t("titlebar.commands"),
+		onClick: () => useUiStore.getState().openCommandPalette(),
+	};
+	const searchNavigation: NavigationItem = {
+		id: "search",
+		icon: TextSearch,
+		label: t("titlebar.search"),
+		title: t("titlebar.searchHint"),
+		shortcut: actionChords.get("search.conversations")?.[0],
+		onClick: () => useUiStore.getState().openConversationSearch(),
+	};
 	const libraryNavigation: NavigationItem[] = [
 		{
 			id: "memory",
@@ -1683,7 +1618,6 @@ export function Sidebar() {
 	const securityNavigation: NavigationItem = {
 		id: "security",
 		page: "security",
-		fixedPin: true,
 		icon: ShieldCheck,
 		label: t("security.title"),
 		onClick: () => useUiStore.getState().openSecurityPage(),
@@ -1705,9 +1639,9 @@ export function Sidebar() {
 	const indexedNavigation = new Map(toolGroups.flatMap(group => group.items.map(item => [item.id, item] as const)));
 	const pinnedNavigation = pinnedNav
 		.map(id => indexedNavigation.get(id))
-		.filter((item): item is NavigationItem => item !== undefined && !item.fixedPin);
+		.filter((item): item is NavigationItem => item !== undefined);
 	const navigationRow =
-		"omp-pressable flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1 text-start text-omp-md text-[var(--omp-text-secondary)] hover:bg-[var(--omp-sidebar-item-hover)] hover:text-[var(--omp-text)]";
+		"omp-pressable flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-omp-md text-(--omp-text-secondary) hover:bg-(--omp-sidebar-item-hover) hover:text-(--omp-text)";
 	const renderNavigationItem = (item: NavigationItem) => {
 		const Icon = item.icon;
 		const selected = item.active ?? (item.page !== undefined && item.page === workspacePage);
@@ -1719,25 +1653,20 @@ export function Sidebar() {
 				onClick={item.onClick}
 				data-command-center-entry={item.id === "commands" ? true : undefined}
 				title={item.shortcut ? `${item.title ?? item.label} (${item.shortcut})` : (item.title ?? item.label)}
-				className={cx(navigationRow, selected && "bg-(--omp-sidebar-item-hover) font-medium")}
+				className={cx(navigationRow, "w-full", selected && "bg-(--omp-sidebar-item-hover) font-medium")}
 			>
 				<Icon aria-hidden="true" className="shrink-0 text-[var(--omp-muted)]" size={16} strokeWidth={1.75} />
 				<span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
-				{item.fixedPin && (
-					<Pin aria-label={t("sidebar.pinned")} className="shrink-0 text-(--omp-muted)" size={12} />
-				)}
 				{item.unread && (
 					<span
 						role="img"
 						aria-label={t("notices.unread", { count: unreadNotices })}
 						data-nav-unread=""
-						className="size-2 shrink-0 rounded-full bg-(--omp-error)"
+						className="size-1.5 shrink-0 rounded-full bg-(--omp-text-secondary)"
 					/>
 				)}
 				{item.badge ? (
-					<span className="shrink-0 rounded-full bg-(--omp-accent-dim) px-1.5 text-omp-xxs font-medium tabular-nums text-(--omp-accent)">
-						{item.badge}
-					</span>
+					<span className="shrink-0 text-omp-xs tabular-nums text-(--omp-text-secondary)">{item.badge}</span>
 				) : null}
 			</button>
 		);
@@ -1756,17 +1685,15 @@ export function Sidebar() {
 				className="omp-sidebar-tool-group flex min-w-0 items-center"
 			>
 				{renderNavigationItem(item)}
-				{!item.fixedPin && (
-					<button
-						type="button"
-						aria-label={`${label}: ${item.label}`}
-						title={label}
-						onClick={() => void toggleNavPin(item.id)}
-						className={cx(utilityButton, pinned && "text-(--omp-accent)")}
-					>
-						<PinIcon aria-hidden="true" size={13} fill={pinned ? "currentColor" : "none"} />
-					</button>
-				)}
+				<button
+					type="button"
+					aria-label={`${label}: ${item.label}`}
+					title={label}
+					onClick={() => void toggleNavPin(item.id)}
+					className={cx(utilityButton, pinned && "text-(--omp-accent)")}
+				>
+					<PinIcon aria-hidden="true" size={13} fill={pinned ? "currentColor" : "none"} />
+				</button>
 			</div>
 		);
 	};
@@ -1778,169 +1705,34 @@ export function Sidebar() {
 		<>
 			<SidebarRail>
 				<div aria-hidden className="omp-window-caption drag-region" />
-				{/* Primary action + navigation. */}
-				<div
-					className="min-h-0 overflow-y-auto px-3 pt-2 pb-4"
-					data-sidebar-navigation
-					onScroll={toolIndexOpen ? closeToolIndex : undefined}
-				>
-					{/* The lane switch stays visible above the list: it decides which
-					    sessions the list below holds, so it reads as a heading, not a
-					    setting buried in a menu. */}
-					<div className="mb-3 flex items-center gap-1.5">
-						<div className="omp-segmented flex-1" role="group" aria-label={t("sidebar.mode.aria")}>
-							<Glide activeKey={lane} selector='[aria-pressed="true"]' variant="thumb" />
-							{(["code", "work"] as const).map(value => (
-								<button
-									key={value}
-									type="button"
-									aria-pressed={lane === value}
-									title={t(value === "code" ? "sidebar.mode.codeDescription" : "sidebar.mode.workDescription")}
-									onClick={() => void useSidebarPrefs.getState().setLane(value)}
-									className="min-h-7 min-w-0 flex-1 wrap-anywhere px-1 py-0.5 text-omp-sm font-medium"
-								>
-									{t(value === "code" ? "sidebar.mode.code" : "sidebar.mode.work")}
-								</button>
-							))}
-						</div>
-					</div>
-					<div className="mb-2 flex items-center gap-1">
+				<header className="shrink-0 px-3 pt-2 pb-3">
+					<div className="drag-region mb-1 flex min-h-9 items-center justify-between gap-2 px-2 text-omp-xl font-semibold text-(--omp-text)">
+						<span>WISA</span>
 						<button
 							type="button"
-							data-sidebar-new-agent
-							onClick={startNew}
-							className="omp-pressable flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1 text-start text-omp-md font-medium text-[var(--omp-text)] hover:bg-[var(--omp-sidebar-item-hover)]"
+							data-tour="navigation-toggle"
+							aria-label={t("titlebar.toggleSidebar")}
+							title={t("titlebar.toggleSidebar")}
+							onClick={() => useUiStore.getState().toggleSidebar()}
+							className={cx("no-drag", utilityButton)}
 						>
-							<SquarePen aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0" />
-							<span className="min-w-0 flex-1 wrap-anywhere">
-								{t(lane === "code" ? "sidebar.newCode" : "sidebar.newWork")}
-							</span>
+							<PanelLeft aria-hidden="true" size={16} strokeWidth={1.75} />
 						</button>
 					</div>
-					<div className="space-y-1">
-						{primaryNavigation.map(renderNavigationItem)}
-						{renderNavigationItem(securityNavigation)}
-						{pinnedNavigation.map(item => renderToolWithPin(item, "pinned"))}
-					</div>
-					<nav
-						ref={toolIndexRef}
-						aria-label={t("sidebar.navigation.index")}
-						className="relative"
-						onKeyDown={event => {
-							if (toolIndexOpen) {
-								onEscape(event, () => {
-									closeToolIndex();
-									toolIndexTrigger.current?.focus();
-								});
-							}
-						}}
-					>
-						<button
-							ref={toolIndexTrigger}
-							id="sidebar-tool-index-trigger"
-							type="button"
-							aria-expanded={toolIndexOpen}
-							aria-controls="sidebar-tool-index"
-							onClick={() => void toggleListExpanded("__tools__")}
-							className={cx(navigationRow, "mt-1", toolIndexOpen && "bg-(--omp-sidebar-item-hover)")}
-						>
-							<List aria-hidden="true" className="shrink-0 text-(--omp-muted)" size={16} strokeWidth={1.75} />
-							<span className="min-w-0 flex-1 wrap-anywhere">{t("sidebar.navigation.index")}</span>
-							{!toolIndexOpen && hasHiddenNotices && (
-								<span
-									role="img"
-									aria-label={t("notices.unread", { count: unreadNotices })}
-									className="size-2 shrink-0 rounded-full bg-(--omp-error)"
-								/>
-							)}
-							{!toolIndexOpen && hiddenNavReviews > 0 && (
-								<span className="shrink-0 rounded-full bg-(--omp-accent-dim) px-1.5 text-omp-xxs font-medium tabular-nums text-(--omp-accent)">
-									{hiddenNavReviews}
-								</span>
-							)}
-							<ChevronDown
-								aria-hidden="true"
-								size={13}
-								className={cx("shrink-0", toolIndexOpen && "rotate-180")}
-							/>
-						</button>
-						{createPortal(
-							<div
-								ref={toolIndexPanelRef}
-								id="sidebar-tool-index"
-								role="region"
-								aria-labelledby="sidebar-tool-index-trigger"
-								hidden={!toolIndexOpen}
-								className="omp-sidebar-tool-index"
-								style={toolIndexPosition}
-							>
-								{toolIndexOpen &&
-									toolGroups.map(group => (
-										<section key={group.id} aria-labelledby={`sidebar-tools-${group.id}`} className="mt-2">
-											<h2
-												id={`sidebar-tools-${group.id}`}
-												className="px-2 text-omp-xs font-medium text-(--omp-dim)"
-											>
-												{group.label}
-											</h2>
-											{group.items.map(item => renderToolWithPin(item, "index"))}
-										</section>
-									))}
-							</div>,
-							document.body,
-						)}
-					</nav>
-				</div>
-
-				<div className="omp-sidebar-projects-header mx-2 mb-1 flex min-h-8 shrink-0 items-center gap-1 px-1">
-					<span className="min-w-0 flex-1 wrap-anywhere ps-1 text-omp-xs font-medium text-(--omp-muted)">
-						{t("sidebar.projects")}
-					</span>
 					<button
 						type="button"
-						aria-label={t("workspaces.add")}
-						title={t("workspaces.add")}
-						onClick={() =>
-							void pickWorkspaceDirectory()
-								.then(path => (path ? useSidebarPrefs.getState().addWorkspace(path) : undefined))
-								.catch(error =>
-									toast({
-										variant: "error",
-										title: t("titlebar.openProjectFailed"),
-										message: String(error),
-									}),
-								)
-						}
-						className={rowActionButton}
+						data-sidebar-new-agent
+						onClick={startNew}
+						className={cx(navigationRow, "w-full font-medium !text-(--omp-text)")}
 					>
-						<FolderPlus aria-hidden="true" size={14} strokeWidth={1.5} />
+						<SquarePen aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0" />
+						<span className="min-w-0 flex-1 wrap-anywhere">{t("sidebar.newSession")}</span>
 					</button>
-					<button
-						type="button"
-						data-sidebar-select
-						aria-pressed={selecting}
-						aria-label={t("sidebar.bulk.select")}
-						onClick={() => (selecting ? endSelection() : startSelection([]))}
-						title={t("sidebar.bulk.selectHint", {
-							toggle: formatKeybinding(PRIMARY_MODIFIER),
-							range: formatKeybinding("⇧"),
-						})}
-						className={rowActionButton}
-					>
-						<ListChecks aria-hidden="true" size={14} strokeWidth={1.5} />
-					</button>
-					{isLoading && sessions.length === 0 && (
-						<span
-							role="status"
-							aria-label={t("sidebar.loading")}
-							className="flex size-6 shrink-0 items-center justify-center text-(--omp-muted)"
-						>
-							<LoaderCircle aria-hidden="true" size={14} strokeWidth={1.5} className="motion-safe:animate-spin" />
-						</span>
-					)}
-				</div>
+					{renderNavigationItem(searchNavigation)}
+					<NotificationBell variant="row" className={cx(navigationRow, "w-full")} />
+				</header>
 
-				<div className="omp-sidebar-list relative min-h-12 flex-1 overflow-y-auto px-2 pb-3 [overflow-anchor:none]">
+				<div className="omp-sidebar-list relative min-h-12 flex-1 overflow-y-auto px-3 pb-3 [overflow-anchor:none]">
 					{listError && sessions.length > 0 && (
 						<p role="alert" className="mx-2 mb-1 break-words text-omp-xs text-[var(--omp-error)]">
 							{t("sidebar.stale")}: {listError}
@@ -1955,62 +1747,79 @@ export function Sidebar() {
 							</Button>
 						</div>
 					)}
-					{!isLoading &&
-						!listError &&
-						(lane === "work"
-							? workSessions.length === 0
-							: groups.length === 0 && projectlessSessions.length === 0) && (
-							<div className="omp-sidebar-empty px-2 py-2 text-omp-sm leading-relaxed text-[var(--omp-dim)]">
-								{t(lane === "work" ? "sidebar.emptyWork" : "sidebar.emptyCode")}
+					{projectlessSessions.length > 0 && (
+						<section className="mb-3" aria-label={t("sidebar.recent")} data-projectless-section>
+							<div className="space-y-px" data-session-group="__projectless__">
+								{renderSessionRows(projectlessRows, "__projectless__")}
 							</div>
+						</section>
+					)}
+					<div className="omp-sidebar-projects-header sticky top-0 z-10 mb-1 bg-(--omp-sidebar-bg) flex min-h-8 shrink-0 items-center gap-1 px-1">
+						<span className="min-w-0 flex-1 wrap-anywhere ps-1 text-omp-xs font-medium text-(--omp-muted)">
+							{t("sidebar.projects")}
+						</span>
+						<button
+							type="button"
+							aria-label={t("workspaces.add")}
+							title={t("workspaces.add")}
+							onClick={() =>
+								void pickWorkspaceDirectory()
+									.then(path => (path ? useSidebarPrefs.getState().addWorkspace(path) : undefined))
+									.catch(error =>
+										toast({
+											variant: "error",
+											title: t("titlebar.openProjectFailed"),
+											message: String(error),
+										}),
+									)
+							}
+							className={rowActionButton}
+						>
+							<FolderPlus aria-hidden="true" size={14} strokeWidth={1.5} />
+						</button>
+						<button
+							type="button"
+							data-sidebar-select
+							aria-pressed={selecting}
+							aria-label={t("sidebar.bulk.select")}
+							onClick={() => (selecting ? endSelection() : startSelection([]))}
+							title={t("sidebar.bulk.selectHint", {
+								toggle: formatKeybinding(PRIMARY_MODIFIER),
+								range: formatKeybinding("⇧"),
+							})}
+							className={rowActionButton}
+						>
+							<ListChecks aria-hidden="true" size={14} strokeWidth={1.5} />
+						</button>
+						{isLoading && sessions.length === 0 && (
+							<span
+								role="status"
+								aria-label={t("sidebar.loading")}
+								className="flex size-6 shrink-0 items-center justify-center text-(--omp-muted)"
+							>
+								<LoaderCircle
+									aria-hidden="true"
+									size={14}
+									strokeWidth={1.5}
+									className="motion-safe:animate-spin"
+								/>
+							</span>
 						)}
-					{lane === "code" &&
-						groups.map(group => {
-							const preview = projectRows.get(group.cwd);
-							return (
-								<div key={group.cwd} className="mb-0.5">
-									{projectHeaders.get(group.cwd)}
-									{preview && (
-										<div className="omp-sidebar-group-content space-y-px" data-session-group={group.cwd}>
-											{renderSessionRows(preview, group.cwd)}
-										</div>
-									)}
-								</div>
-							);
-						})}
-					{lane === "work" && workSessions.length > 0 && (
-						<div className="mb-1" data-work-section>
-							{renderGroupHeader({
-								id: "__work__",
-								name: t("sidebar.work"),
-								icon: SquareTerminal,
-								collapsedState: workCollapsed,
-								onToggle: () => void setListCollapsed("__work__", !workCollapsed),
-							})}
-							{workRows && (
-								<div className="omp-sidebar-group-content space-y-px" data-session-group="__work__">
-									{renderSessionRows(workRows, "__work__")}
-								</div>
-							)}
-						</div>
-					)}
-					{lane === "code" && projectlessSessions.length > 0 && (
-						<div className="mb-1" data-projectless-section>
-							{renderGroupHeader({
-								id: "__projectless__",
-								name: t("sidebar.recent"),
-								icon: MessageCircle,
-								collapsedState: projectlessCollapsed,
-								onToggle: () => void setListCollapsed("__projectless__", !projectlessCollapsed),
-							})}
-							{projectlessRows && (
-								<div className="omp-sidebar-group-content space-y-px" data-session-group="__projectless__">
-									{renderSessionRows(projectlessRows, "__projectless__")}
-								</div>
-							)}
-						</div>
-					)}
-					{laneArchived.length > 0 && (
+					</div>
+					{groups.map(group => {
+						const preview = projectRows.get(group.cwd);
+						return (
+							<div key={group.cwd} className="mb-0.5">
+								{projectHeaders.get(group.cwd)}
+								{preview && (
+									<div className="omp-sidebar-group-content space-y-px" data-session-group={group.cwd}>
+										{renderSessionRows(preview, group.cwd)}
+									</div>
+								)}
+							</div>
+						);
+					})}
+					{archivedSessions.length > 0 && (
 						<div className="mt-2 mb-1" data-archived-section>
 							{renderGroupHeader({
 								id: "__archived__",
@@ -2034,11 +1843,14 @@ export function Sidebar() {
 						role="toolbar"
 						aria-label={t("sidebar.bulk.label")}
 						data-sidebar-bulk
-						className="@container flex h-10 shrink-0 items-center gap-0.5 border-t border-[var(--omp-border-muted)] px-2"
+						className="@container flex h-10 shrink-0 items-center gap-0.5 border-t border-[var(--omp-border-muted)] px-3"
 					>
 						{/* A narrow rail keeps the number and leaves the words to the tooltip. */}
 						<span aria-live="polite" className="min-w-0 flex-1 px-1" title={bulkLabel}>
-							<span aria-hidden className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-(--omp-accent-dim) px-1.5 text-omp-xs font-medium tabular-nums text-(--omp-accent) @min-[203px]:hidden">
+							<span
+								aria-hidden
+								className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-(--omp-accent-dim) px-1.5 text-omp-xs font-medium tabular-nums text-(--omp-accent) @min-[203px]:hidden"
+							>
 								{selectedSessions.length}
 							</span>
 							<span className="sr-only @min-[203px]:not-sr-only @min-[203px]:block truncate text-omp-sm text-[var(--omp-text-secondary)]">
@@ -2098,34 +1910,113 @@ export function Sidebar() {
 
 				<AppPluginSlot slot="sidebar.footer" />
 
-				<SidebarQuotas />
+				<div className="min-h-0 max-h-[16vh] overflow-y-auto">
+					<SidebarQuotas />
+				</div>
 
-				{/* Footer: app-level controls that are not tied to a session. */}
-				<div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-[var(--omp-border-muted)] px-2 py-2 text-omp-md">
-					<button
-						type="button"
-						data-sidebar-settings
-						onClick={() => useUiStore.getState().openSettings()}
-						title={t("titlebar.settings")}
-						aria-label={t("titlebar.settings")}
-						className="omp-pressable flex min-h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-omp-md text-[var(--omp-text-secondary)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]"
+				<div data-sidebar-navigation className="flex min-h-0 flex-col px-3">
+					{pinnedNavigation.length > 0 && (
+						<div className="min-h-0 max-h-[24vh] overflow-y-auto focus-within:scroll-py-0.5">
+							{pinnedNavigation.map(item => renderToolWithPin(item, "pinned"))}
+						</div>
+					)}
+					<nav
+						ref={toolIndexRef}
+						className="shrink-0"
+						aria-label={t("sidebar.navigation.index")}
+						onKeyDown={event => {
+							if (toolIndexOpen) {
+								onEscape(event, () => {
+									closeToolIndex();
+									toolIndexTrigger.current?.focus();
+								});
+							}
+						}}
 					>
-						<Settings aria-hidden="true" size={15} strokeWidth={1.75} className="shrink-0" />
-						<span className="min-w-0 wrap-anywhere">{t("titlebar.settings")}</span>
-					</button>
-					<div className="ms-auto flex shrink-0 items-center gap-1">
+						<button
+							ref={toolIndexTrigger}
+							id="sidebar-tool-index-trigger"
+							type="button"
+							aria-expanded={toolIndexOpen}
+							aria-controls="sidebar-tool-index"
+							onClick={() => void toggleListExpanded("__tools__")}
+							className={cx(navigationRow, "w-full", toolIndexOpen && "bg-(--omp-sidebar-item-hover)")}
+						>
+							<List aria-hidden="true" className="shrink-0 text-(--omp-muted)" size={16} strokeWidth={1.75} />
+							<span className="min-w-0 flex-1 wrap-anywhere">{t("sidebar.navigation.index")}</span>
+							{!toolIndexOpen && hasHiddenNotices && (
+								<span
+									role="img"
+									aria-label={t("notices.unread", { count: unreadNotices })}
+									className="size-1.5 shrink-0 rounded-full bg-(--omp-text-secondary)"
+								/>
+							)}
+							{!toolIndexOpen && hiddenNavReviews > 0 && (
+								<span className="shrink-0 text-omp-xs tabular-nums text-(--omp-text-secondary)">
+									{hiddenNavReviews}
+								</span>
+							)}
+							<ChevronDown
+								aria-hidden="true"
+								size={13}
+								className={cx("shrink-0", !toolIndexOpen && "rotate-180")}
+							/>
+						</button>
+						{createPortal(
+							<div
+								ref={toolIndexPanelRef}
+								id="sidebar-tool-index"
+								role="region"
+								aria-labelledby="sidebar-tool-index-trigger"
+								hidden={!toolIndexOpen}
+								className="omp-sidebar-tool-index"
+								style={toolIndexPosition}
+							>
+								{toolIndexOpen &&
+									toolGroups.map(group => (
+										<section key={group.id} aria-labelledby={`sidebar-tools-${group.id}`} className="mt-2">
+											<h2
+												id={`sidebar-tools-${group.id}`}
+												className="px-2 text-omp-xs font-medium text-(--omp-dim)"
+											>
+												{group.label}
+											</h2>
+											{group.items.map(item => renderToolWithPin(item, "index"))}
+										</section>
+									))}
+							</div>,
+							document.body,
+						)}
+					</nav>
+				</div>
+				<footer className="shrink-0 border-t border-(--omp-border-muted) px-3 py-1">
+					{renderNavigationItem(commandNavigation)}
+					<div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2 text-omp-md">
 						<button
 							type="button"
-							onClick={openThemePicker}
-							title={t("themePicker.aria")}
-							aria-label={t("themePicker.aria")}
-							className={utilityButton}
+							data-sidebar-settings
+							onClick={() => useUiStore.getState().openSettings()}
+							title={t("titlebar.settings")}
+							aria-label={t("titlebar.settings")}
+							className={navigationRow}
 						>
-							<Palette size={15} strokeWidth={1.75} />
+							<Settings aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0" />
+							<span className="min-w-0 wrap-anywhere">{t("titlebar.settings")}</span>
 						</button>
-						<LangSwitcher className="h-7 max-h-7 rounded-md px-1.5 text-omp-sm [&_svg]:size-[14px]" />
+						<div className="ms-auto flex shrink-0 items-center gap-1">
+							<button
+								type="button"
+								onClick={openThemePicker}
+								title={t("themePicker.aria")}
+								aria-label={t("themePicker.aria")}
+								className={utilityButton}
+							>
+								<Palette size={15} strokeWidth={1.75} />
+							</button>
+							<LangSwitcher className="h-7 max-h-7 rounded-md px-1.5 text-omp-sm [&_svg]:size-[14px]" />
+						</div>
 					</div>
-				</div>
+				</footer>
 			</SidebarRail>
 			{projectSettings && (
 				<ProjectSettingsDialog

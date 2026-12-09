@@ -36,7 +36,7 @@ describe("ensureDefaultWorkspace", () => {
 		const seeded = await fs.readFile(path.join(cwd, "AGENTS.md"), "utf8");
 		// Work's starting folder neither limits reads nor substitutes search for browser control.
 		expect(seeded).toContain("not a repository or a file-access boundary");
-		expect(seeded).toContain("Code session");
+		expect(seeded).toContain("choose the project folder before starting");
 		expect(seeded).toContain("absolute paths, including outside this folder");
 		expect(seeded).toContain('`browser_use` and start with `{ "action": "tools" }`');
 	});

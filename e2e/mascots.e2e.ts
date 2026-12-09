@@ -7,6 +7,7 @@ import { type ElectronApplication, _electron as electron, type Locator, type Pag
 import { en } from "../src/renderer/locales/en";
 import { OFFICE_THEME_FILE_LIMIT } from "../src/shared/office-theme-file";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 function launchOfficeApp(profile: string, project: string) {
 	const env = {
@@ -80,7 +81,8 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		expect(await page.evaluate(() => document.createElement("canvas").getContext("webgl2") === null)).toBe(true);
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await page.route(/^https?:/, route => route.abort());
-		const tabs = page.getByRole("tablist", { name: en["tabs.strip"] }).getByRole("tab");
+		const tabBar = page.getByRole("tablist", { name: en["tabs.strip"] });
+		const tabs = tabBar.getByRole("tab");
 		const first = tabs.first();
 		const firstMascot = first.locator(".omp-tab-mascot");
 		const firstCharacter = firstMascot.locator(".wisa-mascot-character");
@@ -99,8 +101,8 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 			await page.keyboard.press("Escape");
 			await expect(settings).toHaveCount(0);
 		};
-		const tabBar = page.locator('[data-tour="tabs"]');
 		const tabBarHeight = () => tabBar.evaluate(bar => bar.getBoundingClientRect().height);
+		await openSessionSwitcher(page);
 		await expect(first).toBeVisible();
 		await expect(firstMascot).toHaveCount(0);
 		await expect(page.locator(".omp-tab-mascot-perch")).toHaveCount(0);
@@ -111,16 +113,20 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await visibility.click();
 		await expect(visibility).toHaveAttribute("aria-checked", "true");
 		await closeSettings();
+		await openSessionSwitcher(page);
 		await expect(firstCharacter).toHaveCSS("animation-name", "wisa-mascot-rest");
 		await expectMascotAboveTab(firstMascot);
+		await page.keyboard.press("Escape");
 		const command = page.locator("textarea").first();
 		await command.fill("fixture running");
 		await page.getByRole("button", { name: "Send (Enter)", exact: true }).click();
+		await openSessionSwitcher(page);
 		await expect(firstCharacter).toHaveCSS("animation-name", "wisa-mascot-work");
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await expect(firstCharacter).toHaveCSS("animation-name", "none");
 		await page.getByRole("button", { name: "Abort", exact: true }).click();
 		await page.emulateMedia({ reducedMotion: "no-preference" });
+		await openSessionSwitcher(page);
 		await expect(firstCharacter).toHaveCSS("animation-name", "wisa-mascot-rest");
 		await page.evaluate(() => window.omp.wallpaper.selectCommunity("indigo-drop"));
 		const wallpaper = page.locator("video.omp-wallpaper-media");
@@ -295,6 +301,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await page.screenshot({ path: info.outputPath("shared-todos.png"), animations: "disabled" });
 		await taskToggle.click();
 		await closeChat.click();
+		await openSessionSwitcher(page);
 		await expect(first.locator(".omp-tab-subagent-overflow")).toBeVisible();
 		await first.locator(".omp-tab-subagent-overflow").click();
 		await expect(rosterRows).toHaveCount(12);
@@ -371,7 +378,9 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(animationDialog).toHaveCount(0);
 		await closeSettings();
 		await expect(mainDesk.locator(".wisa-mascot")).toHaveAttribute("data-animation", "bounce");
+		await openSessionSwitcher(page);
 		await expect(firstMascot.locator(".wisa-mascot")).toHaveAttribute("data-animation", "bounce");
+		await page.keyboard.press("Escape");
 		await office.getByRole("button", { name: en["mascot.customize"] }).click();
 		await designTab.click();
 		await lighting.selectOption("day");
@@ -385,8 +394,10 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await closeSettings();
 		await expect(mainDesk.locator("img")).toHaveJSProperty("naturalWidth", 64);
 		await expect(room).toHaveAttribute("data-room-lighting", "day");
+		await openSessionSwitcher(page);
 		await expect(firstCharacter.locator("img")).toHaveJSProperty("naturalWidth", 64);
 		await expect(firstCharacter).toHaveCSS("animation-name", "none");
+		await page.keyboard.press("Escape");
 		await sessionAgent.click();
 		await expect(chat).toBeVisible();
 		await expect(sessionAgent.locator("img")).toHaveJSProperty("naturalWidth", 64);
@@ -413,13 +424,15 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		expect(await room.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 		await page.screenshot({ path: info.outputPath("compact.png") });
 		await page.setViewportSize({ width: 1536, height: 1088 });
-		await office.getByRole("button", { name: en["mascot.closeRoom"] }).click();
+		await office.getByRole("button", { name: en["mascot.closeRoom"] }).press("Escape");
+		await expect(office).toHaveCount(0);
 		await expect(command).toBeVisible();
 		await expect(command).toHaveValue("Draft from the office");
 		expect(await vibeState()).toMatchObject({ success: true, data: { enabled: false } });
 
 		const spawned = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
 		expect(spawned?.tabId).toBeTruthy();
+		await openSessionSwitcher(page);
 		await expect(tabs).toHaveCount(2);
 		const second = tabs.last();
 		const secondMascot = second.locator(".omp-tab-mascot");
@@ -431,12 +444,12 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(room).toHaveAttribute("data-room-lighting", "day");
 		await firstMascot.click();
 		await expect(rosterRows).toHaveCount(12);
-		await office.getByRole("button", { name: en["mascot.closeRoom"] }).focus();
-		await page.keyboard.press("Escape");
+		await office.getByRole("button", { name: en["mascot.closeRoom"] }).press("Enter");
 		await expect(office).toHaveCount(0);
 		await expect(firstMascot).toBeFocused();
 		await second.click({ button: "right" });
 		await page.getByRole("menuitem", { name: en["tabs.menu.splitRight"], exact: true }).click();
+		await openSessionSwitcher(page);
 		const pair = page.locator("[data-tab-pair]");
 		await expect(pair.getByRole("tab")).toHaveCount(2);
 		await expect(pair.locator(".omp-tab-mascot")).toHaveCount(2);
@@ -460,6 +473,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 			custom: [{ name: "Lynx" }],
 		});
 		await page.reload();
+		await openSessionSwitcher(page);
 		await expect(tabs).toHaveCount(2);
 		await expect(firstCharacter.locator("img")).toBeVisible();
 		const beforeHiding = await tabBarHeight();
@@ -526,7 +540,12 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await expect(room).toHaveAttribute("data-office-columns", "3");
 		await expect(room).toHaveAttribute("data-room-lighting", "night");
 		await expect(room.locator(".wisa-office-artwork")).toHaveCount(0);
+		await closeSettings();
+		await openSessionSwitcher(page);
 		await expect(firstCharacter.locator("img")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await office.getByRole("button", { name: en["mascot.customize"] }).click();
+		await designTab.click();
 		await floorFile.setInputFiles(exportedFile);
 		await expect(previewArtwork).toHaveJSProperty("naturalWidth", 64);
 		await expect(preview).toHaveAttribute("data-office-columns", "2");
@@ -549,11 +568,14 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await visibility.click();
 		await expect(visibility).toHaveAttribute("aria-checked", "false");
 		await closeSettings();
+		await openSessionSwitcher(page);
+		await expect(tabs).toHaveCount(2);
 		await expect(firstMascot).toHaveCount(0);
 		await expect(office).toHaveCount(0);
 		await expect.poll(tabBarHeight).toBeLessThan(beforeHiding);
 		await expect(page.locator(".omp-tab-mascot-perch")).toHaveCount(0);
 		await page.reload();
+		await openSessionSwitcher(page);
 		await expect(tabs).toHaveCount(2);
 		await expect(page.locator(".omp-tab-mascot-perch")).toHaveCount(0);
 		await openSettings();
@@ -563,6 +585,7 @@ test("the offline agent company shares chat, activity and per-session mascots wi
 		await visibility.click();
 		await expect(visibility).toHaveAttribute("aria-checked", "true");
 		await closeSettings();
+		await openSessionSwitcher(page);
 		await expect(firstMascot).toBeVisible();
 		await expect(office).toHaveCount(0);
 		expect(errors).toEqual([]);
@@ -591,12 +614,14 @@ test("wrapped rows leave room for mascots without covering the preceding tabs", 
 		app = await launchOfficeApp(profile, project);
 		const page = await app.firstWindow();
 		await page.setViewportSize({ width: 600, height: 760 });
+		await openSessionSwitcher(page);
 		const strip = page.getByRole("tablist", { name: en["tabs.strip"] });
 		const mascots = strip.locator(".omp-tab-mascot");
 		await expect(mascots).toHaveCount(1);
 		for (let i = 0; i < 2; i++) {
 			await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
 		}
+		await openSessionSwitcher(page);
 		await expect(mascots).toHaveCount(3);
 		await expect
 			.poll(() =>
@@ -635,6 +660,7 @@ test("turning off the Office hides mascots in both windows and survives later ed
 		const perches = (window: Page) => window.locator(".omp-tab-mascot-perch");
 		const officeSwitch = (window: Page, name: string) =>
 			window.locator("[data-office-settings]").getByRole("switch", { name, exact: true });
+		await openSessionSwitcher(page);
 		await expect(perches(page).first()).toBeVisible();
 		await app.evaluate(({ Menu }) => {
 			const item = Menu.getApplicationMenu()
@@ -645,17 +671,23 @@ test("turning off the Office hides mascots in both windows and survives later ed
 		});
 		await expect.poll(() => app.windows().filter(isMain).length).toBe(2);
 		const peer = app.windows().find(candidate => candidate !== page && isMain(candidate))!;
+		await openSessionSwitcher(peer);
 		await expect(perches(peer).first()).toBeVisible();
 		await perches(peer).first().locator(".omp-tab-mascot").click();
 		const peerOffice = peer.getByRole("complementary", { name: en["mascot.office"] });
 		await expect(peerOffice).toBeVisible();
+		await peer.keyboard.press("Escape");
 
 		await openOfficeSettings(page);
 		const visibility = officeSwitch(page, en["mascot.visible"]);
 		await visibility.click();
 		await expect(visibility).toHaveAttribute("aria-checked", "false");
-		await expect(perches(page)).toHaveCount(0);
-		await expect(perches(peer)).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		for (const window of [page, peer]) {
+			await openSessionSwitcher(window);
+			await expect(perches(window)).toHaveCount(0);
+			await window.keyboard.press("Escape");
+		}
 		await expect(peerOffice).toHaveCount(0);
 
 		await openOfficeSettings(peer);
@@ -663,15 +695,22 @@ test("turning off the Office hides mascots in both windows and survives later ed
 		const peerMotion = officeSwitch(peer, en["mascot.motion"]);
 		await expect(peerVisibility).toHaveAttribute("aria-checked", "false");
 		await peerMotion.click();
+		await openOfficeSettings(page);
 		await expect(officeSwitch(page, en["mascot.motion"])).toHaveAttribute("aria-checked", "false");
-		await expect(perches(page)).toHaveCount(0);
-		await expect(perches(peer)).toHaveCount(0);
+		for (const window of [page, peer]) {
+			await window.keyboard.press("Escape");
+			await openSessionSwitcher(window);
+			await expect(perches(window)).toHaveCount(0);
+			await window.keyboard.press("Escape");
+		}
 
 		await peer.reload();
 		await openOfficeSettings(peer);
 		await expect(peerVisibility).toBeEnabled();
 		await expect(peerVisibility).toHaveAttribute("aria-checked", "false");
 		await expect(peerMotion).toHaveAttribute("aria-checked", "false");
+		await peer.keyboard.press("Escape");
+		await openSessionSwitcher(peer);
 		await expect(perches(peer)).toHaveCount(0);
 	} finally {
 		await disposeOfficeApp(profile, running);
@@ -753,6 +792,7 @@ test("slash customization previews a full draft from both Office settings tabs b
 			.toEqual(design.drawing);
 		await page.keyboard.press("Escape");
 		await expect(settings).toHaveCount(0);
+		await openSessionSwitcher(page);
 		await page.locator(".omp-tab-mascot").click();
 		const office = page.getByRole("complementary", { name: en["mascot.office"] });
 		await expect(office.getByRole("heading", { name: "Atelier" })).toBeVisible();

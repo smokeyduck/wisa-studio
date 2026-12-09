@@ -34,6 +34,8 @@ export interface ModalProps {
 	/** Position this overlay inside a positioned surface instead of the window. */
 	host?: HTMLElement;
 	onClose: () => void;
+	/** Resolve a replacement when the original trigger is no longer mounted. */
+	fallbackRestoreFocus?: () => HTMLElement | null;
 	title?: ReactNode;
 	size?: ModalSize;
 	/** Hide the title bar entirely (chromeless dialogs like the command palette). */
@@ -117,6 +119,7 @@ function OverlayModal({
 	open,
 	host,
 	onClose,
+	fallbackRestoreFocus,
 	title,
 	size = "md",
 	chromeless,
@@ -131,11 +134,13 @@ function OverlayModal({
 	const panelRef = useRef<HTMLDivElement>(null);
 	const restoreRef = useRef<HTMLElement | null>(null);
 	const onCloseRef = useRef(onClose);
+	const fallbackRestoreFocusRef = useRef(fallbackRestoreFocus);
 	// Exit phase lives in the shared overlay-presence hook: `mounted` — not `open` —
 	// gates the portal, the phase starts in the SAME commit's effect while the panel
 	// is still in the DOM, and reduced motion skips straight to unmount.
 	const { mounted, closing } = useOverlayPresence(open, panelRef, "dialog");
 	onCloseRef.current = onClose;
+	fallbackRestoreFocusRef.current = fallbackRestoreFocus;
 
 	// What actually animates out. A dialog whose payload clears on close rebuilds
 	// its children from `null`, so the fading panel would collapse to an empty box;
@@ -206,7 +211,10 @@ function OverlayModal({
 			document.removeEventListener("keydown", onKeyDown, true);
 			const wasTopmost = isTopmostDialog(panel);
 			unregisterLayer();
-			if (wasTopmost) restoreRef.current?.focus();
+			if (!wasTopmost) return;
+			const target = restoreRef.current;
+			if (target?.isConnected) target.focus();
+			else fallbackRestoreFocusRef.current?.()?.focus({ preventScroll: true });
 		};
 	}, [open]);
 

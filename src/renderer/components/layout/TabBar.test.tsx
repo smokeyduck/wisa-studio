@@ -189,7 +189,7 @@ async function flush(): Promise<void> {
 	});
 }
 
-async function mount(element: ReactElement): Promise<void> {
+async function mount(element: ReactElement, open = true): Promise<void> {
 	container = document.createElement("div") as unknown as TestElement;
 	document.body.appendChild(container as never);
 	root = createRoot(container as unknown as Element);
@@ -197,6 +197,7 @@ async function mount(element: ReactElement): Promise<void> {
 		root.render(<I18nProvider>{element}</I18nProvider>);
 	});
 	await flush();
+	if (open) await click(container.querySelector("[data-session-switcher-trigger]")!);
 }
 
 /** Drive an element's React onClick (linkedom has no synthetic event system). */
@@ -288,6 +289,27 @@ afterEach(async () => {
 omp = installMockOmp();
 
 describe("TabBar", () => {
+	it("shows only the active session heading until the switcher is requested", async () => {
+		useTabsStore.setState({
+			tabs: [
+				{ kind: "agent", id: "t0", cwd: "/alpha", status: "ready", unreadDone: false, title: "First task" },
+				{ kind: "agent", id: "t1", cwd: "/beta", status: "ready", unreadDone: false, title: "Second task" },
+			],
+			activeTabId: "t0",
+		});
+		await mount(<TabBar />, false);
+		const trigger = container.querySelector("[data-session-switcher-trigger]")!;
+		expect(trigger.textContent).toContain("First task");
+		expect(trigger.textContent).toContain("alpha");
+		expect(chips()).toHaveLength(0);
+		await click(trigger);
+		expect(chips()).toHaveLength(2);
+		await click(chips()[1]!);
+		expect(useTabsStore.getState().activeTabId).toBe("t1");
+		expect(trigger.textContent).toContain("Second task");
+		await click(trigger);
+		expect(chips()).toHaveLength(0);
+	});
 	it("keeps unanswered prompts visible in parked tabs, clears only answered prompts, and follows runtime replacement", async () => {
 		useTabsStore.setState({
 			tabs: ["t0", "t1"].map(id => ({
@@ -579,15 +601,12 @@ describe("TabBar", () => {
 			bundles: new Map(),
 		});
 		await mount(<TabBar />);
-		const inspectorToggle = () => container.querySelector('[aria-label="Right sidebar"]');
-		expect(inspectorToggle()).not.toBeNull();
 
 		await rightClick(chips()[2]!);
 		await click(menuItem("Split right")!);
 		const pair = { axis: "columns", firstTabId: "t0", secondTabId: "t2", ratio: 0.5 };
 		expect(useTabsStore.getState()).toMatchObject({ activeTabId: "t2", split: pair, groups: [pair] });
 		expect(omp.tabs.setView).toHaveBeenCalledWith("t2", ["t0", "t2"], [pair]);
-		expect(inspectorToggle()).toBeNull();
 		// One merged chip, its halves in pane order, ahead of the single tab.
 		const merged = container.querySelectorAll("[data-tab-pair]");
 		expect(merged).toHaveLength(1);
@@ -598,10 +617,8 @@ describe("TabBar", () => {
 		expect(chips().map(chip => chip.getAttribute("id"))).toEqual(["omp-tab-t0", "omp-tab-t2", "omp-tab-t1"]);
 
 		await click(chips()[2]!);
-		expect(inspectorToggle()).not.toBeNull();
 		expect(container.querySelectorAll("[data-tab-pair]")).toHaveLength(1);
 		await click(chips()[1]!);
-		expect(inspectorToggle()).toBeNull();
 
 		await rightClick(chips()[1]!);
 		await click(menuItem("Separate pair")!);
@@ -609,7 +626,6 @@ describe("TabBar", () => {
 		expect(useTabsStore.getState().activeTabId).toBe("t2");
 		expect(omp.tabs.setView).toHaveBeenLastCalledWith("t2", ["t2"], []);
 		expect(container.querySelectorAll("[data-tab-pair]")).toHaveLength(0);
-		expect(inspectorToggle()).not.toBeNull();
 	});
 
 	it("dropping a dragged chip on the near or far half of another moves it there", async () => {
@@ -620,20 +636,20 @@ describe("TabBar", () => {
 		});
 		await mount(<TabBar />);
 		const rect = { left: 100, right: 200, width: 100, top: 0, bottom: 32, height: 32 };
-		const over = (chip: TestElement, clientX: number) => ({
-			clientX,
+		const over = (chip: TestElement, clientY: number) => ({
+			clientY,
 			dataTransfer: { dropEffect: "none" },
 			currentTarget: { ...chip, getBoundingClientRect: () => rect, contains: () => false },
 		});
 
 		await fire(chips()[2]!, "onDragStart", { dataTransfer: { setData: () => {}, effectAllowed: "none" } });
-		await fire(chips()[0]!, "onDragOver", over(chips()[0]!, 120));
+		await fire(chips()[0]!, "onDragOver", over(chips()[0]!, 8));
 		expect(chips()[0]?.getAttribute("data-drop")).toBe("before");
-		await fire(chips()[0]!, "onDrop", over(chips()[0]!, 120));
+		await fire(chips()[0]!, "onDrop", over(chips()[0]!, 8));
 		expect(useTabsStore.getState().tabs.map(tab => tab.id)).toEqual(["t2", "t0", "t1"]);
 
 		await fire(chips()[0]!, "onDragStart", { dataTransfer: { setData: () => {}, effectAllowed: "none" } });
-		await fire(chips()[1]!, "onDrop", over(chips()[1]!, 180));
+		await fire(chips()[1]!, "onDrop", over(chips()[1]!, 24));
 		expect(useTabsStore.getState().tabs.map(tab => tab.id)).toEqual(["t0", "t2", "t1"]);
 		await vi.waitFor(() => expect(omp.tabs.setOrder).toHaveBeenLastCalledWith(["t0", "t2", "t1"]));
 	});
@@ -734,7 +750,7 @@ describe("TabBar", () => {
 		expect(action().getAttribute("disabled")).not.toBeNull();
 	});
 
-	it("clicking a chip switches tabs; the New Tab command spawns an agent in the current cwd", async () => {
+	it("clicking a chip switches tabs; the New Tab command starts without a project", async () => {
 		useTabsStore.setState({
 			tabs: [
 				{ kind: "agent", id: "t0", cwd: "/alpha", status: "ready", unreadDone: false },
@@ -770,7 +786,13 @@ describe("TabBar", () => {
 		await act(async () => {
 			await command.run();
 		});
-		expect(omp.tabs.spawn).toHaveBeenCalledWith({ cwd: "/beta", sessionPath: undefined, kind: "agent" });
+		expect(omp.tabs.spawn).toHaveBeenCalledWith({
+			cwd: undefined,
+			defaultWorkspace: true,
+			sessionPath: undefined,
+			kind: "agent",
+			worktree: undefined,
+		});
 	});
 
 	it("the New Chat Tab command spawns a chat in the current cwd", async () => {
@@ -1023,8 +1045,8 @@ describe("TabBar chip labels (F-HYDRATE)", () => {
 			bundles: new Map(),
 		});
 		await mount(<TabBar />);
-		expect(tabTitles()).toEqual(["Làm việc", "Làm việc #2", "work", "work"]);
-		expect(tabWorkspaces()).toEqual(["Làm việc", "Làm việc", "work", "Làm việc"]);
+		expect(tabTitles()).toEqual(["Phiên mới", "Phiên mới #2", "work", "work"]);
+		expect(tabWorkspaces()).toEqual(["Không có dự án", "Không có dự án", "work", "Không có dự án"]);
 	});
 
 	it("disambiguates identical untitled labels with an index suffix in tab order", async () => {

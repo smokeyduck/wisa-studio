@@ -1,51 +1,50 @@
 import {
 	Command,
 	Database,
+	FileDiff,
 	FolderOpen,
 	Gauge,
 	GitBranch,
 	GitBranchPlus,
 	Info,
-	Menu,
 	MoreHorizontal,
 	PanelLeft,
+	PanelRight,
 	ScrollText,
 	Share2,
+	SquareTerminal,
 	Wrench,
 } from "lucide-react";
-import { memo, useMemo, useState, useSyncExternalStore } from "react";
-import type { SessionStats } from "../../../shared/rpc-types";
-import { useSessionStats } from "../../hooks/use-session-stats";
-import { cx, formatCost, formatDuration, formatPercent, formatTokens } from "../../lib/format";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { formatShortcut } from "../../lib/keymap";
-import { useNowTick } from "../../lib/now-tick";
 import { isRecording, subscribeRecording, toggleRecording } from "../../lib/recording";
-import { headerHasAppMenu } from "../../lib/window-chrome";
-import { useMessagesStore } from "../../stores/messages";
 import { useSessionStore } from "../../stores/session";
-import { useActiveTabKind } from "../../stores/tabs";
-import { useToolsStore } from "../../stores/tools";
+import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
 import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
 import { BrowserStatusButton } from "./BrowserStatusButton";
 import { NotificationBell } from "./NotificationBell";
-import { createToolTimingSelector, prepareSessionExecutionDuration, sessionCacheUsage } from "./session-metrics";
 
 /**
  * Native desktop toolbar. Session controls stay here; model and execution
  * controls live beside the composer where they affect the next message.
  */
-export function TitleBar() {
+export function TitleBar({ children }: { children?: ReactNode }) {
 	const t = useT();
 	const shortcuts = useEffectiveKeymapOverrides();
 	const worktreeShortcut = formatShortcut("tab.newWorktree", shortcuts);
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const recording = useSyncExternalStore(subscribeRecording, isRecording);
 	const isChat = useActiveTabKind() === "chat";
+	const activeTabId = useTabsStore(s => s.activeTabId);
+	const split = useTabsStore(s => s.split !== null);
+	const panelVisible = useUiStore(s => s.panelVisible && s.panelOwnerTabId === activeTabId);
+	const openPanel = useUiStore(s => s.openPanel);
+	const panelLabel = t("titlebar.togglePanel");
 
-	const planModeEnabled = useSessionStore(s => s.planModeEnabled);
 	const sidebarVisible = useUiStore(s => s.sidebarVisible);
 	const toggleSidebar = useUiStore(s => s.toggleSidebar);
 	const openCommandPalette = useUiStore(s => s.openCommandPalette);
@@ -62,50 +61,71 @@ export function TitleBar() {
 	const openLogs = useUiStore(s => s.openLogs);
 	const openRenameDialog = useUiStore(s => s.openRenameDialog);
 	const [workspaceOpen, setWorkspaceOpen] = useState(false);
-	const [actionsMenu, setActionsMenu] = useState<ContextMenuAnchor | null>(null);
-	const visibleStats = useSessionStats();
+	const [menu, setMenu] = useState<ContextMenuAnchor | null>(null);
 	const iconButton =
 		"no-drag omp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]";
-	const actionMenuItems = (): ContextMenuItem[] => [
+	const toggleMenu = (trigger: HTMLButtonElement) => {
+		const { left, bottom } = trigger.getBoundingClientRect();
+		const anchor = { x: left, y: bottom + 4 };
+		setMenu(current => (current ? null : anchor));
+	};
+	const menuItems = (): ContextMenuItem[] => [
+		{
+			id: "files",
+			label: t("panel.tabs.files"),
+			icon: FolderOpen,
+			onSelect: () => useUiStore.getState().setPanelTab("files"),
+		},
+		...(!isChat
+			? [
+					{
+						id: "changes",
+						label: t("panel.tabs.diff"),
+						icon: FileDiff,
+						onSelect: () => useUiStore.getState().setPanelTab("diff"),
+					},
+					{
+						id: "terminal",
+						label: t("panel.tabs.terminal"),
+						icon: SquareTerminal,
+						onSelect: () => useUiStore.getState().setPanelTab("terminal"),
+					},
+				]
+			: []),
 		{
 			id: "workspace",
 			label: t("titlebar.openProject"),
 			icon: FolderOpen,
 			disabled: isStreaming,
 			disabledReason: isStreaming ? t("titlebar.abortHint") : undefined,
-			onSelect: () => {
-				setActionsMenu(null);
-				setWorkspaceOpen(true);
-			},
+			onSelect: () => setWorkspaceOpen(true),
+		},
+		{
+			id: "worktree",
+			label: t("tabs.new.worktree"),
+			icon: GitBranchPlus,
+			hint: worktreeShortcut || undefined,
+			onSelect: openWorktreeDialog,
 		},
 		{
 			id: "rename",
 			label: t("cmd.rename"),
 			description: t("cmd.rename.desc"),
-			onSelect: () => {
-				setActionsMenu(null);
-				openRenameDialog();
-			},
+			onSelect: openRenameDialog,
 		},
 		{
 			id: "import",
 			label: t("cmd.import"),
 			description: t("cmd.import.desc"),
 			icon: FolderOpen,
-			onSelect: () => {
-				setActionsMenu(null);
-				openImportDialog();
-			},
+			onSelect: openImportDialog,
 		},
 		{
 			id: "branch",
 			label: t("cmd.branch"),
 			description: t("cmd.branch.desc"),
 			icon: GitBranch,
-			onSelect: () => {
-				setActionsMenu(null);
-				openBranchPicker();
-			},
+			onSelect: openBranchPicker,
 		},
 		{
 			id: "tree",
@@ -113,132 +133,84 @@ export function TitleBar() {
 			description: t("cmd.tree.desc"),
 			disabled: isChat,
 			icon: GitBranch,
-			onSelect: () => {
-				setActionsMenu(null);
-				openSessionTree();
-			},
+			onSelect: openSessionTree,
 		},
 		{
 			id: "session-info",
 			label: t("cmd.session"),
 			description: t("cmd.session.desc"),
 			icon: Info,
-			onSelect: () => {
-				setActionsMenu(null);
-				openSessionInfo();
-			},
+			onSelect: openSessionInfo,
 		},
 		{
 			id: "share",
 			label: t("cmd.share"),
 			description: t("cmd.share.desc"),
 			icon: Share2,
-			onSelect: () => {
-				setActionsMenu(null);
-				openShareSession();
-			},
+			onSelect: openShareSession,
 		},
 		{
 			id: "context",
 			label: t("cmd.context"),
 			description: t("cmd.context.desc"),
 			icon: Gauge,
-			onSelect: () => {
-				setActionsMenu(null);
-				openContextReport();
-			},
+			onSelect: openContextReport,
 		},
 		{
 			id: "tools",
 			label: t("cmd.tools"),
 			description: t("cmd.tools.desc"),
 			icon: Wrench,
-			onSelect: () => {
-				setActionsMenu(null);
-				openActiveTools();
-			},
+			onSelect: openActiveTools,
 		},
 		{
 			id: "usage",
 			label: t("cmd.usage"),
 			description: t("cmd.usage.desc"),
 			icon: Gauge,
-			onSelect: () => {
-				setActionsMenu(null);
-				openUsage();
-			},
+			onSelect: openUsage,
 		},
 		{
 			id: "stats",
 			label: t("cmd.stats"),
 			description: t("cmd.stats.desc"),
 			icon: Database,
-			onSelect: () => {
-				setActionsMenu(null);
-				openStatsDashboard();
-			},
+			onSelect: openStatsDashboard,
 		},
 		{
 			id: "logs",
 			label: t("cmd.logs"),
 			description: t("cmd.logs.desc"),
 			icon: ScrollText,
-			onSelect: () => {
-				setActionsMenu(null);
-				openLogs();
-			},
+			onSelect: openLogs,
 		},
 	];
 
 	return (
-		<header className="omp-titlebar drag-region flex h-12 min-w-0 shrink-0 items-center gap-1 overflow-hidden bg-[var(--omp-titlebar-bg)] px-2.5">
-			{headerHasAppMenu() && (
-				<button
-					type="button"
-					aria-label={t("titlebar.appMenu")}
-					onClick={event => {
-						const { left, bottom } = event.currentTarget.getBoundingClientRect();
-						window.omp.windowChrome.showAppMenu({ x: left, y: bottom });
-					}}
-					title={t("titlebar.appMenu")}
-					className={iconButton}
-				>
-					<Menu size={18} />
-				</button>
-			)}
-			<button
-				type="button"
-				data-tour="navigation-toggle"
-				aria-label={t("titlebar.toggleSidebar")}
-				onClick={toggleSidebar}
-				title={t("titlebar.toggleSidebar")}
-				className={iconButton}
-			>
-				<PanelLeft size={18} className={cx(sidebarVisible && "text-[var(--omp-text)]")} />
-			</button>
-			{/* The sidebar carries the labelled Command Center entry; this shortcut
-			    only stands in for it while the sidebar is hidden. */}
+		<header className="omp-titlebar drag-region flex min-h-[62px] min-w-0 shrink-0 items-center gap-3 bg-(--omp-bg-primary)">
 			{!sidebarVisible && (
-				<button
-					type="button"
-					aria-label={t("titlebar.commands")}
-					title={t("titlebar.commands")}
-					onClick={openCommandPalette}
-					className={iconButton}
-				>
-					<Command aria-hidden="true" size={16} />
-				</button>
+				<>
+					<button
+						type="button"
+						data-tour="navigation-toggle"
+						aria-label={t("titlebar.toggleSidebar")}
+						onClick={toggleSidebar}
+						title={t("titlebar.toggleSidebar")}
+						className={iconButton}
+					>
+						<PanelLeft aria-hidden="true" size={18} />
+					</button>
+					<button
+						type="button"
+						aria-label={t("titlebar.commands")}
+						title={t("titlebar.commands")}
+						onClick={openCommandPalette}
+						className={iconButton}
+					>
+						<Command aria-hidden="true" size={16} />
+					</button>
+				</>
 			)}
-
-			{planModeEnabled && (
-				<span
-					className="no-drag shrink-0 rounded-full border border-[var(--omp-border-accent)] bg-[var(--omp-accent-dim)] px-2 py-1 text-omp-xs font-semibold text-[var(--omp-accent)]"
-					title={t("titlebar.planMode")}
-				>
-					{t("titlebar.plan")}
-				</span>
-			)}
-
 			{recording && (
 				<button
 					type="button"
@@ -251,117 +223,54 @@ export function TitleBar() {
 				</button>
 			)}
 
-			<div className="flex-1" />
+			<div className="flex min-w-0 flex-1">{children}</div>
 
-			<SessionMetrics stats={visibleStats} />
-			<button
-				type="button"
-				aria-label={t("tabs.new.worktree")}
-				title={`${t("tabs.new.worktreeHint")}${worktreeShortcut ? ` (${worktreeShortcut})` : ""}`}
-				onClick={() => openWorktreeDialog()}
-				className={iconButton}
-			>
-				<GitBranchPlus aria-hidden="true" size={17} />
-			</button>
+			{!split && (
+				<button
+					type="button"
+					aria-label={panelLabel}
+					aria-expanded={panelVisible}
+					onClick={openPanel}
+					title={panelLabel}
+					className={cx(
+						iconButton,
+						"omp-review-toggle aria-expanded:bg-(--omp-selected-bg) aria-expanded:text-(--omp-text)",
+					)}
+				>
+					<PanelRight aria-hidden="true" size={17} />
+				</button>
+			)}
 			<BrowserStatusButton />
-			<NotificationBell className={iconButton} />
+			{!sidebarVisible && <NotificationBell className={iconButton} />}
 			<button
 				type="button"
 				aria-label={t("titlebar.actions")}
-				aria-expanded={actionsMenu !== null}
+				aria-expanded={menu !== null}
 				aria-haspopup="menu"
 				title={t("titlebar.actions")}
-				onClick={event => {
-					const rect = event.currentTarget.getBoundingClientRect();
-					setActionsMenu({
-						x: Number.isFinite(rect.left) ? rect.left : 8,
-						y: (Number.isFinite(rect.bottom) ? rect.bottom : 40) + 4,
-					});
+				onPointerDown={event => {
+					if (menu) event.stopPropagation();
 				}}
+				onClick={event => toggleMenu(event.currentTarget)}
 				className={iconButton}
 			>
 				<MoreHorizontal aria-hidden="true" size={17} />
 			</button>
-			{actionsMenu && (
+			{menu && (
 				<ContextMenu
-					x={actionsMenu.x}
-					y={actionsMenu.y}
-					onClose={() => setActionsMenu(null)}
-					items={actionMenuItems()}
+					x={menu.x}
+					y={menu.y}
+					onClose={() => setMenu(null)}
+					items={menuItems().map(item => ({
+						...item,
+						onSelect: () => {
+							setMenu(null);
+							item.onSelect();
+						},
+					}))}
 				/>
 			)}
-			<WorkspaceDialog open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} />
+			{workspaceOpen && <WorkspaceDialog open onClose={() => setWorkspaceOpen(false)} />}
 		</header>
 	);
 }
-
-// The clock and streaming metadata belong to the readout, not the toolbar shell.
-const SessionMetrics = memo(function SessionMetrics({ stats }: { stats: SessionStats | null }) {
-	const t = useT();
-	const isStreaming = useSessionStore(s => s.isStreaming);
-	const advisorCost = useSessionStore(s => s.advisorStatus?.cost ?? 0);
-	const awaitingModelSince = useSessionStore(s => s.awaitingModelSince);
-	const messages = useMessagesStore(s => s.messages);
-	const streamingTimestamp = useMessagesStore(s => s.streamingMessage?.timestamp);
-	const selectToolTimings = useMemo(createToolTimingSelector, []);
-	const tools = useToolsStore(selectToolTimings);
-	const now = useNowTick(isStreaming);
-	const executionDurationAt = useMemo(
-		() =>
-			prepareSessionExecutionDuration({
-				messages,
-				streamingMessage:
-					streamingTimestamp === undefined ? null : { role: "assistant", timestamp: streamingTimestamp },
-				tools,
-				awaitingModelSince,
-				isStreaming,
-			}),
-		[messages, streamingTimestamp, tools, awaitingModelSince, isStreaming],
-	);
-	const executionDuration = executionDurationAt(now);
-	const cache = sessionCacheUsage(stats);
-	const cacheWriteDetail =
-		cache?.write != null
-			? `${formatPercent(cache.writePercent, 1)} · ${formatTokens(cache.write)}`
-			: cache?.readPercent != null
-				? t("metrics.cacheWriteUnconfirmed")
-				: "-";
-	const usedTokens = stats ? (stats.history?.totalTokens ?? stats.tokens.total) : 0;
-	const usedCost = stats?.spend ? stats.spend.own + stats.spend.subagents : (stats?.history?.cost ?? stats?.cost ?? 0);
-	const metricParts = [
-		usedTokens > 0 ? t("titlebar.metric.tokensShort", { count: formatTokens(usedTokens) }) : null,
-		usedTokens === 0 && usedCost > 0 ? formatCost(usedCost, 4) : null,
-		executionDuration > 0 ? formatDuration(executionDuration) : null,
-		cache && (cache.readPercent !== null || cache.writePercent !== null)
-			? t("titlebar.metric.cacheShort", {
-					read: formatPercent(cache.readPercent, 0),
-					write: formatPercent(cache.writePercent, 0),
-				})
-			: null,
-	].filter((part): part is string => part !== null);
-	const metricsTitle = [
-		`${t(stats?.history ? "titlebar.metric.historyTokens" : "titlebar.metric.tokens")}: ${stats ? formatTokens(usedTokens) : "-"}`,
-		`${t(stats?.history && !stats.spend ? "titlebar.metric.historyCost" : "titlebar.metric.cost")}: ${stats ? formatCost(usedCost, 4) : "-"}`,
-		advisorCost > 0 ? `${t("advisor.badge.cost")}: ${formatCost(advisorCost, 4)}` : null,
-		`${t("metrics.cacheRead")}: ${formatPercent(cache?.readPercent, 1)} · ${cache ? formatTokens(cache.read) : "-"}`,
-		`${t("metrics.cacheWrite")}: ${cacheWriteDetail}`,
-		t("metrics.cacheBasis"),
-		`${t("titlebar.metric.duration")}: ${formatDuration(executionDuration)}`,
-	]
-		.filter((line): line is string => line !== null)
-		.join("\n");
-	// Cache shares stay visible; the tooltip explains scope and token counts.
-	return metricParts.length > 0 ? (
-		<span
-			className="omp-session-metrics no-drag flex shrink-0 items-center gap-1.5 px-1.5 text-omp-sm tabular-nums text-[var(--omp-dim)]"
-			title={metricsTitle}
-		>
-			{metricParts.map((part, index) => (
-				<span className="flex items-center gap-1.5" key={part}>
-					{index > 0 && <span aria-hidden="true">-</span>}
-					{part}
-				</span>
-			))}
-		</span>
-	) : null;
-});

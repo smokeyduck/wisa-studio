@@ -100,7 +100,7 @@ export function ApprovalControl() {
 				onClick={() => setOpen(value => !value)}
 				aria-label={title}
 				title={title}
-				className="omp-run-indicator omp-pressable rounded-full"
+				className="omp-run-indicator omp-pressable rounded-md"
 				data-warning={mode === "yolo" || undefined}
 			>
 				<Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />

@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 // Geometry is checked in Electron: DOM-only tests cannot prove chat is not covered.
 test("right sidebar docks in a wide single chat and overlays narrow or split panes", async () => {
@@ -55,7 +56,8 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
 		await mainWindow.evaluate(window => window.setContentSize(1280, 900));
 		const firstTab = (await page.evaluate(() => window.omp.tabs.list()))[0].tabId;
-		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
+		const review = page.locator(".omp-titlebar").getByRole("button", { name: en["titlebar.togglePanel"], exact: true });
+		await review.click();
 		const initialInspector = page.locator('.omp-session-pane[data-active="true"] .omp-inspector');
 		await expect(initialInspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
 			"aria-pressed",
@@ -79,24 +81,16 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			await window.omp.prefs.set("lastPanelTab", null);
 		});
 		await page.reload();
-		await page.locator(`[id="omp-tab-${firstTab}"]`).press("ControlOrMeta+Shift+t");
+		await page.locator("[data-session-switcher-trigger]").press("ControlOrMeta+Shift+t");
 		await expect.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).length).toBe(2);
 		const pane = page.locator('.omp-session-pane[data-active="true"]');
 		const conversation = pane.locator(".omp-session-conversation");
 		const inspector = pane.locator(".omp-inspector");
 		const continueTodos = async () => {
-			const activeTab = page.locator('.omp-tab-scroller [role="tab"][aria-selected="true"]');
-			const tabId = (await activeTab.getAttribute("id"))?.replace(/^omp-tab-/, "");
-			if (!tabId) throw new Error("No selected session tab");
 			await expect
-				.poll(() =>
-					page.evaluate(async id => (await window.omp.tabs.list()).find(tab => tab.tabId === id)?.status, tabId),
-				)
+				.poll(() => page.evaluate(async () => (await window.omp.tabs.list()).find(tab => tab.active)?.status))
 				.toBe("ready");
-			const response = await page.evaluate(
-				id => window.omp.rpc.commandForTab(id, { type: "prompt", message: "fixture todo continuation" }),
-				tabId,
-			);
+			const response = await page.evaluate(() => window.omp.rpc.prompt("fixture todo continuation"));
 			if (!response.success) throw new Error(response.error);
 		};
 		await continueTodos();
@@ -210,10 +204,12 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			.toBe(true);
 		await inspector.locator("header").getByRole("button", { name: en["common.close"], exact: true }).click();
 		await expect.poll(() => conversation.evaluate(node => node.getBoundingClientRect().width)).toBe(closedWidth);
+		await openSessionSwitcher(page);
 		await page.locator(`[id="omp-tab-${firstTab}"]`).click({ button: "right" });
 		await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
+		await page.keyboard.press("Escape");
 		await expect(page.locator(".omp-session-pane")).toHaveCount(2);
-		await expect(page.locator(".omp-review-toggle")).toHaveCount(0);
+		await expect(review).toHaveCount(0);
 		await expect(page.locator("[data-pane-review]")).toHaveCount(2);
 		await pane.getByRole("button", { name: "Right sidebar", exact: true }).click();
 		await expect(inspector).toBeVisible();
@@ -253,6 +249,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect(inspector).toHaveCount(0);
 		await mainWindow.evaluate(window => window.setContentSize(1536, 1088));
 		await page.evaluate(() => document.documentElement.style.setProperty("--gui-font-size", "20px"));
+		await openSessionSwitcher(page);
 		const selectedPairTab = page.locator('[data-tab-pair] [role="tab"][aria-selected="true"]');
 		await expect(selectedPairTab.locator("[data-tab-workspace]:not(.sr-only)")).toHaveText("project");
 		await expect
@@ -276,11 +273,13 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			sessionPath: loadingSession,
 		});
 		if (!reopening?.tabId) throw new Error("Could not open the loading fixture tab");
+		await openSessionSwitcher(page);
 		await page.locator(`[id="omp-tab-${reopening.tabId}"]`).click();
+		await page.keyboard.press("Escape");
 		const loading = conversation.getByRole("status").filter({ hasText: en["chat.loading.label"] });
 		await expect(loading).toBeVisible();
 		const labelBounds = await loading.boundingBox();
-		const indicator = await loading.locator("../..").locator(".omp-working-dot").boundingBox();
+		const indicator = await loading.locator("../..").locator(':scope > span[aria-hidden="true"]').boundingBox();
 		const composer = await conversation.locator(".omp-composer-box").boundingBox();
 		expect(
 			indicator &&

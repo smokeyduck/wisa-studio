@@ -17,8 +17,12 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Open an Agent card to read its report separately from its conversation. The conversation loads when you open its tab.
 - BrowserOS tries another published native connection or installed copy when startup fails. If it cannot connect, the Agent can continue public research without replaying browser actions.
 - Load less JavaScript at startup and reduce idle work. Welcome artwork now rests between scene changes, and the conversation cache keeps only recent messages.
-- Work and Code keep separate auto-learned skills. Existing skills with a recorded Work-only origin move to Work; authored skills are unchanged.
+- Learned skills remain scoped to the default workspace or the project that produced them. Authored skills are unchanged.
 - Activity starts on one line with animated status text. Open it to read the reasoning and tool results; replies stay visible in the conversation, outside the activity details.
+- The conversation timeline sits on the left. Older turns group into short bars; open a bar to preview and jump to an individual message. Reply actions stay visible below the answer.
+- The workspace uses a single toolbar, a centered start page and composer, and flat navigation and Settings surfaces inspired by FreeHand. Files, changes, terminal and worktrees are available from the workspace menu; model, approval and session behavior are unchanged.
+- **New session** opens the composer without asking for a mode. Pick a project from the start page, or use **+** beside a project. Conversations without a project and project sessions are both visible in the sidebar.
+- The header shows the current session and its project instead of a persistent tab strip, usage counters or an application menu. Switch sessions from the sidebar or the current session title; session actions remain available through the ellipsis menu. Conversations outside a project appear directly in the sidebar.
 
 ## [1.1.18] - 2026-12-05
 

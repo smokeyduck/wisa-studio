@@ -37,15 +37,16 @@ for (const theme of ["light", "dark"] as const) {
 			await expect
 				.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status)
 				.toBe("ready");
-			await expect(page.locator(".omp-session-metrics")).toContainText("Cache R 70% · W 20%");
 			await page.getByRole("button", { name: vi["titlebar.togglePanel"], exact: true }).click();
 			const inspector = page.locator(".omp-inspector");
 			await inspector.getByRole("button", { name: vi["panel.tabs.overview"], exact: true }).click();
 			const cache = inspector.locator("[data-session-cache]");
-			await expect(cache).toContainText("70.0%");
-			await expect(cache).toContainText("20.0%");
-			await expect(cache).toContainText("70.0k");
-			await expect(cache).toContainText("20.0k");
+			const read = cache.locator("dl > div").filter({ hasText: vi["metrics.cacheRead"] }).locator("dd");
+			const write = cache.locator("dl > div").filter({ hasText: vi["metrics.cacheWrite"] }).locator("dd");
+			await expect(read).toContainText("70.0%");
+			await expect(read).toContainText("70.0k");
+			await expect(write).toContainText("20.0%");
+			await expect(write).toContainText("20.0k");
 			const workspace = inspector.getByRole("region", { name: vi["overview.workspace.title"], exact: true });
 			await expect(workspace.getByLabel(vi["overview.workspace.primaryModel"], { exact: true })).toContainText(
 				"Local fixture",

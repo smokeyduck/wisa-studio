@@ -746,6 +746,88 @@ describe("SchemaTabContent zh translations", () => {
 });
 
 describe("SettingsWindow", () => {
+	it("dismisses only the active layer and returns keyboard focus to the Settings opener", async () => {
+		const { document, window, Event, HTMLElement } = parseHTML(
+			'<html><body><button id="opener">Settings</button><div id="app"></div></body></html>',
+		);
+		vi.stubGlobal("document", document);
+		vi.stubGlobal(
+			"window",
+			Object.assign(window, {
+				matchMedia: () => ({ matches: true }),
+				omp: {
+					initialLanguage: "en",
+					prefs: { get: async () => undefined },
+					events: { onConfigUpdate: () => () => {} },
+				},
+			}),
+		);
+		vi.stubGlobal("HTMLElement", HTMLElement);
+		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+		const opener = document.querySelector("#opener");
+		const root = createRoot(document.querySelector("#app") as unknown as Element);
+		let focused = opener;
+		Object.defineProperty(document, "activeElement", { get: () => focused });
+		const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement) {
+			if (this.isConnected) focused = this;
+		});
+		const click = (target: Element | null) => {
+			if (!target) throw new Error("Missing settings control");
+			return act(async () => target.dispatchEvent(new Event("click", { bubbles: true })));
+		};
+		const pressEscape = () => {
+			const event = new Event("keydown", { bubbles: true, cancelable: true });
+			Object.defineProperty(event, "key", { value: "Escape" });
+			return act(async () => document.dispatchEvent(event));
+		};
+		try {
+			await act(async () => {
+				useUiStore.getState().openSettings();
+				root.render(
+					<I18nProvider>
+						<SettingsWindow />
+					</I18nProvider>,
+				);
+			});
+			const panel = document.querySelector('.omp-settings-window[role="dialog"]');
+			const backdrop = document.querySelector(".omp-settings-backdrop");
+			const search = panel?.querySelector('input[aria-label="Search settings…"]');
+			expect(search).not.toBeNull();
+			expect(focused).toBe(search);
+			await click(panel?.querySelector("h1") ?? null);
+			expect(panel?.isConnected).toBe(true);
+
+			const reset = [...(panel?.querySelectorAll("button") ?? [])].find(
+				button => button.textContent?.trim() === "Reset to defaults",
+			);
+			if (!reset) throw new Error("Missing Settings reset button");
+			reset.focus();
+			await click(reset);
+			const confirmation = [...document.querySelectorAll('[role="dialog"]')].find(dialog => dialog !== panel);
+			expect(confirmation).toBeDefined();
+			await click(confirmation?.querySelector("h3") ?? confirmation ?? null);
+			await click(backdrop);
+			expect(confirmation?.isConnected).toBe(true);
+			expect(panel?.isConnected).toBe(true);
+			await pressEscape();
+			expect(confirmation?.isConnected).toBe(false);
+			expect(panel?.isConnected).toBe(true);
+			expect(focused).toBe(reset);
+
+			await click(backdrop);
+			expect(panel?.isConnected).toBe(false);
+			expect(focused).toBe(opener);
+			await act(async () => useUiStore.getState().openSettings());
+			await pressEscape();
+			expect(document.querySelector('.omp-settings-window[role="dialog"]')).toBeNull();
+			expect(focused).toBe(opener);
+		} finally {
+			await act(async () => root.unmount());
+			focus.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("opens and reopens Settings without a conversation detail option or preference writes", async () => {
 		const { document, window, HTMLElement } = parseHTML("<html><body></body></html>");
 		const prefsSet = vi.fn(async (_key: string, _value: unknown) => undefined);

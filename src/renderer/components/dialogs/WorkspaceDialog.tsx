@@ -1,9 +1,4 @@
-/**
- * Workspace manager (Codex-style): lists every known workspace (the cwds of
- * all sessions + the current project) with the current one highlighted, lets
- * the user jump to any of them (`setProject` → sidecar restarts there) or add
- * a new directory (native picker). Far richer than the bare breadcrumb picker.
- */
+/** Workspace manager shared by the title bar and the new-conversation page. */
 
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Folder, FolderPlus } from "lucide-react";
@@ -14,7 +9,11 @@ import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { browsableSessions } from "../../lib/session-tree";
 import { pickWorkspaceDirectory } from "../../lib/workspace-dirs";
-import { useSessionStore } from "../../stores/session";
+import type { ComposerStore } from "../../stores/composer";
+import type { MessagesStore } from "../../stores/messages";
+import type { QueueStore } from "../../stores/queue";
+import { type SessionStore, useSessionStore } from "../../stores/session";
+import { sessionRuntime, sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
 import { useSidebarPrefs } from "../../stores/sidebar-prefs";
 import { useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
@@ -29,12 +28,6 @@ interface WorkspaceRow {
 	sessionCount: number;
 }
 
-export function NewCodeSessionDialog() {
-	const open = useUiStore(s => s.newCodeSessionOpen);
-	const close = useUiStore(s => s.closeNewCodeSession);
-	return open ? <WorkspaceDialog open onClose={close} intent="new-session" /> : null;
-}
-
 export function WorkspaceDialog({
 	open,
 	onClose,
@@ -42,17 +35,17 @@ export function WorkspaceDialog({
 }: {
 	open: boolean;
 	onClose: () => void;
-	/** "switch" = jump between workspaces (breadcrumb); "new-session" = the "+"
-	 * button — picking a workspace starts a NEW session there. */
-	intent?: "switch" | "new-session";
+	/** The start page creates a fresh session in the selected workspace. */
+	intent?: "switch" | "start";
 }) {
 	const t = useT();
 	const { sessions } = useSessionList("global");
 	const cwd = useSessionStore(s => s.cwd);
+	const originTabId = useRuntimeTabId();
+	const choosing = useRef(false);
 	const workspaceLastUsed = useSidebarPrefs(s => s.workspaceLastUsed);
 	const groupAliases = useSidebarPrefs(s => s.groupAliases);
 	const registeredWorkspaces = useSidebarPrefs(s => s.registeredWorkspaces);
-	const openTab = useTabsStore(s => s.openTab);
 	const defaultWorkspace = useDefaultWorkspace();
 
 	const workspaces = useMemo<WorkspaceRow[]>(() => {
@@ -82,13 +75,22 @@ export function WorkspaceDialog({
 			workspace.name = groupAliases[workspace.cwd] ?? workspace.name;
 			workspace.lastModified = Math.max(workspace.lastModified, workspaceLastUsed[workspace.cwd] ?? 0);
 		}
-		return [...byCwd.values()]
-			.filter(workspace => intent !== "new-session" || !isWorkCwd(workspace.cwd, defaultWorkspace))
-			.sort((a, b) => b.lastModified - a.lastModified);
-	}, [sessions, cwd, groupAliases, registeredWorkspaces, workspaceLastUsed, intent, defaultWorkspace]);
+		if (intent === "start" && defaultWorkspace) {
+			const path = isWorkCwd(cwd, defaultWorkspace) ? cwd : defaultWorkspace;
+			let lastModified = 0;
+			let sessionCount = 0;
+			for (const workspace of byCwd.values()) {
+				if (!isWorkCwd(workspace.cwd, defaultWorkspace)) continue;
+				lastModified = Math.max(lastModified, workspace.lastModified);
+				sessionCount += workspace.sessionCount;
+				byCwd.delete(workspace.cwd);
+			}
+			byCwd.set(path, { cwd: path, name: t("workspacePicker.noProject"), lastModified, sessionCount });
+		}
+		return [...byCwd.values()].sort((a, b) => b.lastModified - a.lastModified);
+	}, [sessions, cwd, groupAliases, registeredWorkspaces, workspaceLastUsed, intent, defaultWorkspace, t]);
 
-	/** In-place workspace switches abort the active sidecar run. New-session
-	 * intent opens an independent agent tab and does not need this guard. */
+	// Title-bar switches restart the current sidecar; the start picker does not.
 	const guardBusy = (): boolean => {
 		const { isStreaming, isCompacting } = useSessionStore.getState();
 		if (!isStreaming && !isCompacting) return false;
@@ -97,22 +99,62 @@ export function WorkspaceDialog({
 	};
 
 	const newSessionHere = async (target: string) => {
-		if (isWorkCwd(target, defaultWorkspace)) {
-			toast({ variant: "error", title: t("titlebar.openProjectFailed"), message: target });
-			return;
-		}
-		const tabId = await openTab({ cwd: target, kind: "agent" });
-		if (tabId) onClose();
+		const tabs = useTabsStore.getState();
+		const source = originTabId ? sessionRuntime(originTabId) : null;
+		const originSession = sessionRuntimeStore<SessionStore>(originTabId, "session");
+		const originSessionId = originSession?.getState().sessionId;
+		const replacement = await tabs.openTab({ cwd: target, work: isWorkCwd(target, defaultWorkspace), kind: "agent" });
+		if (!replacement) return;
+		onClose();
+		if (!originTabId || !source || !originSessionId || useTabsStore.getState().activeTabId !== replacement) return;
+
+		// A directory change can cross the Work/Project profile boundary. Start the
+		// right sidecar first, then discard only the same still-unused origin.
+		const canReplace = () => {
+			if (sessionRuntime(originTabId) !== source) return false;
+			const tab = useTabsStore.getState().tabs.find(entry => entry.id === originTabId);
+			const session = originSession?.getState();
+			const messages = sessionRuntimeStore<MessagesStore>(originTabId, "messages")?.getState();
+			const composer = sessionRuntimeStore<ComposerStore>(originTabId, "composer")?.getState();
+			const queue = sessionRuntimeStore<QueueStore>(originTabId, "queue")?.getState();
+			return (
+				tab &&
+				!tab.worktree &&
+				!tab.pendingSessionPath &&
+				session?.status === "ready" &&
+				session.sessionId === originSessionId &&
+				!session.switchPending &&
+				!session.isStreaming &&
+				!session.isCompacting &&
+				!session.isBackgroundCompacting &&
+				session.messageCount === 0 &&
+				messages?.messages.length === 0 &&
+				messages.liveMessages.length === 0 &&
+				!messages.streamingMessage &&
+				queue?.steering.length === 0 &&
+				queue.followUp.length === 0 &&
+				composer &&
+				!composer.draft &&
+				composer.images.length === 0 &&
+				composer.files.length === 0 &&
+				!composer.sending &&
+				!composer.pendingImageReads &&
+				!composer.protectingPaste &&
+				!composer.submissionUncertain
+			);
+		};
+		if (!canReplace()) return;
+		await tabs.replacePane(originTabId, replacement);
+		if (canReplace()) await tabs.closeTab(originTabId);
 	};
 
 	const pick = async (target: string) => {
-		if (intent === "new-session") {
-			await newSessionHere(target);
+		if (target === cwd || (isWorkCwd(target, defaultWorkspace) && isWorkCwd(cwd, defaultWorkspace))) {
+			onClose();
 			return;
 		}
-		// The breadcrumb already points at this workspace.
-		if (target === cwd) {
-			onClose();
+		if (intent === "start") {
+			await newSessionHere(target);
 			return;
 		}
 		if (guardBusy()) return;
@@ -129,31 +171,33 @@ export function WorkspaceDialog({
 		}
 	};
 
-	const addWorkspace = async () => {
-		if (intent === "switch" && guardBusy()) return;
+	// Serialize selection across the native picker and list so double-clicks
+	// cannot create two independent sessions.
+	const choose = async (target?: string) => {
+		if (choosing.current) return;
+		choosing.current = true;
 		try {
-			if (intent === "new-session") {
+			if (target !== undefined) {
+				await pick(target);
+			} else if (intent === "start") {
 				const picked = await pickWorkspaceDirectory();
-				if (picked) await newSessionHere(picked);
-				return;
+				if (picked) await pick(picked);
+			} else if (!guardBusy() && (await window.omp.sidecar.selectProject())) {
+				onClose();
 			}
-			if (await window.omp.sidecar.selectProject()) onClose();
 		} catch (error) {
 			toast({ variant: "error", title: t("titlebar.openProjectFailed"), message: String(error) });
+		} finally {
+			choosing.current = false;
 		}
 	};
 
 	return (
-		<Modal
-			open={open}
-			title={intent === "new-session" ? t("workspaces.newSessionTitle") : t("workspaces.title")}
-			onClose={onClose}
-			size="md"
-		>
+		<Modal open={open} title={t("workspaces.title")} onClose={onClose} size="md">
 			<div className="flex flex-col gap-2">
 				<button
 					type="button"
-					onClick={() => void addWorkspace()}
+					onClick={() => void choose()}
 					className="omp-pressable flex items-center gap-2.5 rounded-xl border border-dashed border-[var(--omp-border)] px-3 py-2.5 text-omp-lg font-medium text-[var(--omp-accent)] transition-colors hover:border-[var(--omp-accent)] hover:bg-[var(--omp-selected-bg)]"
 				>
 					<FolderPlus size={16} />
@@ -163,7 +207,7 @@ export function WorkspaceDialog({
 				{workspaces.length === 0 ? (
 					<div className="px-2 py-8 text-center text-omp-md text-[var(--omp-muted)]">{t("workspaces.empty")}</div>
 				) : (
-					<WorkspaceList workspaces={workspaces} cwd={cwd} onPick={pick} />
+					<WorkspaceList workspaces={workspaces} cwd={cwd} onPick={choose} />
 				)}
 			</div>
 		</Modal>

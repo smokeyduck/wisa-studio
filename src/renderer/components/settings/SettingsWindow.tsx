@@ -22,7 +22,6 @@ import { useTabRpc } from "../../lib/tab-rpc";
 
 import {
 	AlertTriangle,
-	ArrowLeft,
 	ArrowUpRight,
 	Blocks,
 	BookOpen,
@@ -43,6 +42,7 @@ import {
 	SlidersHorizontal,
 	SquareTerminal,
 	Webhook,
+	X,
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -54,13 +54,13 @@ import {
 } from "../../../shared/launch-profile";
 import { isUnsupportedProxyUrl } from "../../../shared/proxy";
 import type { SettingEntry, SettingsSchemaResult, SidecarStatus } from "../../../shared/rpc-types";
-import { useSurfaceMotion } from "../../hooks/use-overlay-presence";
 import { describeError } from "../../lib/errors";
 import { cx } from "../../lib/format";
 import { useLang, useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { formatKeybinding, platformChord } from "../../lib/keymap";
 import { setCodeLineNumbersPref } from "../../lib/markdown";
+import { prefersReducedMotion } from "../../lib/motion";
 import { en } from "../../locales/en";
 import { ru } from "../../locales/ru";
 import { zh } from "../../locales/zh";
@@ -77,7 +77,7 @@ import { toast } from "../../stores/toast";
 import { useUiStore } from "../../stores/ui";
 import { CodeBlock } from "../chat/CodeBlock";
 import { Button, ConfirmDialog, Input, Spinner, type TabItem, TextArea } from "../common";
-import { isTopmostDialog, registerDialogLayer } from "../common/dialog-layer";
+import { handOffRestoreTarget, isTopmostDialog, registerDialogLayer } from "../common/dialog-layer";
 import { ExtensionSettingsPage } from "../panels/ExtensionsPanel";
 import { InventorySettingsPage, type TabId as InventoryTabId } from "../panels/InventoryPanel";
 import { AboutSettingsPage } from "./AboutSettingsPage";
@@ -129,6 +129,7 @@ import {
 	UPDATES_TAB_ID,
 } from "./settings-window-model";
 import { UpdatesSettingsPage } from "./UpdatesSettingsPage";
+import "./SettingsWindow.css";
 
 const SETTINGS_NAV_ICONS: Record<string, typeof SlidersHorizontal> = {
 	[SKILLS_TAB_ID]: BookOpen,
@@ -294,8 +295,9 @@ export function SettingsWindow() {
 	const t = useT();
 	const { lang } = useLang();
 	const contentRef = useRef<HTMLDivElement>(null);
-	const pageRef = useRef<HTMLDivElement>(null);
 	const searchInputRef = useRef<HTMLInputElement>(null);
+	const dialogRef = useRef<HTMLDivElement>(null);
+	const resetButtonRef = useRef<HTMLButtonElement>(null);
 	const [focusedSetting, setFocusedSetting] = useState<string | null>(null);
 	const open = useUiStore(state => state.settingsOpen);
 	const requestedTab = useUiStore(state => state.settingsTab);
@@ -396,6 +398,7 @@ export function SettingsWindow() {
 			if (result === "restarting") return;
 			if (result === "saved") {
 				setConfirmReset(false);
+				resetButtonRef.current?.focus();
 				setReloadToken(token => token + 1);
 			}
 			toast({ variant: result === "saved" ? "info" : "warning", message: t(`settings.reset.${result}`) });
@@ -776,23 +779,6 @@ export function SettingsWindow() {
 	const showsSchemaSettings = general || isAgentSchemaTab(tab, schema);
 	const managementTab = MANAGEMENT_TAB_IDS.has(tab);
 	const wideTab = managementTab;
-	const showGlobalSearch = true;
-
-	// The search field advertises Cmd/Ctrl+K. Capture it while Settings is open
-	// so the application's global command palette does not steal the shortcut.
-	useEffect(() => {
-		if (!open || !showGlobalSearch) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (isImeKeyEvent(event) || event.key.toLowerCase() !== "k" || (!event.metaKey && !event.ctrlKey)) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			if (!isTopmostDialog(dialogRef.current)) return;
-			searchInputRef.current?.focus();
-			searchInputRef.current?.select();
-		};
-		document.addEventListener("keydown", onKeyDown, true);
-		return () => document.removeEventListener("keydown", onKeyDown, true);
-	}, [open]);
 
 	// Global search covers every GUI-relevant schema setting across all tabs.
 	// TUI-only entries never appear in results.
@@ -841,69 +827,83 @@ export function SettingsWindow() {
 		if (target) {
 			target.scrollIntoView({ block: "center" });
 			target.querySelector<HTMLElement>("button, input, select, textarea")?.focus({ preventScroll: true });
-			target.animate?.([{ backgroundColor: "var(--omp-selected-bg)" }, { backgroundColor: "transparent" }], {
-				duration: 1600,
-			});
+			if (!prefersReducedMotion()) {
+				target.animate?.([{ backgroundColor: "var(--omp-selected-bg)" }, { backgroundColor: "transparent" }], {
+					duration: 1600,
+				});
+			}
 		}
 	}, [tab, query, open, focusedSetting]);
 
-	// Focus management for the fullscreen dialog: initial focus, Tab trap, restore.
-	const dialogRef = useRef<HTMLDivElement>(null);
-	useSurfaceMotion(dialogRef, "page", open);
-	useSurfaceMotion(pageRef, "page", `${open}:${tab}`);
-	const restoreFocusRef = useRef<HTMLElement | null>(null);
 	useEffect(() => {
-		if (!open) return;
-		const unregisterLayer = registerDialogLayer(dialogRef.current);
-		restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		const first = searchInputRef.current ?? dialogRef.current?.querySelector<HTMLElement>("button");
-		first?.focus();
-		return () => {
-			const wasTopmost = isTopmostDialog(dialogRef.current);
-			unregisterLayer();
-			if (wasTopmost) restoreFocusRef.current?.focus();
+		const panel = dialogRef.current;
+		if (!open || !panel) return;
+		const unregisterLayer = registerDialogLayer(panel);
+		const opener = handOffRestoreTarget(
+			panel,
+			document.activeElement instanceof HTMLElement ? document.activeElement : null,
+		);
+		const search = searchInputRef.current;
+		(search ?? panel).focus({ preventScroll: true });
+
+		// Portaled menus own their focus and keyboard handling. Stacked
+		// dialogs use the shared layer registry, including confirmations below.
+		const popup = '[role="menu"], [role="listbox"]';
+		const onFocus = (event: FocusEvent) => {
+			const target = event.target;
+			if (!(target instanceof HTMLElement) || panel.contains(target) || target.closest(popup)) return;
+			if (isTopmostDialog(panel)) (search ?? panel).focus({ preventScroll: true });
 		};
-	}, [open]);
-	useEffect(() => {
-		if (!open) return;
 		const onKey = (event: KeyboardEvent) => {
-			if (!isTopmostDialog(dialogRef.current)) return;
-			if (event.key !== "Tab" || !dialogRef.current) return;
+			const key = event.key;
+			const searchChord = key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey);
+			if ((!searchChord && key !== "Tab" && key !== "Escape") || isImeKeyEvent(event)) return;
+			const topmost = isTopmostDialog(panel);
+			const target = event.target as Partial<HTMLElement> | null;
+			const inPopup = target?.closest?.(popup);
+			if (searchChord) {
+				// Don't let the app palette steal the advertised Settings shortcut.
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				if (topmost && !inPopup && !panel.querySelector(popup)) {
+					search?.focus();
+					search?.select();
+				}
+				return;
+			}
+			if (!topmost || event.defaultPrevented) return;
+			if (target?.tagName === "SELECT" && target.matches?.(":open")) return;
+			if (key === "Escape") {
+				if (inPopup || target?.closest?.("[data-owns-escape]") || panel.querySelector(popup)) return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				close();
+				return;
+			}
+			if (inPopup && !panel.contains(inPopup)) return;
 			const focusables = [
-				...dialogRef.current.querySelectorAll<HTMLElement>(
-					'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+				...panel.querySelectorAll<HTMLElement>(
+					':is(a[href], button, textarea, input, select, [tabindex], [contenteditable="true"]):not(:disabled, [tabindex="-1"])',
 				),
-			].filter(el => el.offsetParent !== null);
-			if (focusables.length === 0) return;
+			].filter(el => el.checkVisibility({ visibilityProperty: true }));
+			const active = document.activeElement;
 			const first = focusables[0];
 			const last = focusables[focusables.length - 1];
-			const active = document.activeElement as HTMLElement | null;
-			if (event.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+			const fromOutside = !panel.contains(active) || active === panel;
+			if (event.shiftKey ? fromOutside || active === first : fromOutside || active === last) {
 				event.preventDefault();
-				last.focus();
-			} else if (!event.shiftKey && (active === last || !dialogRef.current.contains(active))) {
-				event.preventDefault();
-				first.focus();
+				((event.shiftKey ? last : first) ?? panel).focus();
 			}
 		};
+		document.addEventListener("focusin", onFocus, true);
 		document.addEventListener("keydown", onKey, true);
-		return () => document.removeEventListener("keydown", onKey, true);
-	}, [open]);
-
-	// Fullscreen page handles its own Escape (no Modal wrapper).
-	useEffect(() => {
-		if (!open) return;
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === "Escape") {
-				if (!isTopmostDialog(dialogRef.current)) return;
-				// An open dropdown (listbox) handles its own Escape; don't close the page.
-				if (document.querySelector('[role="listbox"]')) return;
-				event.preventDefault();
-				close();
-			}
+		return () => {
+			document.removeEventListener("focusin", onFocus, true);
+			document.removeEventListener("keydown", onKey, true);
+			const wasTopmost = isTopmostDialog(panel);
+			unregisterLayer();
+			if (wasTopmost && opener?.isConnected) opener.focus({ preventScroll: true });
 		};
-		document.addEventListener("keydown", onKey, true);
-		return () => document.removeEventListener("keydown", onKey, true);
 	}, [open, close]);
 
 	if (!open) return null;
@@ -914,52 +914,62 @@ export function SettingsWindow() {
 		return translated === key ? tb.label : translated;
 	};
 
-	return createPortal(
+	// Keep the scrim a sibling: clicks in descendants, including React
+	// portals, cannot bubble through its dismissal handler.
+	const backdrop = (
+		<div
+			aria-hidden="true"
+			className="omp-settings-backdrop no-drag"
+			key="backdrop"
+			onClick={() => {
+				if (isTopmostDialog(dialogRef.current)) close();
+			}}
+			role="presentation"
+		/>
+	);
+	const settings = (
 		<div
 			data-tour="settings"
 			aria-label={t("settings.title")}
 			aria-modal="true"
-			className={
-				"omp-settings-window fixed inset-0 z-50 flex flex-col bg-(--omp-bg-primary) text-(--omp-text)" /* surface-ok: fullscreen settings window canvas */
-			}
+			className="omp-settings-window"
+			key="settings"
 			ref={dialogRef}
 			role="dialog"
+			tabIndex={-1}
 		>
 			<div className="omp-settings-layout flex min-h-0 flex-1">
 				<nav
 					aria-label={t("settings.title")}
 					className="settings-sidebar flex shrink-0 flex-col border-r border-(--omp-border-muted)"
 				>
-					<div aria-hidden className="omp-window-caption drag-region" />
-					<div className="px-3 pb-3 pt-2">
-						<Button
-							className="no-drag mb-2 w-full justify-start"
-							icon={<ArrowLeft aria-hidden="true" size={15} />}
-							onClick={close}
-							variant="ghost"
-						>
-							{t("settings.backToChat")}
-						</Button>
-						<div className="mb-2 px-2 text-omp-lg font-semibold">{t("settings.title")}</div>
-						{showGlobalSearch && (
-							<div className="no-drag relative min-w-0">
-								<Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(--omp-dim)" size={14} />
-								<input
-									aria-label={t("settings.searchPlaceholder")}
-									className="h-8 w-full rounded-lg border border-(--omp-border-muted) bg-(--omp-input-bg) pl-8 pr-2 text-omp-sm text-(--omp-text) outline-none transition-colors placeholder:text-(--omp-dim) focus:border-(--omp-input-focus-border) min-[1080px]:pr-20"
-									onChange={event => setQuery(event.target.value)}
-									placeholder={t("settings.searchPlaceholder")}
-									ref={searchInputRef}
-									spellCheck={false}
-									value={query}
-								/>
-								<span className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 text-omp-xxs text-(--omp-dim) min-[1080px]:inline">
-									{formatKeybinding(platformChord("⌘K"))}
-								</span>
-							</div>
-						)}
+					<div aria-hidden className="omp-window-caption settings-caption drag-region" />
+					<div className="settings-sidebar-header">
+						<div className="mb-2 text-omp-lg font-semibold">{t("settings.title")}</div>
+						<div className="no-drag relative min-w-0">
+							<Search
+								aria-hidden="true"
+								className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(--omp-dim)"
+								size={14}
+							/>
+							<input
+								aria-label={t("settings.searchPlaceholder")}
+								className="h-8 w-full rounded-md border border-(--omp-border-muted) bg-(--omp-input-bg) pl-8 pr-2 text-omp-sm text-(--omp-text) outline-none placeholder:text-(--omp-dim) focus:border-(--omp-input-focus-border) min-[1080px]:pr-16"
+								onChange={event => setQuery(event.target.value)}
+								placeholder={t("settings.searchPlaceholder")}
+								ref={searchInputRef}
+								spellCheck={false}
+								value={query}
+							/>
+							<span
+								aria-hidden="true"
+								className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 text-omp-xxs text-(--omp-dim) min-[1080px]:inline"
+							>
+								{formatKeybinding(platformChord("⌘K"))}
+							</span>
+						</div>
 					</div>
-					<div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-4">
+					<div className="settings-nav-scroll">
 						{navItems.map(item => {
 							const active = item.id === tab;
 							const Icon = SETTINGS_NAV_ICONS[item.id] ?? SlidersHorizontal;
@@ -967,7 +977,7 @@ export function SettingsWindow() {
 							return (
 								<button
 									aria-current={active ? "page" : undefined}
-									className="settings-nav-item flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-omp-md text-(--omp-muted) transition-colors hover:bg-(--omp-bg-tertiary) hover:text-(--omp-text)"
+									className="settings-nav-item flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-omp-md text-(--omp-muted) hover:bg-(--omp-bg-tertiary) hover:text-(--omp-text)"
 									key={item.id}
 									onClick={() => {
 										setTab(item.id);
@@ -988,6 +998,7 @@ export function SettingsWindow() {
 						<button
 							className="omp-pressable flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-omp-sm text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
 							onClick={() => setConfirmReset(true)}
+							ref={resetButtonRef}
 							type="button"
 						>
 							<RotateCcw aria-hidden="true" size={14} />
@@ -998,22 +1009,30 @@ export function SettingsWindow() {
 				<main className="settings-main-canvas flex min-w-0 flex-1 flex-col overflow-hidden">
 					<header
 						className={cx(
-							"settings-page-frame drag-region flex min-h-16 shrink-0 items-center gap-3",
+							"settings-page-frame settings-page-header flex shrink-0 items-center gap-3",
 							!wideTab && "settings-page-frame--form",
 						)}
 					>
 						<div className="min-w-0 flex-1">
-							<h1 className="truncate text-omp-2xl font-semibold tracking-[-0.025em] text-(--omp-text)">
+							<h1 className="truncate text-omp-xl font-semibold text-(--omp-text)">
 								{tabTitle({ id: tab, label: tab })}
 							</h1>
 						</div>
+						<button
+							aria-label={t("settings.backToChat")}
+							className="settings-close no-drag"
+							onClick={close}
+							title={t("settings.backToChat")}
+							type="button"
+						>
+							<X aria-hidden="true" size={18} />
+						</button>
 					</header>
 					{/* The scroller spans the whole canvas so its bar sits at the window edge;
 					    the page inside shares the header's column, so every page title and
 					    every page body start on the same left edge. */}
 					<div className="settings-scroll min-h-0 flex-1 overflow-y-auto" ref={contentRef}>
 						<div
-							ref={pageRef}
 							className={cx(
 								"settings-page-frame pb-8 pt-1",
 								!wideTab && "settings-page-frame--form",
@@ -1631,15 +1650,17 @@ export function SettingsWindow() {
 				confirmLabel={t("settings.reset.confirm")}
 				message={t("settings.reset.description")}
 				onCancel={() => {
-					if (!resetting) setConfirmReset(false);
+					if (resetting) return;
+					setConfirmReset(false);
+					resetButtonRef.current?.focus();
 				}}
 				onConfirm={() => void resetSettings()}
 				open={confirmReset}
 				title={t("settings.reset.title")}
 			/>
-		</div>,
-		document.body,
+		</div>
 	);
+	return createPortal([backdrop, settings], document.body);
 }
 
 export { SchemaTabContent } from "./pages/SchemaTabContent";

@@ -8,6 +8,7 @@ import { vi } from "../src/renderer/locales/vi";
 import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcCommand } from "../src/shared/rpc-types";
+import { openSessionSwitcher } from "./session-switcher";
 
 const viewport = { width: 1536, height: 1088 };
 
@@ -178,6 +179,7 @@ test("Voice Mode configures the mic by right-click, captures dictation, and play
 		const tabs = page.locator('.omp-tab-scroller [role="tab"]');
 		const second = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
 		if (!second?.tabId) throw new Error("Could not create the second test session");
+		await openSessionSwitcher(page);
 		await expect(tabs).toHaveCount(2);
 		await expect
 			.poll(
@@ -187,6 +189,7 @@ test("Voice Mode configures the mic by right-click, captures dictation, and play
 			.toBe("ready");
 		await tabs.last().click();
 		await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+		await page.locator("[data-session-switcher-trigger]").click();
 		await expect(mic).toHaveAccessibleName(vi["voice.mic.off"]);
 		await mic.press("Shift+F10");
 		await expect(settings).toBeVisible();
@@ -197,8 +200,10 @@ test("Voice Mode configures the mic by right-click, captures dictation, and play
 		await mic.click();
 		await expect(language).toHaveValue("vi");
 		await dialog.getByRole("button", { name: vi["voice.dictation.cancel"], exact: true }).click();
+		await openSessionSwitcher(page);
 		await tabs.first().click();
 		await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+		await page.locator("[data-session-switcher-trigger]").click();
 		await mic.click();
 		await expect(recording).toBeVisible();
 		await expect.poll(async () => (await captures()).map(command => command.language)).toEqual(["fr", "fr", "fr"]);

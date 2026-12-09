@@ -10,6 +10,7 @@ import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import type { AppPluginSdk } from "../src/shared/app-plugin-sdk";
 import type { AppPluginPackage } from "../src/shared/app-plugins";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 const isMain = (page: Page) => new URL(page.url()).pathname.endsWith("/renderer/index.html");
 async function launch(profile: string) {
@@ -167,11 +168,15 @@ test("public Plugin package runs all four surfaces with private storage, consent
 		await expect(panel.getByLabel("Notes", { exact: true })).toHaveValue("Private persistent note");
 		await expect(composer).toHaveValue("Draft survives Plugin navigation");
 		await page.screenshot({ path: "test-results/app-plugin-panel-1280.png", animations: "disabled" });
+		await openSessionSwitcher(page);
 		await page.locator('[data-tour="tabs"]').getByRole("tab", { selected: true }).click();
+		await page.locator("[data-session-switcher-trigger]").click();
 		await expect(page.locator('iframe[title="Workbench Notes: Notes panel"]')).toHaveCount(0);
 		await expect(composer).toBeVisible();
 		await openManager();
+		await openSessionSwitcher(page);
 		await page.locator('[data-tour="tabs"]').getByRole("tab", { selected: true }).click();
+		await page.locator("[data-session-switcher-trigger]").click();
 		await expect(manager()).toHaveCount(0);
 		await expect(composer).toHaveValue("Draft survives Plugin navigation");
 		await openManager();

@@ -56,7 +56,7 @@ export function ContextMenu({ items, x, y, placement = "below", onClose }: Conte
 	const menuRef = useRef<HTMLDivElement>(null);
 	useSurfaceMotion(menuRef, "popover");
 	const [activeIndex, setActiveIndex] = useState(() => items.findIndex(item => !item.disabled));
-	const [pos, setPos] = useState({ left: x, top: y });
+	const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number }>({ left: x, top: y });
 
 	// Clamp inside the viewport once mounted (menu height is content-driven).
 	//
@@ -67,26 +67,24 @@ export function ContextMenu({ items, x, y, placement = "below", onClose }: Conte
 		// `offsetWidth` is absent in the linkedom test DOM, where it reads as
 		// undefined and turns the clamp into NaN. Fall back to the rect there.
 		const width = el.offsetWidth || el.getBoundingClientRect().width || 0;
-		const height = el.offsetHeight || el.getBoundingClientRect().height || 0;
+		const height = el.scrollHeight || el.offsetHeight || el.getBoundingClientRect().height || 0;
 		const GAP = 8;
 		// A DOM without layout (linkedom in tests) reports no viewport size; treat
 		// that as unbounded rather than letting NaN reach the style attribute.
 		const viewWidth = Number.isFinite(window.innerWidth) ? window.innerWidth : Number.POSITIVE_INFINITY;
 		const viewHeight = Number.isFinite(window.innerHeight) ? window.innerHeight : Number.POSITIVE_INFINITY;
-		// Flip to whichever side has room instead of clamping a menu that then
-		// overlaps its own trigger or spills past the edge.
-		let top: number;
-		if (placement === "above") {
-			top = y - height;
-			if (top < GAP) top = Math.min(y + height, viewHeight - height - GAP);
-		} else {
-			top = y;
-			if (top + height > viewHeight - GAP) top = y - height - GAP * 2;
-		}
+		const anchorY = Math.max(GAP, Math.min(y, viewHeight - GAP));
+		const above = anchorY - GAP;
+		const below = viewHeight - anchorY - GAP;
+		const preferAbove = placement === "above";
+		const useAbove = preferAbove ? height <= above || above >= below : height > below && above > below;
+		const maxHeight = Math.max(0, useAbove ? above : below);
+		const top = useAbove ? anchorY - Math.min(height, maxHeight) : anchorY;
 		const left = Math.min(x, viewWidth - width - GAP);
 		setPos({
 			left: Math.max(GAP, left),
-			top: Math.max(GAP, Math.min(top, viewHeight - height - GAP)),
+			top,
+			maxHeight: Number.isFinite(maxHeight) ? maxHeight : undefined,
 		});
 	}, [x, y, placement]);
 
@@ -144,7 +142,7 @@ export function ContextMenu({ items, x, y, placement = "below", onClose }: Conte
 		<div
 			ref={menuRef}
 			role="menu"
-			style={{ left: pos.left, top: pos.top }}
+			style={pos}
 			onKeyDown={event => {
 				if (event.key === "Escape") {
 					event.preventDefault();
@@ -164,7 +162,7 @@ export function ContextMenu({ items, x, y, placement = "below", onClose }: Conte
 					if (item && !item.disabled) item.onSelect();
 				}
 			}}
-			className="fixed z-50 min-w-44 overflow-hidden rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] py-1 shadow-xl"
+			className="fixed z-50 min-w-44 overflow-x-hidden overflow-y-auto rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] py-1 shadow-xl"
 		>
 			{items.map((item, index) => (
 				<div

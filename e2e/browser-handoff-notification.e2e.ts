@@ -9,6 +9,7 @@ import { _electron as electron } from "playwright";
 import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult } from "../src/shared/rpc-types";
+import { openSessionSwitcher } from "./session-switcher";
 
 test("a BrowserOS handoff notifies once, reveals its Agent, and waits for explicit resume", async () => {
 	const title = "BrowserOS needs your help";
@@ -175,6 +176,7 @@ test("a BrowserOS handoff notifies once, reveals its Agent, and waits for explic
 			const other = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
 			if (!other) throw new Error("Could not open a second Agent tab");
 			const otherTab = page.locator(`[id="omp-tab-${other.tabId}"]`);
+			await openSessionSwitcher(page);
 			await otherTab.click();
 			await expect(otherTab).toHaveAttribute("aria-selected", "true");
 			await app.evaluate(({ Notification }, label) => {
@@ -183,7 +185,9 @@ test("a BrowserOS handoff notifies once, reveals its Agent, and waits for explic
 				);
 				handoff?.emit("click");
 			}, title);
+			await openSessionSwitcher(page);
 			await expect(original).toHaveAttribute("aria-selected", "true");
+			await page.locator("[data-session-switcher-trigger]").click();
 			await expect(resume).toBeVisible();
 			expect(modelRequests.map(request => request.ended)).toEqual([false]);
 			await resume.click();

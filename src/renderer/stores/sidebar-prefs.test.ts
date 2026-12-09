@@ -46,11 +46,9 @@ describe("sidebar-prefs store", () => {
 		expect(useSidebarPrefs.getState().pinnedSessions).toEqual(["/s/one.jsonl", "/s/two.jsonl"]);
 	});
 
-	it("starts with the default navigation pins when no preferences have been stored", async () => {
-		const pins = ["memory", "skills", "plugins", "templates"];
-		expect(useSidebarPrefs.getState().pinnedNav).toEqual(pins);
+	it("leaves navigation unpinned when no preferences have been stored", async () => {
 		await useSidebarPrefs.getState().hydrate();
-		expect(useSidebarPrefs.getState().pinnedNav).toEqual(pins);
+		expect(useSidebarPrefs.getState().pinnedNav).toEqual([]);
 	});
 
 	it.each([{ pins: [] }, { pins: ["templates", "scheduled-tasks", "memory"] }])(
@@ -100,7 +98,7 @@ describe("sidebar-prefs store", () => {
 		await useSidebarPrefs.getState().hydrate();
 		expect(useSidebarPrefs.getState().pinnedGroups).toEqual(["/work/pinned"]);
 		expect(useSidebarPrefs.getState().pinnedSessions).toEqual(["/s/p.jsonl"]);
-		expect(useSidebarPrefs.getState().pinnedNav).toEqual(["memory", "skills", "plugins", "templates"]);
+		expect(useSidebarPrefs.getState().pinnedNav).toEqual([]);
 		expect(useSidebarPrefs.getState().groupAliases).toEqual({ "/work/a": "Alias" });
 		expect(useSidebarPrefs.getState().workspaceLastUsed).toEqual({ "/work/a": 100 });
 

@@ -310,7 +310,7 @@ function SessionConversation({
 		>
 			<ConversationWallpaper active={visible} />
 			{showTodos && <TodoRibbon active={active} />}
-			<div ref={setChatHost} className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
+			<div ref={setChatHost} className="omp-conversation-log relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
 				<ChatStream footer={<WorkspaceDock />} subagentDialogHost={chatHost} />
 			</div>
 			<ComposerQuestions>

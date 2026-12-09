@@ -264,11 +264,12 @@ describe("tool commands dispatched through bash", () => {
 				],
 			},
 		});
-		await mountCard("scan", "bash", { command });
+		await mountCard("scan", "bash", { command, description: "Start the scan" });
 
 		expect(bodyText()).toContain("Security scan scan-9 started as op-3.");
 		expect(bodyText()).toContain("plan_id");
-		// The body stands for the command, not for the shell run around it.
+		// The body retains the exact command source without duplicating the shell result.
+		expect(bodyText()).toContain(command);
 		expect(bodyText()).not.toContain("$ ");
 	});
 

@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -6,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { vi } from "../src/renderer/locales/vi";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-composer-overview-"));
@@ -30,24 +30,32 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		const mainWindow = await app.browserWindow(page);
 		const model = page.locator("[data-model-picker-trigger]");
+		const box = page.locator(".omp-composer-box");
+		const columnError = (gutter: number) =>
+			box.evaluate((node, inset) => {
+				const pane = node.closest(".omp-session-conversation")!.getBoundingClientRect();
+				const editor = node.getBoundingClientRect();
+				return Math.max(
+					Math.abs(editor.width - Math.min(760, pane.width - 2 * inset)),
+					Math.abs((editor.left + editor.right) / 2 - (pane.left + pane.right) / 2),
+				);
+			}, gutter);
 		if (modelName === "Claude Fable 5.2") {
 			await mainWindow.evaluate(win => win.setContentSize(1536, 1088));
+			await expect.poll(() => columnError(32)).toBeLessThanOrEqual(1);
 			const level = page.locator('[data-tour="thinking"]');
 			const policy = page.locator('[data-tour="approvals"]');
-			const geometry = (button: HTMLElement) => {
-				const style = getComputedStyle(button);
-				return [
-					button.getBoundingClientRect().height,
-					style.borderTopLeftRadius,
-					style.borderTopRightRadius,
-					style.borderBottomRightRadius,
-					style.borderBottomLeftRadius,
-				];
-			};
-			const modelGeometry = await model.evaluate(geometry);
-			for (const control of [level, policy]) {
-				await expect.poll(() => control.evaluate(geometry)).toEqual(modelGeometry);
-			}
+			const toolbar = box.locator(".omp-composer-toolbar");
+			const attach = toolbar.getByRole("button", { name: vi["input.attach"], exact: true });
+			const chooser = page.waitForEvent("filechooser");
+			await attach.click();
+			await (await chooser).setFiles([]);
+			await expect(toolbar.getByRole("menu")).toHaveCount(0);
+			await model.click();
+			await expect(page.locator("#omp-model-picker")).toBeVisible();
+			await expect(level).toHaveAttribute("aria-expanded", "false");
+			await page.keyboard.press("Escape");
+			await expect(page.locator("#omp-model-picker")).toHaveCount(0);
 			await expect(level.getByText(vi["input.thinking.name.medium"], { exact: true })).toBeInViewport();
 			await expect(level).toHaveText(vi["input.thinking.name.medium"]);
 			await expect(level.locator('[data-filled="true"]')).toHaveCount(2);
@@ -55,6 +63,7 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 			await expect(policy).toHaveText(vi["input.approval.yolo"]);
 			await expect(policy).toHaveAttribute("data-warning", "true");
 			await level.click();
+			await expect(model).toHaveAttribute("aria-expanded", "false");
 			const slider = page.getByRole("slider", { name: vi["input.thinking.label"], exact: true });
 			await slider.press("End");
 			await slider.press("Escape");
@@ -64,7 +73,6 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 			await mainWindow.evaluate(win => win.setContentSize(800, 900));
 			await expect(level.getByText(vi["input.thinking.name.high"], { exact: true })).toBeInViewport();
 			await expect(policy.getByText(vi["input.approval.yolo"], { exact: true })).toBeInViewport();
-			await expect.poll(() => policy.evaluate(geometry)).toEqual(modelGeometry);
 			await policy.click();
 			await page.getByRole("menuitemradio", { name: new RegExp(`^${vi["input.approval.always-ask"]}`) }).click();
 			await expect(policy.getByText(vi["input.approval.always-ask"], { exact: true })).toBeInViewport();
@@ -72,6 +80,14 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 			await page.locator(".omp-composer-box").screenshot({
 				path: "test-results/composer-run-indicators-narrow-vi.png",
 			});
+			const more = toolbar.getByRole("button", { name: vi["input.more.label"], exact: true });
+			await more.focus();
+			await more.press("Enter");
+			const menu = page.getByRole("menu");
+			await expect(menu.getByRole("menuitem", { name: vi["input.history.title"] })).toBeVisible();
+			await expect(menu.getByRole("menuitem", { name: vi["editor.title"] })).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(more).toBeFocused();
 			await mainWindow.evaluate(win => win.setContentSize(1280, 900));
 			await expect(model).toHaveAttribute("aria-label", `${vi["input.model"]}: ${modelName}`);
 			await expect
@@ -122,8 +138,9 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		await inspector.locator("header").getByRole("button", { name: vi["common.close"], exact: true }).click();
 
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(600, 700));
+		await expect.poll(() => columnError(14)).toBeLessThanOrEqual(1);
 		const composer = page.locator(".omp-composer-box textarea");
-		await expect(composer).toHaveAttribute("placeholder", vi["input.placeholder.work"]);
+		await expect(composer).toHaveAttribute("placeholder", vi["input.placeholder.idle"]);
 		await expect.poll(() => composer.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
 		await expect(page.getByRole("button", { name: vi["input.plan.title"], exact: true })).toHaveCount(0);
 		await expect(page.locator("[data-session-controls-trigger]")).toHaveAccessibleName(vi["modesPanel.title"]);
@@ -175,49 +192,66 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		await expect.poll(async () => (await metrics()).height).toBeLessThan(tall.height / 2);
 		if (modelName === "Claude Fable 5.2") {
 			await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-			await page.setViewportSize({ width: 1536, height: 1000 });
+			await mainWindow.evaluate(win => win.setContentSize(1536, 1000));
 			const firstTab = await page.evaluate(async () => (await window.omp.tabs.list())[0]?.tabId);
-			await page.getByRole("button", { name: vi["sidebar.mode.work"], exact: true }).click();
-			await page.getByRole("button", { name: vi["sidebar.newWork"], exact: true }).click();
+			await page.getByRole("button", { name: vi["sidebar.newSession"], exact: true }).click();
 			await expect.poll(() => page.evaluate(async () => (await window.omp.tabs.list()).length)).toBe(2);
+			await openSessionSwitcher(page);
 			await page.locator(`[id="omp-tab-${firstTab}"]`).click({ button: "right" });
 			await page.getByRole("menuitem", { name: vi["tabs.menu.splitRight"], exact: true }).click();
+			await page.keyboard.press("Escape");
 			const toolbars = page.locator(".omp-session-pane .omp-composer-toolbar");
 			await expect(toolbars).toHaveCount(2);
 			await expect(page.getByRole("separator", { name: vi["split.resize"] })).toHaveAttribute(
 				"aria-orientation",
 				"vertical",
 			);
-			const rows = () =>
+			const layout = () =>
 				toolbars.evaluateAll(nodes =>
 					nodes.map(node => {
+						const toolbar = node.getBoundingClientRect();
+						const attach = node.querySelector('[data-tour="attachments"] button')!.getBoundingClientRect();
 						const model = node.querySelector(".omp-composer-model")!.getBoundingClientRect();
-						const settings = node.querySelector(".omp-composer-run-settings")!.getBoundingClientRect();
+						const effort = node.querySelector('[data-tour="thinking"]')!.getBoundingClientRect();
 						const send = node.querySelector(".omp-send-button")!.getBoundingClientRect();
-						const labels = node.querySelectorAll<HTMLElement>(".omp-run-indicator > span");
 						return {
-							offset: Math.round(model.top - settings.top),
-							labelsFit:
-								labels.length === 2 &&
-								Array.from(labels).every(
-									label => label.clientWidth > 0 && label.scrollWidth <= label.clientWidth,
-								),
-							sendFits: send.right <= node.getBoundingClientRect().right,
+							width: toolbar.width,
+							attachmentOffset: Math.abs(attach.bottom - send.bottom),
+							effortOffset: Math.abs(effort.bottom - send.bottom),
+							attachmentGap: model.left - attach.right,
+							modelGap: Math.abs(model.right - effort.left),
+							sendGap: send.left - effort.right,
+							edgeOffset: Math.abs(send.right - toolbar.right),
+							overflow: node.scrollWidth - node.clientWidth,
 						};
 					}),
 				);
-			await expect.poll(rows).toEqual([
-				{ offset: 0, labelsFit: true, sendFits: true },
-				{ offset: 0, labelsFit: true, sendFits: true },
-			]);
+			const expectToolbarLayout = async (maxWidth = Infinity) => {
+				await expect
+					.poll(async () =>
+						(await layout()).map(row => ({
+							...row,
+							fits:
+								row.width < maxWidth &&
+								row.attachmentOffset <= 1 &&
+								row.effortOffset <= 1 &&
+								row.attachmentGap > 0 &&
+								row.modelGap <= 1 &&
+								row.sendGap > 0 &&
+								row.edgeOffset <= 1 &&
+								row.overflow <= 1,
+						})),
+					)
+					.toMatchObject([{ fits: true }, { fits: true }]);
+			};
+			await expectToolbarLayout();
 			await page.screenshot({ path: test.info().outputPath("composer-split.png") });
-			await page.setViewportSize({ width: 1100, height: 1000 });
-			await expect
-				.poll(async () =>
-					(await rows()).every(({ offset, labelsFit, sendFits }) => offset > 0 && labelsFit && sendFits),
-				)
-				.toBe(true);
-			await expect(toolbars.first().locator('[data-tour="approvals"]')).toBeInViewport();
+			await mainWindow.evaluate(win => win.setContentSize(1160, 900));
+			await expectToolbarLayout(27 * 16);
+			for (const pane of await page.locator(".omp-session-pane").all()) {
+				await expect(pane.locator('[data-tour="approvals"]')).toBeInViewport();
+				await expect(pane.locator('[data-tour="thinking"]')).toBeInViewport();
+			}
 			await page.screenshot({ path: test.info().outputPath("composer-split-narrow.png") });
 
 			const activePane = page.locator('.omp-session-pane[data-active="true"]');
@@ -225,10 +259,10 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 			const otherLevel = page.locator('.omp-session-pane[data-active="false"] [data-tour="thinking"]');
 			await expect(activeLevel).toHaveText(vi["input.thinking.name.high"]);
 			await expect(otherLevel).toHaveText(vi["input.thinking.name.medium"]);
-			const workLane = page.getByRole("button", { name: vi["sidebar.mode.work"], exact: true });
-			await workLane.focus();
+			const newSession = page.getByRole("button", { name: vi["sidebar.newSession"], exact: true });
+			await newSession.focus();
 			await page.keyboard.press("Tab");
-			await expect(workLane).not.toBeFocused();
+			await expect(newSession).not.toBeFocused();
 			await expect(activeLevel).toHaveText(vi["input.thinking.name.high"]);
 
 			const activeComposer = activePane.locator(".omp-composer-box textarea");
@@ -261,9 +295,9 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		}
 		expect(errors).toEqual([]);
 	} finally {
-		const exited = once(app.process(), "exit");
-		await app.evaluate(({ app }) => app.exit(0));
-		await exited;
+		const closed = app.waitForEvent("close", { timeout: 5000 });
+		await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
+		await closed;
 		await fs.rm(profile, { recursive: true, force: true });
 	}
 }

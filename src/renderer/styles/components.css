@@ -406,7 +406,7 @@
 .omp-workspace-main,
 .settings-main-canvas {
 	--omp-column-pad: clamp(16px, 3vw, 40px);
-	--omp-column-reading: 48rem; /* ~95 characters of 15px transcript prose */
+	--omp-column-reading: 760px;
 	--omp-column-workspace: 104rem;
 }
 
@@ -549,11 +549,10 @@
 .omp-transcript-editorial {
 	--omp-editorial-inset: var(--omp-column-pad);
 	--omp-editorial-edge: var(--omp-column-pad);
-	--omp-thread-turn-gap: 18px;
 }
 
-[data-density="tight"] .omp-transcript-editorial {
-	--omp-thread-turn-gap: 10px;
+.omp-transcript-editorial:has(> .omp-conversation-nav) {
+	--omp-editorial-inset: max(var(--omp-column-pad), 36px);
 }
 
 [data-office-layout] {
@@ -574,10 +573,10 @@
 	inset-inline-end: 0;
 	width: var(--wisa-office-chat-width);
 	overflow: hidden;
-	border: 1px solid var(--wisa-glass-edge);
+	border: 1px solid var(--omp-border-muted);
 	border-radius: 24px;
-	background: var(--wisa-glass-canvas), var(--omp-bg-primary);
-	box-shadow: var(--wisa-glass-regular-shadow), var(--omp-shadow-lg);
+	background: var(--omp-bg-primary);
+	box-shadow: var(--omp-shadow-lg);
 }
 
 .wisa-office-chat-heading {
@@ -586,8 +585,8 @@
 	align-items: center;
 	flex: none;
 	padding: 8px 12px 8px 16px;
-	border-block-end: 1px solid var(--wisa-glass-edge);
-	background: var(--wisa-glass-sheen), var(--wisa-glass-regular-background);
+	border-block-end: 1px solid var(--omp-border-muted);
+	background: var(--omp-bg-secondary);
 	font-weight: 500;
 }
 
@@ -636,7 +635,7 @@
 	width: fit-content;
 	max-width: 90%;
 	padding: 7px 12px;
-	border: 1px solid var(--wisa-glass-edge);
+	border: 1px solid var(--omp-border-muted);
 	border-radius: 16px 16px 16px 4px;
 	background: var(--omp-bg-elevated);
 }
@@ -669,169 +668,111 @@
 	overflow-anchor: none;
 }
 
-/* Turn map: a quiet rail beside the scrollbar — where the eye already goes
-   to ask "where am I" — that comes forward when pointed at. */
+/* FreeHand timeline: compact dots and grouped bars within the log. */
 .omp-conversation-nav {
 	position: absolute;
-	z-index: 20;
-	top: 14px;
-	bottom: 18px;
-	right: 14px;
-	opacity: 0.28;
-	transition: opacity var(--omp-motion-fast) var(--omp-ease);
+	z-index: 4;
+	top: 8px;
+	bottom: 8px;
+	left: 2px;
+	width: 30px;
 	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	width: 34px;
+	align-items: center;
 	pointer-events: none;
 }
 
-.omp-conversation-nav:hover,
-.omp-conversation-nav:focus-within {
-	opacity: 1;
-}
-
 .omp-conversation-nav-stack {
-	display: flex;
-	flex-direction: column;
-	gap: clamp(5px, 0.8vh, 8px);
-	width: 100%;
 	max-height: 100%;
-}
-
-.omp-conversation-nav-stack.is-dense {
-	gap: 3px;
-}
-
-.omp-conversation-nav-stack.is-compact {
-	gap: 0;
-}
-
-.omp-conversation-nav-slot {
-	position: relative;
-	flex: 0 1 12px;
-	min-height: 2px;
 	width: 100%;
-}
-
-.omp-conversation-nav-stack.is-compact .omp-conversation-nav-slot {
-	flex-basis: 9px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	padding-block: 3px;
+	pointer-events: auto;
 }
 
 .omp-conversation-nav-marker {
-	position: absolute;
-	inset: 0;
-	width: 34px;
-	height: 100%;
-	border: 0;
-	background: transparent;
-	pointer-events: auto;
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 10px;
+	border-radius: 4px;
 	cursor: pointer;
 }
 
-.omp-conversation-nav-marker::after {
+.omp-conversation-nav-marker::before {
 	content: "";
-	position: absolute;
-	top: 50%;
-	right: 8px;
-	width: 8px;
-	height: 2px;
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--omp-muted) 56%, transparent);
-	transform: translateY(-50%);
-	transition: width var(--omp-motion-fast) var(--omp-ease), background-color var(--omp-motion-fast) var(--omp-ease);
+	width: 5px;
+	height: 5px;
+	border-radius: 3px;
+	background: var(--omp-dim);
+	opacity: 0.6;
 }
 
-.omp-conversation-nav-marker:hover::after,
-.omp-conversation-nav-marker:focus-visible::after {
-	width: 18px;
-	background: var(--omp-muted);
-}
-
-.omp-conversation-nav-marker.is-active {
-	z-index: 1;
-}
-
-.omp-conversation-nav-marker.is-active::after {
-	width: 28px;
-	height: 3px;
-	background: var(--omp-text);
-}
-
-.omp-conversation-nav-marker:focus-visible {
-	outline: none;
-}
-
-.omp-conversation-nav-marker:focus-visible::before {
-	content: "";
-	position: absolute;
-	inset: 1px -4px 1px -24px;
-	border: 1px solid var(--omp-accent);
-	border-radius: 5px;
-}
+.omp-conversation-nav-marker[data-group] { height: 16px; }
+.omp-conversation-nav-marker[data-group]::before { width: 4px; height: 11px; }
+.omp-conversation-nav-marker:is(:hover, :focus-visible)::before { background: var(--omp-muted); opacity: 1; }
+.omp-conversation-nav-marker[aria-current]::before { background: var(--omp-text); opacity: 1; }
+.omp-conversation-nav-marker[aria-current]:not([data-group])::before { width: 7px; height: 7px; }
+.omp-conversation-nav-marker:focus-visible { outline-offset: -2px; }
 
 .omp-conversation-nav-preview {
 	position: absolute;
-	right: 42px;
-	top: 50%;
-	width: min(360px, calc(100vw - 110px));
-	max-height: 184px;
-	padding: 14px 16px;
+	left: 100%;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: min(340px, calc(100cqw - 48px));
+	max-height: 100%;
+	padding: 12px;
 	border: 1px solid var(--omp-border);
 	border-radius: 14px;
 	background: var(--omp-bg-elevated);
 	box-shadow: var(--omp-shadow-lg);
-	transform: translateY(-50%);
-	pointer-events: none;
 	overflow: hidden;
-}
-
-.omp-conversation-nav-slot:nth-child(-n + 5):not(:nth-last-child(-n + 5)) .omp-conversation-nav-preview {
-	top: 0;
-	transform: none;
-}
-
-.omp-conversation-nav-slot:nth-last-child(-n + 5):not(:nth-child(-n + 5)) .omp-conversation-nav-preview {
-	top: auto;
-	bottom: 0;
-	transform: none;
+	pointer-events: auto;
 }
 
 .omp-conversation-nav-preview-kicker {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	margin-bottom: 7px;
-	color: var(--omp-dim);
-	font-size: calc(var(--gui-font-size, 15px) * 11 / 15);
-	font-weight: 650;
-	letter-spacing: 0.02em;
-}
-
-.omp-conversation-nav-preview-kicker time {
-	font-family: var(--font-mono);
-	font-weight: 500;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	color: var(--omp-muted);
+	font-size: 12px;
 }
 
 .omp-conversation-nav-preview p {
 	display: -webkit-box;
 	margin: 0;
 	overflow: hidden;
-	color: var(--omp-text);
-	font-size: calc(var(--gui-font-size, 15px) * 14 / 15);
-	font-weight: 580;
-	line-height: 1.55;
+	overflow-wrap: anywhere;
+	font-weight: 600;
 	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 4;
+	-webkit-line-clamp: 3;
 }
 
-.omp-conversation-nav-preview-hint {
-	display: block;
-	margin-top: 8px;
-	color: var(--omp-muted);
-	font-size: calc(var(--gui-font-size, 15px) * 11 / 15);
+.omp-conversation-nav-list {
+	min-height: 0;
+	max-height: 280px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
 }
+
+.omp-conversation-nav-list button {
+	display: flex;
+	gap: 10px;
+	align-items: baseline;
+	width: 100%;
+	padding: 5px 3px;
+	border-radius: 5px;
+	text-align: start;
+	font-size: 13px;
+}
+
+.omp-conversation-nav-list button:is(:hover, :focus-visible) { background: var(--omp-selected-bg); }
+.omp-conversation-nav-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.omp-conversation-nav-preview time { color: var(--omp-muted); flex: none; font-variant-numeric: tabular-nums; }
 
 .omp-transcript-editorial .omp-transcript-row {
 	position: relative;
@@ -847,21 +788,23 @@
 }
 
 .omp-transcript-editorial .omp-user-turn {
-	padding-block: var(--omp-thread-turn-gap) 0;
+	padding-block: 28px 6px;
 }
 
+/* FreeHand conversation geometry (Microsoft, MIT): .you and .say. */
 .omp-transcript-editorial .omp-user-bubble {
-	flex: 0 1 auto;
-	width: fit-content;
-	max-width: min(84%, 42rem);
-	border-radius: 18px;
+	flex: 0 0 auto;
+	width: 100%;
+	max-width: 100%;
+	border-radius: 12px;
 	border: 1px solid var(--omp-user-msg-border);
 	background: var(--omp-user-msg-bg);
-	padding: 8px 14px;
+	padding: 10px 14px;
 }
 
 .omp-transcript-editorial .omp-user-bubble .markdown-body {
-	line-height: 1.5;
+	font-size: calc(var(--gui-font-size, 15px) * 14.5 / 15);
+	line-height: 1.55;
 }
 
 .omp-transcript-editorial .omp-user-bubble .markdown-body > :first-child {
@@ -872,7 +815,7 @@
 	margin-block-end: 0;
 }
 
-.omp-transcript-editorial :is(.omp-user-bubble-actions, .omp-message-actions) {
+.omp-transcript-editorial .omp-user-bubble-actions {
 	margin: 0;
 	min-height: 24px;
 	opacity: 0;
@@ -880,47 +823,90 @@
 	transition: opacity var(--omp-motion-fast) var(--omp-ease);
 }
 
-.omp-transcript-editorial :is(.omp-user-turn, .omp-assistant-turn):is(:hover, :focus-within)
-	:is(.omp-user-bubble-actions, .omp-message-actions) {
+.omp-transcript-editorial .omp-user-turn:is(:hover, :focus-within) .omp-user-bubble-actions {
 	opacity: 1;
 	pointer-events: auto;
 }
 
+.omp-transcript-editorial .omp-message-actions {
+	margin-block: 8px -6px;
+	gap: 2px;
+}
+
 .omp-transcript-editorial .omp-assistant-turn {
 	min-width: 0;
-	padding-block: 3px;
+	padding-block: 12px;
 }
+
+.omp-transcript-editorial :is(.omp-assistant-turn, .omp-assistant-turn--compact) .markdown-body {
+	font-size: calc(var(--gui-font-size, 15px) * 14.5 / 15);
+	line-height: 1.68;
+}
+
+.omp-transcript-editorial .markdown-body :is(h1, h2, h3, h4) {
+	font-weight: 600;
+	line-height: 1.35;
+	margin: 20px 0 8px;
+	letter-spacing: normal;
+	border: 0;
+	padding: 0;
+}
+
+.omp-transcript-editorial .markdown-body h1 { font-size: 1.31em; }
+.omp-transcript-editorial .markdown-body h2 { font-size: 1.17em; }
+.omp-transcript-editorial .markdown-body h3 { font-size: 1.07em; }
+.omp-transcript-editorial .markdown-body h4 { font-size: 1em; }
+.omp-transcript-editorial .markdown-body :is(p, ul, ol) { margin-block: 10px; }
+.omp-transcript-editorial .markdown-body li { margin-block: 4px; }
+.omp-transcript-editorial .markdown-body :is(ul, ol) { padding-inline-start: 24px; }
+.omp-transcript-editorial .markdown-body blockquote { margin: 10px 0; padding-inline-start: 14px; }
+.omp-transcript-editorial .markdown-body > :first-child { margin-top: 0; }
+.omp-transcript-editorial .markdown-body > :last-child { margin-bottom: 0; }
 
 .omp-transcript-editorial .omp-assistant-turn--reasoning .omp-thinking-block {
 	margin-block: 0;
 }
 
 .omp-transcript-editorial .omp-transcript-process {
-	padding-block: 2px 4px;
+	padding-block: 12px 4px;
+}
+
+/* FreeHand .turn: one summary, a bounded scroll region, no separator across a closed turn. */
+.omp-execution-group {
+	min-width: 0;
+}
+
+.omp-execution-group[data-expanded="true"] {
+	border-bottom: 1px solid var(--omp-border-muted);
+	padding-bottom: 10px;
+	margin-bottom: 12px;
 }
 
 .omp-execution-group-body {
 	min-width: 0;
-	margin-block: 2px 6px;
-	margin-inline-start: 16px;
-}
-
-.omp-execution-group[data-state="complete"] {
-	border-block-end: 1px solid var(--omp-border-muted);
+	max-height: min(320px, 50vh);
+	overflow: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	padding-inline-end: 10px;
 }
 
 .omp-execution-group-header {
-	display: inline-flex;
+	display: flex;
+	width: max-content;
 	max-width: 100%;
-	min-height: 32px;
+	min-height: 24px;
+	padding: 2px 0;
 	align-items: center;
-	gap: 6px;
-	border-radius: 6px;
+	gap: 8px;
 	color: var(--omp-muted);
-	font-size: var(--text-omp-md);
+	font-size: calc(var(--gui-font-size, 15px) * 13 / 15);
 	text-align: start;
 	cursor: pointer;
 }
+
+.omp-execution-group-header:disabled { cursor: default; }
+.omp-execution-group-header svg { flex: none; }
 
 .omp-execution-group-summary {
 	min-width: 0;
@@ -932,6 +918,14 @@
 .omp-execution-group-outcome {
 	color: var(--omp-text-secondary);
 }
+
+.omp-execution-group-elapsed {
+	flex: none;
+	color: var(--omp-dim);
+	font-variant-numeric: tabular-nums;
+}
+
+.omp-execution-group-elapsed::before { content: "· "; }
 
 .omp-execution-group-body > .omp-collapse-button {
 	border: 0;
@@ -949,8 +943,7 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.omp-execution-group-header:is(:hover, :focus-visible) {
-	background: var(--omp-selected-bg);
+.omp-execution-group-header:enabled:is(:hover, :focus-visible) {
 	color: var(--omp-text);
 }
 
@@ -988,6 +981,7 @@
 	opacity: 0.55;
 }
 
+/* FreeHand .work/.step: a dotted execution thread, with command and outcome on one row. */
 .omp-transcript-editorial .omp-tool-card {
 	margin: 0;
 	border: 0;
@@ -1000,117 +994,123 @@
 	display: none;
 }
 
-.omp-transcript-editorial .omp-tool-status-icon {
+.omp-execution-group-body .omp-work-step {
+	position: relative;
+	margin-block: 2px;
+	padding-inline-start: 18px;
+}
+
+.omp-execution-group-body .omp-assistant-turn--compact {
+	padding-inline: 0;
+}
+
+.omp-execution-group-body .omp-transcript-content {
+	width: 100%;
+}
+
+.omp-execution-group-body .omp-work-step::before {
+	content: "";
+	position: absolute;
+	inset-inline-start: 0;
+	top: 10px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--omp-bg-primary);
+	border: 1.5px solid var(--omp-dim);
+}
+
+.omp-execution-group-body .omp-work-step:has(+ .omp-work-step)::after {
+	content: "";
+	position: absolute;
+	inset-inline-start: 3px;
+	width: 1px;
+	top: 17px;
+	bottom: -12px;
+	background: var(--omp-border-muted);
+}
+
+.omp-execution-group-body .omp-work-step[data-tool-status="running"]::before {
+	background: var(--omp-accent);
+	border-color: var(--omp-accent);
+}
+
+.omp-execution-group-body .omp-work-step:is([data-tool-status="error"], [data-tool-error="true"]):not([data-tool-status="aborted"])::before {
+	background: var(--omp-error);
+	border-color: var(--omp-error);
+}
+
+.omp-execution-group-body .omp-work-step[data-tool-status="aborted"]::before {
+	border-color: var(--omp-warning);
+}
+
+.omp-transcript-editorial :is(.omp-tool-status-icon, .omp-read-group-status-icon) {
 	display: none;
 }
 
-.omp-transcript-editorial .omp-tool-header {
-	min-height: 28px;
-	padding: 3px 8px 3px 0;
-	border-radius: 8px;
-	font-size: var(--text-omp-sm);
+.omp-transcript-editorial :is(.omp-tool-header, .omp-read-group-header) {
+	width: 100%;
+	min-height: 27px;
+	padding: 2px 0;
+	gap: 10px;
+	border-radius: 4px;
+	font-size: calc(var(--gui-font-size, 15px) * 13 / 15);
+	text-align: start;
 }
 
 .omp-transcript-editorial .omp-tool-header:hover {
-	background: var(--omp-selected-bg);
+	color: var(--omp-text);
 }
 
 .omp-transcript-editorial .omp-tool-name {
-	min-width: 40px;
-	font-size: var(--text-omp-sm);
-	font-weight: 600;
-	letter-spacing: 0;
+	min-width: 0;
+	font-weight: 500;
+	color: var(--omp-text-secondary);
 }
 
 .omp-transcript-editorial .omp-tool-summary {
-	font-size: calc(var(--gui-font-size, 15px) * 12 / 15);
-	color: var(--omp-muted);
+	flex: 1;
+	min-width: 0;
+	font: calc(var(--gui-font-size, 15px) * 12.5 / 15)/1.75 var(--font-mono);
+	color: var(--omp-text-secondary);
 }
 
-/* Without icons or rail, a failed or interrupted step still has to stand out. */
-.omp-transcript-editorial .omp-tool-card[data-tool-error="true"] .omp-tool-name,
-.omp-transcript-editorial .omp-tool-card[data-tool-error="true"] .omp-tool-summary {
-	color: var(--omp-error);
-}
-
-.omp-transcript-editorial .omp-tool-card[data-tool-status="aborted"] .omp-tool-name,
-.omp-transcript-editorial .omp-tool-card[data-tool-status="aborted"] .omp-tool-summary {
-	color: var(--omp-warning);
+.omp-transcript-editorial .omp-tool-description {
+	flex: 1;
+	min-width: 0;
+	font-size: inherit;
+	color: var(--omp-text-secondary);
 }
 
 .omp-transcript-editorial .omp-tool-duration {
-	min-width: 44px;
 	border-radius: 0;
 	background: transparent;
 	padding: 0;
-	text-align: right;
-	font-size: calc(var(--gui-font-size, 15px) * 11 / 15);
+	text-align: end;
+	font-size: calc(var(--gui-font-size, 15px) * 12 / 15);
 	color: var(--omp-dim);
 }
 
-.omp-transcript-editorial .omp-tool-chevron {
-	opacity: 0.58;
+.omp-transcript-editorial .omp-tool-status {
+	color: var(--omp-dim);
+	font-size: calc(var(--gui-font-size, 15px) * 12 / 15);
 }
 
-.omp-transcript-editorial .omp-tool-header:hover .omp-tool-chevron,
-.omp-transcript-editorial .omp-tool-header:focus-visible .omp-tool-chevron {
-	opacity: 0.95;
-}
+.omp-transcript-editorial .omp-work-step[data-tool-error="true"] .omp-tool-status { color: var(--omp-error); }
+.omp-transcript-editorial .omp-work-step[data-tool-status="running"] .omp-tool-status { color: var(--omp-accent); }
+.omp-transcript-editorial .omp-work-step[data-tool-status="aborted"] .omp-tool-status { color: var(--omp-warning); }
 
-/* Expanded work is an inline list, not a second card layout. Keep each
-   disclosure next to its action even when the conversation column is wide. */
-.omp-transcript-editorial .omp-execution-group-body :is(.omp-tool-header, .omp-read-group-header, .omp-thinking-header) {
-	width: fit-content;
-	max-width: 100%;
-	min-height: 28px;
-	gap: 6px;
-	border-radius: 4px;
-	padding-inline: 4px;
-}
-
-.omp-execution-group-body .omp-tool-name {
-	min-width: 0;
-	max-width: 48%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--omp-text-secondary);
-	font-family: inherit;
-	font-weight: 500;
-}
-
-.omp-execution-group-body :is(.omp-tool-summary, .omp-read-group-summary) {
-	flex: 0 1 auto;
-	color: var(--omp-muted);
-}
-
-.omp-execution-group-body .omp-tool-header-spacer {
-	display: none;
-}
-
-.omp-execution-group-body .omp-read-group-header > .omp-disclosure-chevron {
-	margin-inline-start: 0;
-}
-
-.omp-execution-group-body .omp-tool-command-icon {
-	display: block;
-	color: var(--omp-muted);
-}
-
-.omp-execution-group-body .omp-tool-duration {
-	min-width: 0;
-}
-
-.omp-execution-group-body .omp-thinking-header > .omp-thinking-chevron {
-	order: 1;
-}
+.omp-execution-group-body .omp-tool-header-spacer { display: none; }
+.omp-execution-group-body .omp-tool-command-icon { display: block; color: var(--omp-muted); }
+.omp-execution-group-body .omp-thinking-header > .omp-thinking-chevron { order: 1; }
 
 .omp-transcript-editorial .omp-tool-body {
 	border-top: 0;
 	min-width: 0;
-	max-height: min(18rem, 34vh);
+	max-height: min(200px, 35vh);
 	overflow: auto;
 	overscroll-behavior: contain;
-	padding: 4px 0 7px 12px;
+	padding: 2px 0 8px;
 }
 
 .omp-transcript-editorial .omp-execution-turn,
@@ -1181,42 +1181,8 @@
 	}
 }
 
-/* While the agent works, the composer border carries a slow accent arc: the
-   place the user is looking acknowledges the run without moving anything. */
-.omp-composer-box {
-	position: relative;
-}
-
-.omp-composer-box::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	padding: 2px;
-	border-radius: inherit;
-	background: conic-gradient(
-		from var(--omp-loading-angle),
-		transparent 0 40%,
-		color-mix(in srgb, var(--omp-accent) 45%, transparent) 80%,
-		var(--omp-accent)
-	);
-	-webkit-mask:
-		linear-gradient(#000 0 0) content-box,
-		linear-gradient(#000 0 0);
-	-webkit-mask-composite: xor;
-	mask-composite: exclude;
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity var(--omp-motion-med) var(--omp-ease);
-}
-
-.omp-composer-box[data-working="true"]::after {
-	opacity: 1;
-	animation: omp-loading-orbit 3.2s linear infinite; /* motion-ok: agent working */
-}
-
 @media (prefers-reduced-motion: reduce) {
-	.omp-working-dot::after,
-	.omp-composer-box[data-working="true"]::after {
+	.omp-working-dot::after {
 		animation: none;
 	}
 }
@@ -1265,22 +1231,19 @@
 }
 
 .omp-turn-changes {
-	width: min(100%, 34rem);
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	min-height: 27px;
+	gap: 6px;
+	padding: 3px 9px;
 	border: 1px solid var(--omp-border-muted);
-	border-radius: 14px;
-	background: var(--omp-bg-primary);
-	padding: 12px;
-}
-
-.omp-turn-changes-review {
-	min-height: 30px;
-	border: 1px solid var(--omp-border);
-	border-radius: 8px;
-	padding-inline: 10px;
+	border-radius: 6px;
+	color: var(--omp-muted);
 	cursor: pointer;
 }
 
-.omp-turn-changes-review:hover {
+.omp-turn-changes:is(:hover, :focus-visible) {
 	background: var(--omp-selected-bg);
 }
 
@@ -1523,7 +1486,7 @@
 	padding-inline: var(--omp-column-pad);
 }
 
-.omp-split-workspace > .omp-session-pane .omp-composer-shell {
+.omp-split-workspace > .omp-session-pane .omp-agent-page .omp-composer-shell {
 	--omp-column-pad: clamp(16px, 2.5cqw, 40px);
 }
 
@@ -1539,6 +1502,80 @@
 	width: 100%;
 	min-width: 0;
 	overflow-wrap: anywhere;
+}
+
+.omp-welcome-stage {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.65rem;
+	margin-block-end: 0.75rem;
+	color: var(--omp-text);
+	font-family: var(--font-display);
+	font-size: clamp(1.75rem, 4cqw, 2.75rem);
+	font-weight: 600;
+	letter-spacing: -0.045em;
+	line-height: 1.1;
+}
+
+.omp-welcome-wordmark {
+	font-size: clamp(3rem, 8cqw, 5.5rem);
+	font-weight: 650;
+	letter-spacing: -0.065em;
+	line-height: 1;
+}
+
+.omp-empty-footer {
+	padding-inline: var(--omp-column-pad);
+}
+
+.omp-start-workspace-picker {
+	display: flex;
+	min-height: 2.25rem;
+	max-width: 100%;
+	align-items: center;
+	gap: 0.375rem;
+	margin: 0.75rem auto 0;
+	padding-inline: 0.625rem;
+	border: 1px solid var(--omp-border-muted);
+	border-radius: 0.5rem;
+	color: var(--omp-muted);
+	font-size: var(--text-omp-sm);
+}
+
+.omp-start-workspace-picker:is(:hover, [aria-expanded="true"]) {
+	background: var(--omp-selected-bg);
+	color: var(--omp-text);
+}
+
+.omp-start-workspace-picker:focus-visible {
+	outline: 2px solid var(--omp-accent);
+	outline-offset: 2px;
+}
+
+/* Center the empty conversation and its editor as one group. Keep the
+   existing composer mounted when the first message moves it to the bottom. */
+.omp-session-conversation:has(> .omp-conversation-log :is(.omp-empty-canvas, .omp-empty-footer)):has(> :not([hidden]) > .omp-composer-region) {
+	> .omp-conversation-log {
+		flex: 0 1 auto;
+		margin-block-start: auto;
+	}
+
+	.omp-transcript-editorial {
+		container-type: inline-size;
+	}
+
+	:is(.omp-empty-canvas, .omp-empty-footer) {
+		min-height: 0;
+	}
+
+	.omp-empty-footer {
+		padding-block: 0.5rem;
+	}
+
+	> :not([hidden]):has(> .omp-composer-region) {
+		margin-block-end: auto;
+	}
 }
 
 .omp-composer-shell > * {
@@ -1611,21 +1648,172 @@
 	gap: 0.25rem;
 }
 
-/* The composer: one soft rounded surface, no inner dividers. Focus deepens
-   the hairline here; the Hierarchy pass below adds the soft accent ring. */
+/* FreeHand dock geometry (Microsoft, MIT); the conversation owns both gutters. */
+.omp-session-conversation {
+	container: omp-conversation / inline-size;
+	--omp-column-pad: 32px;
+}
+
+@container omp-conversation (width <= 760px) {
+	.omp-session-conversation > * {
+		--omp-column-pad: 14px;
+	}
+}
+
+.omp-composer-dock {
+	position: relative;
+	padding-block-end: 18px;
+}
+
+/* Leave the wallpaper continuous through the composer when one is in use. */
+.omp-session-conversation:not(:has(> .omp-wallpaper-layer)) .omp-composer-dock {
+	background: var(--omp-bg-primary);
+}
+
+.omp-session-conversation:not(:has(> .omp-wallpaper-layer)) .omp-composer-dock::before {
+	content: "";
+	position: absolute;
+	inset: auto 0 100%;
+	height: 22px;
+	background: linear-gradient(transparent, var(--omp-bg-primary));
+	pointer-events: none;
+}
+
+.omp-composer-dock .omp-composer-shell {
+	position: relative;
+}
+
+.omp-composer-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 2px 12px;
+	min-height: 24px;
+	padding: 6px 6px 0;
+	color: var(--omp-dim);
+	font-size: calc(var(--gui-font-size, 15px) * 11.5 / 15);
+}
+
+.omp-composer-hint {
+	flex: 1 1 8rem;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@container omp-conversation (width <= 760px) {
+	.omp-composer-hint {
+		display: none;
+	}
+}
+
+.omp-composer-utilities,
+.omp-composer-run-settings {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.omp-composer-utilities :is(.omp-composer-icon, [data-session-controls-trigger]) {
+	width: 24px;
+	height: 24px;
+	justify-content: center;
+	padding-inline: 0;
+	border-radius: 6px;
+}
+
+.omp-composer-utilities [data-session-controls-trigger]:has(.tabular-nums) {
+	width: auto;
+	padding-inline: 4px;
+}
+
+.omp-composer-context {
+	flex: 1 1 12rem;
+	min-width: 0;
+}
+
+.omp-composer-footer .omp-context-bar {
+	padding-inline: 0;
+}
+
+.omp-composer-footer .omp-context-bar button[data-tour] {
+	font-size: inherit;
+}
+
+@container omp-conversation (width <= 370px) {
+	.omp-composer-context .omp-context-bar-detail {
+		display: none;
+	}
+}
+
+/* The editor stays opaque and anchored; only the border changes on focus. */
 .omp-composer-box {
+	position: relative;
 	border: 1px solid var(--omp-input-border);
-	border-radius: 24px;
+	border-radius: 14px;
 	background: var(--omp-input-bg);
-	box-shadow: var(--omp-shadow-sm);
 	transition:
 		border-color var(--omp-motion-fast) var(--omp-ease),
-		box-shadow var(--omp-motion-med) var(--omp-ease);
+		box-shadow var(--omp-motion-fast) var(--omp-ease);
 }
 
 .omp-composer-box:focus-within {
 	border-color: var(--omp-input-focus-border);
-	box-shadow: var(--omp-shadow-md);
+}
+
+.omp-composer-dock .omp-composer-box {
+	border-radius: 16px;
+	padding: 14px 10px 8px 16px;
+	box-shadow: 0 3px 14px color-mix(in srgb, var(--omp-text) 3.5%, transparent);
+}
+
+.omp-composer-dock .omp-composer-box:focus-within {
+	box-shadow: 0 3px 18px color-mix(in srgb, var(--omp-text) 6%, transparent);
+}
+
+.omp-composer-thumbs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding-block: 2px 8px;
+}
+
+.omp-composer-thumb {
+	position: relative;
+	flex: 0 1 76px;
+	min-width: 0;
+	height: 76px;
+}
+
+.omp-composer-thumb-preview {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	padding: 4px;
+	border: 1px solid var(--omp-border-muted);
+	border-radius: 10px;
+	background: var(--omp-bg-secondary);
+}
+
+.omp-composer-thumb-remove {
+	position: absolute;
+	inset: 3px 3px auto auto;
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border: 1px solid var(--omp-border-muted);
+	border-radius: 6px;
+	background: var(--omp-bg-elevated);
+	color: var(--omp-muted);
+}
+
+.omp-composer-thumb-remove:hover {
+	color: var(--omp-text);
 }
 
 /* Dictation line: sits in the composer between the text and the toolbar while the
@@ -1748,9 +1936,9 @@
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: 32px;
-	height: 32px;
-	border-radius: 9999px;
+	width: 30px;
+	height: 30px;
+	border-radius: 9px;
 	background: var(--omp-btn-primary-bg);
 	color: var(--omp-btn-primary-text);
 	transition:
@@ -1760,12 +1948,7 @@
 }
 
 .omp-send-button:hover:not(:disabled) {
-	opacity: 0.88;
-}
-
-.omp-send-button:hover:not(:disabled):not(.omp-send-button--secondary):not(.omp-send-button--follow-up) {
-	background: var(--omp-accent-bright);
-	opacity: 1;
+	opacity: 0.85;
 }
 
 .omp-send-button:active:not(:disabled) {
@@ -1773,9 +1956,12 @@
 }
 
 .omp-send-button:disabled {
-	cursor: not-allowed;
-	background: var(--omp-bg-tertiary);
-	color: var(--omp-dim);
+	cursor: default;
+	opacity: 0.45;
+}
+
+.omp-send-button[data-empty]:disabled {
+	opacity: 0.28;
 }
 
 /* Stop, while a typed follow-up owns the primary slot: still one click away,
@@ -1804,33 +1990,6 @@
    same surface as the code. */
 .omp-code-block-header {
 	border-bottom: 1px solid var(--omp-border-muted);
-}
-
-@container omp-workspace (max-width: 1200px) {
-	.omp-titlebar-secondary {
-		display: none;
-	}
-}
-
-@container omp-workspace (max-width: 900px) {
-	.omp-titlebar-command {
-		display: none;
-	}
-}
-
-/* When the title bar runs short, the session title keeps its room: usage
-   figures step back to the context meter in the composer, and the project
-   shows as its folder icon (full name in the tooltip) instead of "p…". */
-@container omp-workspace (max-width: 760px) {
-	.omp-session-metrics {
-		display: none !important;
-	}
-}
-
-@container omp-workspace (max-width: 700px) {
-	.omp-titlebar-project-name {
-		display: none;
-	}
 }
 
 /* A narrow conversation keeps every column for reading. */
@@ -2220,7 +2379,7 @@
 	color: var(--omp-dim);
 }
 
-@container overview (height <= 760px) {
+@container overview (height <= 840px) {
 	.omp-overview-scroll {
 		--overview-gap: 8px;
 		--overview-padding: 8px;
@@ -2255,8 +2414,17 @@
 
 /* Let Chromium size the draft during layout, without resetting and measuring it on every edit. */
 .omp-composer-input {
+	display: block;
+	width: 100%;
 	field-sizing: content;
 	max-block-size: 40cqh;
+	resize: none;
+	border: 0;
+	padding: 4px 0 14px;
+	background: transparent;
+	color: var(--omp-text);
+	font-size: calc(var(--gui-font-size, 15px) * 14.5 / 15);
+	line-height: 1.55;
 }
 
 .omp-composer-input:placeholder-shown {
@@ -2269,11 +2437,70 @@
 	overflow-wrap: anywhere;
 }
 
-/* Keep short model names content-sized and let long names shrink. Actions stay
-   in the flow, so a queue preview can never cover a nearby control. */
+.omp-composer-input:focus {
+	outline: none;
+}
+
+.omp-composer-input::placeholder {
+	color: var(--omp-dim);
+}
+
+.omp-composer-box[data-mode="bash"] .omp-composer-input {
+	font-family: var(--font-mono);
+	font-size: calc(var(--gui-font-size, 15px) * 13 / 15);
+}
+
 .omp-composer-toolbar {
+	display: flex;
+	align-items: flex-end;
 	container: omp-composer-toolbar / inline-size;
-	white-space: nowrap;
+	gap: 6px;
+	min-width: 0;
+	margin-inline-start: -8px;
+}
+
+.omp-composer-toolbar > :is([data-tour="attachments"], .omp-composer-icon) {
+	display: flex;
+	flex: none;
+	margin-block-end: 1px;
+}
+
+.omp-composer-grow {
+	flex: 1;
+}
+
+.omp-composer-primary {
+	display: flex;
+	min-width: 0;
+	align-items: flex-end;
+	gap: 6px;
+}
+
+.omp-composer-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 7px;
+	color: var(--omp-muted);
+}
+
+.omp-composer-icon:is(:hover:not(:disabled), [aria-expanded="true"]),
+.omp-composer-model:is(:hover:not(:disabled), [aria-expanded="true"]),
+.omp-run-indicator:is(:hover, [aria-expanded="true"]) {
+	background: var(--omp-selected-bg);
+	color: var(--omp-text);
+}
+
+/* One visual chip, two focus targets: changing the model cannot change effort. */
+.omp-composer-model-group {
+	display: flex;
+	min-width: 0;
+	max-width: 60cqw;
+	margin-block-end: 1px;
+	border-radius: 7px;
 }
 
 .omp-composer-control-label {
@@ -2282,31 +2509,51 @@
 	text-overflow: ellipsis;
 }
 
-.omp-composer-run-settings .omp-composer-control-label,
-.omp-composer-run-settings > button > .tabular-nums {
+.omp-composer-run-settings .omp-composer-control-label {
 	display: none;
 }
 
-/* Match the model picker; the symbol and current value are enough at rest. */
+.omp-composer-model,
 .omp-run-indicator {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.375rem;
-	height: 2rem;
-	min-width: 2rem;
-	max-width: min(11rem, 100%);
-	padding-inline: 0.5rem;
-	color: var(--omp-text-secondary);
-	font-size: var(--text-omp-md);
-	font-weight: 500;
+	gap: 5px;
+	height: 28px;
+	min-width: 28px;
+	padding-inline: 8px;
+	border-radius: 7px;
+	color: var(--omp-muted);
+	font-size: calc(var(--gui-font-size, 15px) * 12.5 / 15);
+	line-height: 1.5;
 	white-space: nowrap;
 }
 
-.omp-run-indicator:is(:hover, [aria-expanded="true"]) {
-	background: var(--omp-selected-bg);
+.omp-composer-model {
+	flex: 0 1 auto;
+	min-width: 0;
+	padding-inline-end: 5px;
+	border-start-end-radius: 0;
+	border-end-end-radius: 0;
 	color: var(--omp-text);
 }
 
+.omp-composer-model-group > .omp-run-indicator {
+	flex: 0 0 auto;
+	max-width: 55%;
+	padding-inline-start: 6px;
+	border-inline-start: 1px solid var(--omp-border-muted);
+	border-start-start-radius: 0;
+	border-end-start-radius: 0;
+}
+
+.omp-composer-footer .omp-run-indicator {
+	height: 24px;
+	padding-inline: 5px;
+	font-size: inherit;
+}
+
+.omp-composer-icon:focus-visible,
+.omp-composer-model:focus-visible,
 .omp-run-indicator:focus-visible {
 	outline: 2px solid var(--omp-accent);
 	outline-offset: 2px;
@@ -2335,11 +2582,6 @@
 	}
 }
 
-.omp-composer-model {
-	flex: 0 1 auto;
-	max-width: 14rem;
-}
-
 /* Isolate the human name's reading order; overflow drops the prefix, not the model/version. */
 .omp-composer-model-label {
 	direction: rtl;
@@ -2350,22 +2592,13 @@
 	display: none;
 }
 
-/* Keep state labels in compact toolbars; omit redundant affordances first. */
-@container omp-composer-toolbar (width < 40rem) {
-	.omp-composer-controls,
-	.omp-composer-primary,
-	.omp-composer-run-settings,
-	.omp-composer-attachments {
-		gap: 0.25rem;
-	}
-
-	.omp-run-indicator > svg:last-child,
-	[data-session-controls-trigger] > .omp-composer-control-label {
+@container omp-composer-toolbar (width < 22rem) {
+	.omp-composer-model-group > .omp-run-indicator > svg:last-child {
 		display: none;
 	}
 
-	.omp-run-indicator {
-		padding-inline: 0.375rem;
+	.omp-composer-model-group > .omp-run-indicator {
+		padding-inline: 4px;
 	}
 }
 
@@ -2380,16 +2613,18 @@
 }
 
 @container omp-composer-toolbar (max-width: 15rem) {
-	.omp-composer-attachments > button,
-	.omp-composer-send-cluster > .omp-send-button {
-		width: 1.5rem;
-		height: 1.75rem;
+	.omp-composer-model {
+		gap: 3px;
+		padding-inline: 4px;
 	}
 
-	.omp-composer-model {
-		min-width: 1.5rem;
-		gap: 0.125rem;
-		padding-inline: 0.25rem;
+	.omp-composer-model > .omp-local-fast-badge {
+		display: none;
+	}
+
+	.omp-composer-model-group > .omp-run-indicator > span {
+		position: absolute;
+		clip-path: inset(50%);
 	}
 }
 
@@ -2442,9 +2677,6 @@
 		display: none;
 	}
 
-	.omp-transcript-editorial {
-		--omp-editorial-inset: calc(var(--omp-column-pad) + 24px);
-	}
 	.omp-transcript-editorial .omp-user-bubble-actions {
 		opacity: 1;
 		pointer-events: auto;
@@ -2565,13 +2797,6 @@
 	padding-inline: 0 !important;
 }
 
-.omp-transcript-editorial .omp-execution-group-body {
-	margin-top: 1px;
-	padding-inline-start: 10px;
-	border-inline-start: 1px solid var(--omp-border-muted);
-	margin-inline-start: 2px;
-}
-
 /* ── Workspace drawer ─────────────────────────────────────────────────────
    File cards: a quiet header row per file, a sticky header while its diff
    scrolls, and a body that eases open. */
@@ -2642,12 +2867,10 @@
 	scrollbar-width: thin;
 }
 
-/* Chip strips (session tabs, terminals): scroll sideways
-   without a scrollbar track eating the bar; the wheel handler (and, for
-   session tabs, active-tab scrollIntoView) do the moving. */
+/* Open-session switcher: scroll the list, not the conversation. */
 .omp-tab-scroller {
-	/* Two lines at the configured GUI size plus clearance for the paired frame. */
-	--omp-tab-row-height: max(2.5rem, calc((var(--text-omp-lg) + var(--text-omp-xxs)) * 1.2 + 0.5rem));
+	/* Two lines, a 1px border and 2px breathing room per edge, plus the 4px paired-frame inset. */
+	--omp-tab-row-height: max(2.5rem, calc((var(--text-omp-lg) + var(--text-omp-xxs)) * 1.2 + 10px));
 	scrollbar-width: none;
 }
 .omp-tab-scroller[data-rows="multi"] {
@@ -2658,30 +2881,30 @@
 	display: none;
 }
 
-/* Session tabs (gui#30): the ends of an overflowing strip fade where more
-   chips lie beyond them — sideways for one row, top/bottom when wrapped. */
+/* The ends of an overflowing session list fade vertically. */
 .omp-tab-scroller[data-fade-start] {
-	mask-image: linear-gradient(to right, transparent, #000 0.5rem);
-}
-.omp-tab-scroller[data-fade-end] {
-	mask-image: linear-gradient(to left, transparent, #000 0.5rem);
-}
-.omp-tab-scroller[data-fade-start][data-fade-end] {
-	mask-image: linear-gradient(to right, transparent, #000 0.5rem, #000 calc(100% - 0.5rem), transparent);
-}
-.omp-tab-scroller[data-rows="multi"][data-fade-start] {
 	mask-image: linear-gradient(to bottom, transparent, #000 0.5rem);
 }
-.omp-tab-scroller[data-rows="multi"][data-fade-end] {
+.omp-tab-scroller[data-fade-end] {
 	mask-image: linear-gradient(to top, transparent, #000 0.5rem);
 }
-.omp-tab-scroller[data-rows="multi"][data-fade-start][data-fade-end] {
+.omp-tab-scroller[data-fade-start][data-fade-end] {
 	mask-image: linear-gradient(to bottom, transparent, #000 0.5rem, #000 calc(100% - 0.5rem), transparent);
 }
 
+.omp-tab-scroller[data-rows="single"] > .omp-tab-unit {
+	flex-shrink: 0;
+	max-width: none;
+}
+
+.omp-tab-scroller[data-rows="single"] .omp-tab-pair > .omp-tab-chip {
+	flex: 1;
+	min-width: 0;
+}
+
 .omp-tab-pair {
-	background: var(--omp-bg-secondary);
-	box-shadow: inset 0 0 0 1px var(--omp-border);
+	background: var(--omp-sidebar-item-hover);
+	box-shadow: inset 0 0 0 1px var(--omp-border-muted);
 }
 
 .omp-tab-pair[data-visible] {
@@ -2689,13 +2912,13 @@
 }
 
 .omp-tab-chip {
-	background-color: var(--omp-bg-tertiary);
-	border: 1px solid var(--omp-border-strong);
+	background-color: transparent;
+	border: 1px solid transparent;
 	color: var(--omp-text-secondary);
 }
 
 .omp-tab-chip:is([data-visible], :hover) {
-	background-color: color-mix(in srgb, var(--omp-text) 8%, var(--omp-bg-tertiary));
+	background-color: var(--omp-sidebar-item-hover);
 	color: var(--omp-text);
 }
 
@@ -2709,8 +2932,8 @@
 }
 
 .omp-tab-chip[aria-selected="true"] {
-	background-color: var(--omp-bg-elevated);
-	border-color: var(--omp-border-accent);
+	background-color: var(--omp-selected-bg);
+	border-color: var(--omp-border-muted);
 }
 
 .omp-tab-title {
@@ -2821,6 +3044,20 @@
 	right: 0;
 }
 
+.omp-tab-scroller[data-rows="single"] .omp-tab-unit[data-drop]::after {
+	inset: auto 6px;
+	width: auto;
+	height: 2px;
+}
+
+.omp-tab-scroller[data-rows="single"] .omp-tab-unit[data-drop="before"]::after {
+	top: 0;
+}
+
+.omp-tab-scroller[data-rows="single"] .omp-tab-unit[data-drop="after"]::after {
+	bottom: 0;
+}
+
 /* ---------------------------------------------------------------------------
  * Scheduled tasks — Insights bars and meters grow from their baseline once
  * per mount; the per-bar delay (inline) staggers the chart left to right.
@@ -2907,19 +3144,6 @@
    Workspace chrome
    The focused composer, the primary action and the active tab carry the accent.
    ============================================================================ */
-
-/* The composer is the one raised surface: it lifts off the canvas, and focus
-   brings the accent in as a soft ring. */
-.omp-composer-box {
-	box-shadow: var(--omp-shadow-md);
-}
-
-.omp-composer-box:focus-within {
-	border-color: color-mix(in srgb, var(--omp-accent) 50%, var(--omp-input-border));
-	box-shadow:
-		0 0 0 3px color-mix(in srgb, var(--omp-accent) 14%, transparent),
-		var(--omp-shadow-md);
-}
 
 /* Send is the primary action. The label color is the canvas color so it holds
    contrast on both a deep light-theme accent and a bright dark-theme one. */

@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron, type Locator, type Page } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 interface FrameTimes {
 	frames: number;
@@ -173,13 +174,17 @@ test("bounded history rendering and workspace interaction responsiveness", async
 						interactions = { sidebarScroll, sidebarResize, inspectorResize, streamScroll };
 						for (let index = 1; index < 5; index++) {
 							await page.keyboard.press(process.platform === "darwin" ? "Meta+t" : "Control+t");
-							await expect(page.locator('[role="tablist"] [role="tab"]')).toHaveCount(index + 1);
+							await expect
+								.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).length)
+								.toBe(index + 1);
 							await expect(page.locator("[data-transcript-kind]").first()).toBeVisible();
 						}
+						// Measure switching itself, not opening the session list.
+						await openSessionSwitcher(page);
 						for (let index = 0; index < 20; index++) {
 							const before = performance.now();
 							await page
-								.locator('[role="tablist"] [role="tab"]')
+								.locator('.omp-tab-scroller [role="tab"]')
 								.nth(index % 5)
 								.click();
 							await expect(page.locator("textarea").first()).toBeEnabled();
@@ -192,6 +197,7 @@ test("bounded history rendering and workspace interaction responsiveness", async
 							);
 							switchMs.push(performance.now() - before);
 						}
+						await page.locator("[data-session-switcher-trigger]").click();
 					}
 					const gpu = await app.evaluate(({ app }) => app.getGPUFeatureStatus().gpu_compositing);
 					const item = {

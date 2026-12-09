@@ -239,7 +239,12 @@ if (process.argv.includes("stats")) {
 	const activityCalls: ToolCallContent[] = [
 		{ type: "toolCall", id: "activity-read-a", name: "read", arguments: { path: "src/App.tsx" } },
 		{ type: "toolCall", id: "activity-read-b", name: "read", arguments: { path: "src/stores/ui.ts" } },
-		{ type: "toolCall", id: "activity-check", name: "bash", arguments: { command: "bun run check:types" } },
+		{
+			type: "toolCall",
+			id: "activity-check",
+			name: "bash",
+			arguments: { command: "bun run check:types", description: "Check TypeScript types" },
+		},
 		{ type: "toolCall", id: "activity-build", name: "bash", arguments: { command: "bun run build" } },
 		{ type: "toolCall", id: "activity-edit", name: "edit", arguments: { path: "src/App.tsx" } },
 		{ type: "toolCall", id: "activity-search", name: "grep", arguments: { pattern: "transcriptDetail" } },

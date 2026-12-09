@@ -61,7 +61,7 @@ async function mount(runningIndicator: RunningIndicator = "spinner", group = ent
 		);
 	});
 	await act(async () => {
-		(container.querySelector(".omp-read-group-header") as unknown as { click: () => void }).click();
+		container.querySelector<HTMLButtonElement>(".omp-read-group-header, .omp-tool-header")!.click();
 	});
 }
 
@@ -85,14 +85,14 @@ describe("ReadGroupCard running indicators", () => {
 	});
 });
 
-describe("ReadGroupCard footer", () => {
-	it.each([1, 2])("closes a group with %i reads from its footer", async count => {
+describe("ReadGroupCard disclosure", () => {
+	it.each([1, 2])("closes a group with %i reads from its own header", async count => {
 		await mount("dot", entries.slice(0, count));
-		const header = container.querySelector(".omp-read-group-header");
-		const footer = container.querySelector<HTMLButtonElement>(".omp-collapse-button");
-		expect(header?.getAttribute("aria-expanded")).toBe("true");
-		expect(footer?.textContent).toBe("Collapse reads");
-		await act(async () => footer!.click());
-		expect(header?.getAttribute("aria-expanded")).toBe("false");
+		const header = container.querySelector<HTMLButtonElement>(".omp-read-group-header, .omp-tool-header")!;
+		expect(header.getAttribute("aria-expanded")).toBe("true");
+		expect(container.querySelector(".omp-collapse-button")).toBeNull();
+		expect(container.querySelectorAll("button[aria-expanded]")).toHaveLength(count === 1 ? 1 : 3);
+		await act(async () => header.click());
+		expect(header.getAttribute("aria-expanded")).toBe("false");
 	});
 });

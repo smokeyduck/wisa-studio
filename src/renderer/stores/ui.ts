@@ -8,9 +8,7 @@ import { readPrepaintThemeMode, type ThemeMode } from "../lib/theme";
 import type { CustomThemeSelection } from "../lib/themes";
 import { readWelcomePreferences, type WelcomePreferences } from "../lib/welcome";
 import { useSessionStore } from "./session";
-import { useSidebarPrefs } from "./sidebar-prefs";
 import { useTabsStore } from "./tabs";
-import { isWorkCwd, useWorkspaceMode } from "./workspace-mode";
 
 export type { ThemeMode };
 
@@ -155,7 +153,6 @@ export interface UiStore {
 	shareSessionOpen: boolean;
 	jobsOpen: boolean;
 	workspaceDirsOpen: boolean;
-	newCodeSessionOpen: boolean;
 	forceToolOpen: boolean;
 	btwRequest: string | null;
 	collabOpen: boolean;
@@ -312,8 +309,6 @@ export interface UiStore {
 	openWorkspaceDirs: () => void;
 	closeWorkspaceDirs: () => void;
 	openNewAgentTab: () => Promise<void>;
-	openNewCodeSession: () => void;
-	closeNewCodeSession: () => void;
 	openForceTool: () => void;
 	closeForceTool: () => void;
 	openBtw: (question: string) => void;
@@ -656,24 +651,10 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	workspaceDirsOpen: false,
 	openWorkspaceDirs: () => set(workspacePagePatch("workspaceDirsOpen")),
 	closeWorkspaceDirs: () => set({ workspaceDirsOpen: false }),
-	newCodeSessionOpen: false,
 	openNewAgentTab: async () => {
-		const { activeTabId, tabs, openTab } = useTabsStore.getState();
-		if (useSidebarPrefs.getState().lane === "work") {
-			await openTab({ work: true });
-			return;
-		}
-		const cwd = tabs.find(tab => tab.id === activeTabId)?.cwd;
-		await useWorkspaceMode.getState().load();
-		const { defaultWorkspace } = useWorkspaceMode.getState();
-		if (!cwd || !defaultWorkspace || isWorkCwd(cwd, defaultWorkspace)) {
-			get().openNewCodeSession();
-			return;
-		}
-		await openTab({ cwd });
+		get().returnToConversation();
+		await useTabsStore.getState().openTab({ work: true });
 	},
-	openNewCodeSession: () => set({ newCodeSessionOpen: true }),
-	closeNewCodeSession: () => set({ newCodeSessionOpen: false }),
 	forceToolOpen: false,
 	openForceTool: () => set({ forceToolOpen: true }),
 	closeForceTool: () => set({ forceToolOpen: false }),
@@ -767,7 +748,6 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 			shareSessionOpen: false,
 			jobsOpen: false,
 			workspaceDirsOpen: false,
-			newCodeSessionOpen: false,
 			forceToolOpen: false,
 			btwRequest: null,
 			collabOpen: false,

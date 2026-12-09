@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
 import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 let app: ElectronApplication;
 let page: Page;
@@ -369,7 +370,7 @@ test("settings expose direct navigation, translated search and independent displ
 	const nav = settings.getByRole("navigation");
 	await expect(nav.locator("[aria-expanded]")).toHaveCount(0);
 	await expect(nav.getByRole("button", { name: "Security Center", exact: true })).toHaveCount(0);
-	await expect(page.getByRole("complementary").getByRole("button", { name: /^Security Center/ })).toBeVisible();
+	await expect(page.getByRole("complementary").getByRole("button", { name: /^Security Center/ })).toHaveCount(0);
 	await nav.getByRole("button", { name: "General", exact: true }).click();
 	await expect(settings).toContainText("Choose GUI theme");
 	await page.screenshot({ path: "test-results/01-settings.png", scale: "css", animations: "disabled" });
@@ -614,7 +615,7 @@ test("adjacent background updates and reasoning share one activity summary with 
 	const activity = page.getByRole("button", { name: /^Tasks:.*Background events:/ });
 	const answer = page.getByText("The desktop build passed; review the audit failure.", { exact: true });
 	await expect(answer).toBeVisible();
-	await expect(activity).toHaveAccessibleName("Tasks: 1 failed - 2 steps · Background events: 3");
+	await expect(activity).toHaveAccessibleName(/^Tasks: Worked(?: for .+?)? · 1 failed · Background events: 3$/);
 	await expect(activity).toHaveCount(1);
 	await expect(page.getByText("The desktop build is running.")).toHaveCount(0);
 	await page.screenshot({
@@ -753,10 +754,10 @@ test("security distinguishes unavailable, disabled, unscanned, running, failed a
 	};
 	for (const [state, expected] of Object.entries(states)) {
 		await page.evaluate(value => window.omp.rpc.bash(`fixture:security:${value}`), state);
-		await page
-			.getByRole("complementary")
-			.getByRole("button", { name: /^Security Center/ })
-			.click();
+		const index = page.locator("#sidebar-tool-index-trigger");
+		await index.click();
+		await page.locator("#sidebar-tool-index").getByRole("button", { name: "Security Center", exact: true }).click();
+		await index.click();
 		const security = page.getByRole("region", { name: "Security Center", exact: true });
 		await expect(security).toContainText(expected);
 		if (state !== "clear") await expect(security).not.toContainText("No findings in this scan");
@@ -773,6 +774,8 @@ test("repeated modal and task lifecycles release sidecars and document listeners
 		const { result } = await cdp.send("Runtime.evaluate", { expression: "document" });
 		return (await cdp.send("DOMDebugger.getEventListeners", { objectId: result.objectId! })).listeners.length;
 	};
+	const switcher = page.locator(".omp-open-sessions");
+	const tabs = switcher.getByRole("tab");
 	const before = await listeners();
 	for (let index = 0; index < 100; index++) {
 		await command("/jobs");
@@ -781,12 +784,14 @@ test("repeated modal and task lifecycles release sidecars and document listeners
 		await page.keyboard.press("Escape");
 		await expect(jobs).toHaveCount(0);
 		await page.keyboard.press("Meta+t");
-		await expect(page.locator('[role="tablist"] [role="tab"]')).toHaveCount(2);
-		await expect(
-			page.locator('[role="tablist"] [role="tab"]').last().getByRole("img", { name: "Ready", exact: true }),
-		).toBeVisible();
-		await page.getByRole("button", { name: "Close tab", exact: true }).click();
-		await expect(page.locator('[role="tablist"] [role="tab"]')).toHaveCount(1);
+		await openSessionSwitcher(page);
+		await expect(tabs).toHaveCount(2);
+		const added = tabs.last();
+		await expect(added.getByRole("img", { name: "Ready", exact: true })).toBeVisible();
+		await added.getByRole("button", { name: en["tabs.close"], exact: true }).click();
+		await expect(tabs).toHaveCount(1);
+		await page.keyboard.press("Escape");
+		await expect(switcher).toHaveCount(0);
 	}
 	const after = await listeners();
 	expect(after).toBeLessThanOrEqual(before);

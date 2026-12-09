@@ -32,8 +32,8 @@ export function startWindowChrome(): void {
 	let sent = "";
 	const sync = () => {
 		const style = getComputedStyle(root);
-		const background = style.getPropertyValue("--omp-titlebar-bg").trim();
-		const text = style.getPropertyValue("--omp-titlebar-text").trim();
+		const background = style.getPropertyValue("--omp-bg-primary").trim();
+		const text = style.getPropertyValue("--omp-text").trim();
 		if (!background || !text) return;
 		const colors = { color: toHex(background), symbolColor: toHex(text) };
 		const key = `${colors.color}${colors.symbolColor}`;
@@ -44,10 +44,4 @@ export function startWindowChrome(): void {
 	// Themes land on the root: its theme attribute, or tokens set inline.
 	new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-theme", "style"] });
 	sync();
-}
-
-/** Windows and Linux have no menu bar without a native title bar, so the header offers the menu itself. */
-export function headerHasAppMenu(): boolean {
-	const platform = document.documentElement.dataset.platform;
-	return platform === "win32" || platform === "linux";
 }

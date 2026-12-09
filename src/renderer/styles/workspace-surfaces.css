@@ -1,0 +1,302 @@
+/* Opaque work surfaces. Elevation is reserved for overlays, not navigation. */
+.omp-session-sidebar [data-sidebar-new-agent] {
+	background-color: var(--omp-selected-bg);
+}
+
+.omp-session-sidebar [data-sidebar-new-agent]:hover,
+.omp-sidebar-tool-group:has([aria-current="page"]) {
+	background-color: var(--omp-sidebar-item-active);
+}
+
+.omp-sidebar-tool-group {
+	border-radius: 8px;
+}
+
+.omp-sidebar-tool-group > .omp-pressable:focus-visible {
+	outline-offset: -2px;
+}
+
+.omp-sidebar-tool-index {
+	position: fixed;
+	z-index: 80;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border: 1px solid var(--omp-border-muted);
+	border-radius: 12px;
+	padding: 8px;
+	background: var(--omp-bg-elevated);
+	box-shadow: var(--omp-shadow-md);
+}
+
+.omp-button {
+	border-radius: 8px;
+}
+
+.omp-card,
+.omp-onboarding-choice {
+	border-radius: 12px;
+}
+
+.omp-card[data-featured] {
+	border-color: var(--omp-border-accent);
+}
+
+.omp-dialog-panel {
+	border-radius: 16px;
+}
+
+.omp-subagent-inspector-scroll:focus-visible {
+	outline-offset: -2px;
+}
+/* Keep the agent's report readable without another blurred surface over the chat pane. */
+.omp-dialog-panel.omp-subagent-inspector {
+	height: min(42rem, 100%);
+	border-color: var(--omp-modal-border);
+	border-radius: 16px;
+	background: var(--omp-modal-bg);
+	box-shadow: var(--omp-shadow-lg);
+	backdrop-filter: none;
+}
+
+.omp-subagent-inspector-scroll {
+	--omp-column-pad: 16px;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.omp-subagent-inspector .animate-spin {
+		animation: none;
+	}
+}
+
+.omp-sidebar-workspace-row[data-workspace-drop="before"] {
+	box-shadow: inset 0 2px var(--omp-accent);
+}
+
+.omp-sidebar-workspace-row[data-workspace-drop="after"] {
+	box-shadow: inset 0 -2px var(--omp-accent);
+}
+
+/* Native option popups are separate OS surfaces. */
+option,
+optgroup {
+	background: var(--omp-bg-elevated);
+	color: var(--omp-text);
+}
+
+/* The diagram previews effort; the native range remains the only input. */
+.omp-thinking-neural {
+	position: relative;
+	height: 88px;
+	margin: 4px 0 8px;
+	border-radius: 12px;
+	background: radial-gradient(circle, var(--omp-border-muted) 0.7px, transparent 0.8px) 0 0 / 12px 12px;
+	pointer-events: none;
+}
+
+.omp-thinking-neural > svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.omp-thinking-branch {
+	stroke: var(--omp-border-strong);
+	stroke-width: 1;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	opacity: 0.35;
+	transition: opacity var(--omp-motion-med) var(--omp-ease), stroke var(--omp-motion-med) var(--omp-ease);
+}
+
+.omp-thinking-branch circle {
+	fill: var(--omp-bg-elevated);
+}
+
+.omp-thinking-branch[data-active="true"] {
+	stroke: var(--thinking-color);
+	opacity: 1;
+}
+
+.omp-thinking-branch[data-active="true"] circle {
+	fill: var(--thinking-color);
+}
+
+.omp-thinking-branch .omp-thinking-signal {
+	display: none;
+	stroke: var(--omp-text);
+	stroke-width: 1.8;
+	stroke-dasharray: 0.08 0.92;
+}
+
+.omp-thinking-branch[data-active="true"] .omp-thinking-signal {
+	display: block;
+	animation: omp-thinking-transmit var(--thinking-tempo) linear infinite; /* motion-ok: slow reasoning preview */
+}
+
+.omp-thinking-neural[data-mode="auto"] .omp-thinking-branch {
+	stroke-dasharray: 3 4;
+}
+
+.omp-thinking-core {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: grid;
+	width: 42px;
+	height: 42px;
+	margin: -21px 0 0 -21px;
+	place-items: center;
+	border: 1px solid color-mix(in srgb, var(--thinking-color) 50%, var(--omp-border-muted));
+	border-radius: 14px;
+	background: var(--omp-bg-elevated);
+	color: var(--thinking-color);
+	transform: scale(calc(0.9 + var(--thinking-strength) * 0.1));
+	transition: transform var(--omp-motion-med) var(--omp-ease), color var(--omp-motion-med) var(--omp-ease);
+}
+
+@keyframes omp-thinking-transmit {
+	from {
+		stroke-dashoffset: 1;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+.omp-thinking-slider-panel[aria-hidden="true"] .omp-thinking-signal {
+	animation: none;
+}
+
+.omp-thinking-instrument {
+	margin: 6px 0 12px;
+}
+
+.omp-thinking-ticks {
+	display: flex;
+	justify-content: space-between;
+	padding: 0 12px;
+	pointer-events: none;
+}
+
+.omp-thinking-ticks > span {
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: var(--omp-border-strong);
+}
+
+.omp-thinking-ticks > span[data-active="true"] {
+	background: var(--thinking-color);
+}
+
+.omp-thinking-range {
+	appearance: none;
+	width: 100%;
+	height: 32px;
+	margin: 0;
+	background: transparent;
+	cursor: ew-resize;
+	border-radius: 999px;
+	outline-offset: 2px;
+	accent-color: var(--thinking-color);
+}
+
+.omp-thinking-range::-webkit-slider-runnable-track {
+	height: 8px;
+	border: 1px solid var(--omp-border-muted);
+	border-radius: 999px;
+	background: linear-gradient(
+		90deg,
+		var(--thinking-color) 0 var(--thinking-fill),
+		var(--omp-border-muted) var(--thinking-fill) 100%
+	);
+}
+
+.omp-thinking-range::-webkit-slider-thumb {
+	appearance: none;
+	width: 24px;
+	height: 24px;
+	margin-top: -9px;
+	border: 1px solid var(--omp-border-strong);
+	border-radius: 50%;
+	background:
+		radial-gradient(circle, var(--thinking-color) 0 3px, transparent 3.5px),
+		var(--omp-bg-elevated);
+	transition: box-shadow var(--omp-motion-fast) var(--omp-ease);
+}
+
+.omp-thinking-range:is(:hover, :focus-visible)::-webkit-slider-thumb {
+	box-shadow: 0 0 0 4px var(--omp-accent-dim);
+}
+
+.omp-thinking-range:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.omp-thinking-branch,
+	.omp-thinking-core,
+	.omp-thinking-range::-webkit-slider-thumb {
+		transition: none;
+	}
+
+	.omp-thinking-branch[data-active="true"] .omp-thinking-signal {
+		display: none;
+		animation: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.omp-thinking-neural,
+	.omp-thinking-ticks {
+		display: none;
+	}
+
+	.omp-thinking-range {
+		appearance: auto;
+	}
+
+	.omp-thinking-range::-webkit-slider-runnable-track {
+		background: CanvasText;
+		box-shadow: none;
+	}
+
+	.omp-thinking-range::-webkit-slider-thumb {
+		appearance: auto;
+		background: Highlight;
+		border-color: CanvasText;
+		box-shadow: none;
+	}
+}
+
+@media (prefers-contrast: more) {
+	.omp-composer-box,
+	.omp-session-sidebar,
+	.settings-sidebar,
+	.omp-inspector {
+		border-color: var(--omp-border-strong);
+	}
+}
+
+@media (forced-colors: active) {
+	.omp-composer-box,
+	.omp-session-sidebar,
+	.settings-sidebar,
+	.omp-inspector {
+		border-color: CanvasText;
+	}
+
+	.omp-segmented > button[aria-pressed="true"],
+	.omp-sidebar-session-row[aria-current="page"],
+	.omp-tabs [role="tab"][aria-selected="true"] {
+		outline: 1px solid Highlight;
+		outline-offset: -2px;
+	}
+}

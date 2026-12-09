@@ -23,7 +23,6 @@ import { SessionPickerDialog } from "./components/dialogs/SessionPickerDialog";
 import { SessionSwitchDialog } from "./components/dialogs/SessionSwitchDialog";
 import { ShareSessionDialog } from "./components/dialogs/ShareSessionDialog";
 import { ThemePickerDialog } from "./components/dialogs/ThemePickerDialog";
-import { NewCodeSessionDialog } from "./components/dialogs/WorkspaceDialog";
 import { WorktreeCloseDialog } from "./components/dialogs/WorktreeCloseDialog";
 import { WorktreeDialog } from "./components/dialogs/WorktreeDialog";
 import { ConfigWarningsBanner } from "./components/layout/ConfigWarningsBanner";
@@ -724,7 +723,6 @@ export function App() {
 				ui.commandPaletteOpen ||
 				ui.modelPickerOpen ||
 				ui.settingsOpen ||
-				ui.newCodeSessionOpen ||
 				ui.statsDashboardOpen ||
 				ui.benchmarkOpen ||
 				ui.sessionPickerOpen ||
@@ -1098,8 +1096,9 @@ export function App() {
 
 			<main className="omp-workspace-main relative flex min-w-0 flex-1 flex-col">
 				<div className={workspace ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-					<TitleBar />
-					<TabBar onOpenMascotOffice={() => setMascotOfficeOpen(true)} mascotOfficeOpen={mascotOfficeOpen} />
+					<TitleBar>
+						<TabBar onOpenMascotOffice={() => setMascotOfficeOpen(true)} mascotOfficeOpen={mascotOfficeOpen} />
+					</TitleBar>
 					<div className="shrink-0" data-toast-clearance>
 						<SidecarBanner />
 						<ConfigWarningsBanner />
@@ -1214,7 +1213,6 @@ export function App() {
 			<FirstRunOnboardingDialog />
 			<ModelPicker />
 			<RenameSessionDialog />
-			<NewCodeSessionDialog />
 			<WorktreeDialog />
 			<WorktreeCloseDialog />
 			<SessionPickerDialog />

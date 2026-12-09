@@ -114,9 +114,9 @@ function ToolCommandView({
  * sidecar mounts into it (`<tool> args`, see `lib/tool-commands`). A dispatched
  * command must render as the tool that ran, otherwise a plan resolution, a
  * security scan or an MCP call shows up as a shell run and the outcome
- * disappears. A call that ran exactly one executed command *is* that command, so
- * its card replaces the shell card; anything else keeps the shell card and
- * lists the nested command cards under it.
+ * disappears. A call that ran exactly one executed command renders its inner
+ * result with the original command source; anything else keeps the shell card
+ * and lists the nested command cards under it.
  */
 function BashRendererOrToolCommands(props: ToolRendererProps) {
 	const { args, result, isPartial, partialResult } = props;
@@ -130,13 +130,18 @@ function BashRendererOrToolCommands(props: ToolRendererProps) {
 		const inner = toolCommandInnerResult(only, resultText(envelope));
 		const Renderer = only.tool === "bash" ? GenericRenderer : getToolRenderer(only.tool);
 		return (
-			<Renderer
-				args={only.args ?? {}}
-				isError={props.isError || only.exitCode !== 0}
-				isPartial={isPartial}
-				partialResult={inner}
-				result={inner}
-			/>
+			<div className="flex flex-col gap-1.5">
+				<pre className="omp-tool-raw-command whitespace-pre-wrap break-all rounded bg-(--omp-code-bg) px-2 py-1.5 font-mono text-omp-sm text-(--omp-text)">
+					{command}
+				</pre>
+				<Renderer
+					args={only.args ?? {}}
+					isError={props.isError || only.exitCode !== 0}
+					isPartial={isPartial}
+					partialResult={inner}
+					result={inner}
+				/>
+			</div>
 		);
 	}
 

@@ -239,7 +239,7 @@ export function ThinkingControl() {
 				}}
 				aria-label={current ? triggerTitle : label}
 				title={triggerTitle}
-				className="omp-run-indicator omp-pressable rounded-full"
+				className="omp-run-indicator omp-pressable rounded-md"
 			>
 				{current === "auto" ? (
 					<Activity aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
@@ -317,7 +317,7 @@ export function ThinkingControl() {
 							{preview ? (
 								<>
 									<div className="flex items-baseline justify-between gap-3">
-										<span className="font-mono text-lg font-semibold" style={{ color: previewColor }}>
+										<span className="font-mono text-omp-xl font-semibold" style={{ color: previewColor }}>
 											{t(`input.thinking.name.${preview}`)}
 										</span>
 										<span aria-hidden="true" className="font-mono text-omp-xs text-[var(--omp-dim)]">

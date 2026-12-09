@@ -6,12 +6,19 @@ import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
 
-test("welcome visibility and all scene text can be edited from Choose theme and survive restart", async () => {
+test("welcome visibility and both editable greetings survive restart without dropping old preferences", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-welcome-"));
 	const userData = appProfilePaths(profile, false).userData;
 	const project = path.join(profile, "project");
 	await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(project)]);
-	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ language: "en", firstRunComplete: true }));
+	await fs.writeFile(
+		path.join(userData, "prefs.json"),
+		JSON.stringify({
+			language: "en",
+			firstRunComplete: true,
+			welcome: { copies: { "work.folio": { title: "saved legacy greeting" } } },
+		}),
+	);
 	const env = {
 		...process.env,
 		WISA_PROFILE_ROOT: profile,
@@ -29,8 +36,8 @@ test("welcome visibility and all scene text can be edited from Choose theme and 
 		page.on("pageerror", error => errors.push(error.message));
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await expect(page.locator(".omp-empty-canvas img")).toBeVisible();
-		await expect(page.getByRole("heading", { name: "What should we build?", exact: true })).toBeVisible();
+		await expect(page.locator(".omp-welcome-wordmark")).toHaveText("WISA");
+		await expect(page.getByRole("heading", { name: "What can I help with?", exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Choose theme", exact: true }).click();
 		let themes = page.getByRole("dialog", { name: "Choose theme", exact: true });
 		const toggle = themes.getByRole("switch", { name: "Show welcome screen", exact: true });
@@ -41,15 +48,10 @@ test("welcome visibility and all scene text can be edited from Choose theme and 
 		await expect(page.locator(".omp-empty-canvas")).toHaveCount(0);
 		await themes.getByRole("button", { name: "Edit welcome content", exact: true }).click();
 		const editor = page.getByRole("dialog", { name: "Edit welcome content", exact: true });
-		for (const mode of ["code", "work", "chat"]) {
-			await editor.getByRole("combobox", { name: "Mode", exact: true }).selectOption(mode);
-			for (const scene of mode === "chat" ? ["constellation"] : ["constellation", "blueprint", "folio"]) {
-				await editor.getByRole("combobox", { name: "Scene", exact: true }).selectOption(scene);
-				await editor.getByRole("textbox", { name: "Title", exact: true }).fill(`${mode} ${scene} greeting`);
-				await editor
-					.getByRole("textbox", { name: "Description", exact: true })
-					.fill(`${mode} ${scene} description`);
-			}
+		for (const kind of ["code", "chat"]) {
+			await editor.getByRole("combobox", { name: "Conversation type", exact: true }).selectOption(kind);
+			await editor.getByRole("textbox", { name: "Title", exact: true }).fill(`${kind} greeting`);
+			await editor.getByRole("textbox", { name: "Description", exact: true }).fill(`${kind} description`);
 		}
 		await page.screenshot({ path: "test-results/welcome-content-editor.png" });
 		await editor.getByRole("button", { name: "Save", exact: true }).click();
@@ -57,8 +59,8 @@ test("welcome visibility and all scene text can be edited from Choose theme and 
 		await toggle.click();
 		await expect(toggle).toHaveAttribute("aria-checked", "true");
 		await themes.getByRole("button", { name: "Close", exact: true }).click();
-		await expect(page.getByRole("heading", { name: "code constellation greeting", exact: true })).toBeVisible();
-		await expect(page.getByText("code constellation description", { exact: true })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "code greeting", exact: true })).toBeVisible();
+		await expect(page.getByText("code description", { exact: true })).toBeVisible();
 		await page.screenshot({ path: "test-results/welcome-customized.png" });
 		await page.getByRole("button", { name: "Choose theme", exact: true }).click();
 		await toggle.click();
@@ -82,25 +84,24 @@ test("welcome visibility and all scene text can be edited from Choose theme and 
 		await restoredToggle.click();
 		await expect(restoredToggle).toHaveAttribute("aria-checked", "true");
 		await themes.getByRole("button", { name: "Close", exact: true }).click();
-		await expect(page.getByRole("heading", { name: "code constellation greeting", exact: true })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "code greeting", exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Choose theme", exact: true }).click();
 		await themes.getByRole("button", { name: "Edit welcome content", exact: true }).click();
 		const restoredEditor = page.getByRole("dialog", { name: "Edit welcome content", exact: true });
-		await restoredEditor.getByRole("button", { name: "Reset this scene's content", exact: true }).click();
+		await restoredEditor.getByRole("button", { name: "Reset this greeting", exact: true }).click();
 		await expect(restoredEditor.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(
-			"What should we build?",
+			"What can I help with?",
 		);
 		await restoredEditor.getByRole("button", { name: "Save", exact: true }).click();
 		await expect(restoredEditor).toHaveCount(0);
 		await themes.getByRole("button", { name: "Close", exact: true }).click();
-		await expect(page.getByRole("heading", { name: "What should we build?", exact: true })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "What can I help with?", exact: true })).toBeVisible();
 		const stored = await page.evaluate(() => window.omp.prefs.get("welcome"));
 		expect(stored).toMatchObject({
 			enabled: true,
 			copies: {
-				"code.blueprint": { title: "code blueprint greeting" },
-				"work.folio": { title: "work folio greeting" },
-				"chat.constellation": { title: "chat constellation greeting" },
+				"work.folio": { title: "saved legacy greeting" },
+				"chat.constellation": { title: "chat greeting" },
 			},
 		});
 		expect(errors).toEqual([]);

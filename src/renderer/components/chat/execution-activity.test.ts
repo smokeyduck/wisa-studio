@@ -22,7 +22,7 @@ function entries(...items: [string, ToolEntry][]): ReadonlyMap<string, ToolEntry
 }
 
 describe("executionActivity", () => {
-	it("counts running, pending, and failed work independently", () => {
+	it("counts failures without treating pending or running timestamps as completed work", () => {
 		const tools = entries(
 			["old-error", tool("error", { isError: true })],
 			["long", tool("running")],
@@ -32,10 +32,8 @@ describe("executionActivity", () => {
 			["newer", tool("pending")],
 		);
 		expect(executionActivity([...tools.keys()], tools, false)).toEqual({
-			running: 4,
 			failed: 2,
 			interrupted: 0,
-			active: true,
 			endedAt: 2,
 		});
 	});
@@ -48,10 +46,8 @@ describe("executionActivity", () => {
 			["later-success", tool("done", { endTime: 25_000 })],
 		);
 		expect(executionActivity([...tools.keys()], tools, false)).toEqual({
-			running: 0,
 			failed: 1,
 			interrupted: 1,
-			active: false,
 			endedAt: 25_000,
 		});
 	});
@@ -63,10 +59,8 @@ describe("executionActivity", () => {
 			["latest-error", tool("error", { isError: true })],
 		);
 		expect(executionActivity([...tools.keys()], tools, true)).toEqual({
-			running: 0,
 			failed: 2,
 			interrupted: 0,
-			active: true,
 			endedAt: 2,
 		});
 	});
@@ -74,13 +68,10 @@ describe("executionActivity", () => {
 	it("does not invent state for missing entries or include unrelated history", () => {
 		const tools = entries(["outside-group", tool("running")]);
 		expect(executionActivity(["missing", "missing"], tools, false)).toEqual({
-			running: 0,
 			failed: 0,
 			interrupted: 0,
-			active: false,
 			endedAt: 0,
 		});
-		expect(executionActivity(["missing"], tools, true).active).toBe(true);
 	});
 
 	it("deduplicates exact keys without merging occurrence-specific provider IDs", () => {
@@ -98,12 +89,25 @@ describe("executionActivity", () => {
 			"provider-id:occurrence-2",
 		]);
 		expect(executionActivity(ids, tools, false)).toEqual({
-			running: 1,
 			failed: 1,
 			interrupted: 0,
-			active: true,
 			endedAt: 2,
 		});
+	});
+
+	it("uses actual tool descriptions and ignores raw commands and unrelated work", () => {
+		const tools = entries(
+			["running", tool("running", { args: { description: "  Check\n the   build " } })],
+			["finished", tool("done", { args: { description: "Read the report" } })],
+			["no-description", tool("running", { args: { command: "do-not-show", description: "\t" } })],
+			["outside-group", tool("running", { args: { description: "Other turn" } })],
+		);
+		const ids = ["running", "finished", "no-description"];
+		expect(executionActivity(ids, tools, true)).toMatchObject({
+			runningDescription: "Check the build",
+			description: "Read the report",
+		});
+		expect(executionActivity(["no-description"], tools, true).description).toBeUndefined();
 	});
 
 	it("ignores stale result/argument updates and leaves inputs untouched", () => {

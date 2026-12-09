@@ -11,6 +11,7 @@ import { discoverNeoEndpoints } from "../src/main/browser-preferences";
 import { en } from "../src/renderer/locales/en";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult, RpcCommand, RpcSessionState } from "../src/shared/rpc-types";
+import { openSessionSwitcher } from "./session-switcher";
 
 const model = "browseros-native-proof";
 type NativeTool = { name: string; inputSchema: Record<string, unknown> };
@@ -351,10 +352,12 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 				const spawned = await page.evaluate(() => window.omp.tabs.spawn({ defaultWorkspace: true }));
 				if (!spawned?.tabId || !spawned.cwd) throw new Error("Work tab was not created");
 				expectedCwd = await realpath(spawned.cwd);
+				await openSessionSwitcher(page);
 				await page
 					.getByRole("tab")
 					.and(page.locator(`[id=${JSON.stringify(`omp-tab-${spawned.tabId}`)}]`))
 					.click();
+				await page.locator("[data-session-switcher-trigger]").click();
 			}
 			await expect
 				.poll(
@@ -373,8 +376,10 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 				const newTab = page
 					.getByRole("tab")
 					.and(page.locator(`[id=${JSON.stringify(`omp-tab-${spawned.tabId}`)}]`));
+				await openSessionSwitcher(page);
 				await newTab.click();
 				await expect(newTab).toHaveAttribute("aria-selected", "true");
+				await page.locator("[data-session-switcher-trigger]").click();
 			}
 			await expect
 				.poll(async () => {
@@ -443,10 +448,12 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 				expect((await page.evaluate(() => window.omp.browser.getState())).status).toBe("connected");
 				const codeTab = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
 				if (!codeTab?.tabId) throw new Error("Code tab was not created after the Work proof");
+				await openSessionSwitcher(page);
 				await page
 					.getByRole("tab")
 					.and(page.locator(`[id=${JSON.stringify(`omp-tab-${codeTab.tabId}`)}]`))
 					.click();
+				await page.locator("[data-session-switcher-trigger]").click();
 			}
 			if (round === 2) {
 				await quit();

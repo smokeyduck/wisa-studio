@@ -32,7 +32,8 @@ export function useUnreadNoticeCount(): number {
  * Finished turns and scheduled runs, newest first. Opening a notice marks
  * it read and returns to its source when that target is still available.
  */
-export function NotificationBell({ className }: { className: string }) {
+export function NotificationBell({ className, variant = "icon" }: { className: string; variant?: "icon" | "row" }) {
+	const row = variant === "row";
 	const t = useT();
 	const scheduled = useSchedulerStore(state => state.notices);
 	const turns = useTurnNoticesStore(state => state.notices);
@@ -81,9 +82,17 @@ export function NotificationBell({ className }: { className: string }) {
 		if (!rect) return;
 		const viewportWidth = Number.isFinite(window.innerWidth) && window.innerWidth > 0 ? window.innerWidth : 1024;
 		const width = Math.min(PANEL_WIDTH, viewportWidth - VIEWPORT_EDGE * 2);
-		const left = Math.max(VIEWPORT_EDGE, Math.min(rect.right - width, viewportWidth - width - VIEWPORT_EDGE));
-		setStyle({ left, top: rect.bottom + 6, width });
-	}, []);
+		const anchorLeft = row ? rect.left : rect.right - width;
+		const left = Math.max(VIEWPORT_EDGE, Math.min(anchorLeft, viewportWidth - width - VIEWPORT_EDGE));
+		const viewportHeight = window.innerHeight || 768;
+		const top = rect.bottom + 6;
+		setStyle({
+			left,
+			top,
+			width,
+			maxHeight: Math.max(0, Math.min(480, viewportHeight * 0.7, viewportHeight - top - VIEWPORT_EDGE)),
+		});
+	}, [row]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -127,14 +136,24 @@ export function NotificationBell({ className }: { className: string }) {
 				}}
 				className={cx(className, "relative", open && "bg-[var(--omp-selected-bg)] text-[var(--omp-text)]")}
 			>
-				<Bell aria-hidden="true" size={16} />
+				<Bell
+					aria-hidden="true"
+					size={16}
+					strokeWidth={row ? 1.75 : undefined}
+					className={row ? "shrink-0 text-(--omp-muted)" : undefined}
+				/>
+				{row && <span className="min-w-0 flex-1 wrap-anywhere">{t("notices.title")}</span>}
 				{unread > 0 && (
 					<span
 						aria-hidden="true"
 						data-notification-count=""
-						className="absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-(--omp-error) px-1 text-omp-xxs leading-none font-semibold text-white tabular-nums"
+						className={
+							row
+								? "shrink-0 text-omp-xs tabular-nums text-(--omp-text-secondary)"
+								: "absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-(--omp-error) px-1 text-omp-xxs leading-none font-semibold text-white tabular-nums"
+						}
 					>
-						{unread > 9 ? "9+" : unread}
+						{!row && unread > 9 ? "9+" : unread}
 					</span>
 				)}
 			</button>
@@ -149,7 +168,7 @@ export function NotificationBell({ className }: { className: string }) {
 						inert={closing}
 						style={style}
 						className={cx(
-							"fixed z-[80] flex max-h-[min(480px,70vh)] flex-col overflow-hidden rounded-2xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] shadow-[var(--omp-shadow-lg)]",
+							"fixed z-[80] flex flex-col overflow-hidden rounded-lg border border-(--omp-border) bg-(--omp-bg-elevated) shadow-(--omp-shadow-lg)",
 							closing && "pointer-events-none",
 						)}
 					>

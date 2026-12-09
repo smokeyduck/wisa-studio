@@ -1,22 +1,12 @@
-/**
- * Session tab strip, mounted between TitleBar and SidecarBanner. One chip per
- * pooled sidecar tab: session title (or cwd basename; identical untitled
- * labels disambiguate with an index suffix), a status signal, workspace
- * context, and a close × (hidden at the single-tab floor and inline-confirmed
- * while a run is live).
- *
- * gui#30: chips drag to reorder; a split pair is one merged chip whose halves
- * select its tabs; chips shrink to their set minimum width before the strip
- * scrolls or wraps onto up to three rows.
- */
+/** Current session heading and on-demand switcher for live session runtimes. */
 
 import {
 	Check,
+	ChevronDown,
 	Columns2,
 	GitBranch,
 	MessageCircle,
 	MessageCircleQuestion,
-	PanelRight,
 	Rows2,
 	SplitSquareHorizontal,
 	Unlink,
@@ -41,7 +31,6 @@ import { useT } from "../../lib/i18n";
 import { onEscape } from "../../lib/keymap";
 import { sessionHasContent } from "../../lib/session-title";
 import { isSubagentSession } from "../../lib/session-tree";
-import { scrollStripOnWheel } from "../../lib/strip-scroll";
 import { type LiveTabRuntime, performTabClose, tabNeedsCloseConfirm } from "../../lib/tab-close";
 import { tabSignalPresentation } from "../../lib/tab-signal";
 import { useAgentPagesStore } from "../../stores/agent-pages";
@@ -83,10 +72,13 @@ const CHIP_WIDTH: Record<TabWidth, string> = {
 	wide: "min-w-44 max-w-80",
 };
 
-/** Which side of a chip a drag over it would land on. */
-function dropSide(event: ReactDragEvent<HTMLElement>): TabDropSide {
+/** Which side of a row (or wrapped chip) a drop belongs to. */
+function dropSide(event: ReactDragEvent<HTMLElement>, wrapped: boolean): TabDropSide {
 	const bounds = event.currentTarget.getBoundingClientRect();
-	return event.clientX < bounds.left + bounds.width / 2 ? "before" : "after";
+	const before = wrapped
+		? event.clientX < bounds.left + bounds.width / 2
+		: event.clientY < bounds.top + bounds.height / 2;
+	return before ? "before" : "after";
 }
 
 interface ChipDropProps {
@@ -191,7 +183,7 @@ function TabChip({
 					return;
 				}
 				if (
-					["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) &&
+					["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) &&
 					event.target === event.currentTarget
 				) {
 					event.preventDefault();
@@ -362,10 +354,7 @@ export function TabBar({
 	const defaultWorkspace = useDefaultWorkspace();
 	const tabs = useTabsStore(s => s.tabs);
 	const activeTabId = useTabsStore(s => s.activeTabId);
-	const panelVisible = useUiStore(s => s.panelVisible && s.panelOwnerTabId === activeTabId);
 	const mascotsVisible = useMascotStore(s => s.prefs.visible) && onOpenMascotOffice != null;
-	const openPanel = useUiStore(s => s.openPanel);
-	const panelLabel = t("titlebar.togglePanel");
 	const groups = useTabsStore(s => s.groups);
 	const split = useTabsStore(s => s.split);
 	const groupAliases = useSidebarPrefs(s => s.groupAliases);
@@ -415,6 +404,10 @@ export function TabBar({
 	const armCloseTab = useUiStore(s => s.armCloseTab);
 	const cancelCloseTab = useUiStore(s => s.cancelCloseTab);
 	const [tabMenu, setTabMenu] = useState<{ anchor: ContextMenuAnchor; tabId: string } | null>(null);
+	const [switcherOpen, setSwitcherOpen] = useState(false);
+	const switcherRef = useRef<HTMLDivElement>(null);
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const showSwitcher = switcherOpen || armedCloseTab !== null;
 	const [searchMenu, setSearchMenu] = useState<{ anchor: ContextMenuAnchor; pairWith: string } | null>(null);
 	const [dragTabId, setDragTabId] = useState<string | null>(null);
 	const [dropMark, setDropMark] = useState<{ tabId: string; side: TabDropSide } | null>(null);
@@ -429,8 +422,37 @@ export function TabBar({
 		tab.kind === "chat"
 			? t("sidebar.chats")
 			: isWorkCwd(tab.cwd, defaultWorkspace)
-				? t("sidebar.mode.work")
+				? t("workspacePicker.noProject")
 				: (groupAliases[tab.cwd] ?? basename(tab.cwd) ?? tab.cwd);
+	const current = stripTabs.find(tab => tab.id === activeTabId);
+	const currentTitle = current ? labelOf(current) : t("sidebar.untitled");
+	const currentWorkspace = current ? workspaceOf(current) : "";
+	const closeSwitcher = () => {
+		setSwitcherOpen(false);
+		cancelCloseTab();
+	};
+	useEffect(() => {
+		if (!showSwitcher || tabMenu || searchMenu || armedCloseTab) return;
+		const dismiss = (event: PointerEvent) => {
+			if (event.target instanceof Node && !switcherRef.current?.contains(event.target)) setSwitcherOpen(false);
+		};
+		const dismissOnEscape = (event: KeyboardEvent) => {
+			if (
+				!event.defaultPrevented &&
+				onEscape(event, () => {
+					setSwitcherOpen(false);
+					triggerRef.current?.focus();
+				})
+			)
+				event.stopPropagation();
+		};
+		window.addEventListener("pointerdown", dismiss, true);
+		window.addEventListener("keydown", dismissOnEscape, true);
+		return () => {
+			window.removeEventListener("pointerdown", dismiss, true);
+			window.removeEventListener("keydown", dismissOnEscape, true);
+		};
+	}, [showSwitcher, tabMenu, searchMenu, armedCloseTab]);
 
 	// The strip tracks a drag that started on one of its chips (the split
 	// workspace listens to the same signal for its pane drop zones).
@@ -448,28 +470,27 @@ export function TabBar({
 	const measure = useCallback(() => {
 		const strip = stripRef.current;
 		if (!strip) return;
-		const start = multiRow ? strip.scrollTop > 1 : strip.scrollLeft > 1;
-		const end = multiRow
-			? strip.scrollTop + strip.clientHeight < strip.scrollHeight - 1
-			: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+		const start = strip.scrollTop > 1;
+		const end = strip.scrollTop + strip.clientHeight < strip.scrollHeight - 1;
 		setOverflow(current => (current.start === start && current.end === end ? current : { start, end }));
-	}, [multiRow]);
+	}, []);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, width, labels and mascots change the strip's extent.
-	useLayoutEffect(measure, [measure, units, tabWidth, sessions, mascotsVisible]);
+	useLayoutEffect(measure, [measure, units, tabWidth, sessions, mascotsVisible, showSwitcher]);
 	useEffect(() => {
+		if (!showSwitcher) return;
 		const strip = stripRef.current;
 		if (!strip || typeof ResizeObserver === "undefined") return;
 		const observer = new ResizeObserver(measure);
 		observer.observe(strip);
 		return () => observer.disconnect();
-	}, [measure]);
+	}, [measure, showSwitcher]);
 
 	// Keep the selected top-level tab in view as the strip changes.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: chip count, row layout and mascots change scroll alignment.
 	useEffect(() => {
 		if (!activeTabId) return;
 		document.getElementById(`omp-tab-${activeTabId}`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	}, [activeTabId, stripTabs.length, tabRows, mascotsVisible]);
+	}, [activeTabId, stripTabs.length, tabRows, mascotsVisible, showSwitcher]);
 
 	useEffect(() => {
 		if (!armedCloseTab) return;
@@ -601,7 +622,7 @@ export function TabBar({
 				event.preventDefault();
 				event.stopPropagation();
 				event.dataTransfer.dropEffect = "move";
-				const side = dropSide(event);
+				const side = dropSide(event, multiRow);
 				setDropMark(mark => (mark?.tabId === targetId && mark.side === side ? mark : { tabId: targetId, side }));
 			},
 			onDragLeave: event => {
@@ -612,7 +633,7 @@ export function TabBar({
 				if (!accepts || !dragTabId) return;
 				event.preventDefault();
 				event.stopPropagation();
-				moveTab(dragTabId, targetId, dropSide(event));
+				moveTab(dragTabId, targetId, dropSide(event, multiRow));
 				setDropMark(null);
 			},
 		};
@@ -666,7 +687,8 @@ export function TabBar({
 						? 0
 						: key === "End"
 							? tabOrder.length - 1
-							: (index + (key === "ArrowLeft" ? -1 : 1) + tabOrder.length) % tabOrder.length;
+							: (index + (key === "ArrowLeft" || key === "ArrowUp" ? -1 : 1) + tabOrder.length) %
+								tabOrder.length;
 				const target = tabOrder[targetIndex];
 				if (target) {
 					useAppPluginsStore.getState().close();
@@ -681,55 +703,79 @@ export function TabBar({
 
 	return (
 		<>
-			<div
-				data-tour="tabs"
-				className={cx(
-					"drag-region flex min-h-13 shrink-0 gap-2 border-b border-(--omp-border) bg-(--omp-titlebar-bg) px-2.5 py-1",
-					multiRow ? "items-start" : "items-center",
-				)}
-			>
-				{/* Only the chips scroll; attention and Review controls stay reachable. */}
-				<div
-					ref={stripRef}
-					role="tablist"
+			<div ref={switcherRef} className="relative flex min-w-0 flex-1 items-center gap-2" data-tour="tabs">
+				<button
+					ref={triggerRef}
+					type="button"
+					data-session-switcher-trigger
 					aria-label={t("tabs.strip")}
-					data-rows={tabRows}
-					data-mascots={mascotsVisible || undefined}
-					data-fade-start={overflow.start || undefined}
-					data-fade-end={overflow.end || undefined}
-					className={cx(
-						"omp-tab-scroller flex min-w-0 items-center gap-1 p-0.5",
-						multiRow ? "flex-wrap overflow-y-auto" : "overflow-x-auto",
-					)}
-					onWheel={multiRow ? undefined : scrollStripOnWheel}
-					onScroll={measure}
-					{...stripDropProps}
+					aria-expanded={showSwitcher}
+					aria-controls={showSwitcher ? "omp-open-sessions" : undefined}
+					onClick={() => (showSwitcher ? closeSwitcher() : setSwitcherOpen(true))}
+					className="no-drag omp-pressable flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-start hover:bg-(--omp-sidebar-item-hover)"
 				>
-					{units.map(unit => {
-						const first = unit.tabs[0];
-						if (!first) return null;
-						if (!unit.group) return renderChip(first, false, unitDropProps(unit));
-						return (
-							<PairChip
-								key={`${unit.group.firstTabId}|${unit.group.secondTabId}`}
-								unit={unit}
-								onScreen={unit.tabs.some(tab => visible.includes(tab.id))}
-								dropProps={unitDropProps(unit)}
-							>
-								{unit.tabs.map((tab, index) => (
-									<Fragment key={tab.id}>
-										{index > 0 && <span aria-hidden className="h-4 w-px shrink-0 bg-[var(--omp-border)]" />}
-										{renderChip(tab, true)}
-									</Fragment>
-								))}
-							</PairChip>
-						);
-					})}
-				</div>
+					<span className="flex min-w-0 flex-col gap-0.5">
+						{currentWorkspace && (
+							<span data-current-workspace className="truncate text-omp-xs text-(--omp-muted)">
+								{currentWorkspace}
+							</span>
+						)}
+						<span data-current-session-title className="truncate text-omp-md font-medium" title={currentTitle}>
+							{currentTitle}
+						</span>
+					</span>
+					<ChevronDown size={13} aria-hidden className="shrink-0 text-(--omp-muted)" />
+				</button>
+				{showSwitcher && (
+					<div
+						id="omp-open-sessions"
+						className="omp-open-sessions no-drag absolute left-0 top-full z-50 mt-2 w-max max-w-[min(520px,calc(100vw-300px))] rounded-xl border border-(--omp-border-muted) bg-(--omp-bg-elevated) p-1.5 shadow-lg"
+					>
+						<div
+							ref={stripRef}
+							role="tablist"
+							aria-label={t("tabs.strip")}
+							aria-orientation={multiRow ? "horizontal" : "vertical"}
+							data-rows={tabRows}
+							data-mascots={mascotsVisible || undefined}
+							data-fade-start={overflow.start || undefined}
+							data-fade-end={overflow.end || undefined}
+							className={cx(
+								"omp-tab-scroller flex max-h-[min(60vh,480px)] min-w-0 gap-1 overflow-y-auto p-0.5",
+								multiRow ? "flex-wrap items-center" : "flex-col items-stretch",
+							)}
+							onScroll={measure}
+							{...stripDropProps}
+						>
+							{units.map(unit => {
+								const first = unit.tabs[0];
+								if (!first) return null;
+								if (!unit.group) return renderChip(first, false, unitDropProps(unit));
+								return (
+									<PairChip
+										key={`${unit.group.firstTabId}|${unit.group.secondTabId}`}
+										unit={unit}
+										onScreen={unit.tabs.some(tab => visible.includes(tab.id))}
+										dropProps={unitDropProps(unit)}
+									>
+										{unit.tabs.map((tab, index) => (
+											<Fragment key={tab.id}>
+												{index > 0 && (
+													<span aria-hidden className="h-4 w-px shrink-0 bg-[var(--omp-border)]" />
+												)}
+												{renderChip(tab, true)}
+											</Fragment>
+										))}
+									</PairChip>
+								);
+							})}
+						</div>
+					</div>
+				)}
 				{waitingTabs.length > 0 && (
 					<button
 						type="button"
-						className="omp-tab-attention-jump no-drag mt-1 flex h-9 shrink-0 items-center gap-1.5 self-start rounded-md px-2.5 text-omp-sm font-medium"
+						className="omp-tab-attention-jump no-drag flex h-8 shrink-0 items-center gap-1.5 self-center rounded-md px-2 text-omp-sm font-medium"
 						title={waitingTabs.map(labelOf).join("\n")}
 						onClick={() => {
 							const current = waitingTabs.findIndex(tab => tab.id === activeTabId);
@@ -745,18 +791,6 @@ export function TabBar({
 						<span role="status">
 							{t("tabs.needsReply")} · {waitingTabs.length}
 						</span>
-					</button>
-				)}
-				{!split && (
-					<button
-						type="button"
-						aria-label={panelLabel}
-						aria-expanded={panelVisible}
-						onClick={openPanel}
-						title={panelLabel}
-						className="omp-review-toggle no-drag omp-pressable mt-1 ml-auto flex size-9 shrink-0 items-center justify-center self-start rounded-md border border-(--omp-border) text-(--omp-text) hover:bg-(--omp-selected-bg) aria-expanded:border-(--omp-border-accent) aria-expanded:bg-(--omp-accent-dim)"
-					>
-						<PanelRight aria-hidden="true" size={17} />
 					</button>
 				)}
 			</div>

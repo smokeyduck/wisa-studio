@@ -24,9 +24,9 @@ import type { SubagentsStore } from "../../stores/subagents";
 import { createTabRuntime } from "../../stores/tab-runtime";
 import { useTabsStore } from "../../stores/tabs";
 import { useToastStore } from "../../stores/toast";
+import { useTurnNoticesStore } from "../../stores/turn-notices";
 import { useUiStore } from "../../stores/ui";
 import { useWorkspaceMode } from "../../stores/workspace-mode";
-import { NewCodeSessionDialog } from "../dialogs/WorkspaceDialog";
 import { Sidebar } from "./Sidebar";
 
 const { document, window, Event, HTMLElement, Node } = parseHTML("<html><body></body></html>");
@@ -231,9 +231,10 @@ afterEach(async () => {
 	useWorkspaceMode.setState({ defaultWorkspace: null });
 	useAgentPagesStore.getState().reset();
 	useAppPluginsStore.setState({ plugins: [], manager: false, managerTabId: null, selection: null });
+	useTurnNoticesStore.setState({ notices: [] });
 	useUiStore.setState({
+		sidebarVisible: true,
 		panelVisible: false,
-		newCodeSessionOpen: false,
 		sessionPickerOpen: false,
 		hotkeysOpen: false,
 		usageOpen: false,
@@ -299,11 +300,11 @@ describe("Sidebar resize", () => {
 		vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
 		try {
 			await act(async () => {
-				pointer("onPointerDown", 236);
-				pointer("onPointerMove", 251);
+				pointer("onPointerDown", 264);
+				pointer("onPointerMove", 270);
 				pointer("onPointerMove", 278);
 			});
-			expect(rail.style.width).toBe("236px");
+			expect(rail.style.width).toBe("264px");
 			expect(bounds).not.toHaveBeenCalled();
 			await act(async () => {
 				for (const frame of frames.values()) frame(0);
@@ -326,33 +327,43 @@ describe("Sidebar resize", () => {
 	});
 });
 
+describe("Sidebar brand", () => {
+	it("hides the sidebar through its brand control", async () => {
+		installMockOmp(LIST);
+		seedStores();
+		useUiStore.setState({ sidebarVisible: true });
+		await mount(<Sidebar />);
+		await fire(container.querySelector('header button[aria-label="Toggle sidebar"]'), "onClick");
+		expect(useUiStore.getState().sidebarVisible).toBe(false);
+	});
+});
+
 describe("Sidebar menus and pinned ordering", () => {
-	it("pins library shortcuts by default and keeps an explicit unpin after reload", async () => {
+	it("keeps the sidebar clear by default and persists explicit navigation pins", async () => {
 		installMockOmp(LIST);
 		seedStores();
 		await useSidebarPrefs.getState().hydrate();
 		await mount(<Sidebar />);
 
 		const navigation = () => container.querySelector("[data-sidebar-navigation]");
-		for (const name of ["Memory", "Skills", "Agent Packs", "Templates"]) {
-			expect(navigation()?.querySelector(`[aria-label="Unpin: ${name}"]`)).toBeTruthy();
+		for (const name of ["Security Center", "Memory", "Skills", "Agent Packs", "Templates"]) {
+			expect(navigation()?.textContent).not.toContain(name);
 		}
 		const index = () => navigation()?.querySelector('button[aria-controls="sidebar-tool-index"]');
-		const unpin = navigation()?.querySelector('[aria-label="Unpin: Agent Packs"]');
-		await fire(unpin ?? null, "onClick");
-		await reloadSidebar();
-		expect(navigation()?.textContent).not.toContain("Agent Packs");
-		expect(navigation()?.querySelector('[aria-label="Unpin: Skills"]')).toBeTruthy();
 		expect(index()?.getAttribute("aria-expanded")).toBe("false");
 		await fire(index() ?? null, "onClick");
 		const pin = document.body.querySelector('[aria-label="Pin to top: Agent Packs"]');
 		await fire(pin ?? null, "onClick");
+		await reloadSidebar();
 		await fire(index() ?? null, "onClick");
 		const promoted = [...(navigation()!.querySelectorAll("button") as unknown as Element[])].find(button =>
 			(button.textContent ?? "").includes("Agent Packs"),
 		);
 		await fire(promoted ?? null, "onClick");
 		expect(useUiStore.getState().workspacePage).toBe("pluginsOpen");
+		await fire(navigation()?.querySelector('[aria-label="Unpin: Agent Packs"]') ?? null, "onClick");
+		await reloadSidebar();
+		expect(navigation()?.textContent).not.toContain("Agent Packs");
 	});
 
 	it("keeps workspace tools in the grouped index and app help out of it", async () => {
@@ -361,9 +372,8 @@ describe("Sidebar menus and pinned ordering", () => {
 		await mount(<Sidebar />);
 
 		const navigation = container.querySelector("[data-sidebar-navigation]");
-		for (const label of ["New session", "Commands", "Tool index"]) {
-			expect(navigation?.textContent).toContain(label);
-		}
+		expect(container.querySelector("[data-sidebar-new-agent]")?.textContent).toBe("New session");
+		expect(navigation?.textContent).toContain("Tool index");
 		// App-wide tools do not compete with the task list until asked for.
 		expect(navigation?.textContent).not.toContain("Providers & login");
 		// Agent Hub and PR Center live in the tool index until they are pinned.
@@ -411,7 +421,8 @@ describe("Sidebar menus and pinned ordering", () => {
 			document.body.querySelector('[data-sidebar-index-item="app-plugins"] button')?.getAttribute("aria-current"),
 		).toBe("page");
 
-		const commandCenter = navigation?.querySelector('button[data-command-center-entry="true"]');
+		const commandCenter = container.querySelector('footer button[data-command-center-entry="true"]');
+		expect(commandCenter?.textContent).toBe("Commands");
 		// Off macOS the default ⌘K is ⌃K, the other default, so it is listed once.
 		expect(commandCenter?.getAttribute("title")).toContain(IS_MAC ? "(Command + K / Ctrl + K)" : "(Ctrl + K)");
 		await act(async () => useUiStore.setState({ keymapOverrides: { palette: ["⌃⇧K"] } }));
@@ -422,6 +433,27 @@ describe("Sidebar menus and pinned ordering", () => {
 		const settings = container.querySelector("[data-sidebar-settings]");
 		await fire(settings, "onClick");
 		expect(useUiStore.getState().settingsOpen).toBe(true);
+	});
+
+	it("opens activity from its labeled sidebar row and clears the count when all notices are read", async () => {
+		installMockOmp(LIST);
+		seedStores();
+		useTurnNoticesStore.getState().push({ tabId: "closed-tab", title: "Finished session", tone: "done" });
+		await mount(<Sidebar />);
+
+		const activity = container.querySelector("[data-notification-bell]");
+		expect(activity?.textContent).toContain("Notifications");
+		expect(activity?.querySelector("[data-notification-count]")?.textContent).toBe("1");
+		expect(activity?.getAttribute("aria-label")).toBe("Notifications - 1 unread");
+		Object.assign(activity!, { getBoundingClientRect: () => ({ left: 8, right: 228, bottom: 132 }) });
+		await fire(activity, "onClick");
+		const dialog = document.body.querySelector('[role="dialog"][aria-label="Notifications"]');
+		expect(dialog?.querySelector('[data-notice="unread"]')?.textContent).toContain("Finished session");
+		const markAllRead = dialog?.querySelector("button");
+		expect(markAllRead?.textContent).toBe("Mark all read");
+		await fire(markAllRead ?? null, "onClick");
+		expect(activity?.getAttribute("aria-label")).toBe("Notifications");
+		expect(activity?.querySelector("[data-notification-count]")).toBeNull();
 	});
 
 	it("keeps session order and timestamps when viewing an older session while recording workspace recency", async () => {
@@ -566,10 +598,9 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(omp.prefs.set).toHaveBeenCalledTimes(calls);
 	});
 
-	it("opens a projectless agent session directly from the Work lane", async () => {
+	it("opens a new session without a project or a workspace dialog", async () => {
 		const omp = installMockOmp(LIST);
 		seedStores();
-		useSidebarPrefs.setState({ lane: "work", hydrated: true });
 		await mount(<Sidebar />);
 
 		await fire(container.querySelector("[data-sidebar-new-agent]"), "onClick");
@@ -592,125 +623,15 @@ describe("Sidebar menus and pinned ordering", () => {
 		});
 	});
 
-	it("keeps the Code/Work switch visible and filters the list under it", async () => {
-		const agent = session("/work/alpha/agent.jsonl", "/work/alpha");
-		const work = session("/default/work/personal.jsonl", "/default/work");
-		installMockOmp([agent, work]);
-		seedStores();
-		await mount(<Sidebar />);
-
-		const lane = container.querySelector('[aria-label="Choose session lane"]');
-		expect(lane).not.toBeNull();
-		const buttons = [...(lane?.querySelectorAll("button") ?? [])];
-		expect(buttons.map(button => button.textContent)).toEqual(["Code", "Work"]);
-		// Code is the default lane: project sessions listed, work ones not.
-		expect(container.querySelector('[data-session-group="/work/alpha"]')).not.toBeNull();
-		expect(container.querySelector('[data-session-group="__work__"]')).toBeNull();
-
-		await fire(buttons[1] as unknown as Element, "onClick");
-		await flush();
-		expect(container.querySelector('[data-session-group="__work__"]')).not.toBeNull();
-		expect(container.querySelector('[data-session-group="/work/alpha"]')).toBeNull();
-		// The lane is a preference: it survives a restart, and the mock records it.
-		expect(useSidebarPrefs.getState().lane).toBe("work");
-	});
-
-	it("moves the lane to follow the session that opens, without a manual switch", async () => {
-		const agent = session("/work/alpha/agent.jsonl", "/work/alpha");
-		const work = session("/default/work/personal.jsonl", "/default/work");
-		installMockOmp([agent, work]);
-		seedStores();
-		await mount(<Sidebar />);
-		expect(useSidebarPrefs.getState().lane).toBe("code");
-
-		// Opening a Work session (a tab click, the picker, a deep link) must show
-		// the lane that lists it — otherwise the row on screen is not in the list.
-		await act(async () => {
-			useSessionStore.setState({ sessionId: work.id, cwd: work.cwd });
-			useTabsStore.setState({
-				tabs: [
-					{ id: "t1", cwd: work.cwd, status: "ready", kind: "agent", unreadDone: false, sessionPath: work.path },
-				],
-				activeTabId: "t1",
-			});
-		});
-		await flush();
-		expect(useSidebarPrefs.getState().lane).toBe("work");
-		expect(container.querySelector('[data-session-group="__work__"]')).not.toBeNull();
-
-		// And back: a project session moves it to Code.
-		await act(async () => {
-			useSessionStore.setState({ sessionId: agent.id, cwd: agent.cwd });
-			useTabsStore.setState({
-				tabs: [
-					{ id: "t2", cwd: agent.cwd, status: "ready", kind: "agent", unreadDone: false, sessionPath: agent.path },
-				],
-				activeTabId: "t2",
-			});
-		});
-		await flush();
-		expect(useSidebarPrefs.getState().lane).toBe("code");
-	});
-
-	it("leaves the saved lane alone when the window reopens on a session", async () => {
-		const work = session("/default/work/personal.jsonl", "/default/work");
-		installMockOmp([work, ...LIST]);
-		seedStores();
-		// The user last chose Work; a restart that restores a project tab is not a
-		// lane choice, so the preference must survive it.
-		useSidebarPrefs.setState({ lane: "work", hydrated: true });
-		await mount(<Sidebar />);
-		await flush();
-		expect(useSidebarPrefs.getState().lane).toBe("work");
-	});
-
-	it("opens the workspace picker from New session in the Code lane", async () => {
-		installMockOmp(LIST);
-		seedStores();
-		await mount(
-			<>
-				<Sidebar />
-				<NewCodeSessionDialog />
-			</>,
-		);
-
-		expect(document.querySelector('[role="dialog"]')).toBeNull();
-		await fire(container.querySelector("[data-sidebar-new-agent]"), "onClick");
-		await flush();
-		// The dialog is the fix for the dead chevron: one visible action, one modal.
-		expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-	});
-
-	it("chooses a project from the New Tab command after switching from Work to Code", async () => {
+	it("uses the same projectless session for the New Tab command", async () => {
 		const omp = installMockOmp(LIST);
-		useSessionStore.setState({ cwd: "/default/work" });
-		useTabsStore.setState({
-			tabs: [{ id: "t-work", cwd: "/default/work", status: "ready", kind: "agent", unreadDone: false }],
-			activeTabId: "t-work",
-		});
-		useSidebarPrefs.setState({ lane: "work", hydrated: true });
-		await mount(
-			<>
-				<Sidebar />
-				<NewCodeSessionDialog />
-			</>,
-		);
-		const code = [...document.querySelectorAll("button")].find(button => button.textContent === "Code");
-		await fire(code ?? null, "onClick");
+		seedStores();
 		const command = buildCurrentCommandMenu([]).find(item => item.name === "new-tab")?.affordance;
 		if (command?.kind !== "action") throw new Error("New Tab command not found");
-		await act(async () => {
-			await command.run();
-		});
-		const dialog = document.querySelector('[role="dialog"]');
-		expect(omp.tabs.spawn).not.toHaveBeenCalled();
-		expect(dialog?.textContent).not.toContain("/default/work");
-		const alpha = [...(dialog?.querySelectorAll("button") ?? [])].find(button =>
-			button.textContent?.includes("/work/alpha"),
+		await command.run();
+		expect(omp.tabs.spawn).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ kind: "agent", defaultWorkspace: true }),
 		);
-		await fire(alpha ?? null, "onClick");
-		expect(omp.tabs.spawn).toHaveBeenCalledExactlyOnceWith({ cwd: "/work/alpha", kind: "agent" });
-		expect(useSidebarPrefs.getState().lane).toBe("code");
 	});
 
 	it("creates a project agent tab without re-rooting the current chat", async () => {
@@ -956,23 +877,23 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(container.querySelector('[data-workspace-group="/work/original"]')).not.toBeNull();
 	});
 
-	it("lists project agents and chats in the Code lane, work sessions only in the Work lane", async () => {
+	it("lists project sessions and conversations without a project together", async () => {
 		const chat = session("/work/alpha/chat.jsonl", "/work/alpha", { kind: "chat" });
 		const agent = session("/work/alpha/agent.jsonl", "/work/alpha");
 		const work = session("/default/work/personal.jsonl", "/default/work");
 		const omp = installMockOmp([chat, agent, work]);
 		seedStores();
+		// A preference saved by older versions must not hide projectless history.
+		useSidebarPrefs.setState({ collapsedLists: { __projectless__: true }, hydrated: true });
 		await mount(<Sidebar />);
 
 		const workspace = container.querySelector('[data-session-group="/work/alpha"]');
 		const projectless = container.querySelector('[data-session-group="__projectless__"]');
+		expect(container.querySelector("[data-projectless-section] .omp-sidebar-workspace-row")).toBeNull();
 		expect(workspace?.textContent).toContain("Session /work/alpha/agent");
 		expect(workspace?.textContent).not.toContain("Session /work/alpha/chat");
 		expect(projectless?.textContent).toContain("Session /work/alpha/chat");
-		// A default-workspace agent session is Work, not a chat: the Code lane
-		// hides it entirely rather than mixing it into Recent.
-		expect(container.querySelector('[data-session-group="__work__"]')).toBeNull();
-		expect(projectless?.textContent).not.toContain("Session /default/work/personal");
+		expect(projectless?.textContent).toContain("Session /default/work/personal");
 		expect(container.querySelector('[data-workspace-group="/default/work"]')).toBeNull();
 		const chatRow = [...projectless!.querySelectorAll('div[role="button"]')].find(element =>
 			(element.textContent ?? "").includes("Session /work/alpha/chat"),
@@ -986,7 +907,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		});
 	});
 
-	it("keeps each lane's archived conversations in its own archive", async () => {
+	it("keeps archived conversations from every workspace in one archive", async () => {
 		const work = session("/default/work/personal.jsonl", "/default/work");
 		const project = session("/work/alpha/archived.jsonl", "/work/alpha");
 		installMockOmp([work, project, ...LIST]);
@@ -994,20 +915,10 @@ describe("Sidebar menus and pinned ordering", () => {
 		useSidebarPrefs.setState({ archivedSessions: [work.path, project.path], hydrated: true });
 		await mount(<Sidebar />);
 
-		// Code lane: the project's archive, never the work session's.
-		const codeArchive = container.querySelector("[data-archived-section]");
-		await fire(codeArchive?.querySelector("button[aria-expanded]") ?? null, "onClick");
-		expect(codeArchive?.textContent).toContain(project.title);
-		expect(codeArchive?.textContent).not.toContain(work.title);
-
-		await act(async () => {
-			useSidebarPrefs.setState({ lane: "work" });
-		});
-		await flush();
-		// Still expanded: the collapse state is shared across lanes.
-		const workArchive = container.querySelector("[data-archived-section]");
-		expect(workArchive?.textContent).toContain(work.title);
-		expect(workArchive?.textContent).not.toContain(project.title);
+		const archive = container.querySelector("[data-archived-section]");
+		await fire(archive?.querySelector("button[aria-expanded]") ?? null, "onClick");
+		expect(archive?.textContent).toContain(project.title);
+		expect(archive?.textContent).toContain(work.title);
 	});
 
 	it("keeps the active task protected while it is compacting", async () => {
@@ -1257,7 +1168,7 @@ describe("Sidebar workspace session preview", () => {
 			?.querySelectorAll(".omp-sidebar-session-row .omp-sidebar-title")
 			.map(row => row.textContent);
 
-	it("shows four recent sessions and remembers collapse and overflow through lane changes and reload", async () => {
+	it("shows four recent sessions and remembers collapse and overflow through reload", async () => {
 		const omp = installMockOmp(recentSessions(6));
 		seedStores();
 		await mount(<Sidebar />);
@@ -1269,9 +1180,6 @@ describe("Sidebar workspace session preview", () => {
 		expect(overflow()?.getAttribute("aria-expanded")).toBe("true");
 
 		await fire(workspaceToggle(), "onClick");
-		const laneSwitch = container.querySelector('[aria-label="Choose session lane"]')?.querySelectorAll("button");
-		await fire(laneSwitch?.[1] ?? null, "onClick");
-		await fire(laneSwitch?.[0] ?? null, "onClick");
 		expect(group()).toBeNull();
 		expect(omp.prefs.set).toHaveBeenLastCalledWith(
 			"sidebar",
@@ -1747,7 +1655,10 @@ describe("Sidebar session hierarchy", () => {
 		await fire(archivedHeader as unknown as Element, "onClick");
 		expect(titlesIn("[data-archived-section]")).toEqual(["Main session"]);
 		const parentRow = [...document.querySelectorAll("[data-archived-section] .omp-sidebar-session-row")][0];
-		await fire(parentRow?.querySelector('button[aria-label="Show sessions started from this one"]') ?? null, "onClick");
+		await fire(
+			parentRow?.querySelector('button[aria-label="Show sessions started from this one"]') ?? null,
+			"onClick",
+		);
 		expect(titlesIn("[data-archived-section]").sort()).toEqual(["Forked session", "Main session", "Rain transcript"]);
 
 		const forkRow = [...document.querySelectorAll("[data-archived-section] .omp-sidebar-session-row")].find(row =>
@@ -1778,7 +1689,10 @@ describe("Sidebar session hierarchy", () => {
 		expect(rows().map(row => row.querySelector(".omp-sidebar-title")?.textContent)).toEqual(["Main session"]);
 		expect(parentRow?.getAttribute("aria-expanded")).toBe("false");
 
-		await fire(parentRow?.querySelector('button[aria-label="Show sessions started from this one"]') ?? null, "onClick");
+		await fire(
+			parentRow?.querySelector('button[aria-label="Show sessions started from this one"]') ?? null,
+			"onClick",
+		);
 		expect(rows().map(row => row.querySelector(".omp-sidebar-title")?.textContent)).toEqual([
 			"Main session",
 			"Forked session",

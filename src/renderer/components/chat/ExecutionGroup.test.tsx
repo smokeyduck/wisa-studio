@@ -1,7 +1,7 @@
 import { parseHTML } from "linkedom";
 import { act, type ReactNode, useState } from "react";
 import type { Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OVERLAY_EXIT_MS } from "../../hooks/use-overlay-presence";
 import { I18nProvider } from "../../lib/i18n";
 import { type ToolEntry, useToolsStore } from "../../stores/tools";
@@ -57,7 +57,7 @@ function StatefulExecutionGroup({
 			failureCount={failureCount}
 			live={live}
 			onExpandedChange={setExpanded}
-			stepCount={2}
+			liveStartedAt={10_000}
 			startedAt={1}
 			toolCallIds={toolCallIds}
 		>
@@ -96,12 +96,13 @@ afterEach(async () => {
 	await act(async () => root?.unmount());
 	container?.remove();
 	useToolsStore.getState().reset();
+	vi.useRealTimers();
 });
 
 describe("ExecutionGroup", () => {
 	it("keeps completed work to one summary line until requested", async () => {
 		await mount();
-		expect(container.textContent).toContain("2 steps complete");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Worked");
 		expect(container.querySelector('[data-testid="details"]')).toBeNull();
 
 		await act(async () => {
@@ -130,7 +131,7 @@ describe("ExecutionGroup", () => {
 				false,
 			);
 			const header = container.querySelector<HTMLButtonElement>(".omp-execution-group-header");
-			expect(header?.querySelector('[role="status"]')?.textContent).toBe("Đang thực hiện · 1 bước lỗi");
+			expect(header?.querySelector('[role="status"]')?.textContent).toBe("Đang thực hiện");
 			expect(header?.textContent).not.toContain("Chạy lệnh");
 			await act(async () => header?.click());
 			expect([...container.querySelectorAll(".omp-tool-name")].map(node => node.textContent)).toEqual([
@@ -146,11 +147,11 @@ describe("ExecutionGroup", () => {
 
 	it("keeps failed work compact while preserving its error summary and details", async () => {
 		useToolsStore.setState({
-			activeTools: new Map([["tool-1", toolEntry("error", true)]]),
+			activeTools: new Map([["tool-1", { ...toolEntry("error", true), endTime: 2_001 }]]),
 		});
 		await mount(["tool-1"]);
 
-		expect(container.querySelector('[role="status"]')?.textContent).toBe("1 failed");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Worked for 2s · 1 failed");
 		expect(container.querySelector('[data-testid="details"]')).toBeNull();
 
 		await act(async () => {
@@ -161,15 +162,28 @@ describe("ExecutionGroup", () => {
 
 	it("includes failed completion events in the existing group status", async () => {
 		await mount([], false, undefined, 1);
-		expect(container.querySelector('[role="status"]')?.textContent).toBe("1 failed");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Worked · 1 failed");
 		expect(container.querySelector('[data-state="failed"]')).not.toBeNull();
 	});
 
-	it("keeps active work and an earlier failure visible in the same compact summary", async () => {
-		useToolsStore.setState({ activeTools: new Map([["tool-1", toolEntry("running")]]) });
-		await mount(["tool-1"], true, undefined, 1);
-		expect(container.querySelector('[data-state="running"]')).not.toBeNull();
-		expect(container.querySelector('[role="status"]')?.textContent).toBe("Working · 1 failed");
+	it("keeps elapsed time and real tool purpose on the only live line without aggregating failures", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+		vi.setSystemTime(10_000);
+		const running = { ...toolEntry("running"), args: { description: "Verify type checks" } };
+		useToolsStore.setState({ activeTools: new Map([["tool-1", running]]) });
+		await mount(["tool-1"], true, undefined, 1, false);
+		const summary = container.querySelector('[role="status"]');
+		const elapsed = container.querySelector(".omp-execution-group-elapsed");
+		expect(summary?.textContent).toBe("Verify type checks");
+		expect(elapsed?.textContent).toBe("0s");
+		await act(async () => {
+			vi.advanceTimersByTime(2_000);
+		});
+		expect(elapsed?.textContent).toBe("2s");
+		await act(async () => {
+			useToolsStore.setState({ activeTools: new Map([["tool-1", { ...running, status: "done" }]]) });
+		});
+		expect(summary?.textContent).toBe("Verify type checks");
 	});
 
 	it("keeps closed work to one focusable line without mounting large output", async () => {
@@ -184,7 +198,7 @@ describe("ExecutionGroup", () => {
 		await act(async () => container.querySelector<HTMLButtonElement>(".omp-execution-group-header")?.click());
 		await act(async () => new Promise(resolve => setTimeout(resolve, OVERLAY_EXIT_MS + 40)));
 		expect(container.querySelector('[data-testid="details"]')).toBeNull();
-		expect(container.querySelector('[role="status"]')?.textContent).toBe("Working · 1 failed");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Working");
 		expect(container.querySelectorAll("button")).toHaveLength(1);
 		expect(container.textContent).not.toContain("long output");
 		await act(async () => container.querySelector<HTMLButtonElement>("button")?.click());
@@ -193,12 +207,13 @@ describe("ExecutionGroup", () => {
 
 	it("never reports an interrupted tool as completed", async () => {
 		useToolsStore.setState({
-			activeTools: new Map([["stopped", { ...toolEntry("aborted"), args: { command: "long-running-check" } }]]),
+			activeTools: new Map([
+				["stopped", { ...toolEntry("aborted", true), args: { command: "long-running-check" } }],
+			]),
 		});
 		await mount(["stopped"]);
 		expect(container.querySelector('[data-state="interrupted"]')).not.toBeNull();
-		expect(container.querySelector('[role="status"]')?.textContent).toContain("1 interrupted");
-		expect(container.textContent).not.toContain("complete");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Worked · 1 interrupted");
 		expect(container.querySelector(".omp-shimmer-text")).toBeNull();
 	});
 
@@ -235,7 +250,7 @@ describe("ExecutionGroup", () => {
 			useToolsStore.setState({ activeTools: new Map([["tool-1", toolEntry("done")]]) });
 		});
 		expect(header().getAttribute("aria-expanded")).toBe("true");
-		expect(container.querySelector('[role="status"]')?.textContent).toContain("complete");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Worked");
 	});
 
 	it.each(["error", "aborted"] as const)("reports %s without taking over the disclosure", async status => {

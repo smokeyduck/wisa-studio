@@ -45,7 +45,7 @@ function addRange(ranges: TimeRange[], start: number | null, end: number | null)
 	ranges.push({ start, end });
 }
 
-/** Journal-wide cache shares, matching the toolbar's token/cost scope. Output is not cache-eligible. */
+/** Journal-wide cache shares. Output is not cache-eligible. */
 export function sessionCacheUsage(stats: SessionStats | null) {
 	if (!stats) return null;
 	const tokens = stats.history ?? stats.tokens;

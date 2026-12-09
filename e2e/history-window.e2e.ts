@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 for (const detail of ["full", "compact"] as const) {
 	test(`history opens recent, prepends without moving the reader, and finds old text (${detail})`, async () => {
@@ -94,10 +95,12 @@ for (const detail of ["full", "compact"] as const) {
 				.toBeLessThan(3);
 			// Leaving and returning restores both the admitted page and the reading anchor.
 			await page.keyboard.press(process.platform === "darwin" ? "Meta+t" : "Control+t");
-			const tabs = page.locator('[role="tablist"] [role="tab"]');
+			await openSessionSwitcher(page);
+			const tabs = page.locator('.omp-tab-scroller [role="tab"]');
 			await expect(tabs).toHaveCount(2);
 			await expect(scroll).toHaveAttribute("data-history-start", "520");
 			await tabs.first().click();
+			await page.locator("[data-session-switcher-trigger]").click();
 			await expect(scroll).toHaveAttribute("data-history-start", "360");
 			await expect
 				.poll(() =>
@@ -129,6 +132,22 @@ for (const detail of ["full", "compact"] as const) {
 				scroll.getByText("History answer 599. This is a bounded local performance fixture.", { exact: true }),
 			).toBeVisible();
 			await page.screenshot({ path: `test-results/history-window-${detail}.png` });
+			const navigator = page.getByRole("navigation", { name: "Conversation navigation" });
+			const [rail, viewport] = await Promise.all([navigator.boundingBox(), scroll.boundingBox()]);
+			expect(rail!.x - viewport!.x).toBeLessThan(8);
+			const marker = navigator.locator('[aria-current="step"]');
+			await marker.focus();
+			await page.keyboard.press("Home");
+			const folded = navigator.locator("[data-group]").first();
+			await expect(folded).toBeFocused();
+			await expect(folded).toHaveAttribute("aria-expanded", "true");
+			await page.keyboard.press("ArrowRight");
+			const linkedTurn = navigator.locator(".omp-conversation-nav-list button").first();
+			await expect(linkedTurn).toBeFocused();
+			const prompt = await linkedTurn.locator("span").innerText();
+			await page.keyboard.press("Enter");
+			await expect(navigator.locator(".omp-conversation-nav-preview")).toHaveCount(0);
+			await expect(scroll.getByText(prompt, { exact: true })).toBeInViewport();
 			expect(errors).toEqual([]);
 		} finally {
 			await app.evaluate(({ app }) => app.exit(0));

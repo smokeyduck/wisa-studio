@@ -11,7 +11,6 @@ import { optimisticWrite } from "../lib/optimistic";
 import { toast } from "./toast";
 
 const PREFS_KEY = "sidebar";
-const DEFAULT_NAV_PINS = ["memory", "skills", "plugins", "templates"] as const;
 
 interface SidebarPrefsBlob {
 	registeredWorkspaces?: string[];
@@ -25,12 +24,7 @@ interface SidebarPrefsBlob {
 	workspaceOrder?: string[];
 	collapsedLists?: Record<string, boolean>;
 	expandedLists?: string[];
-	/** Which lane the sidebar lists: code sessions or work sessions. */
-	lane?: SidebarLane;
 }
-
-/** The sidebar's two lists: project code sessions, or default-workspace work sessions. */
-export type SidebarLane = "code" | "work";
 
 interface SidebarPrefsStore {
 	registeredWorkspaces: string[];
@@ -38,15 +32,13 @@ interface SidebarPrefsStore {
 	pinnedSessions: string[];
 	/** Tool index entries promoted into the main navigation list. */
 	pinnedNav: string[];
-	/** Session files hidden from the lanes and listed under "Archived". */
+	/** Session files listed only under Archived. */
 	archivedSessions: string[];
 	groupAliases: Record<string, string>;
 	workspaceLastUsed: Record<string, number>;
 	workspaceOrder: string[];
 	collapsedLists: Record<string, boolean>;
 	expandedLists: string[];
-	/** Sidebar lane: "code" lists project sessions, "work" the default workspace's. */
-	lane: SidebarLane;
 	hydrated: boolean;
 	hydrate: () => Promise<void>;
 	addWorkspace: (cwd: string) => Promise<void>;
@@ -63,7 +55,6 @@ interface SidebarPrefsStore {
 	setWorkspaceOrder: (order: string[]) => Promise<void>;
 	setListCollapsed: (id: string, collapsed: boolean) => Promise<void>;
 	toggleListExpanded: (id: string) => Promise<void>;
-	setLane: (lane: SidebarLane) => Promise<void>;
 	touchWorkspace: (cwd: string) => void;
 	reset: () => void;
 }
@@ -118,7 +109,6 @@ function prefsBlob(state: SidebarPrefsStore): SidebarPrefsBlob {
 		workspaceOrder: state.workspaceOrder,
 		collapsedLists: state.collapsedLists,
 		expandedLists: state.expandedLists,
-		lane: state.lane,
 	};
 }
 
@@ -141,14 +131,13 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 	registeredWorkspaces: [],
 	pinnedGroups: [],
 	pinnedSessions: [],
-	pinnedNav: [...DEFAULT_NAV_PINS],
+	pinnedNav: [],
 	archivedSessions: [],
 	groupAliases: {},
 	workspaceLastUsed: {},
 	workspaceOrder: [],
 	collapsedLists: {},
 	expandedLists: [],
-	lane: "code",
 	hydrated: false,
 
 	hydrate: async () => {
@@ -159,14 +148,13 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 				registeredWorkspaces: validIds(blob?.registeredWorkspaces),
 				pinnedGroups: Array.isArray(blob?.pinnedGroups) ? blob.pinnedGroups : [],
 				pinnedSessions: Array.isArray(blob?.pinnedSessions) ? blob.pinnedSessions : [],
-				pinnedNav: Array.isArray(blob?.pinnedNav) ? validIds(blob.pinnedNav) : [...DEFAULT_NAV_PINS],
+				pinnedNav: validIds(blob?.pinnedNav),
 				archivedSessions: Array.isArray(blob?.archivedSessions) ? blob.archivedSessions : [],
 				groupAliases: blob?.groupAliases && typeof blob.groupAliases === "object" ? blob.groupAliases : {},
 				workspaceLastUsed: validRecencyMap(blob?.workspaceLastUsed),
 				workspaceOrder: validIds(blob?.workspaceOrder),
 				collapsedLists: validCollapseMap(blob?.collapsedLists),
 				expandedLists: validIds(blob?.expandedLists),
-				lane: blob?.lane === "work" ? "work" : "code",
 				hydrated: true,
 			});
 		} catch {
@@ -302,14 +290,6 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 			onFailure: message => toast({ variant: "error", title: translate("sidebar.preferences.saveFailed"), message }),
 		}),
 
-	setLane: lane =>
-		optimisticWrite({
-			store: { getState: get, setState: set },
-			mutate: () => ({ lane }),
-			persist: () => writePrefs(get),
-			onFailure: message => toast({ variant: "error", title: translate("sidebar.preferences.saveFailed"), message }),
-		}),
-
 	touchWorkspace: cwd => {
 		if (!cwd) return;
 		const state = get();
@@ -323,14 +303,13 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 			registeredWorkspaces: [],
 			pinnedGroups: [],
 			pinnedSessions: [],
-			pinnedNav: [...DEFAULT_NAV_PINS],
+			pinnedNav: [],
 			archivedSessions: [],
 			groupAliases: {},
 			workspaceLastUsed: {},
 			workspaceOrder: [],
 			collapsedLists: {},
 			expandedLists: [],
-			lane: "code",
 			hydrated: false,
 		}),
 }));

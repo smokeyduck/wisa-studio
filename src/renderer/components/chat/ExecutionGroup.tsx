@@ -1,5 +1,5 @@
 import { Ban, ChevronRight, CircleAlert, Radio } from "lucide-react";
-import { type ReactNode, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cx, formatDuration } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -11,13 +11,14 @@ interface ExecutionGroupProps {
 	children: ReactNode;
 	className?: string;
 	backgroundEvents?: number;
+	description?: string;
 	expanded: boolean;
 	failureCount?: number;
 	immediateClose?: boolean;
+	hasDetails?: boolean;
 	live?: boolean;
-	thinking?: boolean;
+	liveStartedAt?: number;
 	onExpandedChange: (expanded: boolean) => void;
-	stepCount: number;
 	toolCallIds: readonly string[];
 	startedAt?: number;
 	endedAt?: number;
@@ -28,13 +29,14 @@ export function ExecutionGroup({
 	children,
 	className,
 	backgroundEvents = 0,
+	description,
 	expanded,
 	failureCount = 0,
 	immediateClose = false,
+	hasDetails = true,
 	live = false,
-	thinking = false,
+	liveStartedAt,
 	onExpandedChange,
-	stepCount,
 	toolCallIds,
 	startedAt = 0,
 	endedAt = 0,
@@ -43,35 +45,40 @@ export function ExecutionGroup({
 	const detailsId = useId();
 	const headerRef = useRef<HTMLButtonElement>(null);
 	const activity = useToolsStore(useShallow(s => executionActivity(toolCallIds, s.activeTools, live)));
-	const { running, interrupted, active } = activity;
+	const { interrupted } = activity;
 	const failed = activity.failed + failureCount;
-	const state = active ? "running" : failed > 0 ? "failed" : interrupted > 0 ? "interrupted" : "complete";
+	const state = live ? "running" : failed > 0 ? "failed" : interrupted > 0 ? "interrupted" : "complete";
 	const durationMs = startedAt > 0 ? Math.max(endedAt, activity.endedAt) - startedAt : 0;
-	const failedLabel = failed > 0 ? t("chat.process.statusFailed", { failed }) : undefined;
+	const failedLabel = !live && failed > 0 ? t("chat.process.statusFailed", { failed }) : undefined;
 	const interruptedLabel = interrupted > 0 ? t("chat.process.interrupted", { count: interrupted }) : undefined;
-	const summary = active
-		? t(thinking && running === 0 ? "chat.thinking.live" : "chat.process.active")
-		: (failedLabel ??
-			interruptedLabel ??
-			(durationMs >= 1000
-				? t("chat.process.workedFor", {
-						duration:
-							durationMs < 60_000
-								? t("time.secondsShort", { count: Math.floor(durationMs / 1000) })
-								: formatDuration(durationMs),
-					})
-				: t("chat.process.statusComplete", { total: stepCount, plural: stepCount === 1 ? "" : "s" })));
-	const moreStatus = [active && failedLabel, (active || failed > 0) && interruptedLabel].filter(Boolean).join(" · ");
+	const liveDescription = live ? (activity.runningDescription ?? description ?? activity.description) : undefined;
+	const [mountedAt] = useState(Date.now);
+	const [, tick] = useState(0);
+	useEffect(() => {
+		if (!live) return;
+		const interval = setInterval(() => tick(value => value + 1), 1000);
+		return () => clearInterval(interval);
+	}, [live]);
+	const elapsed = live ? Math.max(0, Date.now() - (liveStartedAt || mountedAt)) : null;
+	const duration = (ms: number) =>
+		ms < 60_000 ? t("time.secondsShort", { count: Math.floor(ms / 1000) }) : formatDuration(ms);
+	const summary = live
+		? (liveDescription ?? t("chat.process.active"))
+		: durationMs >= 1000
+			? t("chat.process.workedFor", { duration: duration(durationMs) })
+			: t("chat.process.worked");
+	const moreStatus = [failedLabel, interruptedLabel].filter(Boolean).join(" · ");
 	const backgroundLabel =
 		backgroundEvents > 0 ? t("chat.process.backgroundEvents", { count: backgroundEvents }) : undefined;
 
 	return (
-		<section className={cx("omp-execution-group", className)} data-state={state}>
+		<section className={cx("omp-execution-group", className)} data-state={state} data-expanded={expanded}>
 			<button
 				aria-controls={detailsId}
 				ref={headerRef}
 				aria-expanded={expanded}
 				className="omp-execution-group-header"
+				disabled={!hasDetails}
 				onClick={() => onExpandedChange(!expanded)}
 				type="button"
 				aria-label={`${t("chat.process.title")}: ${summary}${moreStatus ? ` · ${moreStatus}` : ""}${backgroundLabel ? ` · ${backgroundLabel}` : ""}`}
@@ -82,14 +89,26 @@ export function ExecutionGroup({
 					<Ban aria-hidden size={13} />
 				) : null}
 				<span className="omp-execution-group-summary" role="status">
-					<span className={active ? "omp-shimmer-text" : undefined}>{summary}</span>
+					<span
+						className={cx(
+							"omp-execution-group-label",
+							live && "omp-shimmer-text",
+							liveDescription && "omp-execution-group-label--description",
+						)}
+						title={liveDescription}
+					>
+						{summary}
+					</span>
 					{moreStatus && <span className="omp-execution-group-outcome"> · {moreStatus}</span>}
 				</span>
-				<ChevronRight
-					aria-hidden
-					className={cx("omp-disclosure-chevron shrink-0", expanded && "rotate-90")}
-					size={12}
-				/>
+				{elapsed !== null && <span className="omp-execution-group-elapsed">{duration(elapsed)}</span>}
+				{hasDetails && (
+					<ChevronRight
+						aria-hidden
+						className={cx("omp-disclosure-chevron shrink-0", expanded && "rotate-90")}
+						size={12}
+					/>
+				)}
 				{backgroundLabel && (
 					<span aria-hidden="true" className="omp-execution-group-events" title={backgroundLabel}>
 						<Radio size={11} />
@@ -97,8 +116,8 @@ export function ExecutionGroup({
 					</span>
 				)}
 			</button>
-			<div id={detailsId}>
-				{(expanded || !immediateClose) && (
+			<div id={detailsId} className="omp-execution-detail">
+				{hasDetails && (expanded || !immediateClose) && (
 					<Collapse open={expanded}>
 						<div className="omp-execution-group-body">
 							{children}

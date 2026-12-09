@@ -118,8 +118,12 @@ test("the phone hub lists, opens and creates sessions from one link", async () =
 		await phone.locator("#backbtn").click();
 		await expect(phone.locator("#newbtn")).toBeVisible({ timeout: 10_000 });
 		await phone.locator("#newbtn").click();
-		// A new tab appears on the desktop: the phone created a real session.
-		await expect(page.getByRole("tab").or(page.locator("[data-tab-id]")).first()).toBeVisible({ timeout: 30_000 });
+		// The phone created a second real session on the desktop, even while its switcher is closed.
+		await expect
+			.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).length, {
+				timeout: 30_000,
+			})
+			.toBe(2);
 		await expect(phone.locator(".row")).toHaveCount(2, { timeout: 60_000 });
 
 		expect(phoneErrors).toEqual([]);

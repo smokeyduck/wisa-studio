@@ -34,7 +34,11 @@ test("moving an existing conversation changes its project and preserves its hist
 		await page.addLocatorHandler(welcome, dialog =>
 			dialog.getByRole("button", { name: "Close", exact: true }).click(),
 		);
-		await expect(page.getByRole("tab", { name: /^Ready source\b/ })).toBeVisible({ timeout: 60_000 });
+		await expect
+			.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).find(tab => tab.active), {
+				timeout: 60_000,
+			})
+			.toMatchObject({ status: "ready", cwd: project });
 		const original = await page.evaluate(async () => {
 			const rpc = window.omp.rpc;
 			for (const response of [

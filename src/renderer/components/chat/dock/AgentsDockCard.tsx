@@ -114,11 +114,13 @@ export function SubagentHistoryDialog({
 	agentId,
 	dialogHost,
 	completions,
+	fallbackRestoreFocus,
 	onClose,
 }: {
 	agentId: string | null;
 	dialogHost: HTMLElement;
 	completions: readonly AgentMessage[] | undefined;
+	fallbackRestoreFocus?: () => HTMLElement | null;
 	onClose: () => void;
 }) {
 	const agent = useSubagentsStore(state => (agentId ? state.subagents.get(agentId) : undefined));
@@ -131,6 +133,7 @@ export function SubagentHistoryDialog({
 			ariaLabel={title}
 			bodyClassName="flex flex-col overflow-hidden!"
 			chromeless
+			fallbackRestoreFocus={fallbackRestoreFocus}
 			host={dialogHost}
 			onClose={onClose}
 			open={agent !== undefined}
@@ -187,9 +190,10 @@ function SubagentInspector({
 					if (event.key === "Home") next = "report";
 					else if (event.key === "End") next = "conversation";
 					else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-						next = event.target === event.currentTarget.ownerDocument.getElementById(`${id}-report-tab`)
-							? "conversation"
-							: "report";
+						next =
+							event.target === event.currentTarget.ownerDocument.getElementById(`${id}-report-tab`)
+								? "conversation"
+								: "report";
 					} else return;
 					event.preventDefault();
 					event.currentTarget.ownerDocument.getElementById(`${id}-${next}-tab`)?.focus();
@@ -302,7 +306,9 @@ function InspectorHeader({ agent, title, onClose }: { agent: SubagentSnapshot; t
 function reportBodies(message: AgentMessage): string[] {
 	if (message.customType !== "async-result") return [];
 	const jobs: unknown = resultDetails(message)?.jobs;
-	const body = resultText(message.content).trim().replace(/^<system-notice\s*>\s*|\s*<\/system-notice\s*>$/g, "");
+	const body = resultText(message.content)
+		.trim()
+		.replace(/^<system-notice\s*>\s*|\s*<\/system-notice\s*>$/g, "");
 	if (!body || !Array.isArray(jobs)) return [];
 	const sections = [...body.matchAll(/^── Job (\S+)(?: \([^\r\n]*\))? ──[^\S\r\n]*\r?$/gm)];
 	if (sections.length === 0) {

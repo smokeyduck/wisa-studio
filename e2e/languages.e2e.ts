@@ -72,7 +72,7 @@ async function openLanguageMenu(page: Page): Promise<void> {
 }
 
 test("automatic language, ten translations and readable Overview survive window sync and restart", async () => {
-	const profile = await fs.mkdtemp("/tmp/wisa-languages-");
+	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-languages-"));
 	const userData = appProfilePaths(profile, false).userData;
 	await fs.mkdir(userData, { recursive: true });
 	await fs.writeFile(path.join(userData, "prefs.json"), JSON.stringify({ firstRunComplete: true }));
@@ -94,9 +94,20 @@ test("automatic language, ten translations and readable Overview survive window 
 			await page.getByRole("menuitem", { name, exact: true }).click();
 			await expect.poll(() => currentLanguage(page)).toBe(id);
 			await expect.poll(() => page.evaluate(() => window.omp.prefs.get("language"))).toBe(id);
+			const toolIndex = page.getByRole("button", {
+				name: dictionaries[id]["sidebar.navigation.index"],
+				exact: true,
+			});
+			await toolIndex.click();
 			await expect(
-				page.getByRole("button", { name: dictionaries[id]["titlebar.skills"], exact: true }),
+				page
+					.getByRole("region", { name: dictionaries[id]["sidebar.navigation.index"], exact: true })
+					.getByRole("button", {
+						name: dictionaries[id]["titlebar.skills"],
+						exact: true,
+					}),
 			).toBeVisible();
+			await toolIndex.click();
 			if (nativeFileLabels[id]) {
 				await expect
 					.poll(() =>
@@ -187,11 +198,9 @@ test("Vietnamese sidebar labels stay readable at narrow widths", async () => {
 			}, zoom);
 			await expect.poll(() => sidebar.evaluate(node => node.clientWidth)).toBeLessThanOrEqual(216 / zoom + 2);
 			for (const text of [
-				vi["sidebar.mode.code"],
-				vi["sidebar.mode.work"],
+				vi["sidebar.newSession"],
 				vi["titlebar.search"],
-				vi["security.title"],
-				vi["titlebar.memory"],
+				vi["notices.title"],
 				vi["sidebar.navigation.index"],
 				vi["titlebar.settings"],
 			]) {
@@ -224,9 +233,19 @@ test("Vietnamese sidebar labels stay readable at narrow widths", async () => {
 			const toolIndex = sidebar.locator("#sidebar-tool-index-trigger");
 			await toolIndex.click();
 			await expect(page.locator("#sidebar-tool-index")).toBeInViewport();
+			await expect(
+				page.locator("#sidebar-tool-index").getByText(vi["security.title"], { exact: true }),
+			).toBeInViewport();
+			await expect(
+				page.locator("#sidebar-tool-index").getByText(vi["titlebar.memory"], { exact: true }),
+			).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(toolIndex).toBeFocused();
 		}
+		const toolIndex = sidebar.locator("#sidebar-tool-index-trigger");
+		await toolIndex.click();
+		await page.locator("#sidebar-tool-index").getByText(vi["titlebar.memory"], { exact: true }).click();
+		await expect(page.locator('[data-tour="memory"]')).toBeVisible();
 	} finally {
 		await stop(app);
 		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

@@ -6,6 +6,7 @@ import { _electron as electron } from "playwright";
 import type { AppPluginPackage } from "../src/shared/app-plugins";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcActiveToolsResult } from "../src/shared/rpc-types";
+import { openSessionSwitcher } from "./session-switcher";
 
 // Real bundled Core for host-tool registration; no model/provider requests.
 test("customize-plugin authors application Plugins while Agent Packs use their separate command", async () => {
@@ -102,7 +103,9 @@ test("customize-plugin authors application Plugins while Agent Packs use their s
 		await notes.getByRole("button", { name: "Save", exact: true }).click();
 		await expect(notes.getByRole("status")).toHaveText("Saved");
 		await page.screenshot({ path: "test-results/app-plugin-created-1280.png", animations: "disabled" });
-		await page.getByRole("tab", { selected: true }).click();
+		await openSessionSwitcher(page);
+		await page.locator(".omp-open-sessions").getByRole("tab", { selected: true }).click();
+		await page.locator("[data-session-switcher-trigger]").click();
 		await submit("/customize-plugin off");
 		await expect.poll(tools).not.toContain("customize_plugin");
 		expect((await page.evaluate(() => window.omp.appPlugins.list())).plugins[0].enabled).toBe(true);

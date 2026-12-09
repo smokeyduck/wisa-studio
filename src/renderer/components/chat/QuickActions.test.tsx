@@ -1,9 +1,9 @@
 import { parseHTML } from "linkedom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, translate } from "../../lib/i18n";
-import * as motion from "../../lib/motion";
+import type { ComposerStore } from "../../stores/composer";
 import { useMessagesStore } from "../../stores/messages";
 import { type SessionStore, useSessionStore } from "../../stores/session";
 import { SessionRuntimeProvider, sessionRuntimeStore } from "../../stores/session-runtime-context";
@@ -40,12 +40,14 @@ Object.defineProperty(window, "getComputedStyle", { value: () => ({ overflow: "a
 let root: Root | undefined;
 let container: HTMLElement | undefined;
 const bridge = window as unknown as { omp: unknown };
-bridge.omp = { sidecar: { defaultWorkspace: async () => "/work" }, events: { onBatch: () => () => {} } };
+const defaultOmp = { sidecar: { defaultWorkspace: async () => "/work" }, events: { onBatch: () => () => {} } };
+bridge.omp = defaultOmp;
 
 afterEach(async () => {
 	if (root) await act(async () => root?.unmount());
 	root = undefined;
 	container?.remove();
+	bridge.omp = defaultOmp;
 	useMessagesStore.getState().reset();
 	useSessionStore.getState().reset();
 	useTabsStore.getState().reset();
@@ -60,8 +62,6 @@ afterEach(async () => {
 	useWorkspaceMode.setState({ defaultWorkspace: null });
 	vi.restoreAllMocks();
 	vi.useRealTimers();
-	Reflect.deleteProperty(window, "matchMedia");
-	Reflect.deleteProperty(document, "hidden");
 });
 async function mount(element: React.ReactNode) {
 	container = document.createElement("div");
@@ -85,202 +85,150 @@ const LANES = [
 		lane: "work",
 		cwd: "/work",
 		kind: "agent",
-		titleKey: "chat.empty.title.work",
-		subtitleKey: "chat.empty.subtitle.work",
+		titleKey: "chat.empty.title",
+		subtitleKey: "chat.empty.subtitle",
 	},
 ] as const;
 
 describe("empty conversation canvas", () => {
-	it.each(LANES)("shows only the welcome content in $lane", async ({ lane, cwd, kind, titleKey, subtitleKey }) => {
+	it.each(LANES)(
+		"shows the unified agent welcome and picker, while Chat stays tool-free ($lane)",
+		async ({ lane, cwd, kind, titleKey, subtitleKey }) => {
+			useWorkspaceMode.setState({ defaultWorkspace: "/work" });
+			const runtime = createTabRuntime(`empty-${lane}`);
+			useTabsStore.setState({
+				tabs: [{ id: runtime.tabId, cwd, status: "ready", kind, unreadDone: false }],
+				activeTabId: runtime.tabId,
+			});
+			sessionRuntimeStore<SessionStore>(runtime.tabId, "session")?.setState({
+				status: "ready",
+				cwd,
+				sessionId: `empty-${lane}`,
+			});
+			await mount(
+				<SessionRuntimeProvider runtime={runtime}>
+					<ChatStream />
+				</SessionRuntimeProvider>,
+			);
+			const canvas = container?.querySelector(".omp-transcript-scroll .omp-empty-canvas");
+			expect(canvas).not.toBeNull();
+			if (kind === "chat") expect(canvas?.querySelector("img")?.getAttribute("src")).toBeTruthy();
+			else expect(canvas?.querySelector(".omp-welcome-wordmark")?.textContent).toBe("WISA");
+			expect(canvas?.querySelector("h1")?.textContent).toBe(translate(titleKey));
+			expect(canvas?.querySelector("p")?.textContent).toBe(translate(subtitleKey));
+			expect(canvas?.querySelectorAll("textarea, .omp-card, .omp-starter-card, .omp-starter-grid")).toHaveLength(0);
+			const picker = canvas?.querySelector("[data-start-workspace-picker]");
+			if (kind === "chat") expect(picker).toBeNull();
+			else {
+				expect(picker?.getAttribute("aria-label")).toBe(translate("titlebar.openProject"));
+				expect(picker?.textContent).toBe(lane === "work" ? translate("workspacePicker.noProject") : "project");
+			}
+			expect(container?.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+		},
+	);
+});
+
+describe("start workspace picker", () => {
+	it.each<{ name: string; input: Partial<ComposerStore>; keep: boolean }>([
+		{ name: "unused conversation", input: {}, keep: false },
+		{ name: "text draft", input: { draft: "Still editing" }, keep: true },
+		{ name: "attached file", input: { files: [{ name: "notes.md", mention: "@notes.md" }] }, keep: true },
+		{
+			name: "attached image",
+			input: {
+				images: [{ content: { type: "image", mimeType: "image/png", data: "AA==" }, preview: "blob:image" }],
+			},
+			keep: true,
+		},
+	])("switches projects without losing an origin with $name", async ({ name, input, keep }) => {
+		const original = `origin-${name}`;
+		const next = `project-${name}`;
+		bridge.omp = {
+			...defaultOmp,
+			events: { ...defaultOmp.events, onSessionsChanged: () => () => {} },
+			sessions: { list: async () => [] },
+			system: { showOpenDialog: async () => ["/project"] },
+			tabs: {
+				spawn: async ({ cwd, defaultWorkspace }: { cwd?: string; defaultWorkspace?: boolean }) => ({
+					tabId: next,
+					cwd: defaultWorkspace ? "/work" : cwd,
+				}),
+				setActive: async () => true,
+				setView: async () => true,
+				close: async () => true,
+			},
+		};
 		useWorkspaceMode.setState({ defaultWorkspace: "/work" });
-		const runtime = createTabRuntime(`empty-${lane}`);
+		const runtime = createTabRuntime(original);
 		useTabsStore.setState({
-			tabs: [{ id: runtime.tabId, cwd, status: "ready", kind, unreadDone: false }],
+			tabs: [{ id: original, cwd: "/work", status: "ready", kind: "agent", unreadDone: false }],
+			activeTabId: original,
+		});
+		sessionRuntimeStore<SessionStore>(original, "session")?.setState({
+			status: "ready",
+			cwd: "/work",
+			sessionId: original,
+		});
+		sessionRuntimeStore<ComposerStore>(original, "composer")?.setState(input);
+		await mount(
+			<SessionRuntimeProvider runtime={runtime}>
+				<ChatStream />
+			</SessionRuntimeProvider>,
+		);
+		await act(async () => container?.querySelector<HTMLButtonElement>("[data-start-workspace-picker]")?.click());
+		const dialog = document.querySelector('[role="dialog"]');
+		const add = [...(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+			button => button.textContent === translate("workspaces.add"),
+		);
+		expect(add).toBeDefined();
+		await act(async () => add?.click());
+		const state = useTabsStore.getState();
+		expect(state.activeTabId).toBe(next);
+		expect(state.tabs.map(tab => tab.cwd)).toEqual(keep ? ["/work", "/project"] : ["/project"]);
+		if (keep) expect(sessionRuntimeStore<ComposerStore>(original, "composer")?.getState()).toMatchObject(input);
+	});
+});
+
+describe("welcome preferences", () => {
+	it("holds the same configured greeting as time passes", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		useUiStore.setState({
+			welcome: {
+				enabled: true,
+				copies: {
+					"code.constellation": { title: "Custom greeting", subtitle: "" },
+					"code.blueprint": { title: "Second scene" },
+				},
+			},
+		});
+		await mount(<WelcomeScenes mode="agent" />);
+		await act(async () => vi.advanceTimersByTime(30_000));
+		expect(container?.querySelector("h1")?.textContent).toBe("Custom greeting");
+		expect(container?.querySelector("p")).toBeNull();
+	});
+
+	it("hides personalized welcome without hiding the agent workspace chooser", async () => {
+		useWorkspaceMode.setState({ defaultWorkspace: "/work" });
+		const runtime = createTabRuntime("hidden-welcome");
+		useTabsStore.setState({
+			tabs: [{ id: runtime.tabId, cwd: "/work", status: "ready", kind: "agent", unreadDone: false }],
 			activeTabId: runtime.tabId,
 		});
 		sessionRuntimeStore<SessionStore>(runtime.tabId, "session")?.setState({
 			status: "ready",
-			cwd,
-			sessionId: `empty-${lane}`,
+			cwd: "/work",
+			sessionId: runtime.tabId,
 		});
 		await mount(
 			<SessionRuntimeProvider runtime={runtime}>
 				<ChatStream />
 			</SessionRuntimeProvider>,
 		);
-		const canvas = container?.querySelector(".omp-transcript-scroll .omp-empty-canvas");
-		expect(canvas).not.toBeNull();
-		expect(canvas?.querySelector("img")?.getAttribute("src")).toBeTruthy();
-		expect(canvas?.querySelector("h1")?.textContent).toBe(translate(titleKey));
-		expect(canvas?.querySelector("p")?.textContent).toBe(translate(subtitleKey));
-		expect(
-			canvas?.querySelectorAll("button, textarea, .omp-card, .omp-starter-card, .omp-starter-grid"),
-		).toHaveLength(0);
-		expect(container?.querySelectorAll('[role="dialog"]')).toHaveLength(0);
-	});
-});
-
-describe("welcome scene lifecycle", () => {
-	function environment(reduced = false) {
-		// GSAP retains the timeout-backed RAF shim; keep cancellation on the same timer API.
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
-		const kills: Mock<() => void>[] = [];
-		vi.spyOn(motion, "tweenStyle").mockImplementation((style, pose, _seconds, onComplete) => {
-			Object.assign(style, pose);
-			onComplete?.();
-			const kill = vi.fn();
-			kills.push(kill);
-			return kill;
-		});
-		const listeners = new Set<() => void>();
-		const media = {
-			matches: reduced,
-			addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
-			removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
-		};
-		Object.defineProperty(window, "matchMedia", { configurable: true, value: () => media });
-		Object.defineProperty(document, "hidden", { configurable: true, value: false });
-		return {
-			kills,
-			listeners,
-			reduce(value: boolean) {
-				media.matches = value;
-				for (const listener of listeners) listener();
-			},
-			hide(value: boolean) {
-				Object.defineProperty(document, "hidden", { configurable: true, value });
-				document.dispatchEvent(new Event("visibilitychange"));
-			},
-		};
-	}
-
-	async function advance(ms: number) {
-		await act(async () => {
-			vi.advanceTimersByTime(ms);
-		});
-	}
-
-	it.each(["code", "work"] as const)(
-		"cycles welcome text and artwork every ten seconds in %s without moving the logo",
-		async mode => {
-			environment();
-			await mount(<WelcomeScenes mode={mode} />);
-			const stage = container?.querySelector(".omp-welcome-stage");
-			const logo = container?.querySelector("img");
-			expect(stage?.getAttribute("data-scene")).toBe("constellation");
-			const visibleCopy = () => container?.querySelector('[data-welcome-copy][aria-hidden="false"]');
-			const initialTitle = translate(mode === "work" ? "chat.empty.title.work" : "chat.empty.title");
-			expect(visibleCopy()?.querySelector("h1")?.textContent).toBe(initialTitle);
-			await advance(9999);
-			expect(stage?.getAttribute("data-scene")).toBe("constellation");
-			await advance(1);
-			expect(stage?.getAttribute("data-scene")).toBe("blueprint");
-			expect(visibleCopy()?.querySelector("h1")?.textContent).toBe(translate(`chat.empty.title.${mode}.blueprint`));
-			expect(visibleCopy()?.querySelector("p")?.textContent).toBe(
-				translate(`chat.empty.subtitle.${mode}.blueprint`),
-			);
-			await advance(10_000);
-			expect(stage?.getAttribute("data-scene")).toBe("folio");
-			expect(visibleCopy()?.querySelector("h1")?.textContent).toBe(translate(`chat.empty.title.${mode}.folio`));
-			expect(visibleCopy()?.querySelector("p")?.textContent).toBe(translate(`chat.empty.subtitle.${mode}.folio`));
-			await advance(10_000);
-			expect(stage?.getAttribute("data-scene")).toBe("constellation");
-			expect(container?.querySelector("img")).toBe(logo);
-			expect(visibleCopy()?.querySelector("h1")?.textContent).toBe(initialTitle);
-			expect(stage?.getAttribute("aria-hidden")).toBe("true");
-			expect(container?.querySelector("[aria-live]")).toBeNull();
-		},
-	);
-
-	it("keeps the Chat greeting static", async () => {
-		environment();
-		await mount(<WelcomeScenes mode="chat" />);
-		await advance(30_000);
-		expect(container?.querySelector("h1")?.textContent).toBe(translate("chat.empty.title.chat"));
-		expect(container?.querySelectorAll("[data-welcome-copy]")).toHaveLength(1);
-		expect(vi.getTimerCount()).toBe(0);
-	});
-
-	it("unmounts the full welcome block and stops its motion when disabled, then starts cleanly when enabled", async () => {
-		environment();
-		await mount(<WelcomeScenes mode="code" />);
-		await advance(10_000);
 		await act(async () => useUiStore.setState({ welcome: { enabled: false, copies: {} } }));
 		expect(container?.querySelector(".omp-empty-canvas")).toBeNull();
-		expect(vi.getTimerCount()).toBe(0);
-		await act(async () => useUiStore.setState({ welcome: { enabled: true, copies: {} } }));
-		expect(container?.querySelector(".omp-welcome-stage")?.getAttribute("data-scene")).toBe("constellation");
-		expect(container?.querySelector("img")).not.toBeNull();
-		expect(container?.querySelector("h1")?.textContent).toBe(translate("chat.empty.title"));
-		expect(vi.getTimerCount()).toBe(1);
-	});
-
-	it("uses custom copy throughout the loop, preserves explicit blank text and falls back to translated defaults", async () => {
-		environment();
-		useUiStore.setState({
-			welcome: {
-				enabled: true,
-				copies: {
-					"code.constellation": { title: "Custom greeting", subtitle: "<b>Plain text, not markup</b>" },
-					"code.blueprint": { title: "Second scene", subtitle: "" },
-				},
-			},
-		});
-		await mount(<WelcomeScenes mode="code" />);
-		const visibleCopy = () => container?.querySelector('[data-welcome-copy][aria-hidden="false"]');
-		expect(visibleCopy()?.querySelector("h1")?.textContent).toBe("Custom greeting");
-		expect(visibleCopy()?.querySelector("p")?.textContent).toBe("<b>Plain text, not markup</b>");
-		expect(visibleCopy()?.querySelector("b")).toBeNull();
-		await advance(10_000);
-		expect(visibleCopy()?.querySelector("h1")?.textContent).toBe("Second scene");
-		expect(visibleCopy()?.querySelector("p")).toBeNull();
-		await advance(10_000);
-		expect(visibleCopy()?.querySelector("h1")?.textContent).toBe(translate("chat.empty.title.code.folio"));
-	});
-
-	it("stays static without timers under reduced motion, including live preference changes", async () => {
-		const env = environment(true);
-		await mount(<WelcomeScenes mode="work" />);
-		expect(vi.getTimerCount()).toBe(0);
-		expect(motion.tweenStyle).not.toHaveBeenCalled();
-		await act(async () => env.reduce(false));
-		expect(vi.getTimerCount()).toBe(1);
-		await advance(10_000);
-		await act(async () => env.reduce(true));
-		expect(vi.getTimerCount()).toBe(0);
-		expect(container?.querySelector(".omp-welcome-stage")?.getAttribute("data-scene")).toBe("constellation");
-		expect(container?.querySelector('[data-welcome-copy][aria-hidden="false"] h1')?.textContent).toBe(
-			translate("chat.empty.title.work"),
+		expect(container?.querySelector("[data-start-workspace-picker]")?.textContent).toBe(
+			translate("workspacePicker.noProject"),
 		);
-		expect(env.kills.every(kill => kill.mock.calls.length === 1)).toBe(true);
-	});
-
-	it("pauses hidden tabs and resets the loop on mode change, cleaning up on unmount", async () => {
-		const env = environment();
-		await mount(<WelcomeScenes mode="code" />);
-		await advance(10_000);
-		env.hide(true);
-		expect(vi.getTimerCount()).toBe(0);
-		await advance(30_000);
-		expect(container?.querySelector(".omp-welcome-stage")?.getAttribute("data-scene")).toBe("blueprint");
-		env.hide(false);
-		await advance(5000);
-		await act(async () =>
-			root?.render(
-				<I18nProvider>
-					<WelcomeScenes mode="work" />
-				</I18nProvider>,
-			),
-		);
-		expect(container?.querySelector("h1")?.textContent).toBe(translate("chat.empty.title.work"));
-		expect(container?.querySelector(".omp-welcome-stage")?.getAttribute("data-scene")).toBe("constellation");
-		await advance(5000);
-		expect(container?.querySelector(".omp-welcome-stage")?.getAttribute("data-scene")).toBe("constellation");
-		await act(async () => root?.unmount());
-		root = undefined;
-		expect(vi.getTimerCount()).toBe(0);
-		expect(env.listeners.size).toBe(0);
-		expect(env.kills.every(kill => kill.mock.calls.length === 1)).toBe(true);
 	});
 });
 

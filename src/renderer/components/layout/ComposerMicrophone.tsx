@@ -93,7 +93,7 @@ export function ComposerMicrophone({
 					setOpen(true);
 				}}
 				className={cx(
-					"flex h-8 w-8 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-(--omp-accent)",
+					"flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-(--omp-accent)",
 					canToggle && "omp-pressable",
 					recording
 						? "bg-(--omp-error-dim) text-(--omp-error)"

@@ -30,12 +30,17 @@ Files you create here persist; the folder is yours.
 
 const WORK_AGENTS_MD = `# Work workspace
 
-This is Wisa Studio's default folder for drafting, research, planning and everyday work. It is not a repository or a file-access boundary.
+This is WISA's default folder for drafting, research, planning and everyday work. It is not a repository or a file-access boundary.
 
 - For requested files, use \`read\` with their absolute paths, including outside this folder. Follow tool approvals and OS permissions. Try the tool before claiming access is unavailable; report the actual error if blocked.
 - To open a page, navigate, click or take a screenshot, use \`browser_use\` and start with \`{ "action": "tools" }\`. Web search is for finding sources; it does not replace the built-in browser.
-- Save new deliverables here unless the user names another destination. Use a Code session for project builds, tests and repository changes.
+- Save new deliverables here unless the user names another destination. For project builds, tests and repository changes, choose the project folder before starting.
 `;
+
+const PREVIOUS_WORK_AGENTS_MD = WORK_AGENTS_MD.replace("WISA's", "Wisa Studio's").replace(
+	"For project builds, tests and repository changes, choose the project folder before starting.",
+	"Use a Code session for project builds, tests and repository changes.",
+);
 
 export function defaultWorkspacePath(): string {
 	return path.resolve(agentDir(), "..", "work");
@@ -47,7 +52,10 @@ export function ensureDefaultWorkspace(): string {
 	fs.mkdirSync(cwd, { recursive: true });
 	const agentsMd = path.join(cwd, "AGENTS.md");
 	try {
-		if (fs.readFileSync(agentsMd, "utf8") === LEGACY_WORK_AGENTS_MD) fs.writeFileSync(agentsMd, WORK_AGENTS_MD);
+		const current = fs.readFileSync(agentsMd, "utf8");
+		if (current === LEGACY_WORK_AGENTS_MD || current === PREVIOUS_WORK_AGENTS_MD) {
+			fs.writeFileSync(agentsMd, WORK_AGENTS_MD);
+		}
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
 			try {

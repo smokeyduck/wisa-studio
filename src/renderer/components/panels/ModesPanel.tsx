@@ -562,7 +562,7 @@ function GoalStartForm({ rpc, onStarted }: { rpc: ModeRpc<RpcGoalState>; onStart
 				<h3 className="text-omp-lg font-semibold text-(--omp-text)">{t("modesPanel.goal.guidedQuestion")}</h3>
 				<p className="text-omp-sm leading-relaxed text-(--omp-muted)">{t("modesPanel.goal.guidedHint")}</p>
 			</div>
-			<div className="rounded-2xl border border-(--wisa-glass-edge) bg-(--wisa-glass-clear-background) p-2 shadow-(--omp-shadow-sm) focus-within:border-(--omp-input-focus-border)">
+			<div className="rounded-xl border border-(--omp-border-muted) bg-(--omp-input-bg) p-2 focus-within:border-(--omp-input-focus-border)">
 				<TextArea
 					autoGrow
 					aria-label={t("modesPanel.goal.guidedInputLabel")}

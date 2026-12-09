@@ -118,6 +118,7 @@ describe("StreamingText presentation", () => {
 			<ProcessTurn
 				expanded={false}
 				onExpandedChange={() => {}}
+				working
 				streamingMessage={{ role: "assistant", content: [], timestamp: 2 }}
 				process={{
 					kind: "process",
@@ -125,14 +126,16 @@ describe("StreamingText presentation", () => {
 					stepCount: 3,
 					failedEvents: 1,
 					backgroundEvents: 2,
-					toolCallIds: [],
+					toolCallIds: ["earlier-action"],
 					toolNames: [],
 				}}
 			/>,
 		);
 		const groups = container.querySelectorAll(".omp-execution-group-header");
 		expect(groups).toHaveLength(1);
-		expect(groups[0]?.textContent).toContain("1 failed - 4 steps");
+		expect(groups[0]?.textContent).toContain("Working");
+		expect(groups[0]?.textContent).not.toContain("failed");
+		expect(container.querySelector(".omp-streaming-turn + .omp-transcript-process")).not.toBeNull();
 		expect(groups[0]?.getAttribute("aria-label")).toContain("Background events: 2");
 		expect(container.querySelector(".omp-thinking-header")).toBeNull();
 		expect(container.querySelector(".omp-streaming-tail")?.textContent).toContain("Live answer");
@@ -151,7 +154,7 @@ describe("StreamingText presentation", () => {
 				streamingMessage={{ role: "assistant", content: [] }}
 			/>,
 		);
-		expect(container.querySelector('[role="status"]')?.textContent).toContain("Thinking");
+		expect(container.querySelector('[role="status"]')?.textContent).toBe("Working");
 		expect(container.textContent).not.toContain("1 running");
 		expect(container.textContent).not.toContain("Reasoning stays behind");
 	});

@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, FileDiff, Handshake, Layers, RotateCw, X } from "lucide-react";
+import { ArrowDown, ChevronDown, FileDiff, Folder, Handshake, Layers, RotateCw, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
@@ -7,7 +7,7 @@ import type { AgentMessage, RpcQueuedMessage } from "../../../shared/rpc-types";
 import { hydrateTabSession, loadEarlierTranscript } from "../../hooks/session-hydration";
 import { useDisplayPreference } from "../../lib/display-preferences";
 import { describeError, describeProviderError } from "../../lib/errors";
-import { cx, formatClock } from "../../lib/format";
+import { basename, cx, formatClock } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { messageTimestampMs } from "../../lib/message-identity";
 import { abortActiveTurn, isRenderableMessageText, messageText } from "../../lib/messages";
@@ -28,6 +28,7 @@ import { type QueueLane, useQueuedMessages, useQueueStore } from "../../stores/q
 import { type SessionStore, useSessionStore } from "../../stores/session";
 import { sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
 import { useSettingsStore } from "../../stores/settings";
+import { useSidebarPrefs } from "../../stores/sidebar-prefs";
 import { useSubagentsStore } from "../../stores/subagents";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
@@ -38,8 +39,9 @@ import { useUiStore } from "../../stores/ui";
 import { useTabIsWork } from "../../stores/workspace-mode";
 import { subagentActivity } from "../agents/agent-activity";
 import { LongTaskStatus } from "../common";
+import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
 import { buildEditCandidates } from "../panels/DiffPanel";
-import { DiffStat, FileLabel } from "../panels/workspace-ui";
+import { DiffStat } from "../panels/workspace-ui";
 import { ReadGroupCard } from "../tools/ReadGroupCard";
 import { ToolCard } from "../tools/ToolCard";
 import { ConversationNavigator } from "./ConversationNavigator";
@@ -50,6 +52,7 @@ import {
 	claimRowEntrances,
 	createRowEntranceState,
 	findConversationAnchorIndex,
+	foldConversationTurns,
 	type GestureTowardTail,
 	type HistoryRow,
 	hasStreamingTranscriptContent,
@@ -58,7 +61,8 @@ import {
 	type MountedTranscriptRow,
 	mergeSubagentRows,
 	type ProcessRow,
-	processExpansionKey,
+	processRowKey,
+	processTurnAnchor,
 	type Row,
 	shouldRePinTranscript,
 	summarizeTurnChanges,
@@ -68,6 +72,7 @@ import {
 import { foldSubagentNotices } from "./completion-events";
 import { SubagentHistoryCard, SubagentHistoryDialog } from "./dock/AgentsDockCard";
 import { ExecutionGroup } from "./ExecutionGroup";
+import { toolDescription } from "./execution-activity";
 import {
 	HISTORY_HEADER_PX,
 	HISTORY_LOAD_THRESHOLD_PX,
@@ -99,12 +104,13 @@ const REVEAL_TOP_INSET_PX = 96;
 const REVEAL_MAX_FRAMES = 90;
 /** Consecutive frames without movement that count as settled. */
 const REVEAL_STILL_FRAMES = 3;
+const NO_TOOL_CALLS: readonly string[] = [];
 
 function estimateRowSize(row: Row | undefined): number {
 	const kind = row?.kind;
 	if (kind === "streaming") return 80;
 	if (kind === "pending" || kind === "queued" || kind === "turnChanges" || kind === "noReply") return 56;
-	if (kind === "process") return 33;
+	if (kind === "process" || kind === "working") return 33;
 	if (kind === "subagent") return 48;
 	if (kind === "message") return 72;
 	return 160;
@@ -136,6 +142,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const showSubagents = subagentDialogHost !== undefined && readOnly === null && subagentMode !== "off";
 	const replyTimes = useSubagentsStore(state => state.replyTimes);
 	const [selectedSubagent, setSelectedSubagent] = useState<string | null>(null);
+	const subagentTriggerKey = useRef<string | null>(null);
 	const status = useSessionStore(s => s.status);
 	const messages = useMessagesStore(s => s.messages);
 	const liveMessages = useMessagesStore(s => s.liveMessages);
@@ -214,7 +221,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// Live disclosures are temporary: finalization must not inherit their auto-open state.
 	const [liveProcessExpansion, setLiveProcessExpansion] = useState<{
 		key: string;
-		reply: boolean;
+		reply: "before" | "draft" | "committed";
 		expanded: boolean;
 	} | null>(null);
 	const [expandedUserKeys, setExpandedUserKeys] = useState<Set<string>>(() => new Set());
@@ -256,10 +263,10 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		return { historyMessages, completions, replies, visibleSubagents };
 	}, [windowMessages, replyTimes, subagentAnchors]);
 	const historyRows = useMemo<HistoryRow[]>(() => {
-		const built = buildHistoryRows(historyMessages, processExpansion, subagentAnchors);
+		const built = foldConversationTurns(buildHistoryRows(historyMessages, undefined, subagentAnchors), isStreaming);
 		const grouped = groupReadRows(built) as HistoryRow[];
 		return mergeSubagentRows(grouped, visibleSubagents);
-	}, [historyMessages, processExpansion, subagentAnchors, visibleSubagents]);
+	}, [historyMessages, subagentAnchors, visibleSubagents, isStreaming]);
 	const selectedCompletions = useMemo(() => {
 		if (!selectedSubagent || windowStart === 0)
 			return selectedSubagent ? completions.get(selectedSubagent) : undefined;
@@ -350,12 +357,12 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	// with one line leading to the review drawer. Tool events stream in at a high
 	// rate mid-run, so the map is only subscribed while idle.
 	const toolsTab = useActiveTabKind() !== "chat" && readOnly === null;
-	const { lastPromptAt, endedWithoutReply } = useMemo(() => {
+	const { lastPrompt, endedWithoutReply, committedReply } = useMemo(() => {
 		let reply: AgentMessage | undefined;
 		for (let index = messageCount - 1; index >= 0; index--) {
 			const message = index < history.length ? history[index] : liveMessages[index - history.length];
 			if (!message) continue;
-			if (message.role === "user") {
+			if (message.role === "user" && !message.steering) {
 				const endedWithoutReply =
 					reply?.stopReason === "stop" &&
 					!reply.errorMessage &&
@@ -364,12 +371,18 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 						Array.isArray(reply.content) &&
 						reply.content.some(block => block.type === "toolCall" || block.type === "image")
 					);
-				return { lastPromptAt: messageTimestampMs(message), endedWithoutReply };
+				return {
+					lastPrompt: message,
+					endedWithoutReply,
+					committedReply: reply?.stopReason === "stop" && isRenderableMessageText(messageText(reply)),
+				};
 			}
 			if (!reply && message.role === "assistant" && !message.steering) reply = message;
 		}
-		return { lastPromptAt: null, endedWithoutReply: false };
+		return { lastPrompt: null, endedWithoutReply: false, committedReply: false };
 	}, [history, liveMessages, messageCount]);
+	const lastPromptAt = lastPrompt ? messageTimestampMs(lastPrompt) : null;
+	const turnAnchor = lastPrompt ? processTurnAnchor(lastPrompt) : undefined;
 	// Main keeps the tab running through background work even when a single agent run has yielded.
 	const tabRunning = useTabsStore(state => state.tabs.some(tab => tab.id === tabId && tab.status === "running"));
 	const settledTools = useToolsStore(s => (isStreaming ? null : s.activeTools));
@@ -381,9 +394,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		[toolsTab, settledTools, lastPromptAt],
 	);
 
-	// The assistant message exists as an empty shell from message_start until
-	// the first delta — only real content swaps the status row for the
-	// streaming rows, so the shell window never reads as dead air.
+	// The live line exists before message_start, and survives empty assistant envelopes.
 	const hasStreamedContent = hasStreamingTranscriptContent(
 		streamingMessage,
 		hasStreamingText || hasStreamingThinking || hasStreamingTools,
@@ -391,20 +402,18 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const hasStreamToolCalls =
 		hasStreamingTools ||
 		(Array.isArray(streamingMessage?.content) && streamingMessage.content.some(block => block.type === "toolCall"));
-	const hasStreamingProcess = hasStreamingThinking || hasStreamToolCalls;
-	const replyStarted = hasStreamingText && !streamingReasoning && !hasStreamToolCalls;
+	const replyPhase =
+		hasStreamingText && !streamingReasoning && !hasStreamToolCalls
+			? "draft"
+			: !streamingMessage && committedReply
+				? "committed"
+				: "before";
 
-	// One status row for every "agent busy but nothing visible" window,
-	// mirroring the TUI's loader line: auto-retry delay/attempt (warning),
-	// auto-compaction maintenance, or waiting on the model's first event.
-	// Priority matches the TUI, whose transient loaders replace the working
-	// loader; tool-execution windows show running tool cards instead.
+	// WISA keeps actionable retry, maintenance and approval notices separate from work.
 	const awaitingModel = isStreaming && awaitingModelSince != null && !hasStreamedContent;
 	const standaloneStatus =
 		waitingForAnswer || retryInfo != null || compactionInfo != null || manualMaintenance != null || warmingCache;
-	// After tools finish, the same disclosure carries the next model wait.
-	const waitingInProcess = awaitingModel && !standaloneStatus && historyRows.at(-1)?.kind === "process";
-	const showStatusRow = standaloneStatus || awaitingModel;
+	const showStatusRow = standaloneStatus;
 
 	// Pending queue bubbles tail the stream in delivery order (steering
 	// interrupts first, follow-ups after) — the future user turns, deletable
@@ -428,28 +437,39 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 			nextRows.push({ kind: "turnChanges", since: lastPromptAt, summary: turnChanges });
 		}
 		if (showNoReply && lastPromptAt !== null) nextRows.push({ kind: "noReply", since: lastPromptAt });
-		// Notices and subagent cards do not make an already answered phase live again.
-		const tail = historyRows.at(-1);
-		const phase = isStreaming
-			? historyRows.findLast(
-					row =>
-						row.kind === "process" ||
-						(row.kind === "message" &&
-							(row.message.role === "user" ||
-								(row.message.role === "assistant" && isRenderableMessageText(messageText(row.message))))),
-				)
-			: undefined;
-		const latestProcess = phase?.kind === "process" ? phase : undefined;
-		let phaseMessage = latestProcess?.messages[0];
-		if (hasStreamedContent && streamingMessage) {
-			const process = tail?.kind === "process" && tail === latestProcess ? tail : undefined;
-			if (process) nextRows.pop();
-			else if (isStreaming && hasStreamingProcess) phaseMessage = streamingMessage;
-			nextRows.push({ kind: "streaming", message: streamingMessage, process });
+		let liveProcessKey: string | null = null;
+		if (isStreaming) {
+			const liveMessage = hasStreamedContent ? streamingMessage : null;
+			let processIndex = -1;
+			let process: ProcessRow | undefined;
+			for (let index = historyRows.length - 1; index >= 0; index--) {
+				const row = historyRows[index]!;
+				if (row.kind === "message" && row.message.role === "user") break;
+				if (row.kind === "process") {
+					processIndex = index;
+					process = row;
+					break;
+				}
+			}
+			const anchor = process?.anchor ?? turnAnchor;
+			if (liveMessage) {
+				const row = { kind: "streaming" as const, anchor, message: liveMessage, process };
+				liveProcessKey = processRowKey(row);
+				if (process) nextRows.splice(processIndex, 1);
+				nextRows.push(row);
+			} else if (process) {
+				liveProcessKey = processRowKey(process);
+				if (processIndex !== nextRows.length - 1) {
+					nextRows.splice(processIndex, 1);
+					nextRows.push(process);
+				}
+			} else {
+				const row = { kind: "working" as const, anchor };
+				liveProcessKey = processRowKey(row);
+				nextRows.push(row);
+			}
 		}
-		if (showStatusRow && !waitingInProcess) {
-			nextRows.push({ kind: "pending" });
-		}
+		if (showStatusRow) nextRows.push({ kind: "pending" });
 		for (const item of queued.steering) {
 			nextRows.push({ kind: "queued", item, lane: "steering" });
 		}
@@ -459,7 +479,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		return {
 			rows: nextRows,
 			rowKeys: buildTranscriptRowKeys(nextRows),
-			liveProcessKey: phaseMessage ? processExpansionKey(phaseMessage) : null,
+			liveProcessKey,
 		};
 	}, [
 		historyRows,
@@ -467,9 +487,8 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		lastPromptAt,
 		isStreaming,
 		hasStreamedContent,
-		hasStreamingProcess,
+		turnAnchor,
 		showStatusRow,
-		waitingInProcess,
 		showNoReply,
 		queued.steering,
 		queued.followUp,
@@ -477,7 +496,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	]);
 	if (
 		liveProcessExpansion &&
-		(liveProcessExpansion.key !== liveProcessKey || liveProcessExpansion.reply !== replyStarted)
+		(liveProcessExpansion.key !== liveProcessKey || liveProcessExpansion.reply !== replyPhase)
 	) {
 		setLiveProcessExpansion(null);
 	}
@@ -499,8 +518,6 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 
 	/** Chat tabs keep conversation-oriented copy without implying tool access. */
 	const isChat = useActiveTabKind() === "chat";
-	// Work runs the agent in the GUI's own folder rather than a project.
-	const isWork = useTabIsWork(tabId);
 	// Sidecar readiness and transcript readiness are independent.
 	const tabHasHistory = useTabsStore(state =>
 		tabAwaitsTranscript(state.tabs.find(candidate => candidate.id === tabId)),
@@ -1240,7 +1257,9 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 							)}
 						</div>
 					)}
-					{showWelcome && <WelcomeScenes mode={isChat ? "chat" : isWork ? "work" : "code"} />}
+					{showWelcome && (
+						<WelcomeScenes mode={isChat ? "chat" : "agent"} footer={!isChat && <StartWorkspacePicker />} />
+					)}
 					<div
 						ref={canvasRef}
 						className="omp-transcript-canvas"
@@ -1282,13 +1301,10 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 								const row = rows[item.index];
 								if (!row) return null;
 								const rowKey = rowKeys[item.index] ?? String(item.key);
-								const processMessage =
-									row.kind === "process"
-										? row.messages[0]
-										: row.kind === "streaming"
-											? (row.process?.messages[0] ?? row.message)
-											: undefined;
-								const processKey = processMessage ? processExpansionKey(processMessage) : rowKey;
+								const processKey =
+									row.kind === "process" || row.kind === "streaming" || row.kind === "working"
+										? processRowKey(row)
+										: rowKey;
 								const liveProcess = processKey === liveProcessKey;
 								const canMarkSkill =
 									readOnly === null &&
@@ -1342,9 +1358,9 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 												/>
 											) : row.kind === "readGroup" ? (
 												<ReadGroupCard entries={row.entries} runningIndicator="dot" usage={row.usage} />
-											) : row.kind === "process" || row.kind === "streaming" ? (
+											) : row.kind === "process" || row.kind === "streaming" || row.kind === "working" ? (
 												<ProcessTurn
-													awaitingModel={waitingInProcess && liveProcess}
+													awaitingModel={awaitingModel && !standaloneStatus && liveProcess}
 													expanded={
 														liveProcess
 															? liveProcessExpansion?.expanded === true
@@ -1359,19 +1375,30 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 														liveProcess
 															? setLiveProcessExpansion({
 																	key: processKey,
-																	reply: replyStarted,
+																	reply: replyPhase,
 																	expanded,
 																})
 															: updateProcessExpanded(processKey, expanded)
 													}
-													process={row.kind === "process" ? row : row.process}
+													process={
+														row.kind === "process"
+															? row
+															: row.kind === "streaming"
+																? row.process
+																: undefined
+													}
 													streamingMessage={row.kind === "streaming" ? row.message : undefined}
+													working={liveProcess}
+													liveStartedAt={lastPromptAt || undefined}
 												/>
 											) : row.kind === "subagent" ? (
 												<SubagentHistoryCard
 													agentId={row.id}
 													full={subagentMode === "full"}
-													onOpen={setSelectedSubagent}
+													onOpen={() => {
+														subagentTriggerKey.current = rowKey;
+														setSelectedSubagent(row.id);
+													}}
 													replied={repliedRows.has(row)}
 													reused={row.reuse !== undefined}
 												/>
@@ -1401,6 +1428,11 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 						</div>
 					)}
 				</div>
+				<ConversationNavigator
+					activeIndex={pinned ? conversationAnchors.length - 1 : activeConversationIndex}
+					anchors={conversationAnchors}
+					onNavigate={jumpToConversation}
+				/>
 				{rows.length > 0 && !pinned && !atLiveEdge && (
 					<button
 						type="button"
@@ -1417,16 +1449,50 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 					agentId={selectedSubagent}
 					completions={selectedCompletions}
 					dialogHost={subagentDialogHost}
+					fallbackRestoreFocus={() => {
+						const transcript = parentRef.current;
+						const key = subagentTriggerKey.current;
+						if (!transcript || key === null) return transcript;
+						return (
+							transcript.querySelector<HTMLElement>(
+								`[data-row-key="${CSS.escape(key)}"] button[aria-haspopup="dialog"]`,
+							) ?? transcript
+						);
+					}}
 					onClose={() => setSelectedSubagent(null)}
 				/>
 			)}
 			{skillDraft && <SkillDraftDialog draft={skillDraft} onClose={() => setSkillDraft(null)} />}
-			<ConversationNavigator
-				activeIndex={activeConversationIndex}
-				anchors={conversationAnchors}
-				onNavigate={jumpToConversation}
-			/>
 		</TranscriptAtomContext.Provider>
+	);
+}
+
+function StartWorkspacePicker() {
+	const t = useT();
+	const cwd = useSessionStore(state => state.cwd);
+	const tabId = useRuntimeTabId();
+	const isWork = useTabIsWork(tabId);
+	const alias = useSidebarPrefs(state => state.groupAliases[cwd]);
+	const [open, setOpen] = useState(false);
+	const label = isWork || !cwd ? t("workspacePicker.noProject") : (alias ?? (basename(cwd) || cwd));
+	return (
+		<>
+			<button
+				type="button"
+				aria-label={t("titlebar.openProject")}
+				aria-haspopup="dialog"
+				aria-expanded={open}
+				data-start-workspace-picker
+				title={isWork ? label : cwd || label}
+				onClick={() => setOpen(true)}
+				className="omp-start-workspace-picker omp-pressable"
+			>
+				<Folder size={15} aria-hidden="true" className="shrink-0" />
+				<span className="truncate">{label}</span>
+				<ChevronDown size={13} aria-hidden="true" className="shrink-0" />
+			</button>
+			{open && <WorkspaceDialog open intent="start" onClose={() => setOpen(false)} />}
+		</>
 	);
 }
 
@@ -1457,16 +1523,20 @@ export function ProcessTurn({
 	awaitingModel = false,
 	expanded,
 	immediateClose,
+	liveStartedAt,
 	onExpandedChange,
 	process,
 	streamingMessage,
+	working = false,
 }: {
 	awaitingModel?: boolean;
 	expanded: boolean;
 	immediateClose?: boolean;
+	liveStartedAt?: number;
 	onExpandedChange: (expanded: boolean) => void;
 	process?: ProcessRow;
 	streamingMessage?: AgentMessage;
+	working?: boolean;
 }) {
 	const hideThinking = useDisplayPreference("hideThinkingBlock");
 	const hasThinking = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingThinking));
@@ -1481,47 +1551,60 @@ export function ProcessTurn({
 		: null;
 	const liveSteps = cards?.length ?? 0;
 	const hasLiveWork = hasThinking || liveSteps > 0;
+	const hasDetails =
+		liveSteps > 0 ||
+		(!hideThinking && (hasThinking || !!process)) ||
+		!!process?.messages.some(
+			message => !Array.isArray(message.content) || message.content.some(block => block.type !== "thinking"),
+		);
+	let description: string | undefined;
+	if (working && cards) {
+		for (let i = cards.length - 1; i >= 0 && !description; i--) description = toolDescription(cards[i]!.args);
+	}
 	const first = process?.messages[0];
 	const last = process?.messages.at(-1);
 	const startedAt = first ? messageTimestampMs(first) : 0;
 	const endedAt = last ? messageTimestampMs(last) : 0;
 	const turnClass = hasText ? "omp-assistant-turn" : "omp-assistant-turn--compact";
 
+	const work = (process || hasLiveWork || reasoning || working) && (
+		<div key="work" className="omp-transcript-process ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
+			<ExecutionGroup
+				backgroundEvents={process?.backgroundEvents}
+				description={description}
+				endedAt={endedAt}
+				expanded={expanded}
+				failureCount={process?.failedEvents}
+				hasDetails={hasDetails}
+				immediateClose={immediateClose}
+				live={working || reasoning || liveSteps > 0}
+				liveStartedAt={liveStartedAt}
+				onExpandedChange={onExpandedChange}
+				startedAt={startedAt}
+				toolCallIds={
+					cards?.length
+						? [...(process?.toolCallIds ?? NO_TOOL_CALLS), ...cards.map(card => card.id)]
+						: (process?.toolCallIds ?? NO_TOOL_CALLS)
+				}
+			>
+				{process && <ProcessMessages messages={process.messages} />}
+				{hasThinking && !hideThinking && <ThinkingBlock live />}
+				{cards && cards.length > 0 && <StreamingToolCards cards={cards} />}
+			</ExecutionGroup>
+		</div>
+	);
+	const prose = streamingMessage && (
+		<div key="prose" className={cx("omp-streaming-turn flex", turnClass)}>
+			<div className="omp-transcript-content min-w-0" data-office-reply={hasText ? "" : undefined}>
+				<StreamingText />
+			</div>
+		</div>
+	);
+	// Leave every streamed passage above the live disclosure; only settled work heads the answer.
 	return (
 		<>
-			{(process || hasLiveWork || reasoning) && (
-				<div className="omp-transcript-process ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
-					<ExecutionGroup
-						backgroundEvents={process?.backgroundEvents}
-						endedAt={endedAt}
-						expanded={expanded}
-						failureCount={process?.failedEvents}
-						immediateClose={immediateClose}
-						live={awaitingModel || reasoning || liveSteps > 0}
-						onExpandedChange={onExpandedChange}
-						startedAt={startedAt}
-						stepCount={(process?.stepCount ?? 0) + liveSteps + (hasThinking ? 1 : 0)}
-						thinking={reasoning && liveSteps === 0}
-						toolCallIds={
-							cards?.length
-								? [...(process?.toolCallIds ?? []), ...cards.map(card => card.id)]
-								: (process?.toolCallIds ?? [])
-						}
-					>
-						{process && <ProcessMessages messages={process.messages} />}
-						{hasThinking && !hideThinking && <ThinkingBlock live />}
-						{cards && cards.length > 0 && <StreamingToolCards cards={cards} />}
-					</ExecutionGroup>
-				</div>
-			)}
+			{working ? [prose, work] : [work, prose]}
 			{awaitingModel && <TurnStatusRow hintOnly />}
-			{streamingMessage && (
-				<div className={cx("omp-streaming-turn flex", turnClass)}>
-					<div className="omp-transcript-content min-w-0" data-office-reply={hasText ? "" : undefined}>
-						<StreamingText />
-					</div>
-				</div>
-			)}
 		</>
 	);
 }
@@ -1802,39 +1885,16 @@ function TurnChangesRow({ summary }: { summary: TurnChangeSummary }) {
 	const openChanges = useUiStore(s => s.openChanges);
 	return (
 		<div className="ps-(--omp-editorial-inset) pe-(--omp-editorial-edge) pt-2 pb-4">
-			<section className="omp-turn-changes text-omp-sm">
-				<div className="flex flex-wrap items-center gap-2">
-					<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--omp-selected-bg)">
-						<FileDiff aria-hidden size={16} />
-					</span>
-					<div className="min-w-0 flex-1">
-						<p className="font-medium">
-							{t("chat.turnChanges.files", { count: summary.files, plural: summary.files === 1 ? "" : "s" })}
-						</p>
-						{summary.adds + summary.removes > 0 && <DiffStat adds={summary.adds} removes={summary.removes} />}
-					</div>
-					<button
-						className="omp-turn-changes-review shrink-0"
-						onClick={() => openChanges("current")}
-						type="button"
-					>
-						{t("chat.turnChanges.review")}
-					</button>
-				</div>
-				<ul className="mt-2 space-y-1 border-t border-(--omp-border-muted) pt-2">
-					{summary.preview.map(({ file, adds, removes }) => (
-						<li className="flex min-w-0 items-center justify-between gap-2" key={file}>
-							<FileLabel path={file} />
-							{adds + removes > 0 && <DiffStat adds={adds} removes={removes} />}
-						</li>
-					))}
-					{summary.files > summary.preview.length && (
-						<li className="text-(--omp-muted)">
-							{t("overview.more", { count: summary.files - summary.preview.length })}
-						</li>
-					)}
-				</ul>
-			</section>
+			<button
+				className="omp-turn-changes text-omp-sm"
+				onClick={() => openChanges("current")}
+				title={t("chat.turnChanges.review")}
+				type="button"
+			>
+				<FileDiff aria-hidden size={14} />
+				<span>{t("chat.turnChanges.files", { count: summary.files, plural: summary.files === 1 ? "" : "s" })}</span>
+				{summary.adds + summary.removes > 0 && <DiffStat adds={summary.adds} removes={summary.removes} />}
+			</button>
 		</div>
 	);
 }

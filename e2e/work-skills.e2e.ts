@@ -10,6 +10,7 @@ import { DEFAULT_CATALOGS } from "../src/shared/agent-pack-catalogs";
 import { CODE_MANAGED_SKILLS_DIR, WORK_MANAGED_SKILLS_DIR } from "../src/shared/managed-skills";
 import { appProfilePaths } from "../src/shared/profile-paths";
 import type { RpcSessionState, RpcSkillDetail, RpcSkillsResult } from "../src/shared/rpc-types";
+import { openSessionSwitcher } from "./session-switcher";
 
 const model = "work-skill-proof";
 const requestText = "Record this reusable meeting rule.";
@@ -148,7 +149,9 @@ test("Work auto-learn stays out of Code and survives a new session and app resta
 		const openWork = async () => {
 			const tab = await page.evaluate(() => window.omp.tabs.spawn({ defaultWorkspace: true }));
 			if (!tab?.tabId) throw new Error("Work tab was not created");
+			await openSessionSwitcher(page);
 			await tabButton(tab.tabId).click();
+			await page.locator("[data-session-switcher-trigger]").click();
 			await waitForCwd(work);
 			return tab.tabId;
 		};
@@ -164,7 +167,7 @@ test("Work auto-learn stays out of Code and survives a new session and app resta
 			app = undefined;
 		};
 		await waitForCwd(project);
-		const codeTabId = (await page.getByRole("tab", { selected: true }).getAttribute("id"))?.replace(/^omp-tab-/, "");
+		const codeTabId = await page.evaluate(async () => (await window.omp.tabs.list()).find(tab => tab.active)?.tabId);
 		if (!codeTabId) throw new Error("Code tab was not selected");
 		expect((await distinctSkills()).map(skill => skill.name).sort()).toEqual([workSkill.name, "shared-authored"]);
 
@@ -183,10 +186,14 @@ test("Work auto-learn stays out of Code and survives a new session and app resta
 			workSkill.body,
 		);
 
-		const memoryNavigation = () =>
-			page.locator("[data-sidebar-navigation]").getByRole("button", { name: /^Memory(?: \d+)?$/ });
 		const showSkills = async () => {
-			await memoryNavigation().click();
+			const index = page.locator("#sidebar-tool-index-trigger");
+			await index.click();
+			await page
+				.locator("#sidebar-tool-index")
+				.getByRole("button", { name: /^Memory(?: \d+)?$/ })
+				.click();
+			await index.click();
 			const memory = page.locator('[data-tour="memory"]');
 			await expect(memory).toBeVisible();
 			await memory.getByRole("tab").and(memory.locator('[data-tab-id="skills"]')).click({ timeout: 5_000 });
@@ -195,7 +202,9 @@ test("Work auto-learn stays out of Code and survives a new session and app resta
 		await expect(page.getByText(workSkill.description, { exact: true })).toBeVisible();
 		await expect(page.getByText("Fixture legacy-work", { exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Back to chat", exact: true }).click();
+		await openSessionSwitcher(page);
 		await expect(tabButton(workTabId)).toBeVisible();
+		await page.locator("[data-session-switcher-trigger]").click();
 		expect((await page.evaluate(() => window.omp.rpc.newSession())).success).toBe(true);
 		expect((await detail()).data as RpcSkillDetail).toMatchObject({ body: workSkill.body });
 		expect((await page.evaluate(name => window.omp.rpc.setSkillEnabled(name, false), workSkill.name)).success).toBe(
@@ -203,7 +212,9 @@ test("Work auto-learn stays out of Code and survives a new session and app resta
 		);
 		expect((await detail()).data as RpcSkillDetail).toMatchObject({ enabled: false });
 
+		await openSessionSwitcher(page);
 		await tabButton(codeTabId).click();
+		await page.locator("[data-session-switcher-trigger]").click();
 		await waitForCwd(project);
 		expect((await detail()).data as RpcSkillDetail).toMatchObject({ enabled: true, body: `# ${workSkill.name}` });
 		await showSkills();

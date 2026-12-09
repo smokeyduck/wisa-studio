@@ -84,21 +84,8 @@ test("native APIs, session changes, BTW history and image paste stay usable acro
 		}
 		const composer = page.locator(".omp-composer-box textarea");
 		await expect(composer).toBeVisible();
-		await expect(page.locator(".omp-composer-model-material")).toBeVisible();
-		const expectMonochromeLogo = async () => {
-			const triggerLogo = page.locator("[data-model-picker-trigger] svg[data-brand]").first();
-			const watermark = page.locator(".omp-composer-model-watermark");
-			await expect(triggerLogo).toHaveAttribute("data-brand", "deepseek");
-			await expect(watermark).toHaveAttribute("data-brand", "deepseek");
-			await expect
-				.poll(async () => {
-					const triggerColor = await triggerLogo.evaluate(node => getComputedStyle(node).color);
-					const watermarkColor = await watermark.evaluate(node => getComputedStyle(node).color);
-					return watermarkColor === triggerColor;
-				})
-				.toBe(true);
-		};
-		await expectMonochromeLogo();
+		const modelLogo = page.locator("[data-model-picker-trigger] svg[data-brand]").first();
+		await expect(modelLogo).toHaveAttribute("data-brand", "deepseek");
 		await composer.fill("Keep this unsent draft.");
 		await page.screenshot({ path: "test-results/feedback-composer-dark.png", animations: "disabled" });
 		const thinkingTrigger = page.locator('[data-tour="thinking"]');
@@ -177,8 +164,7 @@ test("native APIs, session changes, BTW history and image paste stay usable acro
 		await page.evaluate(() => window.omp.prefs.set("themeName", "light"));
 		await page.reload();
 		await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-		await expect(page.locator(".omp-composer-model-material")).toBeVisible();
-		await expectMonochromeLogo();
+		await expect(modelLogo).toHaveAttribute("data-brand", "deepseek");
 		await page.screenshot({ path: "test-results/feedback-composer-light.png", animations: "disabled" });
 		expect(errors).toEqual([]);
 

@@ -1,14 +1,16 @@
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
 import { vi } from "../src/renderer/locales/vi";
 import { appProfilePaths } from "../src/shared/profile-paths";
+import { openSessionSwitcher } from "./session-switcher";
 
 for (const theme of ["light", "dark"] as const) {
 	test(`unanswered background tabs stay discoverable until answered (${theme})`, async () => {
-		const profile = await fs.mkdtemp("/tmp/wisa-tab-reply-");
+		const profile = await fs.mkdtemp(path.join(tmpdir(), "wisa-tab-reply-"));
 		const userData = appProfilePaths(profile, false).userData;
 		const project = path.join(profile, "project");
 		await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(project)]);
@@ -27,6 +29,7 @@ for (const theme of ["light", "dark"] as const) {
 			WISA_PROFILE_ROOT: profile,
 			OMP_SIDECAR: "source",
 			OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
+			OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 		};
 		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 		const app = await electron.launch({ args: [path.resolve("out/main/index.js"), project], env });
@@ -37,7 +40,7 @@ for (const theme of ["light", "dark"] as const) {
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
 			const main = await app.browserWindow(page);
-			await main.evaluate(window => window.setContentSize(1280, 900));
+			await main.evaluate(window => window.setContentSize(1280, 976));
 			await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: null });
 			await expect
 				.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status)
@@ -45,6 +48,7 @@ for (const theme of ["light", "dark"] as const) {
 			const spawned = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd }), project);
 			expect(spawned?.tabId).toBeTruthy();
 			const target = spawned!.tabId!;
+			await openSessionSwitcher(page);
 			await expect(page.locator('.omp-tab-scroller [role="tab"]')).toHaveCount(2);
 			await expect
 				.poll(
@@ -73,7 +77,10 @@ for (const theme of ["light", "dark"] as const) {
 			await page.emulateMedia({ reducedMotion: "reduce" });
 			await expect(mascotHand).toHaveCSS("animation-name", "none");
 			expect(await waiting.evaluate(node => getComputedStyle(node, "::before").animationName)).toBe("none");
+			await page.locator("[data-session-switcher-trigger]").click();
+			await expect(jump).toBeVisible();
 			await jump.click();
+			await openSessionSwitcher(page);
 			await expect(waiting).toHaveAttribute("aria-selected", "true");
 			const question = page.locator(".omp-question-dock");
 			await expect(question).toContainText("Which environment should receive the build?");
@@ -83,10 +90,12 @@ for (const theme of ["light", "dark"] as const) {
 			await expect(question).toHaveCount(0);
 			await expect(waiting).toHaveAttribute("aria-selected", "false");
 			await jump.click();
+			await page.locator("[data-session-switcher-trigger]").click();
 			await expect(question).toBeVisible();
 			await question.getByRole("textbox").fill("staging");
 			await question.getByRole("button", { name: vi["extDialog.submit"], exact: true }).click();
 			await expect(question).toHaveCount(0);
+			await openSessionSwitcher(page);
 			await expect(waiting).toHaveCount(0);
 			await expect(jump).toHaveCount(0);
 			expect(errors).toEqual([]);
