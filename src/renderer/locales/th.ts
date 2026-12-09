@@ -1519,13 +1519,19 @@ export const th: Record<string, string> = {
 	"wallpaper.play": "เล่นวิดีโอพื้นหลัง",
 
 	"onboarding.title": "ยินดีต้อนรับสู่ WISA",
-	"onboarding.heading": "คุณต้องการเชื่อมต่อแบบไหน?",
-	"onboarding.description": "เลือก WISA หรือใช้บัญชี AI ของคุณเอง",
+	"onboarding.heading": "คุณต้องการใช้ AI แบบไหน?",
+	"onboarding.description": "ใช้ WISA เชื่อมต่อผู้ให้บริการรายอื่น หรือรันโมเดลบนอุปกรณ์ของคุณ",
 	"onboarding.provider.title": "ผู้ให้บริการอื่น",
 	"onboarding.provider.description": "ใช้บัญชี API key หรือ endpoint ของคุณเอง",
 	"onboarding.provider.action": "เลือกผู้ให้บริการ",
+	"onboarding.local.description": "ดาวน์โหลดและรันโมเดลบนอุปกรณ์นี้ได้โดยไม่ต้องสมัครแพ็กเกจ AI",
+	"onboarding.local.action": "ดูโมเดลที่รันบนเครื่อง",
+	"onboarding.subscription.title": "ก่อนเชื่อมต่อบัญชีแบบสมัครสมาชิก",
+	"onboarding.subscription.notice":
+		"WISA ใช้ OMP Core เป็นแกนหลัก ข้อกำหนดการใช้แพ็กเกจในแอปของบุคคลที่สามของ Antigravity, Codex และ Anthropic แตกต่างกัน โปรดตรวจสอบข้อกำหนดของผู้ให้บริการและประกาศล่าสุดของ OMP ก่อนเชื่อมต่อ หากแพ็กเกจไม่อนุญาต ให้ใช้คีย์ API ทางการ",
+	"onboarding.subscription.releases": "อ่านบันทึกประจำรุ่นของ OMP",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.benefit": "เติมเงินตามต้องการ ไม่มีการต่ออายุอัตโนมัติ",
+	"onboarding.wisa.benefit": "ใช้ AI ราคาประหยัด ไม่ต้องจ่ายรายเดือน",
 	"onboarding.wisa.description":
 		"ใช้หลายโมเดลด้วยกระเป๋าเงินพรีเพด VND ใบเดียว ตรวจสอบราคาแต่ละโมเดลก่อนใช้ โดยไม่มีค่าธรรมเนียมดูแลบัญชี",
 	"onboarding.wisa.action": "เข้าสู่ระบบ WISA",

@@ -1589,14 +1589,20 @@ export const de: Record<string, string> = {
 	"wallpaper.pause": "Hintergrundvideo pausieren",
 	"wallpaper.play": "Hintergrundvideo abspielen",
 	"onboarding.title": "Willkommen bei WISA",
-	"onboarding.heading": "Wie möchtest du dich verbinden?",
-	"onboarding.description": "Wähle WISA oder verwende dein eigenes KI-Konto.",
+	"onboarding.heading": "Wie möchtest du KI nutzen?",
+	"onboarding.description": "Nutze WISA, verbinde einen anderen Anbieter oder führe ein Modell auf deinem Gerät aus.",
 	"onboarding.provider.title": "Andere Anbieter",
 	"onboarding.provider.description":
 		"Verwende dein eigenes Konto, deinen API-Schlüssel oder einen benutzerdefinierten Endpunkt.",
 	"onboarding.provider.action": "Anbieter auswählen",
+	"onboarding.local.description": "Lade ein Modell herunter und führe es auf diesem Gerät aus. Kein KI-Abo nötig.",
+	"onboarding.local.action": "Lokale Modelle ansehen",
+	"onboarding.subscription.title": "Vor dem Verbinden eines Abos",
+	"onboarding.subscription.notice":
+		"WISA basiert auf OMP Core. Antigravity, Codex und Anthropic haben unterschiedliche Regeln für Abos in Drittanbieter-Apps. Prüfe vor dem Verbinden die Anbieterbedingungen und die aktuellen OMP-Hinweise. Wenn dein Tarif das nicht erlaubt, nutze einen offiziellen API-Schlüssel.",
+	"onboarding.subscription.releases": "OMP-Versionshinweise lesen",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.benefit": "Nach Bedarf aufladen, ohne automatische Verlängerung",
+	"onboarding.wisa.benefit": "Günstige KI ohne Monatsabo",
 	"onboarding.wisa.description":
 		"Ein VND-Prepaid-Guthaben für mehrere Modelle. Modellpreise vor der Nutzung einsehen, ohne Kontoführungsgebühren.",
 	"onboarding.wisa.action": "Bei WISA anmelden",

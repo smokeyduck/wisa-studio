@@ -1541,13 +1541,19 @@ export const vi: Record<string, string> = {
 	"wallpaper.play": "Phát video nền",
 
 	"onboarding.title": "Chào mừng đến với WISA",
-	"onboarding.heading": "Bạn muốn kết nối bằng cách nào?",
-	"onboarding.description": "Chọn WISA hoặc dùng tài khoản AI của bạn.",
+	"onboarding.heading": "Bạn muốn dùng AI theo cách nào?",
+	"onboarding.description": "Dùng WISA, kết nối nhà cung cấp khác hoặc chạy mô hình ngay trên máy.",
 	"onboarding.provider.title": "Nhà cung cấp khác",
 	"onboarding.provider.description": "Dùng tài khoản, API key hoặc endpoint riêng của bạn.",
 	"onboarding.provider.action": "Chọn nhà cung cấp",
+	"onboarding.local.description": "Tải mô hình và chạy ngay trên máy này, không cần gói thuê bao AI.",
+	"onboarding.local.action": "Xem mô hình cục bộ",
+	"onboarding.subscription.title": "Trước khi liên kết tài khoản thuê bao",
+	"onboarding.subscription.notice":
+		"WISA dùng OMP Core làm lõi. Antigravity, Codex và Anthropic có quy định khác nhau về việc dùng thuê bao trong ứng dụng bên thứ ba. Hãy xem điều khoản của hãng và thông báo mới nhất của OMP trước khi liên kết. Nếu gói không cho phép, hãy dùng API key chính thức.",
+	"onboarding.subscription.releases": "Xem ghi chú phát hành OMP",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.benefit": "Nạp theo nhu cầu, không tự gia hạn",
+	"onboarding.wisa.benefit": "AI giá thấp, không phí thuê bao tháng",
 	"onboarding.wisa.description":
 		"Một ví VNĐ trả trước cho nhiều model. Xem giá từng model trước khi dùng, không phí duy trì tài khoản.",
 	"onboarding.wisa.action": "Đăng nhập WISA",

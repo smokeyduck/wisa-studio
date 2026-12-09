@@ -1574,13 +1574,19 @@ export const en: Record<string, string> = {
 	"wallpaper.play": "Play background video",
 
 	"onboarding.title": "Welcome to WISA",
-	"onboarding.heading": "How would you like to connect?",
-	"onboarding.description": "Choose WISA or use your own AI account.",
+	"onboarding.heading": "How would you like to run AI?",
+	"onboarding.description": "Use WISA, connect another provider, or run a model on your device.",
 	"onboarding.provider.title": "Other providers",
 	"onboarding.provider.description": "Use your own account, API key, or custom endpoint.",
 	"onboarding.provider.action": "Choose a provider",
+	"onboarding.local.description": "Download and run a model on this device. No AI subscription required.",
+	"onboarding.local.action": "Browse local models",
+	"onboarding.subscription.title": "Before connecting a subscription",
+	"onboarding.subscription.notice":
+		"WISA runs on OMP Core. Antigravity, Codex, and Anthropic have different rules for subscription use in third-party apps. Check the provider’s terms and the latest OMP notes before linking. Use an official API key if your plan doesn’t allow it.",
+	"onboarding.subscription.releases": "Read OMP release notes",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.benefit": "Top up as needed, no auto-renewal",
+	"onboarding.wisa.benefit": "Low-cost AI, no monthly subscription",
 	"onboarding.wisa.description":
 		"One prepaid VND wallet for multiple models. Check model prices before use, with no account maintenance fees.",
 	"onboarding.wisa.action": "Sign in to WISA",

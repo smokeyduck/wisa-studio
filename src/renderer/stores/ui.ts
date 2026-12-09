@@ -50,6 +50,7 @@ function workspacePagePatch(page: WorkspacePageId | null): Partial<UiStore> {
 	return {
 		...CLOSED_WORKSPACE_PAGES,
 		modesOpen: false,
+		localModelsOpen: false,
 		...(page && page in CLOSED_WORKSPACE_PAGES ? { [page]: true } : {}),
 		...(page ? { settingsOpen: false } : {}),
 		workspacePage: page,
@@ -130,6 +131,7 @@ export interface UiStore {
 	settingsQuery: string;
 	usageOpen: boolean;
 	providersOpen: boolean;
+	localModelsOpen: boolean;
 	modelRolesOpen: boolean;
 	statsDashboardOpen: boolean;
 	modelCompareOpen: boolean;
@@ -263,6 +265,7 @@ export interface UiStore {
 	openUsage: () => void;
 	closeUsage: () => void;
 	openProviders: () => void;
+	openLocalModels: () => void;
 	closeProviders: () => void;
 	openModelRoles: () => void;
 	closeModelRoles: () => void;
@@ -580,10 +583,12 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	closeSettings: () => set({ settingsOpen: false }),
 	usageOpen: false,
 	providersOpen: false,
+	localModelsOpen: false,
 	openUsage: () => set(workspacePagePatch("usageOpen")),
 	closeUsage: () => set({ usageOpen: false }),
 	openProviders: () => set(workspacePagePatch("providersOpen")),
-	closeProviders: () => set({ providersOpen: false }),
+	openLocalModels: () => set({ ...workspacePagePatch("providersOpen"), localModelsOpen: true }),
+	closeProviders: () => set({ providersOpen: false, localModelsOpen: false }),
 	modelRolesOpen: false,
 	openModelRoles: () => set(workspacePagePatch("modelRolesOpen")),
 	closeModelRoles: () => set({ modelRolesOpen: false }),

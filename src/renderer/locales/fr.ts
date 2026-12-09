@@ -1590,14 +1590,21 @@ export const fr: Record<string, string> = {
 	"wallpaper.pause": "Mettre la vidéo d’arrière-plan en pause",
 	"wallpaper.play": "Lire la vidéo d’arrière-plan",
 	"onboarding.title": "Bienvenue dans WISA",
-	"onboarding.heading": "Comment souhaitez-vous vous connecter ?",
-	"onboarding.description": "Choisissez WISA ou utilisez votre propre compte d’IA.",
+	"onboarding.heading": "Comment souhaitez-vous utiliser l’IA ?",
+	"onboarding.description": "Utilisez WISA, connectez un autre fournisseur ou exécutez un modèle sur votre appareil.",
 	"onboarding.provider.title": "Autres fournisseurs",
 	"onboarding.provider.description":
 		"Utilisez votre propre compte, une clé API ou un point de terminaison personnalisé.",
 	"onboarding.provider.action": "Choisir un fournisseur",
+	"onboarding.local.description":
+		"Téléchargez et exécutez un modèle sur cet appareil, sans abonnement à un service d’IA.",
+	"onboarding.local.action": "Voir les modèles locaux",
+	"onboarding.subscription.title": "Avant de connecter un abonnement",
+	"onboarding.subscription.notice":
+		"WISA s’appuie sur OMP Core. Antigravity, Codex et Anthropic appliquent des règles différentes aux abonnements utilisés dans des applications tierces. Consultez les conditions du fournisseur et les dernières notes d’OMP avant de connecter votre compte. Si votre forfait ne le permet pas, utilisez une clé API officielle.",
+	"onboarding.subscription.releases": "Lire les notes de version d’OMP",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.benefit": "Rechargez selon vos besoins, sans renouvellement automatique",
+	"onboarding.wisa.benefit": "L’IA à petit prix, sans abonnement mensuel",
 	"onboarding.wisa.description":
 		"Un portefeuille prépayé en VND pour plusieurs modèles. Consultez les tarifs avant utilisation, sans frais de tenue de compte.",
 	"onboarding.wisa.action": "Se connecter à WISA",

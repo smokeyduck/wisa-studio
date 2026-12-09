@@ -1,4 +1,4 @@
-import { ArrowRight, RefreshCw, X } from "lucide-react";
+import { ArrowRight, ExternalLink, Info, Monitor, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CustomProviderView } from "../../../shared/ipc-types";
 import type { ModelInfo, ProviderInfo } from "../../../shared/rpc-types";
@@ -19,6 +19,7 @@ import { BrowserSetupDialog } from "./BrowserSetupDialog";
 import { FirstUseTutorial, TUTORIAL_COMPLETION_KEY } from "./FirstUseTutorial";
 
 const BROWSER_SETUP_KEY = "onboarding.browserSetupHandled.v1";
+const OMP_RELEASES_URL = "https://github.com/can1357/oh-my-pi/releases";
 
 function isProviderInfo(value: unknown): value is ProviderInfo {
 	if (!value || typeof value !== "object") return false;
@@ -67,6 +68,7 @@ export function FirstRunOnboardingDialog() {
 	const browser = useBrowserStatus(sawModelSetup && browserHandled !== true && !tourStarted);
 	const [tourDismissed, setTourDismissed] = useState(false);
 	const openProviders = useUiStore(state => state.openProviders);
+	const openLocalModels = useUiStore(state => state.openLocalModels);
 	const setupVisible = useUiStore(state => state.providersOpen || state.providerConfigOpen || state.settingsOpen);
 	const [completed, setCompleted] = useState<boolean | null>(null);
 	const [usable, setUsable] = useState(false);
@@ -330,7 +332,49 @@ export function FirstRunOnboardingDialog() {
 								</span>
 							</span>
 						</button>
+
+						<button
+							className="omp-onboarding-choice"
+							onClick={() => {
+								closeSetup();
+								openLocalModels();
+							}}
+							type="button"
+						>
+							<span aria-hidden="true" className="omp-onboarding-art">
+								<span className="omp-onboarding-tile omp-onboarding-local-back" />
+								<span className="omp-onboarding-tile omp-onboarding-local-mark">
+									<Monitor size={36} strokeWidth={1.5} />
+								</span>
+							</span>
+							<span className="omp-onboarding-copy">
+								<span className="text-omp-2xl font-semibold tracking-[-0.02em]">{t("localModels.title")}</span>
+								<span className="text-omp-md leading-relaxed text-(--omp-muted)">
+									{t("onboarding.local.description")}
+								</span>
+								<span className="omp-onboarding-action">
+									{t("onboarding.local.action")}
+									<ArrowRight aria-hidden="true" size={16} />
+								</span>
+							</span>
+						</button>
 					</div>
+
+					<aside className="omp-onboarding-notice">
+						<Info aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-(--omp-warning)" />
+						<div className="min-w-0">
+							<p className="font-medium">{t("onboarding.subscription.title")}</p>
+							<p className="my-1 text-(--omp-muted)">{t("onboarding.subscription.notice")}</p>
+							<button
+								className="omp-pressable inline-flex items-center gap-1.5 rounded-sm text-(--omp-accent) underline underline-offset-2"
+								onClick={() => void window.omp.system.openExternal(OMP_RELEASES_URL)}
+								type="button"
+							>
+								{t("onboarding.subscription.releases")}
+								<ExternalLink aria-hidden="true" size={12} />
+							</button>
+						</div>
+					</aside>
 
 					{error && (
 						<p role="alert" className="text-omp-sm leading-relaxed text-(--omp-warning)">

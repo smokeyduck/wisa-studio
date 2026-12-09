@@ -323,6 +323,8 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const t = useT();
 	const open = useUiStore(s => s.providersOpen);
 	const close = useUiStore(s => s.closeProviders);
+	const openProviders = useUiStore(s => s.openProviders);
+	const openLocalModels = useUiStore(s => s.openLocalModels);
 	const openProviderConfig = useUiStore(s => s.openProviderConfig);
 	const providerConfigOpen = useUiStore(s => s.providerConfigOpen);
 	const sidecarReady = useSessionStore(s => s.status) === "ready";
@@ -345,8 +347,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	const [pendingLogout, setPendingLogout] = useState<{ id: string; name: string } | null>(null);
 	const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
-	const [showLocalModels, setShowLocalModels] = useState(false);
-	const localModelsOpen = open && showLocalModels;
+	const localModelsOpen = useUiStore(s => s.localModelsOpen);
 	const requestVersion = useRef(0);
 
 	// The provider list is catalog state, not window state: a `get_providers` read
@@ -418,9 +419,8 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 	}, [tabRpc, open, localModelsOpen, providerConfigOpen, load]);
 
 	useEffect(() => {
-		if (open) void window.omp.localModels.search(DEFAULT_LOCAL_MODEL_SEARCH).catch(() => {});
-		else setShowLocalModels(false);
-	}, [open]);
+		if (open && !localModelsOpen) void window.omp.localModels.search(DEFAULT_LOCAL_MODEL_SEARCH).catch(() => {});
+	}, [open, localModelsOpen]);
 
 	useEffect(() => {
 		// `refreshPending` means the sidecar gave up waiting on discovery for this
@@ -657,7 +657,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 				bodyClassName={localModelsOpen ? "p-0" : undefined}
 				size={localModelsOpen ? "full" : "lg"}
 			>
-				{localModelsOpen && <LocalModelsPage onBack={() => setShowLocalModels(false)} onUsed={close} />}
+				{localModelsOpen && <LocalModelsPage onBack={openProviders} onUsed={close} />}
 				<div
 					className="max-h-[70vh] flex-col gap-4 overflow-y-auto [&:not([hidden])]:flex"
 					data-tour="providers"
@@ -673,7 +673,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 								size="sm"
 								variant="secondary"
 								icon={<Monitor size={12} />}
-								onClick={() => setShowLocalModels(true)}
+								onClick={openLocalModels}
 								disabled={busyProvider !== null}
 							>
 								{t("localModels.title")}

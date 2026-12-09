@@ -80,7 +80,16 @@ for (const route of ["onboarding", "settings"] as const) {
 			await expect(modelSetup).toBeVisible();
 			await expect(browserSetup).toHaveCount(0);
 			expect(await browserStatus()).toBe("missing");
-			await modelSetup.getByRole("button").filter({ hasText: t["onboarding.provider.title"] }).click();
+			const choices = modelSetup.locator(".omp-onboarding-choices").getByRole("button");
+			await expect(choices).toHaveCount(3);
+			await expect(choices.nth(0)).toContainText(t["onboarding.wisa.benefit"]);
+			await expect(modelSetup.getByText(t["onboarding.subscription.notice"], { exact: true })).toBeVisible();
+			await page.screenshot({ path: test.info().outputPath(`model-setup-${theme}.png`) });
+			await modelSetup.getByRole("button", { name: new RegExp(t["onboarding.local.action"]) }).click();
+			const local = page.getByRole("dialog", { name: t["localModels.title"], exact: true });
+			await expect(local.locator(".omp-local-models")).toBeVisible();
+			await expect(modelSetup).toHaveCount(0);
+			await local.getByRole("button", { name: t["localModels.back"], exact: true }).click();
 			await expect(page.locator('[data-tour="providers"]')).toBeVisible();
 			await writeFile(marker, "linked");
 			await expect(browserSetup).toHaveCount(0);

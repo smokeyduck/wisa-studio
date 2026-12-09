@@ -1583,13 +1583,20 @@ export const es: Record<string, string> = {
 	"wallpaper.pause": "Pausar vídeo de fondo",
 	"wallpaper.play": "Reproducir vídeo de fondo",
 	"onboarding.title": "Te damos la bienvenida a WISA",
-	"onboarding.heading": "¿Cómo quieres conectarte?",
-	"onboarding.description": "Elige WISA o usa tu propia cuenta de IA.",
+	"onboarding.heading": "¿Cómo quieres usar la IA?",
+	"onboarding.description": "Usa WISA, conecta otro proveedor o ejecuta un modelo en tu dispositivo.",
 	"onboarding.provider.title": "Otros proveedores",
 	"onboarding.provider.description": "Usa tu propia cuenta, clave de API o punto de conexión personalizado.",
 	"onboarding.provider.action": "Elige un proveedor",
+	"onboarding.local.description":
+		"Descarga y ejecuta un modelo en este dispositivo. No necesitas una suscripción de IA.",
+	"onboarding.local.action": "Ver modelos locales",
+	"onboarding.subscription.title": "Antes de vincular una suscripción",
+	"onboarding.subscription.notice":
+		"WISA funciona con OMP Core. Antigravity, Codex y Anthropic tienen reglas distintas sobre el uso de suscripciones en aplicaciones de terceros. Revisa las condiciones del proveedor y las últimas notas de OMP antes de vincular tu cuenta. Si tu plan no lo permite, usa una clave API oficial.",
+	"onboarding.subscription.releases": "Leer las notas de versión de OMP",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.benefit": "Recarga a tu ritmo, sin renovación automática",
+	"onboarding.wisa.benefit": "IA de bajo coste, sin suscripción mensual",
 	"onboarding.wisa.description":
 		"Un monedero prepago en VND para varios modelos. Consulta los precios antes de usar, sin comisiones de mantenimiento de cuenta.",
 	"onboarding.wisa.action": "Iniciar sesión en WISA",

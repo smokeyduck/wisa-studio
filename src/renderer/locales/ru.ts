@@ -1560,13 +1560,20 @@ export const ru: Record<string, string> = {
 	"wallpaper.play": "Воспроизвести фоновое видео",
 
 	"onboarding.title": "Добро пожаловать в WISA",
-	"onboarding.heading": "Как вы хотите подключиться?",
-	"onboarding.description": "Выберите WISA или используйте свой аккаунт ИИ.",
+	"onboarding.heading": "Как вы хотите использовать ИИ?",
+	"onboarding.description":
+		"Используйте WISA, подключите другого провайдера или запустите модель на своём устройстве.",
 	"onboarding.provider.title": "Другие провайдеры",
 	"onboarding.provider.description": "Используйте свой аккаунт, API-ключ или собственный endpoint.",
 	"onboarding.provider.action": "Выбрать провайдера",
+	"onboarding.local.description": "Скачайте и запустите модель на этом устройстве. Подписка на ИИ не нужна.",
+	"onboarding.local.action": "Посмотреть локальные модели",
+	"onboarding.subscription.title": "Перед подключением подписки",
+	"onboarding.subscription.notice":
+		"WISA работает на базе OMP Core. У Antigravity, Codex и Anthropic разные правила использования подписок в сторонних приложениях. Перед подключением проверьте условия провайдера и последние примечания OMP. Если ваш тариф этого не допускает, используйте официальный ключ API.",
+	"onboarding.subscription.releases": "Прочитать примечания к выпускам OMP",
 	"onboarding.wisa.title": "WISA",
-	"onboarding.wisa.benefit": "Пополняйте по мере надобности, без автопродления",
+	"onboarding.wisa.benefit": "Доступный ИИ без ежемесячной подписки",
 	"onboarding.wisa.description":
 		"Один предоплаченный кошелёк в донгах для разных моделей. Проверяйте цены до использования, без платы за обслуживание счёта.",
 	"onboarding.wisa.action": "Войти в WISA",
