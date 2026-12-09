@@ -7,6 +7,8 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+- The top bar takes one line and shows the workspace and session name side by side.
+- WISA keeps a generated session name when the agent replans by default; the existing title refresh settings can still opt in.
 - Tab accepts the selected composer suggestion, reaches the shell in the sidebar terminal, and otherwise moves keyboard focus. Cycle reasoning with Ctrl+Shift+L (Command+Shift+L on macOS) or the command palette.
 - See how many Local Models versions should run, may run slowly or are unconfirmed, or fall below your device’s requirements. Versions are ordered by estimated quality, with a separate recommendation for your device.
 - New conversations use OMP Core’s default auto-compaction threshold. Previously saved thresholds stay in effect, and you can still select a percentage from the composer.
@@ -19,10 +21,14 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - Load less JavaScript at startup and reduce idle work. Welcome artwork now rests between scene changes, and the conversation cache keeps only recent messages.
 - Learned skills remain scoped to the default workspace or the project that produced them. Authored skills are unchanged.
 - Activity starts on one line with animated status text. Open it to read the reasoning and tool results; replies stay visible in the conversation, outside the activity details.
+- Eval titles appear as individual lines, shimmer while running, and stay visible after the reply. Open a line to inspect its code and output.
+- Overview shows the latest tool steps for the current request, with their titles and outcomes.
 - The conversation timeline sits on the left. Older turns group into short bars; open a bar to preview and jump to an individual message. Reply actions stay visible below the answer.
 - The workspace uses a single toolbar, a centered start page and composer, and flat navigation and Settings surfaces inspired by FreeHand. Files, changes, terminal and worktrees are available from the workspace menu; model, approval and session behavior are unchanged.
-- **New session** opens the composer without asking for a mode. Pick a project from the start page, or use **+** beside a project. Conversations without a project and project sessions are both visible in the sidebar.
-- The header shows the current session and its project instead of a persistent tab strip, usage counters or an application menu. Switch sessions from the sidebar or the current session title; session actions remain available through the ellipsis menu. Conversations outside a project appear directly in the sidebar.
+- **New session** opens the composer without asking for a mode. Pick a project from the start page, or use **+** beside a project. Find older conversations outside your projects with **Search**.
+- The header shows the current session and project instead of a persistent tab strip, usage counters or an application menu. Right-click a session in the sidebar or press Shift+F10 on its row to manage it.
+- New sessions show the WISA logo and composer while the agent starts in the background. Notifications live in the session header. The tool directory opens over the conversation, and selecting a tool opens a full-size dialog above it.
+- Settings loads its interface before the first click when the window is idle. The tool directory and tool dialogs use the same frame as Settings.
 
 ## [1.1.18] - 2026-12-05
 
