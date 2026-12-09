@@ -1411,7 +1411,23 @@ if (process.argv.includes("stats")) {
 				messages.push(user);
 				write({ type: "agent_start" });
 				write({ type: "message_end", message: user });
-				if (transcriptStart || transcriptFollowUp) {
+				if (command.message === "fixture poster") {
+					fs.writeFileSync(
+						"poster.svg",
+						'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"><rect width="32" height="24" fill="orange"/></svg>',
+					);
+					const answer: AgentMessage = {
+						role: "assistant",
+						stopReason: "stop",
+						timestamp: Date.now(),
+						entryId: crypto.randomUUID(),
+						content: [{ type: "text", text: "[Missing](./missing.svg) · [Open poster](./poster.svg)" }],
+					};
+					messages.push(answer);
+					write({ type: "message_end", message: answer });
+					state.isStreaming = false;
+					write({ type: "agent_end", messages: [user, answer], isTerminal: true });
+				} else if (transcriptStart || transcriptFollowUp) {
 					const started = Number(user.timestamp);
 					if (transcriptFollowUp) {
 						const call: ToolCallContent = {
