@@ -3,10 +3,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { LOCAL_MODEL_PROVIDER } from "../../../shared/local-models";
-import type { AgentMessage } from "../../../shared/rpc-types";
+import type { AgentMessage, ToolCallContent } from "../../../shared/rpc-types";
 import { I18nProvider } from "../../lib/i18n";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
+import { useToolsStore } from "../../stores/tools";
 import {
 	buildConversationAnchors,
 	buildHistoryRowKeys,
@@ -20,6 +21,7 @@ import {
 	isTranscriptAtLiveEdge,
 	LIVE_EDGE_SLACK_PX,
 	locateEntryRow,
+	ProcessTurn,
 	ROW_ENTRANCE_TAIL_ROWS,
 	shouldRePinTranscript,
 	summarizeTurnChanges,
@@ -81,6 +83,80 @@ function toolResult(toolCallId: string, isError = false): AgentMessage {
 		timestamp: at,
 	};
 }
+
+it("keeps a real Eval title inline from toolcall_end through committed and restored work", async () => {
+	const { document, window } = parseHTML("<html><body></body></html>");
+	Object.assign(window, { omp: { initialLanguagePreference: "en" } });
+	vi.stubGlobal("window", window);
+	vi.stubGlobal("document", document);
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	const root = createRoot(document.body as unknown as HTMLElement);
+	const tools = useToolsStore.getState();
+	const read: ToolCallContent = { type: "toolCall", id: "read", name: "read", arguments: { path: "poster.svg" } };
+	const evaluation: ToolCallContent = {
+		type: "toolCall",
+		id: "eval",
+		name: "eval",
+		arguments: { title: "Verify SVG round trip", code: "private source", language: "js" },
+	};
+	const start = assistant([]);
+	const committed = assistant([read, evaluation]);
+	const reportCall = (toolCall: ToolCallContent, contentIndex: number) =>
+		tools.applyEvents([
+			{
+				type: "message_update",
+				message: start,
+				assistantMessageEvent: { type: "toolcall_end", contentIndex, toolCall, partial: start },
+			},
+		]);
+	const render = async (streamingMessage?: AgentMessage, settled?: AgentMessage) => {
+		const row = settled && buildHistoryRows([settled])[0];
+		await act(() => {
+			root.render(
+				<I18nProvider>
+					<ProcessTurn
+						expanded={false}
+						immediateClose
+						onExpandedChange={() => {}}
+						process={row?.kind === "process" ? row : undefined}
+						streamingMessage={streamingMessage}
+						working={!!streamingMessage}
+					/>
+				</I18nProvider>,
+			);
+		});
+	};
+	const title = () => document.querySelector(".omp-eval-progress .omp-tool-summary");
+	try {
+		tools.reset();
+		reportCall(read, 0);
+		await render(start);
+		expect(document.querySelector(".omp-execution-group-description")?.textContent).toBe("Read poster.svg");
+		expect(title()).toBeNull();
+
+		await act(() => reportCall(evaluation, 1));
+		expect(title()?.textContent).toBe("Verify SVG round trip");
+		expect(document.querySelector(".omp-execution-group-description")?.textContent).toBe("Read poster.svg");
+		expect(document.body.textContent).not.toContain("private source");
+
+		await act(() => tools.applyEvents([{ type: "message_end", message: committed }]));
+		await render(undefined, committed);
+		expect(title()?.textContent).toBe("Verify SVG round trip");
+		expect(document.querySelectorAll(".omp-tool-body")).toHaveLength(0);
+
+		const restored = structuredClone(committed);
+		await act(() => tools.hydrateMessages([restored, toolResult("read"), toolResult("eval")]));
+		await render(undefined, restored);
+		expect(title()?.textContent).toBe("Verify SVG round trip");
+		expect(document.querySelector(".omp-eval-progress .omp-tool-card")?.getAttribute("data-tool-status")).toBe(
+			"done",
+		);
+	} finally {
+		await act(() => root.unmount());
+		tools.reset();
+		vi.unstubAllGlobals();
+	}
+});
 
 it("keeps a subagent at its spawn when later replies and mixed job results arrive", () => {
 	const prompt: AgentMessage = { role: "user", content: "Delegate the review", timestamp: 10 };

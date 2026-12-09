@@ -60,6 +60,16 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 			const header = group.locator(".omp-execution-group-header");
 			await expect(header).toHaveAttribute("aria-expanded", "false");
 			await expect(header.getByRole("status")).toHaveText("Working");
+			const step = header.locator(".omp-execution-group-description");
+			await expect(step).toHaveText(
+				savedDetail === undefined ? "Search text field55" : "Search text transcriptDetail",
+			);
+			const [chevron, label] = await Promise.all([
+				header.locator(".omp-disclosure-chevron").boundingBox(),
+				step.boundingBox(),
+			]);
+			if (!chevron || !label) throw new Error("Missing working step");
+			expect(label.x).toBeGreaterThanOrEqual(chevron.x + chevron.width);
 			await expect(header.locator(".omp-execution-group-elapsed")).toHaveText(/\d+s$/);
 			await expect(header).not.toContainText("failed");
 			await expect(page.locator('.omp-execution-group[data-state="running"]')).toHaveCount(1);
@@ -188,8 +198,15 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 			await expect(group.locator(".omp-shimmer-text")).toHaveCount(0);
 			await expect(header.getByRole("status")).toContainText("1 failed");
 			await expect(header.getByRole("status")).not.toContainText("Check TypeScript types");
+			await expect(step).toHaveCount(0);
 			await expect(header.locator(".omp-execution-group-elapsed")).toHaveCount(0);
 			await expect(evalRows.locator(".omp-tool-duration")).toHaveCount(0);
+			await expect(evalRows.locator(".omp-tool-summary")).toHaveText([
+				"Check TypeScript types",
+				"Read the saved report",
+			]);
+			await expect(evalStep.locator(".omp-tool-status")).toHaveText("done");
+			await expect(failedEval.locator(".omp-tool-status")).toHaveText("Failed");
 			await failedEval.locator(".omp-tool-header").click();
 			await expect(failedEval.locator(".omp-tool-body")).toContainText("Report was not found");
 			await expect(header).toHaveAttribute("aria-expanded", "false");
@@ -247,6 +264,8 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 					"Check TypeScript types",
 					"Read the saved report",
 				]);
+				await expect(evalStep.locator(".omp-tool-status")).toHaveText("done");
+				await expect(failedEval.locator(".omp-tool-status")).toHaveText("Failed");
 				await expect(evalRows.locator(".omp-tool-duration")).toHaveCount(0);
 				await expect(header).toHaveAttribute("aria-expanded", "false");
 			}

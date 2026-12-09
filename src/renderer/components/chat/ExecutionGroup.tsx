@@ -5,6 +5,7 @@ import { cx, formatDuration } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useToolsStore } from "../../stores/tools";
 import { Collapse } from "../common/Collapse";
+import { toolLabel } from "../tools/tool-label";
 import { executionActivity } from "./execution-activity";
 
 interface ExecutionGroupProps {
@@ -50,7 +51,14 @@ export function ExecutionGroup({
 	const durationMs = startedAt > 0 ? Math.max(endedAt, activity.endedAt) - startedAt : 0;
 	const failedLabel = !live && failed > 0 ? t("chat.process.statusFailed", { failed }) : undefined;
 	const interruptedLabel = interrupted > 0 ? t("chat.process.interrupted", { count: interrupted }) : undefined;
-	const liveDescription = live ? (activity.runningDescription ?? description ?? activity.description) : undefined;
+	const stepLabel = (name: string, target?: string, purpose?: string) =>
+		target ? `${toolLabel(name, t)} ${target}` : (purpose ?? toolLabel(name, t));
+	const liveDescription = !live
+		? undefined
+		: activity.runningToolName
+			? stepLabel(activity.runningToolName, activity.runningTarget, activity.runningDescription)
+			: (description ??
+				(activity.toolName ? stepLabel(activity.toolName, activity.target, activity.description) : undefined));
 	const [mountedAt] = useState(Date.now);
 	const [, tick] = useState(0);
 	useEffect(() => {
@@ -62,7 +70,7 @@ export function ExecutionGroup({
 	const duration = (ms: number) =>
 		ms < 60_000 ? t("time.secondsShort", { count: Math.floor(ms / 1000) }) : formatDuration(ms);
 	const summary = live
-		? (liveDescription ?? t("chat.process.active"))
+		? t("chat.process.active")
 		: durationMs >= 1000
 			? t("chat.process.workedFor", { duration: duration(durationMs) })
 			: t("chat.process.worked");
@@ -79,7 +87,7 @@ export function ExecutionGroup({
 				disabled={!hasDetails}
 				onClick={() => onExpandedChange(!expanded)}
 				type="button"
-				aria-label={`${t("chat.process.title")}: ${summary}${moreStatus ? ` · ${moreStatus}` : ""}${backgroundLabel ? ` · ${backgroundLabel}` : ""}`}
+				aria-label={`${t("chat.process.title")}: ${summary}${liveDescription ? ` > ${liveDescription}` : ""}${moreStatus ? ` · ${moreStatus}` : ""}${backgroundLabel ? ` · ${backgroundLabel}` : ""}`}
 			>
 				{state === "failed" ? (
 					<CircleAlert aria-hidden size={13} />
@@ -87,26 +95,22 @@ export function ExecutionGroup({
 					<Ban aria-hidden size={13} />
 				) : null}
 				<span className="omp-execution-group-summary" role="status">
-					<span
-						className={cx(
-							"omp-execution-group-label",
-							live && "omp-shimmer-text",
-							liveDescription && "omp-execution-group-label--description",
-						)}
-						title={liveDescription}
-					>
-						{summary}
-					</span>
+					<span className={cx("omp-execution-group-label", live && "omp-shimmer-text")}>{summary}</span>
 					{moreStatus && <span className="omp-execution-group-outcome"> · {moreStatus}</span>}
 				</span>
-				{elapsed !== null && <span className="omp-execution-group-elapsed">{duration(elapsed)}</span>}
-				{hasDetails && (
+				{(hasDetails || liveDescription) && (
 					<ChevronRight
 						aria-hidden
 						className={cx("omp-disclosure-chevron shrink-0", expanded && "rotate-90")}
 						size={12}
 					/>
 				)}
+				{liveDescription && (
+					<span className="omp-execution-group-description" title={liveDescription}>
+						{liveDescription}
+					</span>
+				)}
+				{elapsed !== null && <span className="omp-execution-group-elapsed">{duration(elapsed)}</span>}
 				{backgroundLabel && (
 					<span aria-hidden="true" className="omp-execution-group-events" title={backgroundLabel}>
 						<Radio size={11} />

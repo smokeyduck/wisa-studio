@@ -1120,6 +1120,18 @@
 	white-space: nowrap;
 }
 
+.omp-execution-group[data-state="running"] .omp-execution-group-summary {
+	flex: none;
+}
+
+.omp-execution-group-description {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--omp-text-secondary);
+}
+
 .omp-execution-group-outcome {
 	color: var(--omp-text-secondary);
 }

@@ -44,7 +44,7 @@ import { buildEditCandidates } from "../panels/DiffPanel";
 import { DiffStat } from "../panels/workspace-ui";
 import { ReadGroupCard } from "../tools/ReadGroupCard";
 import { ToolCard } from "../tools/ToolCard";
-import { toolDescription } from "../tools/tool-label";
+import { toolDescription, toolLabel, toolProgressTarget } from "../tools/tool-label";
 import { ConversationNavigator } from "./ConversationNavigator";
 import {
 	buildConversationAnchors,
@@ -1520,7 +1520,9 @@ function ProcessMessages({ messages }: { messages: readonly AgentMessage[] }) {
 /** Keep eval titles visible without mounting the other tools or reasoning. */
 function splitProcessEvals(process: ProcessRow | undefined) {
 	const evals: StreamingToolCard[] = [];
-	if (!process?.toolNames.includes("eval")) return { evals, messages: process?.messages };
+	if (!process?.toolNames.includes("eval")) {
+		return { evals, messages: process?.messages, toolCallIds: process?.toolCallIds };
+	}
 	const messages: AgentMessage[] = [];
 	const seen = new Set<string>();
 	for (const message of process.messages) {
@@ -1542,7 +1544,11 @@ function splitProcessEvals(process: ProcessRow | undefined) {
 		});
 		if (content.length > 0) messages.push({ ...message, content });
 	}
-	return { evals, messages };
+	return {
+		evals,
+		messages,
+		toolCallIds: process.toolCallIds.filter((_, index) => process.toolNames[index] !== "eval"),
+	};
 }
 
 /** The process stays mounted when the same virtual row gains or loses live prose. */
@@ -1565,6 +1571,7 @@ export function ProcessTurn({
 	streamingMessage?: AgentMessage;
 	working?: boolean;
 }) {
+	const t = useT();
 	const hideThinking = useDisplayPreference("hideThinkingBlock");
 	const hasThinking = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingThinking));
 	const reasoning = useMessagesStore(s => !!streamingMessage && s.streamingReasoning);
@@ -1576,7 +1583,7 @@ export function ProcessTurn({
 	const cards = streamingMessage
 		? streamingProcessCards(streamingMessage, streamingToolKeys, activeTools, process)
 		: null;
-	const { evals, messages } = useMemo(() => splitProcessEvals(process), [process]);
+	const { evals, messages, toolCallIds: processToolIds } = useMemo(() => splitProcessEvals(process), [process]);
 	const liveEvals = cards?.filter(card => card.name === "eval");
 	const detailCards = liveEvals?.length ? cards?.filter(card => card.name !== "eval") : cards;
 	const liveSteps = detailCards?.length ?? 0;
@@ -1589,16 +1596,14 @@ export function ProcessTurn({
 				!Array.isArray(message.content) ||
 				message.content.some(block => block.type !== "thinking"),
 		);
-	const processToolIds = evals.length
-		? process?.toolCallIds.filter((_, index) => process.toolNames[index] !== "eval")
-		: process?.toolCallIds;
-	let description: string | undefined;
-	if (working && detailCards) {
-		for (let i = detailCards.length - 1; i >= 0 && !description; i--) {
-			const card = detailCards[i]!;
-			description = toolDescription(card.name, card.args)?.slice(0, 120);
-		}
-	}
+	const live = working || reasoning || liveSteps > 0;
+	const liveTool = live ? detailCards?.findLast(card => card.name) : undefined;
+	const target = liveTool && toolProgressTarget(liveTool.name, liveTool.args);
+	const description = liveTool
+		? target
+			? `${toolLabel(liveTool.name, t)} ${target}`
+			: (toolDescription(liveTool.name, liveTool.args)?.slice(0, 120) ?? toolLabel(liveTool.name, t))
+		: undefined;
 	const first = process?.messages[0];
 	const last = process?.messages.at(-1);
 	const startedAt = first ? messageTimestampMs(first) : 0;
@@ -1610,7 +1615,8 @@ export function ProcessTurn({
 		hasDetails ||
 		!!process?.backgroundEvents ||
 		!!process?.failedEvents ||
-		(!hasEvals && (process || hasThinking || reasoning || working));
+		live ||
+		(!hasEvals && (process || hasThinking));
 	const work = (hasEvals || showGroup) && (
 		<div key="work" className="omp-transcript-process ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
 			{hasEvals && (
@@ -1636,12 +1642,12 @@ export function ProcessTurn({
 					failureCount={process?.failedEvents}
 					hasDetails={hasDetails}
 					immediateClose={immediateClose}
-					live={working || reasoning || liveSteps > 0}
+					live={live}
 					liveStartedAt={liveStartedAt}
 					onExpandedChange={onExpandedChange}
 					startedAt={startedAt}
 					toolCallIds={
-						detailCards?.length
+						live && detailCards?.length
 							? [...(processToolIds ?? NO_TOOL_CALLS), ...detailCards.map(card => card.id)]
 							: (processToolIds ?? NO_TOOL_CALLS)
 					}
@@ -1695,7 +1701,7 @@ function streamingProcessCards(
 	if (streamingToolKeys && activeTools) {
 		for (const id of streamingToolKeys) {
 			const entry = activeTools.get(id);
-			if (entry && !seen.has(id)) cards.push({ id, name: entry.toolName, args: entry.args });
+			if (entry?.toolName && !seen.has(id)) cards.push({ id, name: entry.toolName, args: entry.args });
 		}
 	}
 	return cards;

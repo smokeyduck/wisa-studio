@@ -86,10 +86,8 @@ export function ToolCard({
 			? entry.streamingArgs.slice(0, 160)
 			: undefined;
 	const Renderer = getToolRenderer(toolName);
-	const description = toolDescription(toolName, args);
-	const summary =
-		description ??
-		(inlineProgress ? t(isPartial ? "chat.process.active" : "chat.process.worked") : getToolSummary(toolName, args));
+	const description = (entry && toolDescription(toolName, entry.args)) ?? toolDescription(toolName, args);
+	const summary = description ?? (inlineProgress ? toolLabel(toolName, t) : getToolSummary(toolName, args));
 	const exitCode = toolName === "bash" ? details?.exitCode : undefined;
 	const hasExitCode =
 		typeof exitCode === "number" &&

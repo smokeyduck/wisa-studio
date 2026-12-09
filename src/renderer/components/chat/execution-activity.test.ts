@@ -62,6 +62,7 @@ describe("executionActivity", () => {
 			failed: 2,
 			interrupted: 0,
 			endedAt: 2,
+			toolName: "bash",
 		});
 	});
 
@@ -105,9 +106,10 @@ describe("executionActivity", () => {
 		);
 		const ids = ["running", "finished", "no-description", "eval"];
 		expect(executionActivity(ids, tools, true)).toMatchObject({
-			runningDescription: "Check the build",
-			description: "Read the report",
+			runningToolName: "eval",
+			runningDescription: "Displayed separately",
 		});
+		expect(executionActivity(["no-description"], tools, true)).toMatchObject({ runningToolName: "bash" });
 		expect(executionActivity(["no-description"], tools, true).description).toBeUndefined();
 	});
 

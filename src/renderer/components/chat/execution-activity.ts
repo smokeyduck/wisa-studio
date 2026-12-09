@@ -1,5 +1,5 @@
 import type { ToolEntry } from "../../stores/tools";
-import { toolDescription } from "../tools/tool-label";
+import { toolDescription, toolProgressTarget } from "../tools/tool-label";
 
 export interface ExecutionActivity {
 	failed: number;
@@ -7,6 +7,10 @@ export interface ExecutionActivity {
 	endedAt: number;
 	description?: string;
 	runningDescription?: string;
+	target?: string;
+	runningTarget?: string;
+	toolName?: string;
+	runningToolName?: string;
 }
 
 export function executionActivity(
@@ -20,6 +24,10 @@ export function executionActivity(
 	let endedAt = 0;
 	let description: string | undefined;
 	let runningDescription: string | undefined;
+	let target: string | undefined;
+	let runningTarget: string | undefined;
+	let toolName: string | undefined;
+	let runningToolName: string | undefined;
 
 	for (const id of toolCallIds) {
 		if (seen.has(id)) continue;
@@ -34,11 +42,14 @@ export function executionActivity(
 		if (isInterrupted) interrupted++;
 
 		if (!isRunning && tool.endTime !== null) endedAt = Math.max(endedAt, tool.endTime);
-		if (live && tool.toolName !== "eval") {
-			const label = toolDescription(tool.toolName, tool.args)?.slice(0, 120);
-			if (label) {
-				description = label;
-				if (isRunning) runningDescription = label;
+		if (live && tool.toolName) {
+			toolName = tool.toolName;
+			target = toolProgressTarget(toolName, tool.args);
+			description = toolDescription(toolName, tool.args)?.slice(0, 120);
+			if (isRunning) {
+				runningToolName = toolName;
+				runningDescription = description;
+				runningTarget = target;
 			}
 		}
 	}
@@ -49,5 +60,9 @@ export function executionActivity(
 		endedAt,
 		...(description && { description }),
 		...(runningDescription && { runningDescription }),
+		...(target && { target }),
+		...(runningTarget && { runningTarget }),
+		...(toolName && { toolName }),
+		...(runningToolName && { runningToolName }),
 	};
 }

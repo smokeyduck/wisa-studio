@@ -119,7 +119,7 @@ describe("ToolCard terminal states", () => {
 		}
 	});
 
-	it("shows a failed eval’s zero cell duration instead of its message timestamp gap", async () => {
+	it("shows the Eval title from tool events and its zero cell duration", async () => {
 		const args = { title: "Read the saved report", code: "print(report)", language: "js" };
 		useToolsStore.getState().hydrateMessages([
 			{
@@ -137,7 +137,7 @@ describe("ToolCard terminal states", () => {
 				timestamp: 26_100,
 			},
 		]);
-		const { root, container } = await renderCards(["eval-1"], "eval", args);
+		const { root, container } = await renderCards(["eval-1"], "eval", { code: args.code });
 		try {
 			const header = container.querySelector<HTMLButtonElement>(".omp-tool-header")!;
 			expect(header.querySelector(".omp-tool-duration")?.textContent).toBe("0ms");

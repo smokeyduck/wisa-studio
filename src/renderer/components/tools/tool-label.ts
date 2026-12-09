@@ -48,3 +48,26 @@ export function toolDescription(name: string, args: Record<string, unknown>): st
 	const value = name === "eval" ? args.title : args.description;
 	return typeof value === "string" ? sanitizeToolText(value).replace(/\s+/g, " ").trim() || undefined : undefined;
 }
+
+/** Only public target fields; never a command, file body, or arbitrary args. */
+const PROGRESS_TARGET_KEYS: Readonly<Record<string, readonly string[]>> = {
+	read: ["path", "file_path", "file"],
+	write: ["path", "file_path", "file"],
+	edit: ["path", "file_path", "file", "filePath"],
+	find: ["query", "path"],
+	grep: ["pattern", "path"],
+	glob: ["path", "pattern"],
+	ast_grep: ["pat", "pattern", "query"],
+	web_search: ["query", "i"],
+};
+
+export function toolProgressTarget(name: string, args: Record<string, unknown>): string | undefined {
+	if (!Object.hasOwn(PROGRESS_TARGET_KEYS, name)) return undefined;
+	for (const key of PROGRESS_TARGET_KEYS[name]!) {
+		const value = args[key];
+		if (typeof value !== "string") continue;
+		const target = sanitizeToolText(value.slice(0, 512)).replace(/\s+/g, " ").trim();
+		if (target) return target.length > 120 ? `${target.slice(0, 71)}…${target.slice(-48)}` : target;
+	}
+	return undefined;
+}

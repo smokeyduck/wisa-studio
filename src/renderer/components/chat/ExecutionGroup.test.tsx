@@ -111,7 +111,7 @@ describe("ExecutionGroup", () => {
 		expect(container.querySelector('[data-testid="details"]')).not.toBeNull();
 	});
 
-	it("localizes the activity status and shows tool names only in the expanded list", async () => {
+	it("shows the localized name for a live tool without exposing its command", async () => {
 		const activeTools = new Map<string, ToolEntry>([
 			["shell", { ...toolEntry("running"), args: { command: "bun run check:types" } }],
 			["read", { ...toolEntry("done"), toolName: "read", args: { path: "src/App.tsx" } }],
@@ -132,7 +132,8 @@ describe("ExecutionGroup", () => {
 			);
 			const header = container.querySelector<HTMLButtonElement>(".omp-execution-group-header");
 			expect(header?.querySelector('[role="status"]')?.textContent).toBe("Đang thực hiện");
-			expect(header?.textContent).not.toContain("Chạy lệnh");
+			expect(header?.querySelector(".omp-execution-group-description")?.textContent).toBe("Chạy lệnh");
+			expect(header?.textContent).not.toContain("bun run check:types");
 			await act(async () => header?.click());
 			expect([...container.querySelectorAll(".omp-tool-name")].map(node => node.textContent)).toEqual([
 				"Chạy lệnh",
@@ -144,6 +145,31 @@ describe("ExecutionGroup", () => {
 			Reflect.deleteProperty(window, "omp");
 		}
 	});
+
+	it.each([
+		["read", { path: "src/App.tsx", description: "Inspect source" }, "Đọc src/App.tsx"],
+		["write", { file_path: "poster.svg", content: "private SVG body" }, "Ghi tệp poster.svg"],
+		[
+			"grep",
+			{ pattern: "  transcriptDetail\n", replacement: "private replacement" },
+			"Tìm trong nội dung transcriptDetail",
+		],
+	] as const)(
+		"reports a collapsed %s target in Vietnamese without showing the payload",
+		async (toolName, args, label) => {
+			useToolsStore.setState({ activeTools: new Map([["direct", { ...toolEntry("running"), toolName, args }]]) });
+			Object.assign(window, { omp: { initialLanguagePreference: "vi" } });
+			try {
+				await mount(["direct"], true, undefined, 0, false);
+				const header = container.querySelector<HTMLButtonElement>(".omp-execution-group-header");
+				expect(header?.querySelector(".omp-execution-group-description")?.textContent).toBe(label);
+				expect(header?.getAttribute("aria-label")).toContain(`Đang thực hiện > ${label}`);
+				expect(header?.textContent).not.toContain("private");
+			} finally {
+				Reflect.deleteProperty(window, "omp");
+			}
+		},
+	);
 
 	it("keeps failed work compact while preserving its error summary and details", async () => {
 		useToolsStore.setState({
@@ -170,20 +196,34 @@ describe("ExecutionGroup", () => {
 		vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 		vi.setSystemTime(10_000);
 		const running = { ...toolEntry("running"), args: { description: "Verify type checks" } };
-		useToolsStore.setState({ activeTools: new Map([["tool-1", running]]) });
-		await mount(["tool-1"], true, undefined, 1, false);
+		const evalStep = { ...toolEntry("running"), toolName: "eval", args: { title: "Read the report" } };
+		useToolsStore.setState({
+			activeTools: new Map<string, ToolEntry>([
+				["tool-1", running],
+				["eval", evalStep],
+			]),
+		});
+		await mount(["tool-1", "eval"], true, undefined, 1, false);
 		const summary = container.querySelector('[role="status"]');
+		const description = container.querySelector(".omp-execution-group-description");
 		const elapsed = container.querySelector(".omp-execution-group-elapsed");
-		expect(summary?.textContent).toBe("Verify type checks");
+		expect(summary?.textContent).toBe("Working");
+		expect(description?.textContent).toBe("Read the report");
 		expect(elapsed?.textContent).toBe("0s");
 		await act(async () => {
 			vi.advanceTimersByTime(2_000);
 		});
 		expect(elapsed?.textContent).toBe("2s");
 		await act(async () => {
-			useToolsStore.setState({ activeTools: new Map([["tool-1", { ...running, status: "done" }]]) });
+			useToolsStore.setState({
+				activeTools: new Map<string, ToolEntry>([
+					["tool-1", running],
+					["eval", { ...evalStep, status: "done" }],
+				]),
+			});
 		});
-		expect(summary?.textContent).toBe("Verify type checks");
+		expect(summary?.textContent).toBe("Working");
+		expect(description?.textContent).toBe("Verify type checks");
 	});
 
 	it("keeps closed work to one focusable line without mounting large output", async () => {
