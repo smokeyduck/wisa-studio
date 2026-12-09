@@ -5299,7 +5299,7 @@ export const vi: Record<string, string> = {
 	"invPanel.memory.backend.sharpshooter": "Sharpshooter (quyết định dự án)",
 	"input.thinking.name.inherit": "Mặc định của nhà cung cấp",
 	"input.thinking.level.inherit": "Giữ nguyên cách suy luận mặc định của nhà cung cấp.",
-	"sidebar.sessions.showMore": "Hiện thêm {count} phiên",
+	"sidebar.sessions.showMore": "Xem thêm {count} phiên",
 	"sidebar.sessions.showLess": "Thu gọn danh sách phiên",
 	"sidebar.workspace.moveUp": "Chuyển không gian làm việc lên",
 	"sidebar.workspace.moveDown": "Chuyển không gian làm việc xuống",

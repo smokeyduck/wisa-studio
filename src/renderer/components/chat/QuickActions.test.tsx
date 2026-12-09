@@ -120,7 +120,7 @@ describe("empty conversation canvas", () => {
 			if (kind === "chat") expect(picker).toBeNull();
 			else {
 				expect(picker?.getAttribute("aria-label")).toBe(translate("titlebar.openProject"));
-				expect(picker?.textContent).toBe(lane === "work" ? translate("workspacePicker.noProject") : "project");
+				expect(picker?.textContent).toBe(lane === "work" ? translate("sidebar.defaultWorkspace") : "project");
 			}
 			expect(container?.querySelectorAll('[role="dialog"]')).toHaveLength(0);
 		},
@@ -226,7 +226,7 @@ describe("welcome preferences", () => {
 		await act(async () => useUiStore.setState({ welcome: { enabled: false, copies: {} } }));
 		expect(container?.querySelector(".omp-empty-canvas")).toBeNull();
 		expect(container?.querySelector("[data-start-workspace-picker]")?.textContent).toBe(
-			translate("workspacePicker.noProject"),
+			translate("sidebar.defaultWorkspace"),
 		);
 	});
 });
