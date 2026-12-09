@@ -800,6 +800,25 @@ test("collaboration permission events immediately gate the originating composer 
 	expect(errors).toEqual([]);
 });
 
+test("tool directory keeps compact labels above a decorative watermark", async () => {
+	await page.locator("#sidebar-tool-index-trigger").click();
+	const directory = page.locator("#sidebar-tool-index");
+	const button = directory.getByRole("button", { name: "Security Center", exact: true });
+	const logo = button.locator(".omp-tool-tile-logo");
+	await expect(logo).toHaveAttribute("aria-hidden", "true");
+	await expect(logo).toHaveCSS("position", "absolute");
+	await expect(logo).toHaveCSS("filter", "blur(1.8px)");
+	const distance = await button.evaluate(node => {
+		const bounds = node.getBoundingClientRect();
+		const label = node.querySelector(".omp-tool-tile-label")!.getBoundingClientRect();
+		return Math.max(label.left - bounds.left, label.top - bounds.top);
+	});
+	expect(distance).toBeLessThan(16);
+	await page.screenshot({ path: test.info().outputPath("tool-directory-watermarks.png") });
+	await page.keyboard.press("Escape");
+	await expect(directory).toHaveCount(0);
+});
+
 test("security distinguishes unavailable, disabled, unscanned, running, failed and completed scans", async () => {
 	test.setTimeout(90_000);
 	const states = {

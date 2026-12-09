@@ -253,8 +253,8 @@ function NavigationButton({
 			<Icon
 				aria-hidden="true"
 				className={tile ? "omp-tool-tile-logo" : "shrink-0 text-(--omp-muted)"}
-				size={tile ? 18 : 16}
-				strokeWidth={1.75}
+				size={tile ? 88 : 16}
+				strokeWidth={tile ? 1.25 : 1.75}
 			/>
 			<span className={tile ? "omp-tool-tile-label" : "min-w-0 flex-1 wrap-anywhere"}>{item.label}</span>
 			<NavigationSignals item={item} unreadNotices={unreadNotices} />

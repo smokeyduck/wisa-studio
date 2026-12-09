@@ -479,12 +479,18 @@ for (const theme of ["dark", "light"] as const) {
 			const body = toolIndex.locator(".omp-tool-directory-body");
 			const auditTile = toolIndex.getByRole("button", { name: "SEO / GEO / AEO", exact: true });
 			const memoryTile = toolIndex.getByRole("button", { name: /^Memory(?:\s|$)/ });
+			const insights = toolIndex.locator('section[aria-labelledby="sidebar-tools-insights"]');
 			for (const width of [1280, 800]) {
 				await (await app.browserWindow(page)).evaluate((window, w) => window.setContentSize(w, 900), width);
 				await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
 				expect(await body.evaluate(node => node.scrollHeight - node.clientHeight)).toBe(0);
 				await expect(auditTile).toBeInViewport();
 				await expect(memoryTile).toBeInViewport();
+				const sizes = await insights
+					.getByRole("listitem")
+					.evaluateAll(tiles => tiles.map(tile => ({ width: tile.clientWidth, height: tile.clientHeight })));
+				expect(sizes).toHaveLength(2);
+				for (const size of sizes) expect(size.height).toBe(size.width);
 			}
 			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 976));
 			await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1280);
