@@ -235,9 +235,9 @@ function AuditWorkspace({ cwd, tabId }: { cwd: string; tabId: string }) {
 export function ProjectAuditPage() {
 	const t = useT();
 	const tab = useTabsStore(state => state.tabs.find(tab => tab.id === state.activeTabId));
-	const close = useUiStore(state => state.returnToConversation);
+	const close = useUiStore(state => state.closeWorkspacePage);
 	return (
-		<Modal bodyClassName="p-0" dockable onClose={close} open title={t("projectAudit.title")}>
+		<Modal bodyClassName="p-0" workspace onClose={close} open title={t("projectAudit.title")}>
 			<div className="settings-page-frame settings-content py-6">
 				{tab?.cwd ? (
 					<AuditWorkspace cwd={tab.cwd} key={`${tab.id}:${tab.cwd}`} tabId={tab.id} />

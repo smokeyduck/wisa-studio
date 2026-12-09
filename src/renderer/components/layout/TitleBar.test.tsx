@@ -113,7 +113,6 @@ describe("TitleBar", () => {
 			],
 		});
 		useTurnNoticesStore.getState().push({ tabId: "closed-tab", title: "Fix the UI", tone: "done" });
-		useUiStore.setState({ sidebarVisible: false });
 		await mount();
 		expect(container.querySelectorAll("[data-notification-count]")[0]).toHaveProperty("textContent", "2");
 		const bell = container.querySelectorAll("[data-notification-bell]")[0];
@@ -141,22 +140,24 @@ describe("TitleBar", () => {
 		expect(getSessionStats).not.toHaveBeenCalled();
 	});
 
-	it("offers sidebar, Commands and notifications only while the sidebar is closed", async () => {
+	it("keeps notifications available when the sidebar opens or closes", async () => {
 		await mount();
 		expect(button(en["titlebar.toggleSidebar"])).toBeUndefined();
 		expect(button(en["titlebar.commands"])).toBeUndefined();
-		expect(container.querySelectorAll("[data-notification-bell]")).toHaveLength(0);
+		const bell = button(en["notices.title"]);
+		expect(bell).toBeDefined();
 		await act(async () => useUiStore.setState({ sidebarVisible: false }));
 		const sidebar = button(en["titlebar.toggleSidebar"]);
 		const commands = button(en["titlebar.commands"]);
 		expect(sidebar).toBeDefined();
 		expect(commands).toBeDefined();
-		expect(container.querySelectorAll("[data-notification-bell]")).toHaveLength(1);
+		expect(button(en["notices.title"])).toBe(bell);
 		await act(async () => commands?.click());
 		expect(useUiStore.getState().commandPaletteOpen).toBe(true);
 		await act(async () => sidebar?.click());
 		expect(useUiStore.getState().sidebarVisible).toBe(true);
 		expect(button(en["titlebar.toggleSidebar"])).toBeUndefined();
+		expect(button(en["notices.title"])).toBe(bell);
 	});
 
 	it("opens Review for the active tab and leaves split Review to the individual panes", async () => {

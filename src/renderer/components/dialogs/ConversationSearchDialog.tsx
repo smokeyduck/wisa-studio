@@ -368,7 +368,7 @@ function SearchPanel() {
 			<div
 				aria-label={t("search.title")}
 				aria-modal="true"
-				className="omp-dialog-panel omp-dialog-size-picker flex flex-col overflow-hidden rounded-[14px] border border-(--omp-modal-border) bg-(--omp-modal-bg) shadow-(--omp-shadow-lg)"
+				className="omp-dialog-panel omp-dialog-surface omp-dialog-size-picker flex flex-col overflow-hidden"
 				onKeyDown={onKeyDown}
 				ref={dialogRef}
 				role="dialog"

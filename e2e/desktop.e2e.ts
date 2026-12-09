@@ -225,9 +225,8 @@ test("shows the Handoff summary once without replaying the legacy command row", 
 
 test("the Jobs panel receives focus and Escape closes it", async () => {
 	await command("/jobs");
-	const panel = page.locator("[data-workspace-page]").getByRole("region");
+	const panel = page.getByRole("dialog", { name: en["jobs.title"], exact: true });
 	await expect(panel).toBeVisible();
-	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await expect.poll(() => panel.evaluate(node => node.contains(document.activeElement))).toBe(true);
 	await page.keyboard.press("Escape");
 	await expect(panel).toHaveCount(0);
@@ -405,7 +404,7 @@ test("the right sidebar stays open until its close button is activated", async (
 	const close = inspector.locator("header").getByRole("button", { name: en["common.close"], exact: true });
 	const terminal = inspector.getByRole("button", { name: en["panel.tabs.terminal"], exact: true });
 	const composer = page.locator(".omp-composer-box textarea");
-	const jobs = page.locator("[data-workspace-page]").getByRole("region");
+	const jobs = page.getByRole("dialog", { name: en["jobs.title"], exact: true });
 	await open.click();
 	try {
 		await terminal.click();
@@ -753,16 +752,17 @@ test("security distinguishes unavailable, disabled, unscanned, running, failed a
 		findings: "Untrusted path reaches file access",
 	};
 	for (const [state, expected] of Object.entries(states)) {
-		await page.evaluate(value => window.omp.rpc.bash(`fixture:security:${value}`), state);
+		await page.evaluate(value => window.omp.rpc.bash("fixture:security:" + value), state);
 		const index = page.locator("#sidebar-tool-index-trigger");
 		await index.click();
 		await page.locator("#sidebar-tool-index").getByRole("button", { name: "Security Center", exact: true }).click();
-		await index.click();
-		const security = page.getByRole("region", { name: "Security Center", exact: true });
+		const security = page.getByRole("dialog", { name: "Security Center", exact: true });
 		await expect(security).toContainText(expected);
 		if (state !== "clear") await expect(security).not.toContainText("No findings in this scan");
-		await security.getByRole("button", { name: "Back to chat", exact: true }).click();
+		await security.getByRole("button", { name: "Close", exact: true }).click();
 		await expect(security).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(index).toBeFocused();
 	}
 });
 
@@ -779,7 +779,7 @@ test("repeated modal and task lifecycles release sidecars and document listeners
 	const before = await listeners();
 	for (let index = 0; index < 100; index++) {
 		await command("/jobs");
-		const jobs = page.locator("[data-workspace-page]").getByRole("region");
+		const jobs = page.getByRole("dialog", { name: en["jobs.title"], exact: true });
 		await expect(jobs).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(jobs).toHaveCount(0);
@@ -858,10 +858,7 @@ test("narrow windows and 200 percent zoom keep settings and primary actions reac
 test("model benchmark, collaboration, tools and debug open without external mutations", async () => {
 	for (const name of ["benchmark", "collab", "tools", "debug", "import"]) {
 		await command(`/${name}`);
-		const surface =
-			name === "tools" || name === "debug"
-				? page.locator("[data-workspace-page]").getByRole("region")
-				: page.getByRole("dialog");
+		const surface = page.getByRole("dialog");
 		await expect(surface).toBeVisible();
 		await expect.poll(() => surface.evaluate(node => node.contains(document.activeElement))).toBe(true);
 		await page.screenshot({ path: `test-results/03-${name}.png`, scale: "css", animations: "disabled" });

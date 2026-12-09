@@ -3390,7 +3390,6 @@ export const th: Record<string, string> = {
 	"chat.process.active": "กำลังทำงาน",
 	"chat.process.workedFor": "ทำงานไป {duration}",
 	"chat.process.worked": "ทำงานเสร็จแล้ว",
-	"chat.process.collapse": "ยุบขั้นตอน",
 	"chat.process.backgroundEvents": "เหตุการณ์เบื้องหลัง: {count}",
 	"chat.process.statusComplete": "{total} ขั้นตอนเสร็จสมบูรณ์",
 	"chat.process.statusFailed": "ล้มเหลว {failed}",

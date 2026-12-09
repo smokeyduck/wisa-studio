@@ -84,7 +84,6 @@ async function openSidebarTool(page: Page, name: string) {
 	const index = page.locator("#sidebar-tool-index");
 	if (!(await index.isVisible())) await page.getByRole("button", { name: "Tool index", exact: true }).click();
 	await index.getByRole("button", { name, exact: true }).click();
-	await expect(index).toBeHidden();
 }
 
 const screenshot = (page: Page, file: string) =>
@@ -145,6 +144,7 @@ test("Agent Packs and all three Skills boards paginate in Settings and from the 
 		}
 		await expect(pager).toBeInViewport({ ratio: 1 });
 		await screenshot(page, "skills-sidebar");
+		await page.getByRole("dialog", { name: "Skills", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
 		await openSidebarTool(page, "Agent Packs");
 		await expect(pager).toContainText("2751–2800 of 2808");
 		await expect(pager).toBeInViewport({ ratio: 1 });

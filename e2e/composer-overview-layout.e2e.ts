@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -46,6 +47,7 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 			const level = page.locator('[data-tour="thinking"]');
 			const policy = page.locator('[data-tour="approvals"]');
 			const toolbar = box.locator(".omp-composer-toolbar");
+			await expect(toolbar.getByTestId("composer-mic")).toBeVisible();
 			const attach = toolbar.getByRole("button", { name: vi["input.attach"], exact: true });
 			const chooser = page.waitForEvent("filechooser");
 			await attach.click();
@@ -286,7 +288,7 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 			await expect(activeLevel).toHaveText(vi["input.thinking.name.low"]);
 			await expect(otherLevel).toHaveText(vi["input.thinking.name.medium"]);
 
-			const planMode = activePane.locator("[data-composer-plan-mode]");
+			const planMode = activePane.getByRole("button", { name: vi["input.plan.title"], exact: true, pressed: true });
 			await activeComposer.press("Shift+Tab");
 			await expect(planMode).toBeVisible();
 			await expect(activeComposer).toHaveValue("/no-such-wisa-command");
@@ -295,9 +297,11 @@ async function checkComposerOverviewLayout(modelName: string): Promise<void> {
 		}
 		expect(errors).toEqual([]);
 	} finally {
-		const closed = app.waitForEvent("close", { timeout: 5000 });
-		await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-		await closed;
+		const child = app.process();
+		if (child.exitCode === null) {
+			const exited = once(child, "exit", { signal: AbortSignal.timeout(15_000) });
+			await Promise.all([exited, app.evaluate(({ app }) => app.exit(0)).catch(() => undefined)]);
+		}
 		await fs.rm(profile, { recursive: true, force: true });
 	}
 }

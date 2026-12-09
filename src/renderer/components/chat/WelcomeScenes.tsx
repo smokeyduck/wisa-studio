@@ -13,16 +13,10 @@ export function WelcomeScenes({ mode, footer }: { mode: "agent" | "chat"; footer
 	return (
 		<div className="omp-empty-canvas">
 			<div className="omp-empty-content">
-				{mode === "chat" ? (
-					<div className="omp-welcome-stage" aria-hidden="true">
-						<WisaLogo size={44} />
-						<span>WISA</span>
-					</div>
-				) : (
-					<div className="omp-welcome-stage omp-welcome-wordmark" aria-hidden={Boolean(title)}>
-						WISA
-					</div>
-				)}
+				<div className="omp-welcome-stage">
+					<WisaLogo size={64} />
+					<span className="sr-only">WISA</span>
+				</div>
 				<div className="mx-auto max-w-2xl text-center">
 					{title && (
 						<h1 className="whitespace-pre-line break-words text-omp-2xl font-medium leading-snug text-(--omp-text)">

@@ -1,29 +1,17 @@
 import {
-	AppWindow,
 	Archive,
 	ArchiveRestore,
 	ArrowDown,
 	ArrowUp,
-	BarChart3,
-	Blocks,
-	BookOpen,
-	Bot,
-	Brain,
-	CalendarClock,
 	CheckCheck,
 	ChevronDown,
 	ChevronRight,
-	Coins,
 	Columns2,
-	Command,
 	ExternalLink,
 	Folder,
 	FolderOpen,
 	FolderPlus,
 	GitBranchPlus,
-	GitPullRequest,
-	LayoutTemplate,
-	List,
 	ListChecks,
 	LoaderCircle,
 	type LucideIcon,
@@ -34,17 +22,13 @@ import {
 	Pin,
 	PinOff,
 	Plus,
-	Puzzle,
 	RefreshCw,
 	Rows2,
-	ScanSearch,
 	Settings,
-	ShieldCheck,
 	Square,
 	SquareCheck,
 	SquarePen,
 	SquareTerminal,
-	TextSearch,
 	Trash2,
 	X,
 } from "lucide-react";
@@ -54,23 +38,20 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
-import { createPortal } from "react-dom";
 import type { SessionInfo } from "../../../shared/ipc-types";
 import { useAwaitingConfirmation } from "../../hooks/use-awaiting-confirmation";
 import { usePointerResize } from "../../hooks/use-pointer-resize";
 import { useSessionList } from "../../hooks/use-session-list";
 import { dropSessionNow, openSessionFromSidebar } from "../../hooks/use-session-switch";
 import { useViewportWidth } from "../../hooks/use-viewport-width";
-import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { basename, cx, formatTimeAgo } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
-import { compileKeymap, formatKeybinding, KEYMAP_ACTIONS, onEscape, PRIMARY_MODIFIER } from "../../lib/keymap";
+import { formatKeybinding, onEscape, PRIMARY_MODIFIER } from "../../lib/keymap";
 import { sessionDisplayTitle } from "../../lib/session-title";
 import {
 	buildSessionTree,
@@ -85,14 +66,12 @@ import { tabSignalPresentation } from "../../lib/tab-signal";
 import { pickWorkspaceDirectory } from "../../lib/workspace-dirs";
 import { useAgentPagesStore } from "../../stores/agent-pages";
 import { useAppPluginsStore } from "../../stores/app-plugins";
-import { useSchedulerStore } from "../../stores/scheduler";
 import { useSessionStore } from "../../stores/session";
 import { sessionRuntime } from "../../stores/session-runtime-context";
 import { useSidebarPrefs } from "../../stores/sidebar-prefs";
-import { usePendingSkillReviews } from "../../stores/skill-review";
 import { type SplitAxis, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
-import { activeWorkspacePage, useEffectiveKeymapOverrides, useUiStore, type WorkspacePageId } from "../../stores/ui";
+import { useUiStore } from "../../stores/ui";
 import { isWorkCwd, useDefaultWorkspace } from "../../stores/workspace-mode";
 import {
 	SessionAgentsScope,
@@ -106,8 +85,8 @@ import { anchorFromEvent, ContextMenu, type ContextMenuAnchor } from "../common/
 import { LangSwitcher } from "../common/LangSwitcher";
 import { ProjectSettingsDialog } from "../dialogs/ProjectSettingsDialog";
 import { AppPluginSlot } from "../plugins/AppPluginHost";
-import { NotificationBell, useUnreadNoticeCount } from "./NotificationBell";
 import { SidebarQuotas } from "./SidebarQuotas";
+import { navigationRow, SidebarSearchRow, SidebarTools } from "./ToolIndexPage";
 
 const STATUS_COLOR: Record<SessionInfo["status"], string> = {
 	complete: "var(--omp-success)",
@@ -269,20 +248,6 @@ const SIDEBAR_CULL = "[content-visibility:auto] [contain-intrinsic-block-size:au
 export function Sidebar() {
 	const tabRpc = useTabRpc();
 	const t = useT();
-	const keymapOverrides = useEffectiveKeymapOverrides();
-	const workspacePage = useUiStore(activeWorkspacePage);
-	const appPlugins = useAppPluginsStore(state => state.plugins);
-	const appPluginManager = useAppPluginsStore(state => state.manager);
-	const appPluginSelection = useAppPluginsStore(state => state.selection);
-	// The chords bound to each action, as the user configured them (none when turned off).
-	const actionChords = useMemo(() => {
-		const chords = new Map<string, string[]>();
-		for (const [chord, action] of compileKeymap(KEYMAP_ACTIONS, keymapOverrides)) {
-			chords.set(action, [...(chords.get(action) ?? []), formatKeybinding(chord)]);
-		}
-		return chords;
-	}, [keymapOverrides]);
-	const paletteShortcut = (actionChords.get("palette") ?? []).join(" / ");
 	const defaultWorkspace = useDefaultWorkspace();
 	const switchPendingTo = useSessionStore(s => s.switchPending?.toId ?? null);
 	const [deleting, setDeleting] = useState(false);
@@ -346,75 +311,14 @@ export function Sidebar() {
 	const pinnedGroupPaths = useMemo(() => new Set(pinnedGroups), [pinnedGroups]);
 	const pinnedSessions = useSidebarPrefs(s => s.pinnedSessions);
 	const pinnedSessionPaths = useMemo(() => new Set(pinnedSessions), [pinnedSessions]);
-	const pinnedNav = useSidebarPrefs(s => s.pinnedNav);
-	const toggleNavPin = useSidebarPrefs(s => s.toggleNavPin);
 	const archivedPaths = useSidebarPrefs(s => s.archivedSessions);
 	const archived = useMemo(() => new Set(archivedPaths), [archivedPaths]);
 	const groupAliases = useSidebarPrefs(s => s.groupAliases);
 	const workspaceOrder = useSidebarPrefs(s => s.workspaceOrder);
 	const collapsed = useSidebarPrefs(s => s.collapsedLists);
 	const expandedLists = useSidebarPrefs(s => s.expandedLists);
-	const toolIndexOpen = expandedLists.includes("__tools__");
 	const setListCollapsed = useSidebarPrefs(s => s.setListCollapsed);
 	const toggleListExpanded = useSidebarPrefs(s => s.toggleListExpanded);
-	const toolIndexRef = useRef<HTMLElement>(null);
-	const toolIndexTrigger = useRef<HTMLButtonElement>(null);
-	const toolIndexPanelRef = useRef<HTMLDivElement>(null);
-	const [toolIndexPosition, setToolIndexPosition] = useState({ left: 0, bottom: 0, width: 0, maxHeight: 0 });
-	useLayoutEffect(() => {
-		if (!toolIndexOpen) return;
-		const trigger = toolIndexTrigger.current;
-		if (!trigger) return;
-		const position = () => {
-			const rect = trigger.getBoundingClientRect();
-			const edge = rect.top - 6;
-			const viewportHeight = window.innerHeight || 0;
-			const viewportWidth = window.innerWidth || 0;
-			const width = Math.min(Math.max(rect.width, 360), Math.max(0, viewportWidth - 16));
-			setToolIndexPosition({
-				left: Math.max(8, Math.min(rect.left, viewportWidth - width - 8)),
-				bottom: viewportHeight - edge,
-				width,
-				maxHeight: Math.max(0, Math.min(viewportHeight * 0.5, edge - 8)),
-			});
-		};
-		position();
-		const panel = toolIndexPanelRef.current;
-		if (panel) {
-			panel.scrollTop = 0;
-			panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-		}
-		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position);
-		if (trigger.parentElement?.parentElement) observer?.observe(trigger.parentElement.parentElement);
-		window.addEventListener("resize", position);
-		return () => {
-			observer?.disconnect();
-			window.removeEventListener("resize", position);
-		};
-	}, [toolIndexOpen]);
-	const closeToolIndex = useCallback(() => {
-		const prefs = useSidebarPrefs.getState();
-		if (prefs.expandedLists.includes("__tools__")) void prefs.toggleListExpanded("__tools__");
-	}, []);
-	useEffect(() => {
-		if (!toolIndexOpen) return;
-		const dismissOutside = (event: Event) => {
-			if (isDevOverlayEvent(event)) return;
-			if (
-				event.target instanceof Node &&
-				!toolIndexRef.current?.contains(event.target) &&
-				!toolIndexPanelRef.current?.contains(event.target)
-			) {
-				closeToolIndex();
-			}
-		};
-		document.addEventListener("pointerdown", dismissOutside);
-		document.addEventListener("focusin", dismissOutside);
-		return () => {
-			document.removeEventListener("pointerdown", dismissOutside);
-			document.removeEventListener("focusin", dismissOutside);
-		};
-	}, [toolIndexOpen, closeToolIndex]);
 	const draggedWorkspace = useRef<string | null>(null);
 	const [dropTarget, setDropTarget] = useState<{ cwd: string; side: DropSide } | null>(null);
 	const touchWorkspace = useSidebarPrefs(s => s.touchWorkspace);
@@ -447,13 +351,9 @@ export function Sidebar() {
 	// signal — it needs the user, not just time.
 	const awaitingConfirmation = useAwaitingConfirmation();
 	const openThemePicker = useUiStore(s => s.openThemePicker);
-	const pendingSkillReviews = usePendingSkillReviews();
-	const pendingTaskReviews = useSchedulerStore(state => state.snapshot?.reviewCount ?? 0);
-	const unreadNotices = useUnreadNoticeCount();
 
-	// A child session follows its root's project or projectless group and
-	// goes into Archived with an archived ancestor. Archiving a session takes its
-	// family along instead of leaving the children behind as top-level rows.
+	// A child session follows its root's project. Archiving takes its family along
+	// instead of leaving the children behind as top-level rows.
 	const parentOf = useMemo(() => sessionParents(sessions), [sessions]);
 	const familyRoot = useCallback(
 		(session: SessionInfo) => {
@@ -485,9 +385,8 @@ export function Sidebar() {
 		setOpenFamilies(prev => Object.fromEntries(Object.entries(prev).filter(([, open]) => open)));
 	}, [sessionId]);
 	// Default-workspace sessions and legacy chats are both outside projects.
-	const { projectSessions, projectlessSessions, archivedSessions } = useMemo(() => {
+	const { projectSessions, archivedSessions } = useMemo(() => {
 		const projectSessions: SessionInfo[] = [];
-		const projectlessSessions: SessionInfo[] = [];
 		const archivedSessions: SessionInfo[] = [];
 		for (const session of sessions) {
 			if (isArchived(session)) {
@@ -495,13 +394,10 @@ export function Sidebar() {
 				continue;
 			}
 			const root = familyRoot(session);
-			if (root.kind === "chat" || !root.cwd || isWorkCwd(root.cwd, defaultWorkspace)) {
-				projectlessSessions.push(session);
-			} else projectSessions.push(session);
+			if (root.kind !== "chat" && root.cwd && !isWorkCwd(root.cwd, defaultWorkspace)) projectSessions.push(session);
 		}
 		return {
 			projectSessions,
-			projectlessSessions,
 			archivedSessions: archivedSessions.sort((a, b) => modifiedAt(b) - modifiedAt(a)),
 		};
 	}, [sessions, defaultWorkspace, familyRoot, isArchived]);
@@ -520,7 +416,11 @@ export function Sidebar() {
 		}
 		const result: WorkspaceGroup[] = [...byCwd.entries()].map(([groupCwd, groupSessions]) => ({
 			cwd: groupCwd,
-			name: groupAliases[groupCwd] ?? (basename(groupCwd) || groupCwd),
+			name:
+				groupAliases[groupCwd] ??
+				(/(?:^|[/\\])\.omp[/\\]work[/\\]?$/i.test(groupCwd)
+					? t("workspacePicker.noProject")
+					: basename(groupCwd) || groupCwd),
 			sessions: groupSessions.sort((a, b) => {
 				const aPinned = pinnedSessionPaths.has(a.path) ? 0 : 1;
 				const bPinned = pinnedSessionPaths.has(b.path) ? 0 : 1;
@@ -546,6 +446,7 @@ export function Sidebar() {
 		projectSessions,
 		pinnedSessionPaths,
 		registeredWorkspaces,
+		t,
 		workspaceOrder,
 	]);
 	// Counts name the sessions you started; subagent transcripts sit inside them.
@@ -692,7 +593,6 @@ export function Sidebar() {
 		}
 		return rows;
 	}, [collapsed, groups, rowsOf]);
-	const projectlessRows = useMemo(() => rowsOf(projectlessSessions, "__projectless__"), [projectlessSessions, rowsOf]);
 	const archiveRows = useMemo(
 		() => (!archivedCollapsed ? rowsOf(archivedSessions, archiveListId) : null),
 		[archivedCollapsed, archivedSessions, rowsOf],
@@ -700,11 +600,11 @@ export function Sidebar() {
 	// Select all and shift-click use the actual preview, in the same order as the DOM.
 	const visibleSessions = useMemo(() => {
 		const visible: SessionInfo[] = [];
-		for (const list of [projectlessRows, ...projectRows.values(), archiveRows]) {
+		for (const list of [...projectRows.values(), archiveRows]) {
 			if (list) for (const spec of list.rows) visible.push(spec.session);
 		}
 		return visible;
-	}, [archiveRows, projectRows, projectlessRows]);
+	}, [archiveRows, projectRows]);
 	const selectedSessions = selection ? sessions.filter(session => selection.has(session.path)) : [];
 	const bulkLabel =
 		selectedSessions.length > 0
@@ -1065,7 +965,6 @@ export function Sidebar() {
 		const timestamp = showTime ? modifiedAt(session) : 0;
 		const modified = timestamp > 0 ? new Date(timestamp).toISOString() : null;
 		const selected = selection?.has(session.path) === true;
-		const menuOpen = sessionMenu?.session.path === session.path;
 		const SelectIcon = selected ? SquareCheck : Square;
 		// A pair split across sections can't share a frame: its rows carry a mark,
 		// and hovering one lights the other.
@@ -1101,6 +1000,7 @@ export function Sidebar() {
 			<div
 				key={session.path}
 				role="button"
+				aria-haspopup="menu"
 				data-pair-key={pair?.key}
 				data-pair-hover={(pair && !inPairFrame && hoveredPair === pair.key) || undefined}
 				onMouseEnter={pair && !inPairFrame ? () => setHoveredPair(pair.key) : undefined}
@@ -1116,11 +1016,21 @@ export function Sidebar() {
 					selectionAnchor.current = session.path;
 					void openSession(session);
 				}}
-				onContextMenu={event => setSessionMenu({ anchor: anchorFromEvent(event), session })}
+				onContextMenu={event => {
+					const anchor = anchorFromEvent(event);
+					event.currentTarget.focus({ preventScroll: true });
+					setSessionMenu({ anchor, session });
+				}}
 				onKeyDown={event => {
 					// Only the row itself: Enter inside a nested control (rename
 					// input, action buttons) must not also switch the session.
 					if (event.target !== event.currentTarget) return;
+					if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+						event.preventDefault();
+						const row = event.currentTarget.getBoundingClientRect();
+						setSessionMenu({ anchor: { x: row.left, y: row.bottom }, session });
+						return;
+					}
 					if (disclosure && !selecting && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
 						event.preventDefault();
 						if (event.key === "ArrowRight" && !disclosure.allOpen) disclosure.set(true);
@@ -1235,46 +1145,27 @@ export function Sidebar() {
 					/>
 				)}
 				{!renaming && (
-					<span className="omp-sidebar-row-end ms-1">
-						<span className="omp-sidebar-row-meta flex items-center justify-end gap-1 pe-1 text-omp-xs tabular-nums text-(--omp-muted)">
-							<span
-								data-sidebar-session-status
-								role="img"
-								aria-label={signalLabel}
-								title={signalLabel}
-								className={showSignal ? "flex shrink-0 items-center" : "sr-only"}
-								style={{ color: signalColor }}
-							>
-								{working || switching ? (
-									<LoaderCircle
-										aria-hidden="true"
-										size={14}
-										strokeWidth={1.5}
-										className="motion-safe:animate-spin"
-									/>
-								) : showSignal ? (
-									<span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-								) : null}
-							</span>
-							{modified && <time dateTime={modified}>{formatTimeAgo(modified, { compact: true })}</time>}
+					<span className="ms-1 flex shrink-0 items-center gap-1 pe-1 text-omp-xs tabular-nums text-(--omp-muted)">
+						<span
+							data-sidebar-session-status
+							role="img"
+							aria-label={signalLabel}
+							title={signalLabel}
+							className={showSignal ? "flex shrink-0 items-center" : "sr-only"}
+							style={{ color: signalColor }}
+						>
+							{working || switching ? (
+								<LoaderCircle
+									aria-hidden="true"
+									size={14}
+									strokeWidth={1.5}
+									className="motion-safe:animate-spin"
+								/>
+							) : showSignal ? (
+								<span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+							) : null}
 						</span>
-						{showTime && !selecting && (
-							<button
-								type="button"
-								title={t("titlebar.actions")}
-								aria-label={t("titlebar.actions")}
-								aria-haspopup="menu"
-								aria-expanded={menuOpen}
-								className={cx(rowActionButton, "omp-sidebar-row-menu")}
-								onClick={event => {
-									event.stopPropagation();
-									const rect = event.currentTarget.getBoundingClientRect();
-									setSessionMenu(menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, session });
-								}}
-							>
-								<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
-							</button>
-						)}
+						{modified && <time dateTime={modified}>{formatTimeAgo(modified, { compact: true })}</time>}
 					</span>
 				)}
 			</div>
@@ -1476,231 +1367,8 @@ export function Sidebar() {
 		t,
 	]);
 
-	interface NavigationItem {
-		id: string;
-		page?: WorkspacePageId;
-		active?: boolean;
-		icon: LucideIcon;
-		label: string;
-		title?: string;
-		shortcut?: string;
-		/** Count of things waiting for the person (e.g. learned skills to review). */
-		badge?: number;
-		/** Something finished that the user has not looked at yet. */
-		unread?: boolean;
-		onClick: () => void;
-	}
-	const commandNavigation: NavigationItem = {
-		id: "commands",
-		icon: Command,
-		label: t("titlebar.commands"),
-		title: paletteShortcut ? t("titlebar.commandsHint", { shortcut: paletteShortcut }) : t("titlebar.commands"),
-		onClick: () => useUiStore.getState().openCommandPalette(),
-	};
-	const searchNavigation: NavigationItem = {
-		id: "search",
-		icon: TextSearch,
-		label: t("titlebar.search"),
-		title: t("titlebar.searchHint"),
-		shortcut: actionChords.get("search.conversations")?.[0],
-		onClick: () => useUiStore.getState().openConversationSearch(),
-	};
-	const libraryNavigation: NavigationItem[] = [
-		{
-			id: "memory",
-			page: "memoryOpen",
-			icon: Brain,
-			label: t("titlebar.memory"),
-			title:
-				pendingSkillReviews > 0
-					? t("titlebar.memoryReview", {
-							count: pendingSkillReviews,
-							plural: pendingSkillReviews === 1 ? "" : "s",
-						})
-					: undefined,
-			shortcut: actionChords.get("memory.open")?.[0],
-			badge: pendingSkillReviews,
-			onClick: () => useUiStore.getState().openMemory(pendingSkillReviews > 0 ? "skills" : undefined),
-		},
-		{
-			id: "skills",
-			page: "skillsOpen",
-			icon: BookOpen,
-			label: t("titlebar.skills"),
-			title: t("titlebar.skillsHint"),
-			onClick: () => useUiStore.getState().openSkills(),
-		},
-		{
-			id: "plugins",
-			page: "pluginsOpen",
-			icon: Puzzle,
-			label: t("titlebar.plugins"),
-			onClick: () => useUiStore.getState().openPlugins(),
-		},
-		{
-			id: "app-plugins",
-			icon: Blocks,
-			label: t("appPlugins.title"),
-			active: workspacePage === null && appPluginManager,
-			onClick: () => {
-				useUiStore.getState().returnToConversation();
-				useAppPluginsStore.getState().showManager(activeTabId);
-				closeToolIndex();
-			},
-		},
-		...appPlugins
-			.filter(plugin => plugin.enabled)
-			.flatMap(plugin =>
-				plugin.manifest.contributes
-					.filter(surface => surface.kind === "sidebar")
-					.map(surface => ({
-						id: `app-plugin:${plugin.manifest.id}:${surface.id}`,
-						icon: AppWindow,
-						label: surface.title,
-						title: plugin.manifest.name,
-						active:
-							workspacePage === null &&
-							appPluginSelection?.pluginId === plugin.manifest.id &&
-							appPluginSelection.surfaceId === surface.id,
-						onClick: () => {
-							useUiStore.getState().returnToConversation();
-							useAppPluginsStore.getState().open(plugin.manifest.id, surface.id);
-							closeToolIndex();
-						},
-					})),
-			),
-		{
-			id: "templates",
-			page: "templatesOpen",
-			icon: LayoutTemplate,
-			label: t("titlebar.templates"),
-			title: t("titlebar.templatesHint"),
-			onClick: () => useUiStore.getState().openTemplates(),
-		},
-	];
-	const workspaceNavigation: NavigationItem[] = [
-		{
-			id: "agents",
-			page: "agentHubOpen",
-			icon: Bot,
-			label: t("titlebar.agentHub"),
-			shortcut: actionChords.get("agents.hub")?.[0],
-			onClick: () => useUiStore.getState().openAgentHub(),
-		},
-		{
-			id: "pull-requests",
-			page: "prCenterOpen",
-			icon: GitPullRequest,
-			label: t("titlebar.prCenter"),
-			shortcut: actionChords.get("pr.center")?.[0],
-			onClick: () => useUiStore.getState().openPrCenter(),
-		},
-		{
-			id: "scheduled-tasks",
-			page: "tasks",
-			icon: CalendarClock,
-			label: t("tasks.title"),
-			title: pendingTaskReviews > 0 ? t("tasks.sidebar.review", { count: pendingTaskReviews }) : undefined,
-			badge: pendingTaskReviews,
-			unread: unreadNotices > 0,
-			onClick: () => useSchedulerStore.getState().openTasks(pendingTaskReviews > 0 ? { view: "review" } : undefined),
-		},
-	];
-	const insightNavigation: NavigationItem[] = [
-		{ id: "usage", icon: Coins, label: t("titlebar.usage"), onClick: () => useUiStore.getState().openUsage() },
-		{
-			id: "stats",
-			icon: BarChart3,
-			label: t("titlebar.stats"),
-			onClick: () => useUiStore.getState().openStatsDashboard(),
-		},
-	];
-	const securityNavigation: NavigationItem = {
-		id: "security",
-		page: "security",
-		icon: ShieldCheck,
-		label: t("security.title"),
-		onClick: () => useUiStore.getState().openSecurityPage(),
-	};
-	const auditNavigation: NavigationItem = {
-		id: "project-audit",
-		page: "projectAudit",
-		icon: ScanSearch,
-		label: t("projectAudit.shortTitle"),
-		title: t("projectAudit.title"),
-		onClick: () => useUiStore.getState().openProjectAuditPage(),
-	};
-	const toolGroups = [
-		{ id: "checks", label: t("projectAudit.navigation"), items: [securityNavigation, auditNavigation] },
-		{ id: "workspace", label: t("sidebar.navigation.workspace"), items: workspaceNavigation },
-		{ id: "library", label: t("sidebar.navigation.library"), items: libraryNavigation },
-		{ id: "insights", label: t("sidebar.navigation.insights"), items: insightNavigation },
-	];
-	const indexedNavigation = new Map(toolGroups.flatMap(group => group.items.map(item => [item.id, item] as const)));
-	const pinnedNavigation = pinnedNav
-		.map(id => indexedNavigation.get(id))
-		.filter((item): item is NavigationItem => item !== undefined);
-	const navigationRow =
-		"omp-pressable flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-omp-md text-(--omp-text-secondary) hover:bg-(--omp-sidebar-item-hover) hover:text-(--omp-text)";
-	const renderNavigationItem = (item: NavigationItem) => {
-		const Icon = item.icon;
-		const selected = item.active ?? (item.page !== undefined && item.page === workspacePage);
-		return (
-			<button
-				aria-current={selected ? "page" : undefined}
-				key={item.id}
-				type="button"
-				onClick={item.onClick}
-				data-command-center-entry={item.id === "commands" ? true : undefined}
-				title={item.shortcut ? `${item.title ?? item.label} (${item.shortcut})` : (item.title ?? item.label)}
-				className={cx(navigationRow, "w-full", selected && "bg-(--omp-sidebar-item-hover) font-medium")}
-			>
-				<Icon aria-hidden="true" className="shrink-0 text-[var(--omp-muted)]" size={16} strokeWidth={1.75} />
-				<span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
-				{item.unread && (
-					<span
-						role="img"
-						aria-label={t("notices.unread", { count: unreadNotices })}
-						data-nav-unread=""
-						className="size-1.5 shrink-0 rounded-full bg-(--omp-text-secondary)"
-					/>
-				)}
-				{item.badge ? (
-					<span className="shrink-0 text-omp-xs tabular-nums text-(--omp-text-secondary)">{item.badge}</span>
-				) : null}
-			</button>
-		);
-	};
-
 	const utilityButton =
-		"omp-pressable flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]";
-	const renderToolWithPin = (item: NavigationItem, location: "index" | "pinned") => {
-		const pinned = location === "pinned" || pinnedNav.includes(item.id);
-		const PinIcon = pinned ? PinOff : Pin;
-		const label = t(pinned ? "sidebar.menu.unpin" : "sidebar.menu.pin");
-		return (
-			<div
-				key={item.id}
-				data-sidebar-index-item={location === "index" ? item.id : undefined}
-				className="omp-sidebar-tool-group flex min-w-0 items-center"
-			>
-				{renderNavigationItem(item)}
-				<button
-					type="button"
-					aria-label={`${label}: ${item.label}`}
-					title={label}
-					onClick={() => void toggleNavPin(item.id)}
-					className={cx(utilityButton, pinned && "text-(--omp-accent)")}
-				>
-					<PinIcon aria-hidden="true" size={13} fill={pinned ? "currentColor" : "none"} />
-				</button>
-			</div>
-		);
-	};
-	const hasHiddenNotices = unreadNotices > 0 && !pinnedNav.includes("scheduled-tasks");
-	const hiddenNavReviews =
-		(pinnedNav.includes("memory") ? 0 : pendingSkillReviews) +
-		(pinnedNav.includes("scheduled-tasks") ? 0 : pendingTaskReviews);
+		"omp-pressable flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)";
 	return (
 		<>
 			<SidebarRail>
@@ -1728,8 +1396,7 @@ export function Sidebar() {
 						<SquarePen aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0" />
 						<span className="min-w-0 flex-1 wrap-anywhere">{t("sidebar.newSession")}</span>
 					</button>
-					{renderNavigationItem(searchNavigation)}
-					<NotificationBell variant="row" className={cx(navigationRow, "w-full")} />
+					<SidebarSearchRow />
 				</header>
 
 				<div className="omp-sidebar-list relative min-h-12 flex-1 overflow-y-auto px-3 pb-3 [overflow-anchor:none]">
@@ -1746,13 +1413,6 @@ export function Sidebar() {
 								{t("common.retry")}
 							</Button>
 						</div>
-					)}
-					{projectlessSessions.length > 0 && (
-						<section className="mb-3" aria-label={t("sidebar.recent")} data-projectless-section>
-							<div className="space-y-px" data-session-group="__projectless__">
-								{renderSessionRows(projectlessRows, "__projectless__")}
-							</div>
-						</section>
 					)}
 					<div className="omp-sidebar-projects-header sticky top-0 z-10 mb-1 bg-(--omp-sidebar-bg) flex min-h-8 shrink-0 items-center gap-1 px-1">
 						<span className="min-w-0 flex-1 wrap-anywhere ps-1 text-omp-xs font-medium text-(--omp-muted)">
@@ -1914,83 +1574,8 @@ export function Sidebar() {
 					<SidebarQuotas />
 				</div>
 
-				<div data-sidebar-navigation className="flex min-h-0 flex-col px-3">
-					{pinnedNavigation.length > 0 && (
-						<div className="min-h-0 max-h-[24vh] overflow-y-auto focus-within:scroll-py-0.5">
-							{pinnedNavigation.map(item => renderToolWithPin(item, "pinned"))}
-						</div>
-					)}
-					<nav
-						ref={toolIndexRef}
-						className="shrink-0"
-						aria-label={t("sidebar.navigation.index")}
-						onKeyDown={event => {
-							if (toolIndexOpen) {
-								onEscape(event, () => {
-									closeToolIndex();
-									toolIndexTrigger.current?.focus();
-								});
-							}
-						}}
-					>
-						<button
-							ref={toolIndexTrigger}
-							id="sidebar-tool-index-trigger"
-							type="button"
-							aria-expanded={toolIndexOpen}
-							aria-controls="sidebar-tool-index"
-							onClick={() => void toggleListExpanded("__tools__")}
-							className={cx(navigationRow, "w-full", toolIndexOpen && "bg-(--omp-sidebar-item-hover)")}
-						>
-							<List aria-hidden="true" className="shrink-0 text-(--omp-muted)" size={16} strokeWidth={1.75} />
-							<span className="min-w-0 flex-1 wrap-anywhere">{t("sidebar.navigation.index")}</span>
-							{!toolIndexOpen && hasHiddenNotices && (
-								<span
-									role="img"
-									aria-label={t("notices.unread", { count: unreadNotices })}
-									className="size-1.5 shrink-0 rounded-full bg-(--omp-text-secondary)"
-								/>
-							)}
-							{!toolIndexOpen && hiddenNavReviews > 0 && (
-								<span className="shrink-0 text-omp-xs tabular-nums text-(--omp-text-secondary)">
-									{hiddenNavReviews}
-								</span>
-							)}
-							<ChevronDown
-								aria-hidden="true"
-								size={13}
-								className={cx("shrink-0", !toolIndexOpen && "rotate-180")}
-							/>
-						</button>
-						{createPortal(
-							<div
-								ref={toolIndexPanelRef}
-								id="sidebar-tool-index"
-								role="region"
-								aria-labelledby="sidebar-tool-index-trigger"
-								hidden={!toolIndexOpen}
-								className="omp-sidebar-tool-index"
-								style={toolIndexPosition}
-							>
-								{toolIndexOpen &&
-									toolGroups.map(group => (
-										<section key={group.id} aria-labelledby={`sidebar-tools-${group.id}`} className="mt-2">
-											<h2
-												id={`sidebar-tools-${group.id}`}
-												className="px-2 text-omp-xs font-medium text-(--omp-dim)"
-											>
-												{group.label}
-											</h2>
-											{group.items.map(item => renderToolWithPin(item, "index"))}
-										</section>
-									))}
-							</div>,
-							document.body,
-						)}
-					</nav>
-				</div>
+				<SidebarTools />
 				<footer className="shrink-0 border-t border-(--omp-border-muted) px-3 py-1">
-					{renderNavigationItem(commandNavigation)}
 					<div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2 text-omp-md">
 						<button
 							type="button"

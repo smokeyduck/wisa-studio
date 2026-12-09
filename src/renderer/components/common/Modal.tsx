@@ -3,10 +3,11 @@
  * while open and restored to the previously focused element on close.
  */
 
-import { ArrowLeft, X } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef } from "react";
+import { X } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useOverlayPresence } from "../../hooks/use-overlay-presence";
+import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { DIALOG_OVERLAY_Z, handOffRestoreTarget, isTopmostDialog, registerDialogLayer } from "./dialog-layer";
@@ -29,8 +30,8 @@ const FOCUSABLE =
 
 export interface ModalProps {
 	open: boolean;
-	/** The outer surface of a management page can be embedded in the workspace. */
-	dockable?: boolean;
+	/** A full-size workspace surface that stacks alongside Settings. */
+	workspace?: boolean;
 	/** Position this overlay inside a positioned surface instead of the window. */
 	host?: HTMLElement;
 	onClose: () => void;
@@ -55,68 +56,9 @@ export interface ModalProps {
 	children: ReactNode;
 }
 
-export const WorkspacePageContext = createContext(false);
-
-export function Modal(props: ModalProps) {
-	const inWorkspace = useContext(WorkspacePageContext);
-	return inWorkspace && props.dockable ? <WorkspacePage {...props} /> : <OverlayModal {...props} />;
-}
-
-function WorkspacePage({ open, onClose, title, ariaLabel, bodyClassName = "px-4 py-3", children }: ModalProps) {
-	const t = useT();
-	const titleId = useId();
-	const sectionRef = useRef<HTMLElement>(null);
-	useEffect(() => {
-		if (!open) return;
-		const section = sectionRef.current;
-		const previous = document.activeElement;
-		section?.focus({ preventScroll: true });
-		return () => {
-			if (section?.contains(document.activeElement) && previous instanceof HTMLElement && previous.isConnected) {
-				previous.focus({ preventScroll: true });
-			}
-		};
-	}, [open]);
-	if (!open) return null;
-	return (
-		<section
-			aria-label={ariaLabel}
-			aria-labelledby={title ? titleId : undefined}
-			className="flex h-full min-h-0 min-w-0 flex-col outline-none"
-			ref={sectionRef}
-			tabIndex={-1}
-			onKeyDown={event => {
-				if (event.key === "Escape" && !event.defaultPrevented && !isImeKeyEvent(event)) {
-					event.preventDefault();
-					event.stopPropagation();
-					onClose();
-				}
-			}}
-		>
-			<header className="omp-workspace-page-header drag-region flex h-12 shrink-0 items-center gap-3 border-b border-(--omp-border-muted) px-4">
-				<button
-					aria-label={t("settings.backToChat")}
-					title={t("settings.backToChat")}
-					className="omp-pressable no-drag flex size-8 shrink-0 items-center justify-center rounded-lg text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
-					onClick={onClose}
-					type="button"
-				>
-					<ArrowLeft size={16} />
-				</button>
-				<h2 id={titleId} className="min-w-0 truncate text-omp-lg font-semibold">
-					{title}
-				</h2>
-			</header>
-			<div className={`omp-docked-page-content min-h-0 min-w-0 flex-1 overflow-auto ${bodyClassName}`}>
-				{/* Confirmation and editor modals belonging to this page keep their own overlay. */}
-				<WorkspacePageContext.Provider value={false}>{children}</WorkspacePageContext.Provider>
-			</div>
-		</section>
-	);
-}
-
-function OverlayModal({
+export function Modal({
 	open,
+	workspace,
 	host,
 	onClose,
 	fallbackRestoreFocus,
@@ -138,7 +80,8 @@ function OverlayModal({
 	// Exit phase lives in the shared overlay-presence hook: `mounted` — not `open` —
 	// gates the portal, the phase starts in the SAME commit's effect while the panel
 	// is still in the DOM, and reduced motion skips straight to unmount.
-	const { mounted, closing } = useOverlayPresence(open, panelRef, "dialog");
+	// Workspace frames appear in their final position without animating two large layers.
+	const { mounted, closing } = useOverlayPresence(open, panelRef, "dialog", workspace);
 	onCloseRef.current = onClose;
 	fallbackRestoreFocusRef.current = fallbackRestoreFocus;
 
@@ -173,14 +116,13 @@ function OverlayModal({
 			// A live IME composition owns Escape (candidate dismissal). Chromium can
 			// retain the legacy 229 code after composition ends; an explicitly resolved
 			// Escape with isComposing=false must still close the dialog.
-			if (isImeKeyEvent(event)) return;
+			if (event.defaultPrevented || isImeKeyEvent(event)) return;
 			// Include fullscreen/custom dialogs that do not use Modal in the layer
 			// decision; a modal hidden beneath Settings must remain untouched.
 			if (!isTopmostDialog(panel)) return;
-			// An inline editor inside the dialog uses Escape to cancel its edit; the
-			// next Escape, with focus back on the dialog, closes it.
-			if (event.key === "Escape" && (event.target as Partial<Element> | null)?.closest?.("[data-owns-escape]"))
-				return;
+			const target = event.target as Partial<HTMLElement> | null;
+			if (target?.matches?.("select:open") || target?.closest?.('[role="menu"], [role="listbox"]')) return;
+			if (event.key === "Escape" && target?.closest?.("[data-owns-escape]")) return;
 			if (event.key === "Escape") {
 				event.preventDefault();
 				event.stopImmediatePropagation();
@@ -224,19 +166,23 @@ function OverlayModal({
 
 	return createPortal(
 		<div
-			className={`${host ? "absolute p-3" : "omp-dialog-overlay fixed p-4"} ${closing ? "omp-fade-out" : "omp-fade-in"} inset-0 ${DIALOG_OVERLAY_Z} flex justify-center bg-(--omp-overlay-bg) ${placement === "top" ? "items-start pt-[12dvh]" : "items-center"}`}
+			className={`${host ? "absolute p-3" : "omp-dialog-overlay fixed p-4"} ${workspace ? "z-50" : `${DIALOG_OVERLAY_Z} ${closing ? "omp-fade-out" : "omp-fade-in"}`} inset-0 flex justify-center bg-(--omp-overlay-bg) ${placement === "top" ? "items-start pt-[12dvh]" : "items-center"}`}
 			inert={closing}
 			onMouseDown={event => {
 				if (closing) return;
-				if (event.target === event.currentTarget) onClose();
+				if (event.target === event.currentTarget && isTopmostDialog(panelRef.current)) onClose();
 			}}
 			role="presentation"
 		>
 			<div
 				aria-label={shown.ariaLabel ?? (typeof shown.title === "string" ? shown.title : undefined)}
-				aria-labelledby={!chromeless && shown.title ? titleId : undefined}
+				aria-labelledby={!chromeless && shown.title && !shown.ariaLabel ? titleId : undefined}
 				aria-modal={!closing}
-				className={`omp-dialog-panel flex flex-col overflow-hidden rounded-2xl border border-(--omp-modal-border) bg-(--omp-modal-bg) shadow-(--omp-shadow-lg) ${SIZE_CLASSES[size]} ${panelClassName ?? ""}`.trim()}
+				className={cx(
+					"omp-dialog-panel omp-dialog-surface flex flex-col overflow-hidden",
+					workspace ? "omp-workspace-frame omp-workspace-dialog" : SIZE_CLASSES[size],
+					panelClassName,
+				)}
 				onKeyDown={event => {
 					if (event.key === "Escape") event.stopPropagation();
 				}}
@@ -249,24 +195,25 @@ function OverlayModal({
 				tabIndex={-1}
 			>
 				{!chromeless && (
-					<div className="flex shrink-0 items-center justify-between gap-3 border-b border-(--omp-border-muted) px-5 py-3.5">
-						<div
-							id={titleId}
-							className="min-w-0 truncate text-omp-xl font-semibold tracking-[-0.01em] text-(--omp-text)"
-						>
+					<div className="omp-dialog-header flex shrink-0 items-center justify-between gap-3">
+						<h2 id={titleId} className="min-w-0 truncate text-omp-xl font-semibold text-(--omp-text)">
 							{shown.title}
-						</div>
+						</h2>
 						<button
 							aria-label={t("common.close")}
-							className="rounded-lg p-1.5 text-(--omp-muted) transition-colors hover:bg-(--omp-bg-tertiary) hover:text-(--omp-text) focus-visible:outline-2 focus-visible:outline-(--omp-accent)"
+							className="omp-dialog-close no-drag"
 							onClick={onClose}
 							type="button"
 						>
-							<X size={15} />
+							<X aria-hidden="true" size={18} />
 						</button>
 					</div>
 				)}
-				<div className={`min-h-0 flex-1 overflow-y-auto ${bodyClassName}`.trim()}>{shown.body}</div>
+				<div
+					className={`min-h-0 flex-1 overflow-y-auto ${workspace ? "omp-workspace-dialog-body" : ""} ${bodyClassName}`.trim()}
+				>
+					{shown.body}
+				</div>
 			</div>
 		</div>,
 		host ?? document.body,

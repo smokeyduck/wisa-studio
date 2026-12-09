@@ -16,18 +16,6 @@
 	outline-offset: -2px;
 }
 
-.omp-sidebar-tool-index {
-	position: fixed;
-	z-index: 80;
-	overflow-y: auto;
-	overscroll-behavior: contain;
-	border: 1px solid var(--omp-border-muted);
-	border-radius: 12px;
-	padding: 8px;
-	background: var(--omp-bg-elevated);
-	box-shadow: var(--omp-shadow-md);
-}
-
 .omp-button {
 	border-radius: 8px;
 }
@@ -41,21 +29,12 @@
 	border-color: var(--omp-border-accent);
 }
 
-.omp-dialog-panel {
-	border-radius: 16px;
-}
-
 .omp-subagent-inspector-scroll:focus-visible {
 	outline-offset: -2px;
 }
 /* Keep the agent's report readable without another blurred surface over the chat pane. */
 .omp-dialog-panel.omp-subagent-inspector {
 	height: min(42rem, 100%);
-	border-color: var(--omp-modal-border);
-	border-radius: 16px;
-	background: var(--omp-modal-bg);
-	box-shadow: var(--omp-shadow-lg);
-	backdrop-filter: none;
 }
 
 .omp-subagent-inspector-scroll {

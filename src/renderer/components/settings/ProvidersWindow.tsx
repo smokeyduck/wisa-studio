@@ -650,7 +650,7 @@ export function ProvidersWindow({ pollMs = 2_500 }: { pollMs?: number }) {
 				/>
 			)}
 			<Modal
-				dockable
+				workspace
 				open={open}
 				onClose={close}
 				title={t(localModelsOpen ? "localModels.title" : "providers.title")}

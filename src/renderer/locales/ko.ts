@@ -3336,7 +3336,6 @@ export const ko: Record<string, string> = {
 	"chat.process.active": "작업 중",
 	"chat.process.workedFor": "{duration} 동안 작업함",
 	"chat.process.worked": "작업 완료",
-	"chat.process.collapse": "진행 과정 접기",
 	"chat.process.backgroundEvents": "백그라운드 이벤트: {count}",
 	"chat.process.statusComplete": "총 {total}단계 완료",
 	"chat.process.statusFailed": "{failed}개 실패",

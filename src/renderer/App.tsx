@@ -6,7 +6,6 @@ import { isThinkingLevel, type RpcVibeModeState, type SubagentSnapshot } from ".
 import { AgentHoverCardLayer } from "./components/agents/AgentHoverCard";
 import { ConfirmDialog, PanelErrorBoundary, Spinner, ToastStack } from "./components/common";
 import { LinkMenuHost } from "./components/common/LinkMenu";
-import { WorkspacePageContext } from "./components/common/Modal";
 import { BranchPickerDialog } from "./components/dialogs/BranchPickerDialog";
 import { BtwDialog } from "./components/dialogs/BtwDialog";
 import { CollabDialog } from "./components/dialogs/CollabDialog";
@@ -31,8 +30,10 @@ import { SidecarBanner } from "./components/layout/SidecarBanner";
 import { SplitWorkspace } from "./components/layout/SplitWorkspace";
 import { TabBar } from "./components/layout/TabBar";
 import { TitleBar } from "./components/layout/TitleBar";
+import { ToolIndexPage } from "./components/layout/ToolIndexPage";
 import { UpdateBanner } from "./components/layout/UpdateBanner";
 import { useMascotSessionKey } from "./components/mascots/SessionMascot";
+import { ProjectAuditPage } from "./components/panels/ProjectAuditPage";
 import { PluginCatalogProvider } from "./components/panels/plugins/use-plugin-catalog";
 import { AppPluginBootstrap, AppPluginSlot, AppPluginWorkspace } from "./components/plugins/AppPluginHost";
 import { useAwaitingConfirmation } from "./hooks/use-awaiting-confirmation";
@@ -100,19 +101,31 @@ import { activeWorkspacePage, type PanelTab, useEffectiveKeymapOverrides, useUiS
 import { subscribeUpdaterStatus } from "./stores/updater";
 import { startWallpaperSync } from "./stores/wallpaper";
 
-// Keep secondary surfaces out of startup: lazy imports run only when the
-// corresponding workspace page or open dialog is actually mounted.
-const SettingsWindow = lazy(() =>
-	import("./components/settings/SettingsWindow").then(m => ({ default: m.SettingsWindow })),
-);
+// Warm Settings code during idle without mounting the window or sending RPCs.
+const loadSettingsWindow = () => import("./components/settings/SettingsWindow");
+const SettingsWindow = lazy(() => loadSettingsWindow().then(m => ({ default: m.SettingsWindow })));
+
+function SettingsSurface() {
+	const open = useUiStore(state => state.settingsOpen);
+	useEffect(() => {
+		const idle = window.requestIdleCallback(() => {
+			void loadSettingsWindow().catch(() => {});
+		});
+		return () => window.cancelIdleCallback(idle);
+	}, []);
+	return (
+		<Suspense fallback={null}>
+			<MountOnDemand open={open}>
+				<SettingsWindow />
+			</MountOnDemand>
+		</Suspense>
+	);
+}
 const CapabilitiesPage = lazy(() =>
 	import("./components/settings/CapabilitiesPage").then(m => ({ default: m.CapabilitiesPage })),
 );
 const SecurityCenter = lazy(() =>
 	import("./components/settings/SecuritySettingsPage").then(m => ({ default: m.SecurityCenter })),
-);
-const ProjectAuditPage = lazy(() =>
-	import("./components/panels/ProjectAuditPage").then(m => ({ default: m.ProjectAuditPage })),
 );
 const MascotOffice = lazy(() =>
 	import("./components/mascots/MascotWorkspace").then(m => ({ default: m.MascotOffice })),
@@ -293,6 +306,59 @@ function FocusedSessionEffects() {
 	return null;
 }
 
+function WorkspaceDialogHost() {
+	const workspacePage = useUiStore(activeWorkspacePage);
+	const statsDashboardOpen = useUiStore(s => s.statsDashboardOpen);
+	const closeStatsDashboard = useUiStore(s => s.closeStatsDashboard);
+	const modelCompareOpen = useUiStore(s => s.modelCompareOpen);
+	const closeModelCompare = useUiStore(s => s.closeModelCompare);
+	const extensionsOpen = useUiStore(s => s.extensionsOpen);
+	const extensionsTab = useUiStore(s => s.extensionsTab);
+	const closeExtensions = useUiStore(s => s.closeExtensions);
+	const inventoryOpen = useUiStore(s => s.inventoryOpen);
+	const inventoryTab = useUiStore(s => s.inventoryTab);
+	const closeInventory = useUiStore(s => s.closeInventory);
+	const agentHubOpen = useUiStore(s => s.agentHubOpen);
+	const agentHubTab = useUiStore(s => s.agentHubTab);
+	const closeAgentHub = useUiStore(s => s.closeAgentHub);
+	const hotkeysOpen = useUiStore(s => s.hotkeysOpen);
+	if (!workspacePage) return null;
+	const workspace = {
+		activeToolsOpen: <ActiveToolsDialog />,
+		agentHubOpen: <AgentHubWindow open={agentHubOpen} onClose={closeAgentHub} initialTab={agentHubTab} />,
+		capabilities: <CapabilitiesPage />,
+		changelogOpen: <ChangelogDialog />,
+		contextReportOpen: <ContextReportDialog />,
+		debugOpen: <DebugConsoleDialog />,
+		extensionsOpen: <ExtensionsPanel open={extensionsOpen} onClose={closeExtensions} initialTab={extensionsTab} />,
+		hotkeysOpen: <HotkeysDialog open={hotkeysOpen} />,
+		inventoryOpen: <InventoryPanel open={inventoryOpen} onClose={closeInventory} initialTab={inventoryTab} />,
+		jobsOpen: <JobsDialog />,
+		logsOpen: <LogsDialog />,
+		memoryOpen: <MemoryWindow />,
+		modelCompareOpen: <ModelCompare open={modelCompareOpen} onClose={closeModelCompare} />,
+		modelRolesOpen: <ModelRolesWindow />,
+		pluginsOpen: <PluginsWindow />,
+		skillsOpen: <SkillsWindow />,
+		templatesOpen: <TemplatesWindow />,
+		prCenterOpen: <PrCenterWindow />,
+		providersOpen: <ProvidersWindow />,
+		sessionInfoOpen: <SessionInfoDialog />,
+		sessionTreeOpen: <SessionTreeDialog />,
+		statsDashboardOpen: <StatsDashboard open={statsDashboardOpen} onClose={closeStatsDashboard} />,
+		projectAudit: <ProjectAuditPage />,
+		security: <SecurityCenter />,
+		tasks: <TasksWindow />,
+		usageOpen: <UsageWindow />,
+		workspaceDirsOpen: <WorkspaceDirsDialog />,
+	}[workspacePage];
+	return (
+		<PanelErrorBoundary key={workspacePage}>
+			<Suspense fallback={null}>{workspace}</Suspense>
+		</PanelErrorBoundary>
+	);
+}
+
 /**
  * Shell: Sidebar | (TitleBar / session panes with in-conversation Review),
  * with command palette, extension dialogs, and the model picker overlaid.
@@ -313,7 +379,6 @@ export function App() {
 	// Scheduled tasks: the main-process snapshot, live run progress, agent drafts.
 	useEffect(() => useSchedulerStore.getState().connect(), []);
 	const sidebarVisible = useUiStore(s => s.sidebarVisible);
-	const workspacePage = useUiStore(activeWorkspacePage);
 	const [mascotOfficeOpen, setMascotOfficeOpen] = useState(false);
 	const [officeChat, setOfficeChat] = useState<{
 		runtime: SessionRuntime;
@@ -336,28 +401,13 @@ export function App() {
 	const theme = useUiStore(s => s.theme);
 	const fontSize = useUiStore(s => s.fontSize);
 	const followAgentTheme = useUiStore(s => s.followAgentTheme);
-	const statsDashboardOpen = useUiStore(s => s.statsDashboardOpen);
-	const closeStatsDashboard = useUiStore(s => s.closeStatsDashboard);
 	const feedbackOpen = useUiStore(s => s.feedbackOpen);
 	const pluginStudioOpen = usePluginStudioStore(s => s.open);
-	const modelCompareOpen = useUiStore(s => s.modelCompareOpen);
-	const closeModelCompare = useUiStore(s => s.closeModelCompare);
 	const benchmarkOpen = useUiStore(s => s.benchmarkOpen);
 	const closeBenchmark = useUiStore(s => s.closeBenchmark);
-	const extensionsOpen = useUiStore(s => s.extensionsOpen);
-	const extensionsTab = useUiStore(s => s.extensionsTab);
-	const closeExtensions = useUiStore(s => s.closeExtensions);
-	const inventoryOpen = useUiStore(s => s.inventoryOpen);
-	const inventoryTab = useUiStore(s => s.inventoryTab);
-	const closeInventory = useUiStore(s => s.closeInventory);
-	const agentHubOpen = useUiStore(s => s.agentHubOpen);
-	const agentHubTab = useUiStore(s => s.agentHubTab);
-	const closeAgentHub = useUiStore(s => s.closeAgentHub);
-	const hotkeysOpen = useUiStore(s => s.hotkeysOpen);
 	const importDialogOpen = useUiStore(s => s.importDialogOpen);
 	const composerEditorOpen = useUiStore(s => s.composerEditorOpen);
 	const providerConfigOpen = useUiStore(s => s.providerConfigOpen);
-	const settingsOpen = useUiStore(s => s.settingsOpen);
 	const conversationSearchOpen = useUiStore(s => s.conversationSearchOpen);
 	const themeEditorOpen = useUiStore(s => s.themeEditor !== null);
 	const taskEditorOpen = useSchedulerStore(s => s.editor !== null);
@@ -967,7 +1017,7 @@ export function App() {
 	}, [lang, setLang, t]);
 
 	const focusedRuntime = useTabRuntime(activeTabId);
-	const officeVisible = !!activeTabId && !workspacePage && mascotOfficeOpen && mascotsVisible;
+	const officeVisible = !!activeTabId && mascotOfficeOpen && mascotsVisible;
 	const officeChatOpen =
 		officeVisible &&
 		officeChat !== null &&
@@ -1052,39 +1102,6 @@ export function App() {
 		setOfficeChat(null);
 		setMascotOfficeOpen(false);
 	};
-	const workspace = workspacePage
-		? {
-				activeToolsOpen: <ActiveToolsDialog />,
-				agentHubOpen: <AgentHubWindow open={agentHubOpen} onClose={closeAgentHub} initialTab={agentHubTab} />,
-				capabilities: <CapabilitiesPage />,
-				changelogOpen: <ChangelogDialog />,
-				contextReportOpen: <ContextReportDialog />,
-				debugOpen: <DebugConsoleDialog />,
-				extensionsOpen: (
-					<ExtensionsPanel open={extensionsOpen} onClose={closeExtensions} initialTab={extensionsTab} />
-				),
-				hotkeysOpen: <HotkeysDialog open={hotkeysOpen} />,
-				inventoryOpen: <InventoryPanel open={inventoryOpen} onClose={closeInventory} initialTab={inventoryTab} />,
-				jobsOpen: <JobsDialog />,
-				logsOpen: <LogsDialog />,
-				memoryOpen: <MemoryWindow />,
-				modelCompareOpen: <ModelCompare open={modelCompareOpen} onClose={closeModelCompare} />,
-				modelRolesOpen: <ModelRolesWindow />,
-				pluginsOpen: <PluginsWindow />,
-				skillsOpen: <SkillsWindow />,
-				templatesOpen: <TemplatesWindow />,
-				prCenterOpen: <PrCenterWindow />,
-				providersOpen: <ProvidersWindow />,
-				sessionInfoOpen: <SessionInfoDialog />,
-				sessionTreeOpen: <SessionTreeDialog />,
-				statsDashboardOpen: <StatsDashboard open={statsDashboardOpen} onClose={closeStatsDashboard} />,
-				projectAudit: <ProjectAuditPage />,
-				security: <SecurityCenter />,
-				tasks: <TasksWindow />,
-				usageOpen: <UsageWindow />,
-				workspaceDirsOpen: <WorkspaceDirsDialog />,
-			}[workspacePage]
-		: null;
 	const surface = (
 		<div
 			className="flex h-screen w-screen overflow-hidden text-[var(--omp-text)]"
@@ -1095,7 +1112,7 @@ export function App() {
 			{sidebarVisible && <Sidebar />}
 
 			<main className="omp-workspace-main relative flex min-w-0 flex-1 flex-col">
-				<div className={workspace ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
+				<div className="flex min-h-0 flex-1 flex-col">
 					<TitleBar>
 						<TabBar onOpenMascotOffice={() => setMascotOfficeOpen(true)} mascotOfficeOpen={mascotOfficeOpen} />
 					</TitleBar>
@@ -1147,7 +1164,7 @@ export function App() {
 								<div className={officeChatAgent ? "hidden" : "contents"}>
 									<SplitWorkspace
 										showTodos={!officeVisible}
-										visible={!workspace && (!officeVisible || (officeChatOpen && !officeChatAgent))}
+										visible={!officeVisible || (officeChatOpen && !officeChatAgent)}
 										focusedOnly={officeChatOpen}
 									/>
 								</div>
@@ -1179,24 +1196,9 @@ export function App() {
 						<AppPluginSlot slot="workspace.footer" />
 					</AppPluginWorkspace>
 				</div>
-				{workspace && (
-					<div className="omp-workspace-page min-h-0 min-w-0 flex-1" data-workspace-page="">
-						<WorkspacePageContext.Provider value>
-							<PanelErrorBoundary key={workspacePage}>
-								<Suspense
-									fallback={
-										<div className="flex h-full items-center justify-center">
-											<Spinner size="sm" />
-										</div>
-									}
-								>
-									{workspace}
-								</Suspense>
-							</PanelErrorBoundary>
-						</WorkspacePageContext.Provider>
-					</div>
-				)}
 			</main>
+			<ToolIndexPage />
+			<WorkspaceDialogHost />
 			<CommandPalette />
 			<ExtensionDialog />
 			{interruptConfirmation && (
@@ -1226,10 +1228,8 @@ export function App() {
 			<ShareSessionDialog />
 			<ForceToolDialog />
 			<HandoffDialog />
+			<SettingsSurface />
 			<Suspense fallback={null}>
-				<MountOnDemand open={settingsOpen}>
-					<SettingsWindow />
-				</MountOnDemand>
 				<MountOnDemand open={benchmarkOpen}>
 					<BenchmarkDialog open={benchmarkOpen} onClose={closeBenchmark} />
 				</MountOnDemand>

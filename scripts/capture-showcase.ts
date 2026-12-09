@@ -190,13 +190,8 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 		async function close(): Promise<void> {
 			await closeAll();
 		}
-		/**
-		 * Closes dialogs stacked on each other; an edited form takes a second Escape to discard.
-		 * A docked page keeps no focus of its own once its dialog closes, so its back button
-		 * finishes the job.
-		 */
+		// An edited form may take a second Escape to discard.
 		async function closeAll(): Promise<void> {
-			const back = page.locator("[data-workspace-page] > section header button").first();
 			await expect
 				.poll(
 					async () => {
@@ -204,10 +199,6 @@ async function captureLocale(language: "en" | "zh" | "vi"): Promise<void> {
 						if (dialogs > 0) {
 							await page.keyboard.press("Escape");
 							return dialogs;
-						}
-						if ((await back.count()) > 0) {
-							await back.click();
-							return 1;
 						}
 						return 0;
 					},
@@ -376,12 +367,8 @@ async function captureSplit(page: Page, t: Record<string, string>): Promise<void
 	await expect(page.locator(".omp-session-pane textarea:visible")).toHaveCount(2);
 }
 
-/**
- * Management windows dock into the workspace as a page; dialogs stack over it. Both
- * close on Escape, so the capture treats them as one kind of surface.
- */
 function surfaces(page: Page): Locator {
-	return page.locator('[role="dialog"], [data-workspace-page] > section');
+	return page.getByRole("dialog");
 }
 
 const languages = (process.env.OMP_SHOWCASE_LANGS?.split(",") ?? ["en", "zh", "vi"]) as Array<"en" | "zh" | "vi">;

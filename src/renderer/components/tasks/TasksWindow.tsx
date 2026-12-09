@@ -83,7 +83,7 @@ export function TasksWindow() {
 
 	return (
 		<Modal
-			dockable
+			workspace
 			bodyClassName="p-0"
 			onClose={close}
 			open={open}

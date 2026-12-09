@@ -409,7 +409,7 @@ export function SettingsWindow() {
 		}
 	};
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!open) return;
 		const target = resolveSettingsTarget(requestedTab);
 		if (target.resourceTab) setResourceTab(target.resourceTab);
@@ -932,7 +932,7 @@ export function SettingsWindow() {
 			data-tour="settings"
 			aria-label={t("settings.title")}
 			aria-modal="true"
-			className="omp-settings-window"
+			className="omp-dialog-surface omp-workspace-frame omp-settings-window"
 			key="settings"
 			ref={dialogRef}
 			role="dialog"
@@ -1009,7 +1009,7 @@ export function SettingsWindow() {
 				<main className="settings-main-canvas flex min-w-0 flex-1 flex-col overflow-hidden">
 					<header
 						className={cx(
-							"settings-page-frame settings-page-header flex shrink-0 items-center gap-3",
+							"omp-dialog-header settings-page-frame settings-page-header flex shrink-0 items-center gap-3",
 							!wideTab && "settings-page-frame--form",
 						)}
 					>
@@ -1020,7 +1020,7 @@ export function SettingsWindow() {
 						</div>
 						<button
 							aria-label={t("settings.backToChat")}
-							className="settings-close no-drag"
+							className="omp-dialog-close no-drag"
 							onClick={close}
 							title={t("settings.backToChat")}
 							type="button"

@@ -140,7 +140,7 @@ export function JobsDialog() {
 	);
 
 	return (
-		<Modal dockable onClose={close} open={open} size="lg" title={t("jobs.title")}>
+		<Modal workspace onClose={close} open={open} size="lg" title={t("jobs.title")}>
 			{updatedAt && (
 				<p className="mb-2 text-omp-xs text-(--omp-dim)">{t("jobs.updated", { time: formatClock(updatedAt) })}</p>
 			)}

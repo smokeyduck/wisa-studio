@@ -1,7 +1,6 @@
 import {
 	ArrowUp,
 	Check,
-	ClipboardList,
 	Ellipsis,
 	History,
 	Lightbulb,
@@ -83,6 +82,7 @@ import { type CompletionItem, type CompletionMenu, useCompletionMenu } from "./u
 import { useComposerFiles } from "./use-composer-files";
 import { useComposerSubmit } from "./use-composer-submit";
 import { useDictation } from "./use-dictation";
+import "./InputArea.css";
 import { WallpaperControl } from "./WallpaperControl";
 
 const MENTION_FS_DEBOUNCE_MS = 150;
@@ -113,14 +113,9 @@ export function InputArea() {
 	const isChat = tabKind === "chat";
 	const status = useSessionStore(s => s.status);
 	const sessionId = useSessionStore(s => s.sessionId);
-	const placeholder =
-		status !== "ready"
-			? t("input.placeholder.connecting")
-			: isStreaming
-				? t("input.placeholder.streaming", { chord: FOLLOW_UP })
-				: isChat
-					? t("input.placeholder.chat")
-					: t("input.placeholder.idle");
+	const placeholder = isStreaming
+		? t("input.placeholder.streaming", { chord: FOLLOW_UP })
+		: t(isChat ? "input.placeholder.chat" : "input.placeholder.idle");
 	const queuedMessageCount = useSessionStore(s => s.queuedMessageCount);
 	const cwd = useSessionStore(s => s.cwd);
 	const model = useModelStore(s => s.model);
@@ -170,7 +165,6 @@ export function InputArea() {
 	/** Pending large-paste choice: the paste already happened, this picks the form. */
 	const [pasteMenu, setPasteMenu] = useState<{ content: string; lineCount: number } | null>(null);
 	const pasteMenuRef = useRef<HTMLDivElement>(null);
-	const planModeEnabled = useSessionStore(s => s.planModeEnabled);
 
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const beforeInput = useRef<{ draft: string; start: number; end: number; inputType: string } | null>(null);
@@ -768,6 +762,9 @@ export function InputArea() {
 					? t("input.followUpHint")
 					: null;
 	const queueTitle = queueBody !== undefined && queueSplitCount <= 1 ? t("input.queue.title") : queueLabel;
+	const sendHint = isStreaming
+		? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })
+		: t("input.sendIdle", { enter: ENTER, newline: NEWLINE });
 
 	return (
 		<div className="omp-composer-region omp-composer-dock">
@@ -996,6 +993,7 @@ export function InputArea() {
 								rows={1}
 								wrap="soft"
 								aria-label={placeholder}
+								aria-description={sendHint}
 								placeholder={placeholder}
 								className="omp-composer-input"
 							/>
@@ -1015,19 +1013,6 @@ export function InputArea() {
 						{collabReadOnly && (
 							<div role="status" className="pb-1 text-omp-sm text-(--omp-warning)">
 								{t("collab.readOnlyInput")}
-							</div>
-						)}
-						{!isChat && planModeEnabled && (
-							<div className="pb-1">
-								<span
-									data-composer-plan-mode
-									role="status"
-									title={t("titlebar.planMode")}
-									className="inline-flex items-center gap-1.5 rounded-full bg-(--omp-accent-dim) px-2 py-0.5 text-omp-sm font-medium text-(--omp-text)"
-								>
-									<ClipboardList aria-hidden size={13} />
-									{t("input.plan.label")}
-								</span>
 							</div>
 						)}
 						<div aria-busy={!routeReady} className="omp-composer-toolbar" inert={!routeReady}>
@@ -1061,7 +1046,16 @@ export function InputArea() {
 								editorShortcut={formatShortcut("composer.editor", shortcutHints)}
 								historyShortcut={formatShortcut("composer.history", shortcutHints)}
 							/>
-							<div className="omp-composer-grow" aria-hidden />
+							<div className="omp-composer-voice">
+								<ComposerMicrophone
+									key={sessionId}
+									available={micAvailable}
+									dictation={dictation}
+									enabled={sttEnabled}
+									rpc={rpc}
+									tabId={runtimeTabId}
+								/>
+							</div>
 							<div className="omp-composer-primary">
 								<div className="omp-composer-model-group" inert={collabReadOnly}>
 									<button
@@ -1140,13 +1134,7 @@ export function InputArea() {
 											}
 											aria-label={followUpHeld ? t("input.sendFollowUp") : t("input.send")}
 											data-empty={!hasDraft || undefined}
-											title={
-												readingImages || protectingPaste
-													? t("common.loading")
-													: isStreaming
-														? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })
-														: t("input.sendIdle", { enter: ENTER, newline: NEWLINE })
-											}
+											title={readingImages || protectingPaste ? t("common.loading") : sendHint}
 											className={cx("omp-send-button", followUpHeld && "omp-send-button--follow-up")}
 										>
 											{readingImages ? (
@@ -1176,11 +1164,6 @@ export function InputArea() {
 					</div>
 				</div>
 				<div className="omp-composer-footer">
-					<span className="omp-composer-hint">
-						{isStreaming
-							? t("input.sendStreaming", { enter: ENTER, chord: FOLLOW_UP })
-							: t("input.sendIdle", { enter: ENTER, newline: NEWLINE })}
-					</span>
 					<div className="omp-composer-utilities" inert={!routeReady}>
 						<WallpaperControl />
 						{runtimeTabId && speechPlaying && (
@@ -1194,14 +1177,6 @@ export function InputArea() {
 								<VolumeX aria-hidden size={14} />
 							</button>
 						)}
-						<ComposerMicrophone
-							key={sessionId}
-							available={micAvailable}
-							dictation={dictation}
-							enabled={sttEnabled}
-							rpc={rpc}
-							tabId={runtimeTabId}
-						/>
 						{!isChat && (
 							<div className="omp-composer-run-settings" inert={collabReadOnly}>
 								<ComposerModes />

@@ -42,3 +42,9 @@ export function toolLabel(name: string, t: (key: string) => string): string {
 	const label = t(key);
 	return label === key ? safeName : label;
 }
+
+/** Explicit transcript label, never code or raw arguments. */
+export function toolDescription(name: string, args: Record<string, unknown>): string | undefined {
+	const value = name === "eval" ? args.title : args.description;
+	return typeof value === "string" ? sanitizeToolText(value).replace(/\s+/g, " ").trim() || undefined : undefined;
+}

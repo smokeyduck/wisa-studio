@@ -16,6 +16,7 @@ export class EventBatcher {
 	#flush: FlushCallback;
 	#disposed = false;
 	#flushTimer: NodeJS.Timeout | null = null;
+	#sentFirstText = false;
 
 	constructor(flush: FlushCallback) {
 		this.#flush = flush;
@@ -30,6 +31,18 @@ export class EventBatcher {
 		}
 
 		this.#pending.push(event);
+		if (event.type === "message_start" && event.message.role === "assistant") this.#sentFirstText = false;
+		// Send the first visible prefix before a fast local reply can end in the same batch.
+		if (
+			!this.#sentFirstText &&
+			event.type === "message_update" &&
+			event.assistantMessageEvent.type === "text_delta" &&
+			event.assistantMessageEvent.delta.trim()
+		) {
+			this.#sentFirstText = true;
+			this.#doFlush();
+			return;
+		}
 
 		if (!this.#scheduled) {
 			this.#scheduled = true;

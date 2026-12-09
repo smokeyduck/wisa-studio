@@ -3,6 +3,7 @@
 import {
 	Check,
 	ChevronDown,
+	ChevronRight,
 	Columns2,
 	GitBranch,
 	MessageCircle,
@@ -712,19 +713,24 @@ export function TabBar({
 					aria-expanded={showSwitcher}
 					aria-controls={showSwitcher ? "omp-open-sessions" : undefined}
 					onClick={() => (showSwitcher ? closeSwitcher() : setSwitcherOpen(true))}
-					className="no-drag omp-pressable flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-start hover:bg-(--omp-sidebar-item-hover)"
+					className="no-drag omp-pressable flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 text-start text-omp-sm hover:bg-(--omp-sidebar-item-hover)"
 				>
-					<span className="flex min-w-0 flex-col gap-0.5">
-						{currentWorkspace && (
-							<span data-current-workspace className="truncate text-omp-xs text-(--omp-muted)">
+					{currentWorkspace && (
+						<>
+							<span
+								data-current-workspace
+								className="max-w-[40%] min-w-0 truncate text-(--omp-muted)"
+								title={currentWorkspace}
+							>
 								{currentWorkspace}
 							</span>
-						)}
-						<span data-current-session-title className="truncate text-omp-md font-medium" title={currentTitle}>
-							{currentTitle}
-						</span>
+							<ChevronRight size={12} aria-hidden className="shrink-0 text-(--omp-muted) rtl:rotate-180" />
+						</>
+					)}
+					<span data-current-session-title className="truncate font-medium" title={currentTitle}>
+						{currentTitle}
 					</span>
-					<ChevronDown size={13} aria-hidden className="shrink-0 text-(--omp-muted)" />
+					<ChevronDown size={12} aria-hidden className="shrink-0 text-(--omp-muted)" />
 				</button>
 				{showSwitcher && (
 					<div
@@ -775,7 +781,7 @@ export function TabBar({
 				{waitingTabs.length > 0 && (
 					<button
 						type="button"
-						className="omp-tab-attention-jump no-drag flex h-8 shrink-0 items-center gap-1.5 self-center rounded-md px-2 text-omp-sm font-medium"
+						className="omp-tab-attention-jump no-drag flex shrink-0 items-center gap-1.5 self-center rounded-md px-2 text-omp-sm font-medium"
 						title={waitingTabs.map(labelOf).join("\n")}
 						onClick={() => {
 							const current = waitingTabs.findIndex(tab => tab.id === activeTabId);
@@ -787,7 +793,7 @@ export function TabBar({
 							}
 						}}
 					>
-						<MessageCircleQuestion aria-hidden="true" size={15} />
+						<MessageCircleQuestion aria-hidden="true" size={14} />
 						<span role="status">
 							{t("tabs.needsReply")} · {waitingTabs.length}
 						</span>

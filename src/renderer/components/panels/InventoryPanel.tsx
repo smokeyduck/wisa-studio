@@ -995,7 +995,7 @@ export function InventorySettingsPage({ initialTab = "catalog", query }: { initi
 export function InventoryPanel({ open, onClose, initialTab = "plugins" }: InventoryPanelProps) {
 	const t = useT();
 	return (
-		<Modal dockable bodyClassName="p-0" open={open} onClose={onClose} title={t("invPanel.title")} size="lg">
+		<Modal workspace bodyClassName="p-0" open={open} onClose={onClose} title={t("invPanel.title")} size="lg">
 			<InventoryContent active={open} embedded={false} initialTab={initialTab} />
 		</Modal>
 	);

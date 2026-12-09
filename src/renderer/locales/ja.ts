@@ -3377,7 +3377,6 @@ export const ja: Record<string, string> = {
 	"chat.process.active": "作業中",
 	"chat.process.workedFor": "{duration} 作業しました",
 	"chat.process.worked": "作業済み",
-	"chat.process.collapse": "処理を折りたたむ",
 	"chat.process.backgroundEvents": "バックグラウンドイベント：{count}件",
 	"chat.process.statusComplete": "全{total}ステップ完了",
 	"chat.process.statusFailed": "{failed}件失敗",

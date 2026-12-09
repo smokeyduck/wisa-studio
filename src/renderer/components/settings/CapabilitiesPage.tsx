@@ -30,7 +30,7 @@ export function CapabilitiesPage() {
 	const { getSettings } = useTabRpc();
 	const sidecarReady = useSessionStore(state => state.status === "ready");
 	const sessionId = useSessionStore(state => state.sessionId);
-	const close = useUiStore(state => state.returnToConversation);
+	const close = useUiStore(state => state.closeWorkspacePage);
 	const [settings, setSettings] = useState<SettingsResponseData | null>(null);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new session can have different effective settings.
@@ -236,7 +236,7 @@ export function CapabilitiesPage() {
 
 	const memoryBackend = settings?.values?.["memory.backend"];
 	return (
-		<Modal bodyClassName="p-0" dockable onClose={close} open title={t("sidebar.navigation.capabilities")}>
+		<Modal bodyClassName="p-0" workspace onClose={close} open title={t("sidebar.navigation.capabilities")}>
 			<div className="settings-page-frame settings-content py-6">
 				<CapabilitiesHome
 					advisorActive={settings?.advisorActive}

@@ -44,6 +44,7 @@ import { buildEditCandidates } from "../panels/DiffPanel";
 import { DiffStat } from "../panels/workspace-ui";
 import { ReadGroupCard } from "../tools/ReadGroupCard";
 import { ToolCard } from "../tools/ToolCard";
+import { toolDescription } from "../tools/tool-label";
 import { ConversationNavigator } from "./ConversationNavigator";
 import {
 	buildConversationAnchors,
@@ -72,7 +73,6 @@ import {
 import { foldSubagentNotices } from "./completion-events";
 import { SubagentHistoryCard, SubagentHistoryDialog } from "./dock/AgentsDockCard";
 import { ExecutionGroup } from "./ExecutionGroup";
-import { toolDescription } from "./execution-activity";
 import {
 	HISTORY_HEADER_PX,
 	HISTORY_LOAD_THRESHOLD_PX,
@@ -86,7 +86,6 @@ import { StreamingText } from "./StreamingText";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { TranscriptAtomContext } from "./TranscriptAtoms";
 import { TranscriptFindBar } from "./TranscriptFindBar";
-import { TranscriptLoading } from "./TranscriptLoading";
 import { TranscriptQuoteAction } from "./TranscriptQuoteAction";
 import { indexTranscriptAtoms } from "./transcript-atoms";
 import { findRangesInRow, findTranscriptMatches, paintFindHighlights } from "./transcript-find";
@@ -534,7 +533,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 
 	const virtualizer = useVirtualizer({
 		count: rows.length,
-		paddingStart: hasHistoryHeader ? HISTORY_HEADER_PX : 0,
+		paddingStart: hasHistoryHeader ? HISTORY_HEADER_PX : rows.length > 0 ? 20 : 0,
 		// A new transcript follows the live edge. Starting at zero first mounts
 		// and parses the oldest rows, only to discard them when the follower runs.
 		// Seed the estimated end instead; measurements and the existing follower
@@ -1221,6 +1220,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 				<div
 					ref={parentRef}
 					aria-label={t("chat.transcript.label")}
+					aria-busy={awaitingTranscript || Boolean(switchPending)}
 					data-history-start={windowStart}
 					onScroll={handleScroll}
 					onWheel={handleWheel}
@@ -1233,7 +1233,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 					tabIndex={0}
 					className={cx(
 						"omp-transcript-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain",
-						!showWelcome && (rows.length > 0 || Boolean(footer)) && "pb-4",
+						!showWelcome && (rows.length > 0 ? "pb-8" : Boolean(footer) && "pb-4"),
 					)}
 				>
 					{readOnly === null && <TranscriptQuoteAction tabId={tabId} transcriptRef={parentRef} />}
@@ -1242,7 +1242,6 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 							<div className="omp-indeterminate-progress h-full bg-[var(--omp-accent)]" />
 						</div>
 					)}
-					{awaitingTranscript && history.length === 0 && !switchPending && <TranscriptLoading />}
 					{transcriptFailed && !switchPending && (
 						<div className="flex items-center gap-2 px-4 py-2 text-omp-sm text-(--omp-muted)">
 							<span role="status">{t("chat.loading.failed")}</span>
@@ -1518,6 +1517,34 @@ function ProcessMessages({ messages }: { messages: readonly AgentMessage[] }) {
 	);
 }
 
+/** Keep eval titles visible without mounting the other tools or reasoning. */
+function splitProcessEvals(process: ProcessRow | undefined) {
+	const evals: StreamingToolCard[] = [];
+	if (!process?.toolNames.includes("eval")) return { evals, messages: process?.messages };
+	const messages: AgentMessage[] = [];
+	const seen = new Set<string>();
+	for (const message of process.messages) {
+		if (
+			!Array.isArray(message.content) ||
+			!message.content.some(block => block.type === "toolCall" && block.name === "eval")
+		) {
+			messages.push(message);
+			continue;
+		}
+		const content = message.content.filter(block => {
+			if (block.type !== "toolCall" || block.name !== "eval") return true;
+			const id = toolEntryKey(block);
+			if (!seen.has(id)) {
+				seen.add(id);
+				evals.push({ id, name: block.name, args: block.arguments });
+			}
+			return false;
+		});
+		if (content.length > 0) messages.push({ ...message, content });
+	}
+	return { evals, messages };
+}
+
 /** The process stays mounted when the same virtual row gains or loses live prose. */
 export function ProcessTurn({
 	awaitingModel = false,
@@ -1549,17 +1576,28 @@ export function ProcessTurn({
 	const cards = streamingMessage
 		? streamingProcessCards(streamingMessage, streamingToolKeys, activeTools, process)
 		: null;
-	const liveSteps = cards?.length ?? 0;
-	const hasLiveWork = hasThinking || liveSteps > 0;
+	const { evals, messages } = useMemo(() => splitProcessEvals(process), [process]);
+	const liveEvals = cards?.filter(card => card.name === "eval");
+	const detailCards = liveEvals?.length ? cards?.filter(card => card.name !== "eval") : cards;
+	const liveSteps = detailCards?.length ?? 0;
 	const hasDetails =
 		liveSteps > 0 ||
-		(!hideThinking && (hasThinking || !!process)) ||
-		!!process?.messages.some(
-			message => !Array.isArray(message.content) || message.content.some(block => block.type !== "thinking"),
+		(!hideThinking && hasThinking) ||
+		!!messages?.some(
+			message =>
+				!hideThinking ||
+				!Array.isArray(message.content) ||
+				message.content.some(block => block.type !== "thinking"),
 		);
+	const processToolIds = evals.length
+		? process?.toolCallIds.filter((_, index) => process.toolNames[index] !== "eval")
+		: process?.toolCallIds;
 	let description: string | undefined;
-	if (working && cards) {
-		for (let i = cards.length - 1; i >= 0 && !description; i--) description = toolDescription(cards[i]!.args);
+	if (working && detailCards) {
+		for (let i = detailCards.length - 1; i >= 0 && !description; i--) {
+			const card = detailCards[i]!;
+			description = toolDescription(card.name, card.args)?.slice(0, 120);
+		}
 	}
 	const first = process?.messages[0];
 	const last = process?.messages.at(-1);
@@ -1567,30 +1605,52 @@ export function ProcessTurn({
 	const endedAt = last ? messageTimestampMs(last) : 0;
 	const turnClass = hasText ? "omp-assistant-turn" : "omp-assistant-turn--compact";
 
-	const work = (process || hasLiveWork || reasoning || working) && (
+	const hasEvals = evals.length > 0 || !!liveEvals?.length;
+	const showGroup =
+		hasDetails ||
+		!!process?.backgroundEvents ||
+		!!process?.failedEvents ||
+		(!hasEvals && (process || hasThinking || reasoning || working));
+	const work = (hasEvals || showGroup) && (
 		<div key="work" className="omp-transcript-process ps-(--omp-editorial-inset) pe-(--omp-editorial-edge)">
-			<ExecutionGroup
-				backgroundEvents={process?.backgroundEvents}
-				description={description}
-				endedAt={endedAt}
-				expanded={expanded}
-				failureCount={process?.failedEvents}
-				hasDetails={hasDetails}
-				immediateClose={immediateClose}
-				live={working || reasoning || liveSteps > 0}
-				liveStartedAt={liveStartedAt}
-				onExpandedChange={onExpandedChange}
-				startedAt={startedAt}
-				toolCallIds={
-					cards?.length
-						? [...(process?.toolCallIds ?? NO_TOOL_CALLS), ...cards.map(card => card.id)]
-						: (process?.toolCallIds ?? NO_TOOL_CALLS)
-				}
-			>
-				{process && <ProcessMessages messages={process.messages} />}
-				{hasThinking && !hideThinking && <ThinkingBlock live />}
-				{cards && cards.length > 0 && <StreamingToolCards cards={cards} />}
-			</ExecutionGroup>
+			{hasEvals && (
+				<div className="omp-eval-progress">
+					{[...evals, ...(liveEvals ?? [])].map(({ id, args }) => (
+						<ToolCard
+							key={id}
+							toolCallId={id}
+							toolName="eval"
+							args={args}
+							runningIndicator="dot"
+							inlineProgress
+						/>
+					))}
+				</div>
+			)}
+			{showGroup && (
+				<ExecutionGroup
+					backgroundEvents={process?.backgroundEvents}
+					description={description}
+					endedAt={endedAt}
+					expanded={expanded}
+					failureCount={process?.failedEvents}
+					hasDetails={hasDetails}
+					immediateClose={immediateClose}
+					live={working || reasoning || liveSteps > 0}
+					liveStartedAt={liveStartedAt}
+					onExpandedChange={onExpandedChange}
+					startedAt={startedAt}
+					toolCallIds={
+						detailCards?.length
+							? [...(processToolIds ?? NO_TOOL_CALLS), ...detailCards.map(card => card.id)]
+							: (processToolIds ?? NO_TOOL_CALLS)
+					}
+				>
+					{messages && <ProcessMessages messages={messages} />}
+					{hasThinking && !hideThinking && <ThinkingBlock live />}
+					{detailCards && liveSteps > 0 && <StreamingToolCards cards={detailCards} />}
+				</ExecutionGroup>
+			)}
 		</div>
 	);
 	const prose = streamingMessage && (

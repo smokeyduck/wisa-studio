@@ -51,7 +51,7 @@ const DEFAULT_HEIGHT = 900;
 const MIN_WIDTH = 800;
 const MIN_HEIGHT = 600;
 /** The header row the window controls sit in; the renderer lays out around them (`--omp-caption-*`). */
-const CAPTION_HEIGHT = 48;
+const CAPTION_HEIGHT = 32;
 
 /** Work areas with the primary display first — it is the recentering target. */
 /** The window's page address for logs; a window can close while its renderer's events still arrive. */
@@ -226,20 +226,30 @@ export class WindowManager {
 		"titleBarStyle" | "titleBarOverlay" | "trafficLightPosition"
 	> {
 		if (process.platform === "darwin") {
-			return { titleBarStyle: "hidden", trafficLightPosition: { x: 16, y: 17 } };
+			return { titleBarStyle: "hidden", trafficLightPosition: { x: 16, y: 10 } };
 		}
 		const fallback = nativeTheme.shouldUseDarkColors
 			? { color: "#1c1c1b", symbolColor: "#f2f1ee" }
 			: { color: "#faf9f7", symbolColor: "#222220" };
 		const colors = this.#store.get("captionColors") ?? fallback;
-		return { titleBarStyle: "hidden", titleBarOverlay: { ...colors, height: CAPTION_HEIGHT } };
+		return { titleBarStyle: "hidden", titleBarOverlay: this.#captionOverlay(colors) };
+	}
+
+	#captionOverlay(colors: CaptionColors) {
+		// Windows paints a separate native layer for the buttons. Leave its
+		// background transparent so the underlying app surface is uninterrupted.
+		return {
+			...colors,
+			color: process.platform === "win32" ? "#00000000" : colors.color,
+			height: CAPTION_HEIGHT,
+		};
 	}
 
 	/** Paint the window controls to match the header. */
 	setCaptionColors(win: BrowserWindow, colors: CaptionColors): void {
 		if (process.platform === "darwin") return;
 		try {
-			win.setTitleBarOverlay({ ...colors, height: CAPTION_HEIGHT });
+			win.setTitleBarOverlay(this.#captionOverlay(colors));
 			this.#store.set("captionColors", colors);
 		} catch (error) {
 			// A window without overlay controls has nothing to paint; never worth failing a theme change.

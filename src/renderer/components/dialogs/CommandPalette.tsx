@@ -640,7 +640,7 @@ export function CommandPalette() {
 			<div
 				aria-label={t("palette.searchLabel")}
 				aria-modal="true"
-				className="omp-dialog-panel omp-dialog-size-picker overflow-hidden rounded-[14px] border border-(--omp-modal-border) bg-(--omp-modal-bg) shadow-(--omp-shadow-lg)"
+				className="omp-dialog-panel omp-dialog-surface omp-dialog-size-picker overflow-hidden"
 				onKeyDown={onKeyDown}
 				ref={dialogRef}
 				role="dialog"

@@ -101,13 +101,14 @@ test("automatic language, ten translations and readable Overview survive window 
 			await toolIndex.click();
 			await expect(
 				page
-					.getByRole("region", { name: dictionaries[id]["sidebar.navigation.index"], exact: true })
+					.getByRole("dialog", { name: dictionaries[id]["sidebar.navigation.index"], exact: true })
 					.getByRole("button", {
 						name: dictionaries[id]["titlebar.skills"],
 						exact: true,
 					}),
 			).toBeVisible();
-			await toolIndex.click();
+			await page.keyboard.press("Escape");
+			await expect(toolIndex).toBeFocused();
 			if (nativeFileLabels[id]) {
 				await expect
 					.poll(() =>
@@ -200,7 +201,6 @@ test("Vietnamese sidebar labels stay readable at narrow widths", async () => {
 			for (const text of [
 				vi["sidebar.newSession"],
 				vi["titlebar.search"],
-				vi["notices.title"],
 				vi["sidebar.navigation.index"],
 				vi["titlebar.settings"],
 			]) {

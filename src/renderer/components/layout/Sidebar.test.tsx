@@ -13,7 +13,6 @@ import type { AgentMessage } from "../../../shared/rpc-types";
 import { useSidebarRecency } from "../../hooks/use-sidebar-recency";
 import { buildCurrentCommandMenu } from "../../lib/command-registry";
 import { I18nProvider } from "../../lib/i18n";
-import { IS_MAC } from "../../lib/keymap";
 import { useAgentPagesStore } from "../../stores/agent-pages";
 import { useAppPluginsStore } from "../../stores/app-plugins";
 import type { MessagesStore } from "../../stores/messages";
@@ -28,6 +27,7 @@ import { useTurnNoticesStore } from "../../stores/turn-notices";
 import { useUiStore } from "../../stores/ui";
 import { useWorkspaceMode } from "../../stores/workspace-mode";
 import { Sidebar } from "./Sidebar";
+import { ToolIndexPage } from "./ToolIndexPage";
 
 const { document, window, Event, HTMLElement, Node } = parseHTML("<html><body></body></html>");
 
@@ -232,10 +232,13 @@ afterEach(async () => {
 	useAgentPagesStore.getState().reset();
 	useAppPluginsStore.setState({ plugins: [], manager: false, managerTabId: null, selection: null });
 	useTurnNoticesStore.setState({ notices: [] });
+	useUiStore.getState().returnToConversation();
 	useUiStore.setState({
 		sidebarVisible: true,
 		panelVisible: false,
 		sessionPickerOpen: false,
+		conversationSearchOpen: false,
+		settingsOpen: false,
 		hotkeysOpen: false,
 		usageOpen: false,
 		providersOpen: false,
@@ -263,12 +266,12 @@ function SidebarWithRecency() {
 	return <Sidebar />;
 }
 
-async function reloadSidebar(): Promise<void> {
+async function reloadSidebar(element = <Sidebar />): Promise<void> {
 	await act(async () => root.unmount());
 	container.remove();
 	useSidebarPrefs.getState().reset();
 	await useSidebarPrefs.getState().hydrate();
-	await mount(<Sidebar />);
+	await mount(element);
 }
 
 describe("Sidebar resize", () => {
@@ -343,20 +346,20 @@ describe("Sidebar menus and pinned ordering", () => {
 		installMockOmp(LIST);
 		seedStores();
 		await useSidebarPrefs.getState().hydrate();
-		await mount(<Sidebar />);
+		await mount(
+			<>
+				<Sidebar />
+				<ToolIndexPage />
+			</>,
+		);
 
 		const navigation = () => container.querySelector("[data-sidebar-navigation]");
-		for (const name of ["Security Center", "Memory", "Skills", "Agent Packs", "Templates"]) {
-			expect(navigation()?.textContent).not.toContain(name);
-		}
-		const index = () => navigation()?.querySelector('button[aria-controls="sidebar-tool-index"]');
-		expect(index()?.getAttribute("aria-expanded")).toBe("false");
-		await fire(index() ?? null, "onClick");
-		const pin = document.body.querySelector('[aria-label="Pin to top: Agent Packs"]');
-		await fire(pin ?? null, "onClick");
+		const trigger = () => navigation()?.querySelector("#sidebar-tool-index-trigger") ?? null;
+		expect(navigation()?.textContent).not.toContain("Agent Packs");
+		await fire(trigger(), "onClick");
+		await fire(document.querySelector('[aria-label="Pin to top: Agent Packs"]'), "onClick");
 		await reloadSidebar();
-		await fire(index() ?? null, "onClick");
-		const promoted = [...(navigation()!.querySelectorAll("button") as unknown as Element[])].find(button =>
+		const promoted = [...navigation()!.querySelectorAll("button")].find(button =>
 			(button.textContent ?? "").includes("Agent Packs"),
 		);
 		await fire(promoted ?? null, "onClick");
@@ -366,94 +369,59 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(navigation()?.textContent).not.toContain("Agent Packs");
 	});
 
-	it("keeps workspace tools in the grouped index and app help out of it", async () => {
+	it("keeps the directory open when launching grouped tools", async () => {
 		installMockOmp(LIST);
 		seedStores();
-		await mount(<Sidebar />);
+		await mount(
+			<>
+				<Sidebar />
+				<ToolIndexPage />
+			</>,
+		);
 
-		const navigation = container.querySelector("[data-sidebar-navigation]");
-		expect(container.querySelector("[data-sidebar-new-agent]")?.textContent).toBe("New session");
-		expect(navigation?.textContent).toContain("Tool index");
-		// App-wide tools do not compete with the task list until asked for.
-		expect(navigation?.textContent).not.toContain("Providers & login");
-		// Agent Hub and PR Center live in the tool index until they are pinned.
-		expect(navigation?.textContent).not.toContain("Agent Hub");
-		expect(navigation?.textContent).not.toContain("PR Center");
-		expect(document.body.querySelector('[role="menu"]')).toBeNull();
+		const trigger = container.querySelector("#sidebar-tool-index-trigger");
+		const index = () => document.querySelector("#sidebar-tool-index");
+		const card = (id: string) => index()?.querySelector(`[data-sidebar-index-item="${id}"] button`) ?? null;
+		expect(index()).toBeNull();
+		await fire(trigger, "onClick");
+		expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+		expect(index()?.querySelector('section[aria-labelledby="sidebar-tools-workspace"]')?.textContent).toContain(
+			"PR Center",
+		);
+		expect(index()?.querySelector('section[aria-labelledby="sidebar-tools-library"]')?.textContent).toContain(
+			"Agent Packs",
+		);
+		expect(index()?.querySelector('section[aria-labelledby="sidebar-tools-insights"]')?.textContent).toContain(
+			"Session stats",
+		);
+		expect(card("providers")).toBeNull();
 
-		const indexToggle = navigation?.querySelector('button[aria-controls="sidebar-tool-index"]');
-		await fire(indexToggle ?? null, "onClick");
-		expect(indexToggle?.getAttribute("aria-expanded")).toBe("true");
-		const index = document.body.querySelector("#sidebar-tool-index");
-		const security = index?.querySelector('[data-sidebar-index-item="security"] button');
-		expect(index?.querySelector("[data-sidebar-index-item] button")).toBe(security);
-		await fire(security ?? null, "onClick");
+		await fire(card("security"), "onClick");
 		expect(useUiStore.getState().workspacePage).toBe("security");
-		expect(useUiStore.getState().settingsOpen).toBe(false);
-		expect(security?.getAttribute("aria-current")).toBe("page");
-		const audit = index?.querySelector('[data-sidebar-index-item="project-audit"] button');
-		await fire(audit ?? null, "onClick");
+		expect(index()).not.toBeNull();
+		await fire(card("project-audit"), "onClick");
 		expect(useUiStore.getState().workspacePage).toBe("projectAudit");
-		expect(useUiStore.getState().settingsOpen).toBe(false);
-		expect(audit?.getAttribute("aria-current")).toBe("page");
-		const workspace = index?.querySelector('section[aria-labelledby="sidebar-tools-workspace"]');
-		expect(workspace?.textContent).toContain("Agent Hub");
-		expect(workspace?.textContent).toContain("PR Center");
-		const library = index?.querySelector('section[aria-labelledby="sidebar-tools-library"]');
-		expect(library?.textContent).toContain("Skills");
-		expect(library?.textContent).toContain("Agent Packs");
-		const insights = index?.querySelector('section[aria-labelledby="sidebar-tools-insights"]');
-		expect(insights?.textContent).toContain("Usage & quotas");
-		expect(insights?.textContent).toContain("Session stats");
-		expect(index?.querySelector('section[aria-labelledby="sidebar-tools-app"]')).toBeNull();
-		for (const id of ["capabilities", "providers", "hotkeys", "feedback"]) {
-			expect(index?.querySelector(`[data-sidebar-index-item="${id}"]`)).toBeNull();
-		}
-		const pluginManager = index?.querySelector('[data-sidebar-index-item="app-plugins"] button');
-		expect(pluginManager?.textContent).toBe("Plugins");
-		expect(container.querySelector('[data-sidebar-index-item="app-plugins"]')).toBeNull();
-		await fire(pluginManager ?? null, "onClick");
+		await act(async () => useUiStore.getState().closeWorkspacePage());
+		await fire(card("app-plugins"), "onClick");
 		expect(useAppPluginsStore.getState()).toMatchObject({ manager: true, managerTabId: "t0", selection: null });
 		expect(useUiStore.getState().workspacePage).toBeNull();
-		expect(indexToggle?.getAttribute("aria-expanded")).toBe("false");
-		await fire(indexToggle ?? null, "onClick");
-		expect(
-			document.body.querySelector('[data-sidebar-index-item="app-plugins"] button')?.getAttribute("aria-current"),
-		).toBe("page");
-
-		const commandCenter = container.querySelector('footer button[data-command-center-entry="true"]');
-		expect(commandCenter?.textContent).toBe("Commands");
-		// Off macOS the default ⌘K is ⌃K, the other default, so it is listed once.
-		expect(commandCenter?.getAttribute("title")).toContain(IS_MAC ? "(Command + K / Ctrl + K)" : "(Ctrl + K)");
-		await act(async () => useUiStore.setState({ keymapOverrides: { palette: ["⌃⇧K"] } }));
-		expect(commandCenter?.getAttribute("title")).toContain("(Ctrl + Shift + K)");
-		await act(async () => useUiStore.setState({ keymapOverrides: {} }));
-
-		await act(async () => useUiStore.setState({ settingsOpen: false }));
-		const settings = container.querySelector("[data-sidebar-settings]");
-		await fire(settings, "onClick");
-		expect(useUiStore.getState().settingsOpen).toBe(true);
+		await fire(document.querySelector('[role="dialog"] button[aria-label="Close"]'), "onClick");
+		expect(trigger?.getAttribute("aria-expanded")).toBe("false");
 	});
 
-	it("opens activity from its labeled sidebar row and clears the count when all notices are read", async () => {
+	it("keeps search accessible without adding a command or notifications row", async () => {
 		installMockOmp(LIST);
 		seedStores();
 		useTurnNoticesStore.getState().push({ tabId: "closed-tab", title: "Finished session", tone: "done" });
 		await mount(<Sidebar />);
 
-		const activity = container.querySelector("[data-notification-bell]");
-		expect(activity?.textContent).toContain("Notifications");
-		expect(activity?.querySelector("[data-notification-count]")?.textContent).toBe("1");
-		expect(activity?.getAttribute("aria-label")).toBe("Notifications - 1 unread");
-		Object.assign(activity!, { getBoundingClientRect: () => ({ left: 8, right: 228, bottom: 132 }) });
-		await fire(activity, "onClick");
-		const dialog = document.body.querySelector('[role="dialog"][aria-label="Notifications"]');
-		expect(dialog?.querySelector('[data-notice="unread"]')?.textContent).toContain("Finished session");
-		const markAllRead = dialog?.querySelector("button");
-		expect(markAllRead?.textContent).toBe("Mark all read");
-		await fire(markAllRead ?? null, "onClick");
-		expect(activity?.getAttribute("aria-label")).toBe("Notifications");
-		expect(activity?.querySelector("[data-notification-count]")).toBeNull();
+		expect(container.querySelector("[data-notification-bell]")).toBeNull();
+		expect(container.querySelector("footer [data-command-center-entry]")).toBeNull();
+		const search = [...container.querySelectorAll("header button")].find(button => button.textContent === "Search");
+		await fire(search ?? null, "onClick");
+		expect(useUiStore.getState().conversationSearchOpen).toBe(true);
+		await fire(container.querySelector("[data-sidebar-settings]"), "onClick");
+		expect(useUiStore.getState().settingsOpen).toBe(true);
 	});
 
 	it("keeps session order and timestamps when viewing an older session while recording workspace recency", async () => {
@@ -877,34 +845,41 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(container.querySelector('[data-workspace-group="/work/original"]')).not.toBeNull();
 	});
 
-	it("lists project sessions and conversations without a project together", async () => {
+	it("shows project sessions but keeps legacy chats and default-workspace history off the sidebar", async () => {
 		const chat = session("/work/alpha/chat.jsonl", "/work/alpha", { kind: "chat" });
 		const agent = session("/work/alpha/agent.jsonl", "/work/alpha");
 		const work = session("/default/work/personal.jsonl", "/default/work");
-		const omp = installMockOmp([chat, agent, work]);
+		installMockOmp([chat, agent, work]);
 		seedStores();
-		// A preference saved by older versions must not hide projectless history.
-		useSidebarPrefs.setState({ collapsedLists: { __projectless__: true }, hydrated: true });
 		await mount(<Sidebar />);
 
 		const workspace = container.querySelector('[data-session-group="/work/alpha"]');
-		const projectless = container.querySelector('[data-session-group="__projectless__"]');
-		expect(container.querySelector("[data-projectless-section] .omp-sidebar-workspace-row")).toBeNull();
+		const sidebar = container.querySelector(".omp-session-sidebar");
 		expect(workspace?.textContent).toContain("Session /work/alpha/agent");
-		expect(workspace?.textContent).not.toContain("Session /work/alpha/chat");
-		expect(projectless?.textContent).toContain("Session /work/alpha/chat");
-		expect(projectless?.textContent).toContain("Session /default/work/personal");
+		expect(sidebar?.textContent).not.toContain("Session /work/alpha/chat");
+		expect(sidebar?.textContent).not.toContain("Session /default/work/personal");
 		expect(container.querySelector('[data-workspace-group="/default/work"]')).toBeNull();
-		const chatRow = [...projectless!.querySelectorAll('div[role="button"]')].find(element =>
-			(element.textContent ?? "").includes("Session /work/alpha/chat"),
+	});
+
+	it("uses the localized no-project label for legacy Work without changing its directory", async () => {
+		const legacy = "/home/work-user/.omp/work";
+		const unrelated = "/home/work-user/projects/work";
+		const omp = installMockOmp([
+			session(`${legacy}/old.jsonl`, legacy),
+			session(`${unrelated}/project.jsonl`, unrelated),
+		]);
+		Object.assign(omp, { initialLanguage: "vi" });
+		seedStores();
+		await mount(<Sidebar />);
+
+		const header = container.querySelector(`[data-workspace-group="${legacy}"]`);
+		expect(header?.textContent).toContain("Không có dự án");
+		expect(container.querySelector(`[data-workspace-group="${unrelated}"]`)?.textContent).toContain("work");
+		const oldSession = container.querySelector(`[data-session-group="${legacy}"] div[role="button"]`);
+		await fire(oldSession, "onClick");
+		expect(omp.tabs.spawn).toHaveBeenLastCalledWith(
+			expect.objectContaining({ cwd: legacy, sessionPath: `${legacy}/old.jsonl` }),
 		);
-		await fire(chatRow as unknown as Element, "onClick");
-		expect(omp.tabs.spawn).toHaveBeenLastCalledWith({
-			cwd: "/work/alpha",
-			kind: "chat",
-			sessionPath: "/work/alpha/chat.jsonl",
-			worktree: undefined,
-		});
 	});
 
 	it("keeps archived conversations from every workspace in one archive", async () => {

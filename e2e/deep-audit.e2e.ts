@@ -828,17 +828,10 @@ test("deep GUI audit: settings rows, nested controls, and command discoverabilit
 		// The command palette is the single discoverability surface for built-ins,
 		// slash commands, and native actions. Search every advertised command without
 		// executing it and retain the TUI-only negative contract.
-		// The WISA Capabilities workspace page also exposes the live palette.
-		await settings.getByRole("button", { name: "Back to chat", exact: true }).click();
-		await expect(settings).toHaveCount(0);
-		const index = page.locator('button[aria-controls="sidebar-tool-index"]');
-		if ((await index.getAttribute("aria-expanded")) !== "true") await index.click();
-		const capabilitiesNav = page
-			.locator('[data-sidebar-index-item="capabilities"]')
-			.getByRole("button", { name: "WISA Capabilities", exact: true });
-		await capabilitiesNav.click();
-		await expect(capabilitiesNav).toHaveAttribute("aria-current", "page");
-		const capabilities = page.getByRole("region", { name: "WISA Capabilities", exact: true });
+		// WISA Capabilities also exposes the live palette.
+		await settings.locator(".settings-nav-item").getByText("App & help", { exact: true }).click();
+		await settings.getByRole("button", { name: "WISA Capabilities", exact: true }).click();
+		const capabilities = page.getByRole("dialog", { name: "WISA Capabilities", exact: true });
 		await expect(capabilities).toBeVisible();
 		await expect(settings).toHaveCount(0);
 		await capabilities.getByRole("button", { name: "Configure rules", exact: true }).click();
@@ -847,15 +840,13 @@ test("deep GUI audit: settings rows, nested controls, and command discoverabilit
 		await expect(capabilities).toBeVisible();
 		await capabilities.locator('[data-command-center-entry="true"]').click();
 		await expect(settings).toHaveCount(0);
-		await expect(page.getByRole("dialog")).toBeVisible();
+		const nestedPalette = page.getByRole("dialog", { name: "Search commands", exact: true });
+		await expect(nestedPalette).toBeVisible();
 		await page.keyboard.press("Escape");
-		await expect(page.getByRole("dialog")).toHaveCount(0);
-		await capabilities.getByRole("button", { name: "Back to chat", exact: true }).click();
+		await expect(nestedPalette).toHaveCount(0);
+		await capabilities.getByRole("button", { name: "Close", exact: true }).click();
 		await expect(capabilities).toHaveCount(0);
-		await expect(page.locator('button[data-command-center-entry="true"]').first()).toHaveAccessibleName(
-			process.platform === "darwin" ? "Commands Command + K" : "Commands Ctrl + K",
-		);
-		await page.locator('button[data-command-center-entry="true"]').first().click();
+		await page.keyboard.press("ControlOrMeta+k");
 		const palette = page.getByRole("dialog");
 		await expect(palette).toBeVisible();
 		const search = palette.getByRole("textbox").first();

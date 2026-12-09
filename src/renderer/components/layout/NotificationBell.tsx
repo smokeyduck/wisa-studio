@@ -32,8 +32,7 @@ export function useUnreadNoticeCount(): number {
  * Finished turns and scheduled runs, newest first. Opening a notice marks
  * it read and returns to its source when that target is still available.
  */
-export function NotificationBell({ className, variant = "icon" }: { className: string; variant?: "icon" | "row" }) {
-	const row = variant === "row";
+export function NotificationBell({ className }: { className: string }) {
 	const t = useT();
 	const scheduled = useSchedulerStore(state => state.notices);
 	const turns = useTurnNoticesStore(state => state.notices);
@@ -82,8 +81,7 @@ export function NotificationBell({ className, variant = "icon" }: { className: s
 		if (!rect) return;
 		const viewportWidth = Number.isFinite(window.innerWidth) && window.innerWidth > 0 ? window.innerWidth : 1024;
 		const width = Math.min(PANEL_WIDTH, viewportWidth - VIEWPORT_EDGE * 2);
-		const anchorLeft = row ? rect.left : rect.right - width;
-		const left = Math.max(VIEWPORT_EDGE, Math.min(anchorLeft, viewportWidth - width - VIEWPORT_EDGE));
+		const left = Math.max(VIEWPORT_EDGE, Math.min(rect.right - width, viewportWidth - width - VIEWPORT_EDGE));
 		const viewportHeight = window.innerHeight || 768;
 		const top = rect.bottom + 6;
 		setStyle({
@@ -92,7 +90,7 @@ export function NotificationBell({ className, variant = "icon" }: { className: s
 			width,
 			maxHeight: Math.max(0, Math.min(480, viewportHeight * 0.7, viewportHeight - top - VIEWPORT_EDGE)),
 		});
-	}, [row]);
+	}, []);
 
 	useEffect(() => {
 		if (!open) return;
@@ -136,24 +134,14 @@ export function NotificationBell({ className, variant = "icon" }: { className: s
 				}}
 				className={cx(className, "relative", open && "bg-[var(--omp-selected-bg)] text-[var(--omp-text)]")}
 			>
-				<Bell
-					aria-hidden="true"
-					size={16}
-					strokeWidth={row ? 1.75 : undefined}
-					className={row ? "shrink-0 text-(--omp-muted)" : undefined}
-				/>
-				{row && <span className="min-w-0 flex-1 wrap-anywhere">{t("notices.title")}</span>}
+				<Bell aria-hidden="true" size={16} />
 				{unread > 0 && (
 					<span
 						aria-hidden="true"
 						data-notification-count=""
-						className={
-							row
-								? "shrink-0 text-omp-xs tabular-nums text-(--omp-text-secondary)"
-								: "absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-(--omp-error) px-1 text-omp-xxs leading-none font-semibold text-white tabular-nums"
-						}
+						className="absolute top-0 right-0 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-(--omp-error) px-1 text-omp-xxs leading-none font-semibold text-white tabular-nums"
 					>
-						{!row && unread > 9 ? "9+" : unread}
+						{unread > 9 ? "9+" : unread}
 					</span>
 				)}
 			</button>

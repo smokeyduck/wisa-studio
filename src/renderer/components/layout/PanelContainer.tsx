@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActiveTabRouteReady } from "../../hooks/use-active-tab-route";
-import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import { usePointerResize } from "../../hooks/use-pointer-resize";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -18,7 +17,6 @@ import { useSessionStore } from "../../stores/session";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { CHAT_PANEL_TABS, type PanelTab, useUiStore } from "../../stores/ui";
 import { PanelErrorBoundary } from "../common";
-import { Glide } from "../common/Glide";
 import { PlanApprovalPanel } from "../dialogs/PlanApprovalPanel";
 import { BtwPanel } from "../panels/BtwPanel";
 import { DiffPanel } from "../panels/DiffPanel";
@@ -41,6 +39,8 @@ const TABS: { id: PanelTab; labelKey: string; icon: typeof Diff }[] = [
 	{ id: "terminal", labelKey: "panel.tabs.terminal", icon: SquareTerminal },
 ];
 
+const CHAT_TABS = TABS.filter(tab => CHAT_PANEL_TABS.has(tab.id));
+
 interface InspectorTabProps {
 	label: string;
 	icon: typeof Diff;
@@ -58,13 +58,10 @@ function InspectorTab({ label, icon: Icon, active, onSelect, ready }: InspectorT
 			aria-pressed={active}
 			type="button"
 			onClick={onSelect}
-			className={cx(
-				"relative flex h-8 min-w-0 items-center justify-center gap-1.5 px-2",
-				active ? "flex-[2]" : "flex-1",
-			)}
+			className="flex min-h-8 min-w-0 items-center justify-center gap-1.5 px-2 py-1 text-omp-xs wrap-anywhere"
 		>
 			<Icon aria-hidden size={14} className="shrink-0" />
-			{active && <span className="truncate text-omp-xs">{label}</span>}
+			<span className="min-w-0">{label}</span>
 		</button>
 	);
 }
@@ -107,11 +104,10 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 	const routeReady = useActiveTabRouteReady();
 	/** Chat tabs expose only Overview, btw and Files. */
 	const isChat = useActiveTabKind() === "chat";
-	const visibleTabs = isChat ? TABS.filter(tab => CHAT_PANEL_TABS.has(tab.id)) : TABS;
+	const visibleTabs = isChat ? CHAT_TABS : TABS;
 	const visiblePanelTab = isChat && !CHAT_PANEL_TABS.has(panelTab) ? "files" : panelTab;
 
 	const panelRef = useRef<HTMLElement>(null);
-	const { mounted, closing } = useOverlayPresence(open, panelRef, "drawer");
 	const [paneWidth, setPaneWidth] = useState(0);
 	const [width, setWidth] = useState<number | "full" | null>(null);
 	const minWidth = Math.min(MIN_WIDTH, paneWidth);
@@ -123,7 +119,10 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 	const atLeftEdge = panelWidth === paneWidth;
 
 	useLayoutEffect(() => {
-		if (!mounted) return;
+		if (!open) {
+			setPaneWidth(0);
+			return;
+		}
 		const pane = panelRef.current?.parentElement;
 		if (!pane) return;
 		const measure = () => setPaneWidth(pane.clientWidth);
@@ -132,7 +131,7 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 		const observer = new ResizeObserver(measure);
 		observer.observe(pane);
 		return () => observer.disconnect();
-	}, [mounted]);
+	}, [open]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -171,29 +170,26 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 		open,
 	);
 
-	if (!mounted) return null;
+	if (!open) return null;
 
 	return (
 		<aside
 			data-tour="inspector"
 			data-layout={docked ? "docked" : "overlay"}
 			aria-busy={!routeReady}
-			aria-hidden={closing || undefined}
-			inert={closing}
+			hidden={paneWidth === 0}
 			ref={panelRef}
 			className={cx(
 				"omp-inspector z-30 flex max-w-full shrink-0 flex-col border-l border-[var(--omp-border-muted)]",
 				docked ? "relative" : "absolute inset-y-0 right-0 shadow-xl",
-				closing && "pointer-events-none",
 			)}
-			style={{ width: paneWidth > 0 ? panelWidth : "100%" }}
+			style={{ width: panelWidth }}
 		>
-			<header className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--omp-border-muted)] px-3">
+			<header className="flex shrink-0 items-start gap-2 border-b border-[var(--omp-border-muted)] px-3 py-2">
 				<h2 className="sr-only">
 					{t("panel.title")} - {t("panel.subtitle")}
 				</h2>
-				<div className="omp-segmented min-w-0 flex-1">
-					<Glide activeKey={visiblePanelTab} selector='[aria-pressed="true"]' variant="thumb" />
+				<div className="omp-segmented min-w-0 flex-1 flex-wrap">
 					{visibleTabs.map(({ id, labelKey, icon }) => (
 						<InspectorTab
 							key={id}
@@ -216,7 +212,7 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 				</button>
 			</header>
 			<div className="min-h-0 flex-1 overflow-hidden">
-				{routeReady && (
+				{paneWidth > 0 && routeReady && (
 					<PanelErrorBoundary key={JSON.stringify([activeTabId, cwd, visiblePanelTab])}>
 						<InspectorContent tab={visiblePanelTab} />
 					</PanelErrorBoundary>

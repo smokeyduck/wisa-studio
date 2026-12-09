@@ -1,4 +1,5 @@
 import type { ToolEntry } from "../../stores/tools";
+import { toolDescription } from "../tools/tool-label";
 
 export interface ExecutionActivity {
 	failed: number;
@@ -33,8 +34,8 @@ export function executionActivity(
 		if (isInterrupted) interrupted++;
 
 		if (!isRunning && tool.endTime !== null) endedAt = Math.max(endedAt, tool.endTime);
-		if (live) {
-			const label = toolDescription(tool.args);
+		if (live && tool.toolName !== "eval") {
+			const label = toolDescription(tool.toolName, tool.args)?.slice(0, 120);
 			if (label) {
 				description = label;
 				if (isRunning) runningDescription = label;
@@ -49,11 +50,4 @@ export function executionActivity(
 		...(description && { description }),
 		...(runningDescription && { runningDescription }),
 	};
-}
-
-/** Match the real human-readable tool purpose; raw arguments and command lines are not labels. */
-export function toolDescription(args: Record<string, unknown>): string | undefined {
-	return typeof args.description === "string"
-		? args.description.replace(/\s+/g, " ").trim().slice(0, 120) || undefined
-		: undefined;
 }

@@ -373,11 +373,12 @@ export function MemoryWindow() {
 
 	return (
 		<Modal
-			dockable
+			workspace
 			bodyClassName="p-0"
 			onClose={close}
 			open={open}
 			size="lg"
+			ariaLabel={t("memory.title")}
 			title={
 				<span className="flex min-w-0 items-center gap-2.5">
 					<Brain aria-hidden="true" className="shrink-0 text-(--omp-accent)" size={17} strokeWidth={1.75} />

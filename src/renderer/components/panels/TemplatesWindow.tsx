@@ -320,7 +320,7 @@ export function TemplatesWindow() {
 	})();
 
 	return (
-		<Modal bodyClassName="p-0" dockable onClose={close} open={open} size="full" title={t("templates.title")}>
+		<Modal bodyClassName="p-0" workspace onClose={close} open={open} size="full" title={t("templates.title")}>
 			<div className="flex h-full min-h-0 flex-col">
 				<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-(--omp-border-muted) px-4 py-2.5">
 					<div className="relative min-w-[12rem] flex-1">

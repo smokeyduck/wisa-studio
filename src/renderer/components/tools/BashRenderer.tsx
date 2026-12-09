@@ -214,14 +214,19 @@ export function BashRenderer({ args, result, isError, isPartial, partialResult }
 	const hasOutput = parsed.output.length > 0;
 
 	return (
-		<div className="flex flex-col gap-1.5">
-			<div className="flex items-start gap-1.5 rounded bg-[var(--omp-code-bg)] px-2 py-1.5 font-mono text-omp-sm leading-[1.45]">
-				<Terminal size={12} className="mt-0.5 shrink-0 text-[var(--omp-success)]" />
-				<span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-[var(--omp-text)]">$ {command}</span>
+		<div className="omp-bash-detail flex flex-col gap-1.5">
+			<div className="omp-bash-command flex items-start gap-1.5 rounded bg-[var(--omp-code-bg)] px-2 py-1.5 font-mono text-omp-sm leading-[1.45]">
+				<Terminal size={12} className="omp-bash-prompt mt-0.5 shrink-0 text-[var(--omp-success)]" />
+				<span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-[var(--omp-text)]">
+					<span aria-hidden className="omp-bash-prompt">
+						${" "}
+					</span>
+					{command}
+				</span>
 				{parsed.exitCode != null && (
 					<span
 						className={cx(
-							"ml-1 shrink-0 rounded px-1 py-px text-omp-xxs font-semibold tabular-nums",
+							"omp-bash-exit ml-1 shrink-0 rounded px-1 py-px text-omp-xxs font-semibold tabular-nums",
 							parsed.exitCode === 0 && !isError
 								? "bg-[var(--omp-success)]/15 text-[var(--omp-success)]"
 								: "bg-[var(--omp-error)]/15 text-[var(--omp-error)]",
@@ -242,7 +247,7 @@ export function BashRenderer({ args, result, isError, isPartial, partialResult }
 			{hasOutput && (
 				<div
 					className={cx(
-						"rounded bg-[var(--omp-code-bg)] px-2 py-1.5 font-mono text-omp-sm leading-[1.5]",
+						"omp-bash-output rounded bg-[var(--omp-code-bg)] px-2 py-1.5 font-mono text-omp-sm leading-[1.5]",
 						PREVIEW_SCROLL_MD,
 					)}
 				>

@@ -105,7 +105,7 @@ export function StatsDashboard({ open, onClose }: { open: boolean; onClose: () =
 
 	return (
 		<Modal
-			dockable
+			workspace
 			bodyClassName="p-0"
 			onClose={onClose}
 			open={open}

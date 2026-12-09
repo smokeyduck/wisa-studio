@@ -119,6 +119,39 @@ describe("ToolCard terminal states", () => {
 		}
 	});
 
+	it("shows a failed eval’s zero cell duration instead of its message timestamp gap", async () => {
+		const args = { title: "Read the saved report", code: "print(report)", language: "js" };
+		useToolsStore.getState().hydrateMessages([
+			{
+				role: "assistant",
+				timestamp: 1_000,
+				content: [{ type: "toolCall", id: "eval-1", name: "eval", arguments: args }],
+			},
+			{
+				role: "toolResult",
+				toolCallId: "eval-1",
+				toolName: "eval",
+				content: [{ type: "text", text: "Report was not found" }],
+				details: { cells: [{ index: 0, durationMs: 0, status: "error" }] },
+				isError: true,
+				timestamp: 26_100,
+			},
+		]);
+		const { root, container } = await renderCards(["eval-1"], "eval", args);
+		try {
+			const header = container.querySelector<HTMLButtonElement>(".omp-tool-header")!;
+			expect(header.querySelector(".omp-tool-duration")?.textContent).toBe("0ms");
+			expect(header.querySelector(".omp-tool-status")?.textContent).toBe("Failed");
+			expect(header.textContent).toContain(args.title);
+			expect(container.textContent).not.toContain(args.code);
+			await act(async () => header.click());
+			expect(container.querySelector(".omp-tool-body")?.textContent).toContain("Report was not found");
+		} finally {
+			await act(async () => root.unmount());
+			container.remove();
+		}
+	});
+
 	it("shares a single clock between live cards and keeps none for finished ones", async () => {
 		useToolsStore.getState().hydrateMessages([call("dead")]);
 		useToolsStore.getState().applyEvents([

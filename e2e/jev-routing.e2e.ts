@@ -72,7 +72,7 @@ for (const language of ["en", "vi"] as const) {
 			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1536, 1088));
 			const initial = await page.evaluate(() => window.omp.rpc.getState());
 			const openRoles = async () => {
-				await page.locator("[data-command-center-entry]").click();
+				await page.keyboard.press("ControlOrMeta+k");
 				const palette = page.getByRole("dialog");
 				await expect(palette).toBeVisible();
 				await palette.getByRole("textbox").fill(labels.page);
@@ -170,7 +170,7 @@ for (const language of ["en", "vi"] as const) {
 			await picker.getByRole("option").first().press("Escape");
 			await expect(picker).toHaveCount(0);
 			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(760, 900));
-			const content = page.locator(".omp-docked-page-content");
+			const content = page.locator(".omp-workspace-dialog-body");
 			await expect.poll(() => content.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
 			await expectModeLabelsOnOneLine();
 			await page.screenshot({

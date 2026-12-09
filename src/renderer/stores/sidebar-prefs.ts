@@ -154,7 +154,7 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 				workspaceLastUsed: validRecencyMap(blob?.workspaceLastUsed),
 				workspaceOrder: validIds(blob?.workspaceOrder),
 				collapsedLists: validCollapseMap(blob?.collapsedLists),
-				expandedLists: validIds(blob?.expandedLists),
+				expandedLists: validIds(blob?.expandedLists).filter(id => id !== "__tools__"),
 				hydrated: true,
 			});
 		} catch {

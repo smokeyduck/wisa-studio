@@ -49,9 +49,9 @@ async function flush(): Promise<void> {
 	});
 }
 
-async function mount(element: ReactElement, paneWidth?: number): Promise<void> {
+async function mount(element: ReactElement, paneWidth = 1000): Promise<void> {
 	container = document.createElement("div") as unknown as TestElement;
-	if (paneWidth !== undefined) Object.defineProperty(container, "clientWidth", { value: paneWidth });
+	Object.defineProperty(container, "clientWidth", { value: paneWidth });
 	document.body.appendChild(container as never);
 	root = createRoot(container as unknown as Element);
 	await act(async () => {
@@ -268,25 +268,24 @@ describe("PanelContainer chat tab filter", () => {
 		expect(panel?.querySelector('[role="separator"]')?.getAttribute("aria-valuemax")).toBe("1040");
 	});
 
-	it("shows only the active tab name alongside its icon", async () => {
+	it("keeps all tab names visible before and after selection", async () => {
 		seedActiveTab("agent");
 		await act(async () => useUiStore.getState().setPanelTab("files"));
 		await mount(<PanelContainer open />, 360);
 
-		const buttons = document.querySelectorAll("aside > header button[aria-pressed]");
-		for (const button of buttons) {
-			expect(button.querySelector("svg")).not.toBeNull();
-			expect(button.textContent).toBe(button.getAttribute("aria-pressed") === "true" ? "Files" : "");
-		}
+		const labels = () =>
+			[...document.querySelectorAll("aside > header button[aria-pressed]")].map(button => button.textContent);
+		const expected = ["Overview", "Plan", "Side questions", "Changes", "Files", "Terminal"];
+		expect(labels()).toEqual(expected);
 		await act(async () =>
 			document
 				.querySelector('aside > header button[aria-label="Side questions"]')
 				?.dispatchEvent(new Event("click", { bubbles: true })),
 		);
-		expect(document.querySelector('aside > header button[aria-label="Files"]')?.textContent).toBe("");
-		expect(document.querySelector('aside > header button[aria-label="Side questions"]')?.textContent).toBe(
-			"Side questions",
-		);
+		expect(
+			document.querySelector('aside > header button[aria-label="Side questions"]')?.getAttribute("aria-pressed"),
+		).toBe("true");
+		expect(labels()).toEqual(expected);
 	});
 
 	it("opens a local markdown link inside the Files drawer", async () => {

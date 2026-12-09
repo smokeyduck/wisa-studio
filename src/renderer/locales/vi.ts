@@ -3340,7 +3340,6 @@ export const vi: Record<string, string> = {
 	"chat.process.active": "Đang thực hiện",
 	"chat.process.workedFor": "Đã làm việc {duration}",
 	"chat.process.worked": "Đã làm việc",
-	"chat.process.collapse": "Thu gọn các bước",
 	"chat.process.backgroundEvents": "Sự kiện nền: {count}",
 	"chat.process.statusComplete": "{total} bước hoàn tất",
 	"chat.process.statusFailed": "{failed} bước lỗi",

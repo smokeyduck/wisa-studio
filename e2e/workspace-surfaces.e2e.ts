@@ -198,6 +198,12 @@ async function expectSidebar(page: Page, theme: "dark" | "light") {
 	await expect.poll(() => sessionRow.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(restingRow);
 	await expect(sessionRow).toHaveCSS("backdrop-filter", "none");
 	await page.mouse.move(10, 10);
+	await expect(wallpaper).toHaveAccessibleName("Background");
+	const restingWidth = await wallpaper.evaluate(node => node.getBoundingClientRect().width);
+	await wallpaper.hover();
+	await expect(wallpaper).not.toHaveAttribute("title", /.+/);
+	await expect(wallpaper).toHaveText("");
+	expect(await wallpaper.evaluate(node => node.getBoundingClientRect().width)).toBe(restingWidth);
 	await wallpaper.focus();
 	await expect(wallpaper).toBeFocused();
 	return { sidebarSurfaces, memoryGroup, wallpaper };
@@ -331,6 +337,20 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(titlebar.locator(".omp-session-metrics")).toHaveCount(0);
 			await expect(titlebar.getByRole("button", { name: "Application menu", exact: true })).toHaveCount(0);
 			await expect(titlebar.locator("[data-current-session-title]")).toBeVisible();
+			await expect(titlebar).toHaveCSS("height", "32px");
+			const actionIcon = titlebar.getByRole("button", { name: "Session actions", exact: true }).locator("svg");
+			await expect(actionIcon).toHaveCSS("width", "14px");
+			if (process.platform === "win32") {
+				const caption = await page.evaluate(() => {
+					const overlay = (navigator as Navigator & { windowControlsOverlay: { getTitlebarAreaRect(): DOMRect } })
+						.windowControlsOverlay;
+					return overlay.getTitlebarAreaRect().toJSON() as { height: number; right: number };
+				});
+				expect(Math.abs(caption.height - 32)).toBeLessThanOrEqual(1);
+				const icon = await actionIcon.boundingBox();
+				if (!icon) throw new Error("Missing session actions icon");
+				expect(icon.x + icon.width).toBeLessThan(caption.right);
+			}
 			await openSessionSwitcher(page);
 			await expect(titlebar.getByRole("tablist", { name: "Open sessions" })).toBeVisible();
 			await page.keyboard.press("Escape");
@@ -358,9 +378,11 @@ for (const theme of ["dark", "light"] as const) {
 			await inspector.locator("header").getByRole("button", { name: "Close", exact: true }).click();
 			await expect(inspector).toBeHidden();
 			const { sidebarSurfaces, memoryGroup, wallpaper } = await expectSidebar(page, theme);
-			const navigation = page.getByRole("button", { name: /^Commands(?:\s|$)/ });
-			await expectFlat(navigation);
-			await navigation.click();
+			await expect(
+				page.locator(".omp-session-sidebar").getByRole("button", { name: "Commands", exact: true }),
+			).toHaveCount(0);
+			const openPalette = () => page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+			await openPalette();
 			const palette = page.getByRole("dialog", { name: "Search commands", exact: true });
 			await expect(palette).toBeVisible();
 			await expectFlat(palette);
@@ -374,15 +396,14 @@ for (const theme of ["dark", "light"] as const) {
 			await expect(palette).toHaveCount(0);
 			await expect(draft).toHaveValue("Keep this workspace draft");
 
-			await navigation.click();
+			await openPalette();
 			await expect(palette).toBeVisible();
 			await search.fill("Model Roles");
 			await palette.locator('button[data-command-name="model-roles"]').click();
-			const assignments = page.getByRole("region", { name: "Model Roles", exact: true });
-			const ghost = assignments.getByRole("button", { name: "Refresh", exact: true });
-			await ghost.focus();
-			await expect(ghost).toBeFocused();
-			await assignments.getByRole("button", { name: "Back to chat", exact: true }).click();
+			const assignments = page.getByRole("dialog", { name: "Model Roles", exact: true });
+			await expect(assignments).toBeVisible();
+			await expect(assignments.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+			await assignments.getByRole("button", { name: "Close", exact: true }).click();
 			await expect(draft).toHaveValue("Keep this workspace draft");
 
 			await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -431,9 +452,8 @@ for (const theme of ["dark", "light"] as const) {
 	});
 
 	test(`Compact project tree preserves keyboard actions in ${theme} mode`, async () => {
-		await withWorkspace(theme, async page => {
-			await page.setViewportSize({ width: 1402, height: 993 });
-			await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1402, 993]);
+		await withWorkspace(theme, async (page, app) => {
+			await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1280);
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(error.message));
 			const composer = page.locator(".omp-composer-box");
@@ -444,37 +464,61 @@ for (const theme of ["dark", "light"] as const) {
 			const projectPosition = await projectsHeader.boundingBox();
 			if (!projectPosition) throw new Error("Projects header is missing");
 			const indexToggle = page.getByRole("button", { name: "Tool index", exact: true });
-			const toolIndex = page.getByRole("region", { name: "Tool index", exact: true });
+			const toolIndex = page.getByRole("dialog", { name: "Tool index", exact: true });
 			await indexToggle.click();
 			await expect(toolIndex).toBeVisible();
-			const indexBounds = await toolIndex.boundingBox();
-			if (!indexBounds) throw new Error("Tool index is missing");
-			expect(indexBounds.width).toBe(360);
-			expect(indexBounds.x).toBeGreaterThanOrEqual(8);
-			expect(indexBounds.x + indexBounds.width).toBeLessThanOrEqual(1394);
-			expect(await toolIndex.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
-			expect(await toolIndex.evaluate(panel => panel.scrollTop)).toBe(0);
+			await expect(indexToggle).toHaveAttribute("aria-expanded", "true");
+			await expect(composer).toBeVisible();
 			expect(await projectsHeader.boundingBox()).toEqual(projectPosition);
-			const toggleBounds = await indexToggle.boundingBox();
-			expect(toggleBounds).not.toBeNull();
-			expect(indexBounds.y + indexBounds.height).toBeLessThanOrEqual((toggleBounds?.y ?? 0) + 1);
+			const closeIndex = toolIndex.getByRole("button", { name: "Close", exact: true });
+			const directory = await toolIndex.boundingBox();
+			const closeBounds = await closeIndex.boundingBox();
+			if (!directory || !closeBounds) throw new Error("Tool directory or close button is missing");
+			expect(directory.x + directory.width / 2).toBeCloseTo(640, 0);
+			expect(directory.x + directory.width - closeBounds.x - closeBounds.width).toBeLessThanOrEqual(10);
+			const body = toolIndex.locator(".omp-tool-directory-body");
+			const auditTile = toolIndex.getByRole("button", { name: "SEO / GEO / AEO", exact: true });
+			const memoryTile = toolIndex.getByRole("button", { name: /^Memory(?:\s|$)/ });
+			for (const width of [1280, 800]) {
+				await (await app.browserWindow(page)).evaluate((window, w) => window.setContentSize(w, 900), width);
+				await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+				expect(await body.evaluate(node => node.scrollHeight - node.clientHeight)).toBe(0);
+				await expect(auditTile).toBeInViewport();
+				await expect(memoryTile).toBeInViewport();
+			}
+			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 976));
+			await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1280);
+			const audit = page.getByRole("dialog", { name: "SEO / GEO / AEO Audit", exact: true });
+			await auditTile.click();
+			await expect(audit).toBeVisible();
+			await expect.poll(() => audit.evaluate(node => node.contains(document.activeElement))).toBe(true);
+			await expect(toolIndex).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(audit).toHaveCount(0);
+			await expect(auditTile).toBeFocused();
+			await memoryTile.click();
+			const child = page.getByRole("dialog", { name: "Memory", exact: true });
+			await expect(child).toBeVisible();
+			await expect(toolIndex).toBeVisible();
+			await expect(child).toHaveCSS("width", "1200px");
+			await expect(toolIndex).toHaveCSS("width", "1200px");
+			await expect(child).toHaveCSS("border-radius", "12px");
+			await expect(toolIndex).toHaveCSS("border-radius", "12px");
+			await expect.poll(() => child.evaluate(node => node.contains(document.activeElement))).toBe(true);
+			await page.keyboard.press("Escape");
+			await expect(child).toHaveCount(0);
+			await expect(memoryTile).toBeFocused();
 			await page.screenshot({
 				path: `test-results/workspace-${theme}-tool-index-overlay.png`,
 				animations: "disabled",
 			});
-			expect(
-				await toolIndex.evaluate(panel => {
-					panel.scrollTop = panel.scrollHeight;
-					return panel.scrollTop;
-				}),
-			).toBeGreaterThan(0);
 			await page.keyboard.press("Escape");
 			await expect(toolIndex).not.toBeVisible();
 			await expect(indexToggle).toBeFocused();
 			await indexToggle.click();
-			await draft.click();
-			await expect(toolIndex).not.toBeVisible();
-			await expect(draft).toBeFocused();
+			await closeIndex.click();
+			await expect(toolIndex).toHaveCount(0);
+			await expect(draft).toHaveValue("Keep this project draft");
 			const workspace = page.locator(".omp-sidebar-workspace-row").filter({ hasText: "glass-project" });
 			const disclosure = workspace.getByRole("button", { name: "glass-project", exact: true });
 			const session = page.locator(".omp-sidebar-session-row").filter({ hasText: "Glass sidebar session" });
@@ -506,14 +550,16 @@ for (const theme of ["dark", "light"] as const) {
 			await page.keyboard.press("Escape");
 			const sessionTitle = session.locator(".omp-sidebar-title");
 			const titleBeforeMenu = await sessionTitle.boundingBox();
-			const sessionActions = session.getByRole("button", { name: "Session actions", exact: true });
-			await sessionActions.focus();
-			await expect(sessionActions).toHaveCSS("opacity", "1");
-			expect(await sessionTitle.boundingBox()).toEqual(titleBeforeMenu);
-			await page.keyboard.press("Enter");
-			await expect(page.getByRole("menuitem", { name: "Rename session", exact: true })).toBeVisible();
+			await expect(session.getByRole("button", { name: "Session actions", exact: true })).toHaveCount(0);
+			const rename = page.getByRole("menuitem", { name: "Rename session", exact: true });
+			await session.click({ button: "right" });
+			await expect(rename).toBeVisible();
 			await page.keyboard.press("Escape");
-			await expect(sessionActions).toBeFocused();
+			await expect(session).toBeFocused();
+			await session.press("Shift+F10");
+			await expect(rename).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(session).toBeFocused();
 			const select = page.locator("[data-sidebar-select]");
 			await select.click();
 			await session.click();
@@ -545,7 +591,8 @@ for (const theme of ["dark", "light"] as const) {
 			const titleBounds = await title.boundingBox();
 			const workspaceBounds = await workspaceLabel.boundingBox();
 			if (!titleBounds || !workspaceBounds) throw new Error("Missing session heading");
-			expect(titleBounds.y).toBeGreaterThanOrEqual(workspaceBounds.y + workspaceBounds.height);
+			expect(titleBounds.x).toBeGreaterThan(workspaceBounds.x + workspaceBounds.width);
+			expect(titleBounds.y + titleBounds.height / 2).toBeCloseTo(workspaceBounds.y + workspaceBounds.height / 2, 0);
 			const client = page.locator(".omp-sidebar-workspace-row").filter({ hasText: "client-workspace" });
 			await client.getByRole("button", { name: "client-workspace", exact: true }).focus();
 			await page.keyboard.press("Tab");

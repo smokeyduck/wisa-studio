@@ -3373,7 +3373,6 @@ export const ru: Record<string, string> = {
 	"chat.process.active": "Выполняется",
 	"chat.process.workedFor": "Время работы: {duration}",
 	"chat.process.worked": "Работа завершена",
-	"chat.process.collapse": "Свернуть процесс",
 	"chat.process.backgroundEvents": "Фоновые события: {count}",
 	"chat.process.statusComplete": "Выполнено шагов: {total}",
 	"chat.process.statusFailed": "С ошибкой: {failed}",

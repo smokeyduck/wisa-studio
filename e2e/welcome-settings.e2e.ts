@@ -36,7 +36,7 @@ test("welcome visibility and both editable greetings survive restart without dro
 		page.on("pageerror", error => errors.push(error.message));
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.emulateMedia({ reducedMotion: "reduce" });
-		await expect(page.locator(".omp-welcome-wordmark")).toHaveText("WISA");
+		await expect(page.locator(".omp-welcome-stage .omp-brand-mark")).toBeVisible();
 		await expect(page.getByRole("heading", { name: "What can I help with?", exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Choose theme", exact: true }).click();
 		let themes = page.getByRole("dialog", { name: "Choose theme", exact: true });

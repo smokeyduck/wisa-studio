@@ -23,9 +23,10 @@ import { OutputText } from "../../lib/ansi";
 import { splitAttachmentMentions } from "../../lib/attachment-mentions";
 import { localizeCompactionWarning } from "../../lib/compaction-warning";
 import { describeProviderError, isCyberPolicyError } from "../../lib/errors";
-import { cx, formatClock, formatTokens } from "../../lib/format";
+import { cx, formatTokens } from "../../lib/format";
 import { useLang, useT } from "../../lib/i18n";
 import { MarkdownRenderer } from "../../lib/markdown";
+import { messageTimestampMs } from "../../lib/message-identity";
 import { editFromMessage, forkSessionFromMessageInNewTab, isRenderableMessageText } from "../../lib/messages";
 import { extractModelMentions, type ModelMentionChip } from "../../lib/model-mentions";
 import { approvedPlanInMessage } from "../../lib/plan-tool";
@@ -448,7 +449,7 @@ function UserMessageText({
 		<>
 			<div
 				className={cx(
-					"text-omp-xl leading-[1.55]",
+					"omp-user-message-text text-omp-xl leading-[1.55]",
 					!expanded && "overflow-clip",
 					!expanded && overflows && "omp-user-text-cut",
 				)}
@@ -525,6 +526,7 @@ export const MessageBubble = memo(function MessageBubble({
 	onReviewSkillDraft,
 }: MessageBubbleProps) {
 	const t = useT();
+	const { lang } = useLang();
 	const rpc = useTabRpc();
 	const tabId = useRuntimeTabId();
 	const [copied, setCopied] = useState(false);
@@ -604,7 +606,15 @@ export const MessageBubble = memo(function MessageBubble({
 	const isUser = message.role === "user";
 	const isAssistant = message.role === "assistant";
 	const isSteering = Boolean(message.steering);
-	const timestamp = formatClock(message.timestamp);
+	const sentAt = messageTimestampMs(message);
+	const date = sentAt ? new Date(sentAt) : undefined;
+	const clock: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+	const locale = languageDetails(lang).locale;
+	const timestamp =
+		date &&
+		(date.toDateString() === new Date().toDateString()
+			? date.toLocaleTimeString(locale, clock)
+			: date.toLocaleString(locale, { month: "short", day: "numeric", ...clock }));
 	// User delegations (`^provider/model`, persisted as <model …/> tags) render
 	// as atomic chips; the raw tags/selectors are stripped from the body text.
 	// Computed inline (no hook) because this component early-returns above.
@@ -885,8 +895,12 @@ export const MessageBubble = memo(function MessageBubble({
 					<GitBranch size={13} />
 				</button>
 			)}
+			{timestamp && date && (
+				<time className="ms-1.5" dateTime={date.toISOString()}>
+					{timestamp}
+				</time>
+			)}
 			{skillRangeButton}
-			{timestamp && <span className="ms-2">{timestamp}</span>}
 			{skillDraft && onReviewSkillDraft && (
 				<button
 					className="flex h-6 items-center gap-1.5 rounded-md px-1.5 text-(--omp-accent) hover:bg-(--omp-selected-bg)"

@@ -242,8 +242,14 @@ if (process.argv.includes("stats")) {
 		{
 			type: "toolCall",
 			id: "activity-check",
-			name: "bash",
-			arguments: { command: "bun run check:types", description: "Check TypeScript types" },
+			name: "eval",
+			arguments: { code: "print('fixture result')", language: "js", title: "Check TypeScript types" },
+		},
+		{
+			type: "toolCall",
+			id: "activity-eval-error",
+			name: "eval",
+			arguments: { code: "print(report)", language: "js", title: "Read the saved report" },
 		},
 		{ type: "toolCall", id: "activity-build", name: "bash", arguments: { command: "bun run build" } },
 		{ type: "toolCall", id: "activity-edit", name: "edit", arguments: { path: "src/App.tsx" } },
@@ -265,15 +271,23 @@ if (process.argv.includes("stats")) {
 	let activityAnswer: AgentMessage | undefined;
 	const activityAnswerText = "Type checks passed. The build needs a local dependency.";
 	const finishActivityTool = (call: ToolCallContent, isError: boolean, includeExecutionEnd = true) => {
+		const evalError = call.name === "eval" && isError;
 		const content = [
 			{
 				type: "text" as const,
-				text: isError
-					? "Build failed: missing local dependency"
-					: "Activity output line\n".repeat(includeExecutionEnd ? 300 : 1),
+				text: evalError
+					? "Report was not found"
+					: isError
+						? "Build failed: missing local dependency"
+						: "Activity output line\n".repeat(includeExecutionEnd ? 300 : 1),
 			},
 		];
-		const details = call.id === "activity-edit" ? { diff: "-old line\n+new line\n+another line" } : undefined;
+		const details =
+			call.id === "activity-edit"
+				? { diff: "-old line\n+new line\n+another line" }
+				: call.name === "eval"
+					? { cells: [{ index: 0, status: evalError ? "error" : "complete", durationMs: evalError ? 0 : 137 }] }
+					: undefined;
 		const message: AgentMessage = {
 			role: "toolResult",
 			toolCallId: call.id,
@@ -1228,7 +1242,7 @@ if (process.argv.includes("stats")) {
 							write({
 								type: "message_update",
 								message: shell,
-								assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: activityAnswerText },
+								assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Type checks passed." },
 							});
 						} else {
 							messages.push(activityAnswer);
@@ -1244,6 +1258,15 @@ if (process.argv.includes("stats")) {
 				}
 				if (command.command === "fixture:activity:commit") {
 					if (!activityAnswer) throw new Error("Start fixture activity answer first");
+					write({
+						type: "message_update",
+						message: { ...activityAnswer, content: [] },
+						assistantMessageEvent: {
+							type: "text_delta",
+							contentIndex: 0,
+							delta: activityAnswerText.slice("Type checks passed.".length),
+						},
+					});
 					const notice: AgentMessage = {
 						role: "custom",
 						customType: "fixture-notice",
@@ -1376,17 +1399,67 @@ if (process.argv.includes("stats")) {
 					});
 				else ok();
 				state.isStreaming = true;
+				const transcriptStart = command.message === "Review the transcript layout.";
+				const transcriptFollowUp = command.message === "Check the transcript spacing.";
 				const user: AgentMessage = {
 					role: "user",
 					...(command.voiceLanguage && { voiceLanguage: command.voiceLanguage }),
 					content: [{ type: "text", text: command.message }],
-					timestamp: Date.now(),
+					timestamp: transcriptStart ? 1781704800000 : transcriptFollowUp ? 1781704880000 : Date.now(),
 					entryId: crypto.randomUUID(),
 				};
 				messages.push(user);
 				write({ type: "agent_start" });
 				write({ type: "message_end", message: user });
-				if (command.message === "fixture refresh") {
+				if (transcriptStart || transcriptFollowUp) {
+					const started = Number(user.timestamp);
+					if (transcriptFollowUp) {
+						const call: ToolCallContent = {
+							type: "toolCall",
+							id: crypto.randomUUID(),
+							name: "bash",
+							arguments: { description: "Inspect transcript spacing", command: 'printf "spacing OK\\n"' },
+						};
+						const work: AgentMessage = {
+							role: "assistant",
+							stopReason: "toolUse",
+							content: [call],
+							timestamp: started,
+							entryId: crypto.randomUUID(),
+						};
+						const output: AgentMessage = {
+							role: "toolResult",
+							toolCallId: call.id,
+							toolName: call.name,
+							content: [{ type: "text", text: "spacing OK" }],
+							details: { exitCode: 0 },
+							isError: false,
+							timestamp: started + 9000,
+							entryId: crypto.randomUUID(),
+						};
+						messages.push(work, output);
+						write({ type: "message_end", message: work });
+						write({ type: "message_end", message: output });
+					}
+					const answer: AgentMessage = {
+						role: "assistant",
+						stopReason: "stop",
+						timestamp: started + (transcriptStart ? 2000 : 9000),
+						entryId: crypto.randomUUID(),
+						content: [
+							{
+								type: "text",
+								text: transcriptStart
+									? "## Transcript review\n\nThe layout is ready for **review**.\n\n- First item\n- Second item\n\n> Keep this note visible."
+									: "The spacing is consistent.",
+							},
+						],
+					};
+					messages.push(answer);
+					write({ type: "message_end", message: answer });
+					state.isStreaming = false;
+					write({ type: "agent_end", messages: [user, answer], isTerminal: true });
+				} else if (command.message === "fixture refresh") {
 					subagents.push({
 						id: "refresh-reviewer",
 						index: 1,
@@ -1514,7 +1587,9 @@ if (process.argv.includes("stats")) {
 							toolName: call.name,
 							args: call.arguments,
 						});
-						if (!activityPending(call.id)) finishActivityTool(call, call.id === "activity-build");
+						if (!activityPending(call.id)) {
+							finishActivityTool(call, call.id === "activity-build" || call.id === "activity-eval-error");
+						}
 					}
 				} else if (command.message === "fixture no reply") {
 					const answer: AgentMessage = {

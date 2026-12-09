@@ -1861,6 +1861,7 @@ function showSelection(selection: ThemeSelection): ThemeDefinition | null | unde
 	// The pre-paint canvas stays until the files are read, instead of a
 	// built-in theme flashing first; setCustomThemes then shows the theme.
 	if (isCustomThemeSelection(selection) && !customThemesLoaded) return undefined;
+	document.documentElement.dataset.themeSelection = selection;
 	let theme: ThemeDefinition | null = null;
 	if (selection !== "system") {
 		theme = resolveThemeSelection(selection);
@@ -2034,6 +2035,7 @@ function writeOverlay(): void {
 	const merged: Partial<Record<ThemeTokenKey, string>> | null =
 		agentOverrides || pluginOverrides ? { ...pluginOverrides, ...agentOverrides } : null;
 	const style = document.documentElement.style;
+	document.documentElement.toggleAttribute("data-theme-overlay", merged !== null);
 	if (lastWrittenOverlay) {
 		for (const key of Object.keys(lastWrittenOverlay) as ThemeTokenKey[]) {
 			if (merged && key in merged) continue;

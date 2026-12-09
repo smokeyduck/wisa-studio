@@ -3432,7 +3432,6 @@ export const es: Record<string, string> = {
 	"chat.process.active": "En curso",
 	"chat.process.workedFor": "Trabajó durante {duration}",
 	"chat.process.worked": "Trabajo completado",
-	"chat.process.collapse": "Contraer proceso",
 	"chat.process.backgroundEvents": "Eventos en segundo plano: {count}",
 	"chat.process.statusComplete": "Pasos completados: {total}",
 	"chat.process.statusFailed": "Con errores: {failed}",

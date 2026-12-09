@@ -101,8 +101,9 @@ describe("executionActivity", () => {
 			["finished", tool("done", { args: { description: "Read the report" } })],
 			["no-description", tool("running", { args: { command: "do-not-show", description: "\t" } })],
 			["outside-group", tool("running", { args: { description: "Other turn" } })],
+			["eval", tool("running", { toolName: "eval", args: { title: "Displayed separately" } })],
 		);
-		const ids = ["running", "finished", "no-description"];
+		const ids = ["running", "finished", "no-description", "eval"];
 		expect(executionActivity(ids, tools, true)).toMatchObject({
 			runningDescription: "Check the build",
 			description: "Read the report",

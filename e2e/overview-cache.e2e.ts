@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
@@ -8,7 +9,7 @@ import { appProfilePaths } from "../src/shared/profile-paths";
 
 for (const theme of ["light", "dark"] as const) {
 	test(`overview exposes cache and live work without covering chat (${theme})`, async () => {
-		const profile = await fs.mkdtemp("/tmp/wisa-overview-cache-");
+		const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-overview-cache-"));
 		const userData = appProfilePaths(profile, false).userData;
 		await fs.mkdir(userData, { recursive: true });
 		await fs.writeFile(
@@ -20,6 +21,7 @@ for (const theme of ["light", "dark"] as const) {
 			WISA_PROFILE_ROOT: profile,
 			OMP_SIDECAR: "source",
 			OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
+			OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 			OMP_GUI_TEST_OVERVIEW: "1",
 		};
 		Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
@@ -77,6 +79,13 @@ for (const theme of ["light", "dark"] as const) {
 			const running = inspector.getByRole("region", { name: vi["overview.running.title"], exact: true });
 			await expect(running).toContainText("Hoàn thiện giao diện và giới hạn To-Do trong vùng hội thoại");
 			await expect(running.getByRole("progressbar")).toHaveAttribute("value", "1");
+			const steps = running.getByRole("list", { name: vi["chat.process.title"] });
+			await expect(steps.getByText("Check TypeScript types", { exact: true })).toBeVisible();
+			await expect(steps.locator('li[data-state="working"]').filter({ hasText: "transcriptDetail" })).toBeVisible();
+			await expect(
+				steps.locator('li[data-state="error"]').filter({ hasText: "Read the saved report" }),
+			).toContainText(vi["tools.status.failed"]);
+			await expect(steps).not.toContainText("Report was not found");
 			await running.scrollIntoViewIfNeeded();
 			await expect
 				.poll(() => inspector.evaluate(node => node.scrollWidth - node.clientWidth))
@@ -91,6 +100,12 @@ for (const theme of ["light", "dark"] as const) {
 				)
 				.toBe(true);
 			await page.screenshot({ path: `test-results/overview-cache-${theme}.png`, animations: "disabled" });
+			await page.evaluate(() => window.omp.rpc.bash("fixture:activity:finish"));
+			await expect(
+				steps.locator('li[data-state="done"]').filter({ hasText: "Check TypeScript types" }),
+			).toBeVisible();
+			await page.evaluate(() => window.omp.rpc.prompt("fixture no reply"));
+			await expect(steps).toHaveCount(0);
 			expect(errors).toEqual([]);
 		} finally {
 			const exited = once(app.process(), "exit");

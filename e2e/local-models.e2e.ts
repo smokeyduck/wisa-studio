@@ -614,7 +614,7 @@ test("square provider cards and local model details at desktop and narrow widths
 		const variants = details.getByRole("list", { name: en["localModels.variant"] });
 		const small = variants.getByRole("button", { name: /^0\.6b\s/ });
 		const large = variants.getByRole("button", { name: /^235b\s/ });
-		const body = page.locator(".omp-docked-page-content").filter({ has: catalog });
+		const body = page.locator(".omp-workspace-dialog-body").filter({ has: catalog });
 		await expect
 			.poll(async () => (await body.boundingBox())!.height - (await catalog.boundingBox())!.height)
 			.toBeLessThan(33);
@@ -668,7 +668,7 @@ test("square provider cards and local model details at desktop and narrow widths
 			dock.evaluate(element => {
 				const footer = element.getBoundingClientRect();
 				const layout = element.previousElementSibling!.getBoundingClientRect();
-				const page = element.closest(".omp-docked-page-content")!.getBoundingClientRect();
+				const page = element.closest(".omp-workspace-dialog-body")!.getBoundingClientRect();
 				return Math.max(Math.abs(footer.bottom - page.bottom), Math.abs(footer.top - layout.bottom));
 			});
 		await expect.poll(dockClearance).toBeLessThan(2);

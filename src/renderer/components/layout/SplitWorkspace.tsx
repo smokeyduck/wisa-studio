@@ -3,6 +3,7 @@ import {
 	type CSSProperties,
 	type DragEvent,
 	type KeyboardEvent,
+	memo,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
@@ -224,7 +225,7 @@ function SessionPane({
  * page beside it (plan/24 §7). The conversation unmounts while a page is
  * shown; its saved transcript view and draft bring it back as it was.
  */
-function SessionPaneBody({
+const SessionPaneBody = memo(function SessionPaneBody({
 	tabId,
 	label,
 	active,
@@ -263,7 +264,7 @@ function SessionPaneBody({
 			page={<AgentPage agentId={besidePage} beside key={besidePage} tabId={tabId} visible={visible} />}
 		/>
 	);
-}
+});
 
 function SessionConversation({
 	active,

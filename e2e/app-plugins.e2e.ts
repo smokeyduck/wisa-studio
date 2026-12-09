@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright";
@@ -20,6 +21,7 @@ async function launch(profile: string) {
 		WISA_BROWSER_USE_AUTO_UPDATE: "0",
 		OMP_SIDECAR: "source",
 		OMP_SIDECAR_CLI: path.resolve("e2e/sidecar-fixture.ts"),
+		OMP_BUNDLED_OMP: path.resolve(process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
 	};
 	Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
 	const app = await electron.launch({ args: ["."], env });
@@ -84,7 +86,7 @@ async function sdkResult(page: Page, surface: string, action: "isolation" | "net
 }
 
 test("public Plugin package runs all four surfaces with private storage, consent and revocable network", async () => {
-	const profile = await fs.mkdtemp("/tmp/wisa-app-plugins-");
+	const profile = await fs.mkdtemp(path.join(tmpdir(), "wisa-app-plugins-"));
 	const bundlePath = path.join(profile, "workbench.wisa-app-plugin.json");
 	execFileSync("bun", ["run", "plugin:pack", "examples/plugins/workbench", bundlePath]);
 	const userData = appProfilePaths(profile, false).userData;
@@ -108,13 +110,18 @@ test("public Plugin package runs all four surfaces with private storage, consent
 		const composer = page.locator('.omp-session-pane[data-active="true"] .omp-composer-box textarea');
 		await composer.fill("Draft survives Plugin navigation");
 		const manager = () => page.locator(".app-plugin-manager");
+		const closeTool = () =>
+			page
+				.locator('.omp-workspace-dialog[role="dialog"]')
+				.last()
+				.getByRole("button", { name: "Close", exact: true })
+				.click();
 		const openTool = async (name: string) => {
 			const index = page.locator("#sidebar-tool-index");
 			if (!(await index.isVisible())) {
 				await page.getByRole("button", { name: "Tool index", exact: true }).click();
 			}
 			await index.getByRole("button", { name, exact: true }).click();
-			await expect(index).toBeHidden();
 		};
 		const openManager = () => openTool("Plugins");
 		const openDetails = () => manager().getByRole("button", { name: "View details for Workbench Notes" }).click();
@@ -142,6 +149,7 @@ test("public Plugin package runs all four surfaces with private storage, consent
 		await manager().getByRole("button", { name: "Import JSON file", exact: true }).click();
 		await expect(manager().getByRole("heading", { name: "Workbench Notes", exact: true })).toBeVisible();
 		await expect(page.locator("[data-plugin-slot]")).toHaveCount(3);
+		await closeTool();
 		await openTool("Workbench Notes");
 		const notes = page.frameLocator('iframe[title="Workbench Notes: Workbench Notes"]');
 		// Commit the newly mounted cross-origin frame before pointer input reaches its compositor hit regions.
@@ -168,16 +176,16 @@ test("public Plugin package runs all four surfaces with private storage, consent
 		await expect(panel.getByLabel("Notes", { exact: true })).toHaveValue("Private persistent note");
 		await expect(composer).toHaveValue("Draft survives Plugin navigation");
 		await page.screenshot({ path: "test-results/app-plugin-panel-1280.png", animations: "disabled" });
+		await page.keyboard.press("Escape");
 		await openSessionSwitcher(page);
 		await page.locator('[data-tour="tabs"]').getByRole("tab", { selected: true }).click();
 		await page.locator("[data-session-switcher-trigger]").click();
 		await expect(page.locator('iframe[title="Workbench Notes: Notes panel"]')).toHaveCount(0);
 		await expect(composer).toBeVisible();
 		await openManager();
-		await openSessionSwitcher(page);
-		await page.locator('[data-tour="tabs"]').getByRole("tab", { selected: true }).click();
-		await page.locator("[data-session-switcher-trigger]").click();
+		await closeTool();
 		await expect(manager()).toHaveCount(0);
+		await page.keyboard.press("Escape");
 		await expect(composer).toHaveValue("Draft survives Plugin navigation");
 		await openManager();
 		await openDetails();
@@ -207,6 +215,7 @@ test("public Plugin package runs all four surfaces with private storage, consent
 		await manager().getByRole("button", { name: "Import JSON file", exact: true }).click();
 		await expect(manager()).toContainText("1.1.0");
 		await expect(manager()).toContainText(origin);
+		await closeTool();
 		await openTool("Workbench Notes");
 		await expect(notes.getByLabel("Notes", { exact: true })).toHaveValue("Private persistent note");
 		expect(await sdkResult(page, "notes", "network", `${origin}/approved`)).toMatchObject({
@@ -227,6 +236,7 @@ test("public Plugin package runs all four surfaces with private storage, consent
 		await expect(
 			page.frameLocator('iframe[title="Workbench Notes: Workbench Notes"]').getByLabel("Notes", { exact: true }),
 		).toHaveValue("Private persistent note");
+		await closeTool();
 		await openManager();
 		await openDetails();
 		await dialogs(app, bundlePath);
@@ -241,7 +251,7 @@ test("public Plugin package runs all four surfaces with private storage, consent
 });
 
 test("Community keeps its catalog beside the detail sidebar and installs offline plugins disabled", async () => {
-	const profile = await fs.mkdtemp("/tmp/wisa-app-plugin-community-");
+	const profile = await fs.mkdtemp(path.join(tmpdir(), "wisa-app-plugin-community-"));
 	let running: ElectronApplication | undefined;
 	try {
 		const { userData } = appProfilePaths(profile, false);
@@ -372,7 +382,9 @@ test("Community keeps its catalog beside the detail sidebar and installs offline
 		await details.getByRole("button", { name: vi["appPlugins.closeDetails"], exact: true }).click();
 		async function openInstalled(name: string, enable = false) {
 			if (!(await manager.isVisible())) {
-				await page.getByRole("button", { name: vi["sidebar.navigation.index"], exact: true }).click();
+				if (!(await page.locator("#sidebar-tool-index").isVisible())) {
+					await page.getByRole("button", { name: vi["sidebar.navigation.index"], exact: true }).click();
+				}
 				await page
 					.locator("#sidebar-tool-index")
 					.getByRole("button", { name: vi["appPlugins.title"], exact: true })
@@ -387,8 +399,8 @@ test("Community keeps its catalog beside the detail sidebar and installs offline
 		}
 		const closeView = (name: string) =>
 			page
-				.getByRole("region", { name, exact: true })
-				.getByRole("button", { name: vi["appPlugins.close"], exact: true })
+				.getByRole("dialog", { name, exact: true })
+				.getByRole("button", { name: vi["common.close"], exact: true })
 				.click();
 		const converter = await openInstalled("Timestamp Converter", true);
 		await converter.getByLabel("Unix Timestamp").fill("0");

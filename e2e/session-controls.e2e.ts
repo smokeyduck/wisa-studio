@@ -131,7 +131,6 @@ for (const language of ["vi", "en"] as const) {
 			await trigger.click();
 			await expect(controls).toBeVisible();
 			await expect(inspector).toBeVisible();
-			await expect(inspector).toHaveAttribute("data-motion", "idle");
 			const inspectorBounds = await inspector.boundingBox();
 			await controls.getByRole("tab", { name: t["modesPanel.tabs.goal"], exact: true }).click();
 			const idea = controls.getByRole("textbox", { name: t["modesPanel.goal.guidedInputLabel"], exact: true });

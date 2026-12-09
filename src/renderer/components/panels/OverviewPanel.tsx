@@ -18,8 +18,10 @@ import {
 	Puzzle,
 	Server,
 	Users,
+	X,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { getBtwLatestTurn, type SessionStats } from "../../../shared/rpc-types";
 import { useAutoCompactAt } from "../../hooks/use-compaction-config";
 import { useContextReport } from "../../hooks/use-context-report";
@@ -34,16 +36,20 @@ import { useT } from "../../lib/i18n";
 import { modelLabel } from "../../lib/model-label";
 import { useBtwStore } from "../../stores/btw";
 import { mcpServerState } from "../../stores/mcp";
+import { useMessagesStore } from "../../stores/messages";
 import { useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { useSubagentsStore } from "../../stores/subagents";
 import { useActiveTabKind } from "../../stores/tabs";
 import { useTodoStore } from "../../stores/todo";
+import { toolEntryKey, useToolsStore } from "../../stores/tools";
 import { useUiStore } from "../../stores/ui";
 import { subagentActivity } from "../agents/agent-activity";
 import { Badge, Button, Spinner } from "../common";
 import { ContextBreakdown } from "../layout/ContextBreakdown";
 import { SessionCacheUsage } from "../layout/SessionCacheUsage";
+import { getToolSummary } from "../tools";
+import { toolDescription, toolLabel } from "../tools/tool-label";
 import { inSpawnOrder } from "./subagent-graph";
 
 /** Running rows per kind (subagents, side questions) before the rest fold into a count. */
@@ -239,6 +245,79 @@ function WorkspaceCard({ withGit, usedModels }: { withGit: boolean; usedModels: 
 	);
 }
 
+const TOOL_PREVIEW = 6;
+
+function RecentToolSteps() {
+	const t = useT();
+	const history = useMessagesStore(state => state.messages);
+	const live = useMessagesStore(state => state.liveMessages);
+	const streamingKeys = useToolsStore(state => state.streamingToolKeys);
+	const keys = useMemo(() => {
+		const seen = new Set<string>();
+		for (let i = streamingKeys.length - 1; i >= 0; i--) seen.add(streamingKeys[i]!);
+		for (let i = history.length + live.length - 1; i >= 0; i--) {
+			const message = i >= history.length ? live[i - history.length]! : history[i]!;
+			if (message.role === "user" && !message.steering) break;
+			if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+			for (let j = message.content.length - 1; j >= 0; j--) {
+				const block = message.content[j]!;
+				if (block.type === "toolCall") seen.add(toolEntryKey(block));
+			}
+		}
+		return { recent: Array.from(seen).slice(0, TOOL_PREVIEW).reverse(), remaining: seen.size - TOOL_PREVIEW };
+	}, [history, live, streamingKeys]);
+
+	if (!keys.recent.length) return null;
+	return (
+		<div>
+			<ol aria-label={t("chat.process.title")} className="omp-overview-run-timeline omp-overview-tool-steps">
+				{keys.recent.map(id => (
+					<RecentToolStep key={id} id={id} />
+				))}
+			</ol>
+			{keys.remaining > 0 && (
+				<p className="omp-overview-run-overflow">{t("overview.more", { count: keys.remaining })}</p>
+			)}
+		</div>
+	);
+}
+
+function RecentToolStep({ id }: { id: string }) {
+	const t = useT();
+	const entry = useToolsStore(
+		useShallow(state => {
+			const tool = state.activeTools.get(id);
+			return tool && { name: tool.toolName, args: tool.args, status: tool.status, isError: tool.isError };
+		}),
+	);
+	if (!entry?.name) return null;
+	const { name, args, status } = entry;
+	const working = status === "pending" || status === "running";
+	const failed = status !== "aborted" && (status === "error" || entry.isError);
+	const summary =
+		toolDescription(name, args) ?? (name === "read" || name === "grep" ? getToolSummary(name, args) : "");
+	const outcome = t(
+		working
+			? "chat.exec.running"
+			: status === "aborted"
+				? "tools.status.interrupted"
+				: failed
+					? "tools.status.failed"
+					: "tools.task.badge.done",
+	);
+	return (
+		<li data-state={working ? "working" : status}>
+			<span aria-hidden className="omp-overview-run-step">
+				{failed ? <X size={12} /> : status === "done" ? <Check size={12} /> : <span />}
+			</span>
+			<div className="omp-overview-run-task">
+				<p title={summary || undefined}>{summary || toolLabel(name, t)}</p>
+				<span className="omp-overview-run-phase">{outcome}</span>
+			</div>
+		</li>
+	);
+}
+
 function RunningCard() {
 	const t = useT();
 	const setPanelTab = useUiStore(state => state.setPanelTab);
@@ -289,6 +368,7 @@ function RunningCard() {
 				</span>
 				<p className="omp-overview-run-headline">{headline}</p>
 			</div>
+			<RecentToolSteps />
 			{tasks.length > 0 && (
 				<div className="omp-overview-run-plan">
 					<div className="omp-overview-run-plan-heading">

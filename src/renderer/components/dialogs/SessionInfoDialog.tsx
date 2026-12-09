@@ -101,7 +101,7 @@ export function SessionInfoDialog() {
 	}
 
 	return (
-		<Modal dockable open={open} onClose={close} title={t("sessionInfo.title")} size="md">
+		<Modal workspace open={open} onClose={close} title={t("sessionInfo.title")} size="md">
 			<AsyncSection
 				className="py-8"
 				error={error}

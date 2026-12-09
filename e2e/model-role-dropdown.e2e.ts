@@ -33,7 +33,7 @@ test("long model-role dropdowns flip upward and stay inside a short scrolling pa
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await expect(page.locator(".omp-composer-box textarea")).toBeVisible();
-		await page.locator("[data-command-center-entry]").click();
+		await page.keyboard.press("ControlOrMeta+k");
 		const palette = page.getByRole("dialog");
 		await palette.getByRole("textbox").fill("Model Roles");
 		await palette.locator('button[data-command-name="model-roles"]').click();
@@ -43,7 +43,7 @@ test("long model-role dropdowns flip upward and stay inside a short scrolling pa
 		const geometry = () =>
 			trigger.evaluate(button => {
 				const list = document.getElementById(button.getAttribute("aria-controls")!);
-				const clip = button.closest(".omp-docked-page-content");
+				const clip = button.closest(".omp-workspace-dialog-body");
 				if (!list || !clip) throw new Error("Open model dropdown or scrolling page missing");
 				const anchor = button.getBoundingClientRect();
 				const panel = list.getBoundingClientRect();

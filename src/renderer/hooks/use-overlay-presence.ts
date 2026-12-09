@@ -18,6 +18,7 @@ export function useOverlayPresence(
 	open: boolean,
 	ref: RefObject<HTMLElement | null>,
 	kind: MotionKind,
+	immediate = false,
 ): OverlayPresence {
 	const [phase, setPhase] = useState<Phase>(open ? "open" : "closed");
 	const previousNode = useRef<HTMLElement | null>(null);
@@ -25,7 +26,7 @@ export function useOverlayPresence(
 	const stop = useRef<(() => void) | null>(null);
 	const last = useRef<{ node: HTMLElement | null; phase: Phase; kind: MotionKind } | null>(null);
 	if (open && phase !== "open") setPhase("open");
-	else if (!open && phase === "open") setPhase(prefersReducedMotion() ? "closed" : "closing");
+	else if (!open && phase === "open") setPhase(immediate || prefersReducedMotion() ? "closed" : "closing");
 
 	useLayoutEffect(() => {
 		const node = ref.current;
@@ -33,13 +34,13 @@ export function useOverlayPresence(
 		stop.current?.();
 		stop.current = null;
 		last.current = { node, phase, kind };
-		if (!node || phase === "closed") {
+		if (!node || phase === "closed" || immediate) {
 			previousNode.current = null;
 			return;
 		}
 		const fresh = previousNode.current !== node;
 		previousNode.current = node;
-		const immediate = kind === "collapse" && fresh && initiallyOpen.current;
+		const skipMotion = kind === "collapse" && fresh && initiallyOpen.current;
 		initiallyOpen.current = false;
 		stop.current =
 			animateSurface(
@@ -50,7 +51,7 @@ export function useOverlayPresence(
 				() => {
 					if (!open) setPhase("closed");
 				},
-				immediate,
+				skipMotion,
 			) ?? null;
 	});
 	useLayoutEffect(

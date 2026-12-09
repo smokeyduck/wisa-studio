@@ -193,6 +193,9 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		);
 		const writerPane = page.getByRole("region", { name: "Session: Writer proof", exact: true });
 		const reviewerPane = page.getByRole("region", { name: "Session: Reviewer proof", exact: true });
+		const planOptions = { name: "Plan mode: agent drafts a plan before acting", exact: true, pressed: true };
+		const writerPlan = writerPane.getByRole("button", planOptions);
+		const reviewerPlan = reviewerPane.getByRole("button", planOptions);
 		const review = writerPane.getByRole("button", { name: "Right sidebar", exact: true });
 		const inspector = writerPane.locator(".omp-inspector");
 		const conversation = writerPane.locator(".omp-session-conversation");
@@ -212,8 +215,8 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 				return (data as RpcSessionState | undefined)?.planModeEnabled;
 			})
 			.toBe(true);
-		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveText("Plan");
-		await expect(reviewerPane.locator("[data-composer-plan-mode]")).toHaveCount(0);
+		await expect(writerPlan).toHaveText("Plan");
+		await expect(reviewerPlan).toHaveCount(0);
 		await expect(inspector).toHaveCount(0);
 		await composer.press("Shift+Tab");
 		await expect
@@ -226,11 +229,11 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		const writerTurn = command(writer, { type: "prompt", message: prompts.writer });
 		await writerStarted.promise;
 		await composer.press("Shift+Tab");
-		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveText("Plan");
-		await expect(reviewerPane.locator("[data-composer-plan-mode]")).toHaveCount(0);
+		await expect(writerPlan).toHaveText("Plan");
+		await expect(reviewerPlan).toHaveCount(0);
 		await expect(inspector).toHaveCount(0);
 		await composer.press("Shift+Tab");
-		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveCount(0);
+		await expect(writerPlan).toHaveCount(0);
 		releaseWriter.resolve();
 		expect((await writerTurn).success).toBe(true);
 		await expect(page.getByText("writer proof complete", { exact: true })).toBeVisible();
@@ -243,7 +246,7 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		await expect.poll(async () => (await tabs()).map(tab => tab.status)).toEqual(["ready", "ready"]);
 
 		await composer.press("Shift+Tab");
-		await expect(writerPane.locator("[data-composer-plan-mode]")).toHaveText("Plan");
+		await expect(writerPlan).toHaveText("Plan");
 		expect((await command(writer, { type: "prompt", message: planRequest })).success).toBe(true);
 		const readPlan = (tabId: string) =>
 			page.evaluate(

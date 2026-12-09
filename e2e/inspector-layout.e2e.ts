@@ -56,7 +56,9 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
 		await mainWindow.evaluate(window => window.setContentSize(1280, 900));
 		const firstTab = (await page.evaluate(() => window.omp.tabs.list()))[0].tabId;
-		const review = page.locator(".omp-titlebar").getByRole("button", { name: en["titlebar.togglePanel"], exact: true });
+		const review = page
+			.locator(".omp-titlebar")
+			.getByRole("button", { name: en["titlebar.togglePanel"], exact: true });
 		await review.click();
 		const initialInspector = page.locator('.omp-session-pane[data-active="true"] .omp-inspector');
 		await expect(initialInspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
@@ -81,7 +83,11 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 			await window.omp.prefs.set("lastPanelTab", null);
 		});
 		await page.reload();
-		await page.locator("[data-session-switcher-trigger]").press("ControlOrMeta+Shift+t");
+		const agent = await page.evaluate(cwd => window.omp.tabs.spawn({ cwd, kind: "agent" }), project);
+		if (!agent?.tabId) throw new Error("Could not open the Agent fixture tab");
+		await openSessionSwitcher(page);
+		await page.locator(`[id="omp-tab-${agent.tabId}"]`).click();
+		await page.keyboard.press("Escape");
 		await expect.poll(async () => (await page.evaluate(() => window.omp.tabs.list())).length).toBe(2);
 		const pane = page.locator('.omp-session-pane[data-active="true"]');
 		const conversation = pane.locator(".omp-session-conversation");
@@ -133,6 +139,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 				};
 			});
 		const closedWidth = await conversation.evaluate(node => node.getBoundingClientRect().width);
+		await mainWindow.evaluate(window => window.setContentSize(1280, 976));
 		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
 		await expect(inspector).toBeVisible();
 		await expect(inspector.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
@@ -155,17 +162,26 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await divider.focus();
 		await divider.press("Home");
 		await expect(divider).toHaveAttribute("aria-valuenow", "360");
-		const inspectorTabs = inspector.locator("header button[aria-pressed]");
-		for (const button of await inspectorTabs.all()) {
-			await button.click();
-			await expect(button).toHaveAttribute("aria-pressed", "true");
-			await expect(button).toHaveText((await button.getAttribute("aria-label")) ?? "");
-			await expect(inspector.locator('header button[aria-pressed="false"]')).toHaveText(
-				Array((await inspectorTabs.count()) - 1).fill(""),
-			);
+		const inspectorTabs = inspector.locator(":scope > header button[aria-pressed]");
+		const expectFullTabLabels = async () => {
+			await expect(inspectorTabs).toHaveCount(6);
+			for (const button of await inspectorTabs.all()) {
+				const label = button.locator("span");
+				await expect(label).toBeVisible();
+				await expect(label).toHaveText((await button.getAttribute("aria-label")) ?? "");
+				expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+			}
 			expect(await inspector.locator(":scope > header").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(
 				true,
 			);
+		};
+		await expectFullTabLabels();
+		const dockedBounds = await inspector.boundingBox();
+		for (const button of await inspectorTabs.all()) {
+			await button.click();
+			await expect(button).toHaveAttribute("aria-pressed", "true");
+			expect(await inspector.boundingBox()).toEqual(dockedBounds);
+			await expectFullTabLabels();
 		}
 		await inspector.getByRole("button", { name: "Files", exact: true }).click();
 		await divider.focus();
@@ -183,6 +199,7 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await expect(inspector).toHaveAttribute("data-layout", "overlay");
 		await expect(inspector).toHaveCSS("backdrop-filter", "none");
 		await expect(inspector).toHaveCSS("background-color", /^rgb\(\d+, \d+, \d+\)$/);
+		await expectFullTabLabels();
 		const narrowComposer = conversation.locator(".omp-composer-box textarea");
 		await narrowComposer.click({ position: { x: 8, y: 8 } });
 		await expect(narrowComposer).toBeFocused();
@@ -276,21 +293,12 @@ test("right sidebar docks in a wide single chat and overlays narrow or split pan
 		await openSessionSwitcher(page);
 		await page.locator(`[id="omp-tab-${reopening.tabId}"]`).click();
 		await page.keyboard.press("Escape");
-		const loading = conversation.getByRole("status").filter({ hasText: en["chat.loading.label"] });
-		await expect(loading).toBeVisible();
-		const labelBounds = await loading.boundingBox();
-		const indicator = await loading.locator("../..").locator(':scope > span[aria-hidden="true"]').boundingBox();
-		const composer = await conversation.locator(".omp-composer-box").boundingBox();
-		expect(
-			indicator &&
-				labelBounds &&
-				composer &&
-				indicator.x + indicator.width < labelBounds.x &&
-				labelBounds.y + labelBounds.height < composer.y,
-		).toBe(true);
-		await conversation.screenshot({ path: "test-results/workspace-loading.png", animations: "disabled" });
+		const transcript = conversation.locator(".omp-transcript-scroll");
+		await expect(transcript).toHaveAttribute("aria-busy", "true");
+		await expect(transcript.getByRole("status")).toHaveCount(0);
+		await expect(conversation.locator(".omp-composer-box")).toBeVisible();
 		await fs.writeFile(`${loadingSession}.ready`, "");
-		await expect(loading).toHaveCount(0);
+		await expect(transcript).toHaveAttribute("aria-busy", "false");
 		expect(errors).toEqual([]);
 	} finally {
 		const exited = once(app.process(), "exit");

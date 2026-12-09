@@ -17,13 +17,13 @@ import { toast } from "../../stores/toast";
 import { activeWorkspacePage, useUiStore } from "../../stores/ui";
 import { Button } from "../common/Button";
 import { CatalogCard } from "../common/CatalogCard";
+import { Modal } from "../common/Modal";
 import { Tabs } from "../common/Tabs";
 import { type AppPluginBridge, createAppPluginBridge } from "./app-plugin-bridge";
 
 const buttonClass = "omp-pressable rounded-lg px-3 py-2 text-sm text-left hover:bg-white/5 disabled:opacity-50";
 
 function openSurface(pluginId: string, surfaceId: string) {
-	useUiStore.getState().returnToConversation();
 	useAppPluginsStore.getState().open(pluginId, surfaceId);
 }
 
@@ -212,6 +212,7 @@ function AppPluginDetails({
 		<aside
 			id={id}
 			aria-labelledby={`${id}-title`}
+			data-owns-escape
 			className="flex w-[min(48%,24rem)] min-w-0 shrink-0 flex-col border-s border-(--omp-border-muted) bg-(--omp-bg-primary)"
 			onKeyDown={event => {
 				if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -363,15 +364,7 @@ function AppPluginManager() {
 	return (
 		<section className="app-plugin-manager flex h-full min-h-0 overflow-hidden" aria-label={t("appPlugins.title")}>
 			<div className="min-w-0 flex-1 overflow-auto p-4 sm:p-6">
-				<header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-					<div>
-						<h1 className="text-xl font-semibold">{t("appPlugins.title")}</h1>
-						<p className="mt-2 text-sm text-[var(--omp-text-secondary)]">{t("appPlugins.description")}</p>
-					</div>
-					<button type="button" className={buttonClass} onClick={() => useAppPluginsStore.getState().close()}>
-						{t("appPlugins.close")}
-					</button>
-				</header>
+				<p className="mb-4 text-sm text-(--omp-text-secondary)">{t("appPlugins.description")}</p>
 				<Tabs
 					activeId={tab}
 					ariaLabel={t("appPlugins.title")}
@@ -672,31 +665,32 @@ export function AppPluginWorkspace({ children }: { children: ReactNode }) {
 	const plugin = plugins.find(plugin => plugin.enabled && plugin.manifest.id === selection?.pluginId);
 	const surface = plugin?.manifest.contributes.find(surface => surface.id === selection?.surfaceId);
 	const panel = surface?.kind === "panel";
+	const close = useAppPluginsStore(state => state.close);
 	return (
 		<div className="app-plugin-workspace flex h-full min-h-0 flex-1 overflow-hidden">
-			<div
-				className="min-h-0 min-w-0 flex-1 flex-col"
-				style={{ display: manager || (surface && !panel) ? "none" : "flex" }}
-			>
-				{children}
-			</div>
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
 			{manager && (
-				<div className="min-w-0 flex-1">
+				<Modal bodyClassName="p-0" onClose={close} open title={t("appPlugins.title")} workspace>
 					<AppPluginManager />
-				</div>
+				</Modal>
 			)}
-			{plugin && surface && (
+			{plugin && surface && !panel && (
+				<Modal bodyClassName="p-0" onClose={close} open title={surface.title} workspace>
+					<PluginFrame
+						key={`${plugin.manifest.id}:${plugin.revision}:${surface.id}`}
+						plugin={plugin}
+						surface={surface}
+					/>
+				</Modal>
+			)}
+			{plugin && surface && panel && (
 				<section
-					className={
-						panel
-							? "flex w-[380px] min-w-[260px] max-w-[50%] flex-col border-l border-[var(--omp-border)]"
-							: "flex min-w-0 flex-1 flex-col"
-					}
 					aria-label={surface.title}
+					className="flex w-[380px] min-w-[260px] max-w-[50%] flex-col border-l border-(--omp-border)"
 				>
 					<header className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
 						<h2 className="truncate text-sm font-medium">{surface.title}</h2>
-						<button type="button" className={buttonClass} onClick={() => useAppPluginsStore.getState().close()}>
+						<button type="button" className={buttonClass} onClick={close}>
 							{t("appPlugins.close")}
 						</button>
 					</header>

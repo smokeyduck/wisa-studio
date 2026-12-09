@@ -103,8 +103,12 @@ export interface UiStore {
 	openCapabilitiesPage: () => void;
 	openSecurityPage: () => void;
 	openProjectAuditPage: () => void;
+	toolIndexOpen: boolean;
+	openToolIndex: () => void;
+	closeToolIndex: () => void;
 	openTasksPage: () => void;
 	closeTasksPage: () => void;
+	closeWorkspacePage: () => void;
 	returnToConversation: () => void;
 	diffScope: DiffScope;
 	/** Application log viewer (moved out of the drawer: logs are diagnostics, not workspace). */
@@ -429,11 +433,15 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	openCapabilitiesPage: () => set(workspacePagePatch("capabilities")),
 	openSecurityPage: () => set(workspacePagePatch("security")),
 	openProjectAuditPage: () => set(workspacePagePatch("projectAudit")),
+	toolIndexOpen: false,
+	openToolIndex: () => set({ toolIndexOpen: true }),
+	closeToolIndex: () => set({ toolIndexOpen: false }),
 	openTasksPage: () => set(workspacePagePatch("tasks")),
 	closeTasksPage: () => {
 		if (get().workspacePage === "tasks") set({ workspacePage: null });
 	},
-	returnToConversation: () => set(workspacePagePatch(null)),
+	closeWorkspacePage: () => set(workspacePagePatch(null)),
+	returnToConversation: () => set({ ...workspacePagePatch(null), toolIndexOpen: false }),
 	diffScope: "current",
 	logsOpen: false,
 	filePreviewPath: null,
@@ -733,6 +741,7 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	closeSessionOverlays: () =>
 		set({
 			workspacePage: null,
+			toolIndexOpen: false,
 			commandPaletteOpen: false,
 			modelPickerOpen: false,
 			settingsOpen: false,

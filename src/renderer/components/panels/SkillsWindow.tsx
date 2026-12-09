@@ -21,7 +21,7 @@ export function SkillsWindow() {
 	return (
 		<Modal
 			bodyClassName="p-0"
-			dockable
+			workspace
 			onClose={close}
 			open={open}
 			size="full"

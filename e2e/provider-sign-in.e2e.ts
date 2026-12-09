@@ -145,12 +145,10 @@ test("provider sign-in stays usable in Electron and a saved key reaches a model 
 		await expect(browser).toBeVisible();
 		await open.click();
 		await expect(browser.getByText(en["extDialog.openUrl.waiting"], { exact: true })).toBeVisible();
-		// The page may be dismissed while the browser step is open. Trigger the page action
-		// without stealing focus from the modal; the sign-in must still be answerable.
-		await page
-			.getByRole("button", { name: en["settings.backToChat"], exact: true, includeHidden: true })
-			.evaluate(node => (node as HTMLElement).click());
-		await expect(page.getByRole("heading", { name: en["providers.title"], exact: true })).toBeHidden();
+		// Dismiss the provider surface without stealing focus from the browser step.
+		const providers = page.getByRole("dialog", { name: en["providers.title"], exact: true });
+		await providers.getByRole("button", { name: en["common.close"], exact: true }).evaluate((node: HTMLButtonElement) => node.click());
+		await expect(providers).toBeHidden();
 		await expect(browser).toBeVisible();
 		await browser.getByRole("button", { name: en["common.cancel"], exact: true }).click();
 		await expect(browser).toBeHidden();
@@ -165,7 +163,7 @@ test("provider sign-in stays usable in Electron and a saved key reaches a model 
 			await expect(keyDialog).toBeHidden();
 			await expect(openrouter).toHaveAttribute("data-ready", "true");
 		}
-		await page.getByRole("button", { name: en["settings.backToChat"], exact: true }).click();
+		await providers.getByRole("button", { name: en["common.close"], exact: true }).click();
 		const selected = await page.evaluate(id => window.omp.rpc.setModel("openrouter", id), model);
 		expect(selected).toMatchObject({ success: true });
 		const composer = page.locator(".omp-composer-box textarea");

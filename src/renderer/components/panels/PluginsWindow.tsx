@@ -475,7 +475,7 @@ export function PluginCatalogSurface(props: PluginCatalogSurfaceProps) {
 	);
 	if (embedded) return contents;
 	return (
-		<Modal dockable bodyClassName="p-0" onClose={props.onClose} open={open} size="full" title={t("plugins.title")}>
+		<Modal workspace bodyClassName="p-0" onClose={props.onClose} open={open} size="full" title={t("plugins.title")}>
 			{contents}
 		</Modal>
 	);

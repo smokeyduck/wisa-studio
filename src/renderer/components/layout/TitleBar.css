@@ -1,0 +1,26 @@
+header.omp-titlebar {
+	--omp-titlebar-control: 28px;
+	min-height: 32px;
+	gap: 4px;
+	padding: 2px calc(var(--omp-caption-right) + 8px) 2px 12px;
+	background: var(--omp-bg-primary);
+}
+
+.omp-titlebar-icon,
+.omp-titlebar [data-session-switcher-trigger],
+.omp-titlebar .omp-tab-attention-jump {
+	height: var(--omp-titlebar-control);
+}
+
+.omp-titlebar-icon {
+	min-width: var(--omp-titlebar-control);
+}
+
+.omp-titlebar-icon > svg {
+	width: 14px;
+	height: 14px;
+}
+
+[data-sidebar="closed"] header.omp-titlebar {
+	padding-left: calc(var(--omp-caption-left) + 8px);
+}

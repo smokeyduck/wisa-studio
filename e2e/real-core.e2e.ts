@@ -377,32 +377,27 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		);
 		expect(addedMarketplace).toMatchObject({ success: true, data: { ok: true } });
 		const toolIndexToggle = page.getByRole("button", { name: "Tool index", exact: true });
-		const toolIndex = page.getByRole("region", { name: "Tool index", exact: true });
+		const toolIndex = page.getByRole("dialog", { name: "Tool index", exact: true });
 		await toolIndexToggle.click();
 		await toolIndex.getByRole("button", { name: /^Scheduled tasks/i }).click();
-		const workspacePage = page.locator("[data-workspace-page]");
-		const tasksPane = workspacePage.getByRole("region", { name: "Scheduled Tasks", exact: true });
+		const tasksPane = page.getByRole("dialog", { name: "Scheduled Tasks", exact: true });
 		await expect(tasksPane).toBeVisible();
-		await expect(composer).toBeHidden();
-		await expect(page.locator(".omp-inspector")).toHaveCount(0);
-		await expect(page.getByRole("dialog")).toHaveCount(0);
-		await toolIndexToggle.click();
+		await expect(composer).toBeVisible();
+		await expect(toolIndex).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(tasksPane).toHaveCount(0);
 		await toolIndex.getByRole("button", { name: "Agent Packs", exact: true }).click();
-		const pluginsPane = workspacePage.getByRole("region", { name: "Agent Packs", exact: true });
+		const pluginsPane = page.getByRole("dialog", { name: "Agent Packs", exact: true });
 		await expect(pluginsPane).toBeVisible();
 		const catalog = pluginsPane.getByRole("combobox", { name: "Catalog", exact: true });
 		await expect(catalog.getByRole("option", { name: "OpenAI Official (1)", exact: true })).toBeAttached();
 		await catalog.selectOption("openai-curated");
 		await expect(pluginsPane.getByText("Workspace Demo", { exact: true })).toBeVisible();
 		await expect(tasksPane).toHaveCount(0);
-		await expect(page.getByRole("dialog")).toHaveCount(0);
-		const sidebarBounds = await page.locator(".omp-session-sidebar").boundingBox();
-		const pluginBounds = await pluginsPane.boundingBox();
-		expect(sidebarBounds).not.toBeNull();
-		expect(pluginBounds?.x).toBeCloseTo((sidebarBounds?.x ?? 0) + (sidebarBounds?.width ?? 0));
-		const viewportWidth = await page.evaluate(() => window.innerWidth);
-		expect((pluginBounds?.x ?? 0) + (pluginBounds?.width ?? 0)).toBeCloseTo(viewportWidth);
-		await pluginsPane.getByRole("button", { name: "Back to chat", exact: true }).click();
+		await expect(toolIndex).toBeVisible();
+		await pluginsPane.getByRole("button", { name: "Close", exact: true }).click();
+		await page.keyboard.press("Escape");
+		await expect(toolIndexToggle).toBeFocused();
 		await expect(composer).toBeVisible();
 		await expect(composer).toHaveValue("unsent conversation draft");
 		await composer.fill("");
@@ -500,7 +495,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		await closeWelcome("Welcome to WISA", "Close");
 		await toolIndexToggle.click();
 		await toolIndex.getByRole("button", { name: "Session stats", exact: true }).click();
-		const stats = page.locator("[data-workspace-page]").getByRole("region");
+		const stats = page.getByRole("dialog", { name: "Session stats", exact: true });
 		await expect(stats).toBeVisible();
 		for (const label of [
 			"Overview",
@@ -529,9 +524,9 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			.getByRole("complementary")
 			.getByRole("button", { name: /^安全中心/ })
 			.click();
-		const security = page.getByRole("region", { name: "安全中心", exact: true });
+		const security = page.getByRole("dialog", { name: "安全中心", exact: true });
 		await expect(security).toBeVisible();
-		await security.getByRole("button", { name: "返回对话", exact: true }).click();
+		await security.getByRole("button", { name: "关闭", exact: true }).click();
 		await page.getByRole("button", { name: "设置", exact: true }).click();
 		const settings = page.getByRole("dialog");
 		const settingsNav = settings.getByRole("navigation");

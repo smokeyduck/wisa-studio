@@ -27,6 +27,7 @@ import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../co
 import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
 import { BrowserStatusButton } from "./BrowserStatusButton";
 import { NotificationBell } from "./NotificationBell";
+import "./TitleBar.css";
 
 /**
  * Native desktop toolbar. Session controls stay here; model and execution
@@ -63,7 +64,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 	const [workspaceOpen, setWorkspaceOpen] = useState(false);
 	const [menu, setMenu] = useState<ContextMenuAnchor | null>(null);
 	const iconButton =
-		"no-drag omp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]";
+		"omp-titlebar-icon no-drag omp-pressable flex w-7 shrink-0 items-center justify-center rounded-md text-[var(--omp-muted)] hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)]";
 	const toggleMenu = (trigger: HTMLButtonElement) => {
 		const { left, bottom } = trigger.getBoundingClientRect();
 		const anchor = { x: left, y: bottom + 4 };
@@ -187,7 +188,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 	];
 
 	return (
-		<header className="omp-titlebar drag-region flex min-h-[62px] min-w-0 shrink-0 items-center gap-3 bg-(--omp-bg-primary)">
+		<header className="omp-titlebar drag-region flex min-w-0 shrink-0 items-center">
 			{!sidebarVisible && (
 				<>
 					<button
@@ -241,7 +242,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 				</button>
 			)}
 			<BrowserStatusButton />
-			{!sidebarVisible && <NotificationBell className={iconButton} />}
+			<NotificationBell className={iconButton} />
 			<button
 				type="button"
 				aria-label={t("titlebar.actions")}

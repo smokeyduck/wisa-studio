@@ -2,7 +2,7 @@ import { ImagePlus, Pause, Play, RotateCcw } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { useWallpaperStore } from "../../stores/wallpaper";
 
-/** The label and secondary actions expand on hover/focus via the composer stylesheet. */
+/** Secondary actions expand on hover or focus via the composer stylesheet. */
 export function WallpaperControl() {
 	const t = useT();
 	const wallpaper = useWallpaperStore(state => state.wallpaper);
@@ -17,15 +17,11 @@ export function WallpaperControl() {
 				type="button"
 				className="omp-wallpaper-choose"
 				aria-label={t("wallpaper.title")}
-				title={t("wallpaper.title")}
 				aria-busy={busy}
 				disabled={busy}
 				onClick={() => void choose()}
 			>
 				<ImagePlus size={14} aria-hidden="true" />
-				<span className="omp-wallpaper-label" aria-hidden="true">
-					{t("wallpaper.title")}
-				</span>
 			</button>
 			{wallpaper && (
 				<div className="omp-wallpaper-actions">

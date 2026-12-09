@@ -193,7 +193,6 @@ test("Work auto-learn stays out of Code and survives a new session and app resta
 				.locator("#sidebar-tool-index")
 				.getByRole("button", { name: /^Memory(?: \d+)?$/ })
 				.click();
-			await index.click();
 			const memory = page.locator('[data-tour="memory"]');
 			await expect(memory).toBeVisible();
 			await memory.getByRole("tab").and(memory.locator('[data-tab-id="skills"]')).click({ timeout: 5_000 });
@@ -201,7 +200,8 @@ test("Work auto-learn stays out of Code and survives a new session and app resta
 		await showSkills();
 		await expect(page.getByText(workSkill.description, { exact: true })).toBeVisible();
 		await expect(page.getByText("Fixture legacy-work", { exact: true })).toBeVisible();
-		await page.getByRole("button", { name: "Back to chat", exact: true }).click();
+		await page.getByRole("dialog", { name: /^Memory/ }).getByRole("button", { name: "Close", exact: true }).click();
+		await page.keyboard.press("Escape");
 		await openSessionSwitcher(page);
 		await expect(tabButton(workTabId)).toBeVisible();
 		await page.locator("[data-session-switcher-trigger]").click();

@@ -3387,7 +3387,6 @@ export const zh: Record<string, string> = {
 	"chat.process.active": "正在执行",
 	"chat.process.workedFor": "已处理 {duration}",
 	"chat.process.worked": "已处理",
-	"chat.process.collapse": "收起过程",
 	"chat.process.backgroundEvents": "后台事件：{count}",
 	"chat.process.statusComplete": "{total} 步已完成",
 	"chat.process.statusFailed": "{failed} 项失败",

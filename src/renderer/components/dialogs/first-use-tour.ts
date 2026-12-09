@@ -43,6 +43,7 @@ const TOUR_UI_KEYS = [
 	"panelOwnerTabId",
 	"panelTab",
 	"workspacePage",
+	"toolIndexOpen",
 	"activeToolsOpen",
 	"agentHubOpen",
 	"changelogOpen",

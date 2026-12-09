@@ -137,8 +137,8 @@ describe("Plugin manager and surfaces", () => {
 		await mount();
 		expect(document.querySelector("pre")).toBeNull();
 		await click(translate("appPlugins.review"));
-		expect(container?.textContent).toContain('"apiVersion": 1');
-		expect(container?.textContent).toContain("<h1>Review source</h1>");
+		expect(document.body.textContent).toContain('"apiVersion": 1');
+		expect(document.body.textContent).toContain("<h1>Review source</h1>");
 		expect(document.querySelector("iframe")).toBeNull();
 		await click(translate("appPlugins.installDraft"));
 		expect(api.drafts).toHaveBeenLastCalledWith("draft-origin", {
@@ -172,8 +172,8 @@ describe("Plugin manager and surfaces", () => {
 			});
 			initial.resolve({ snapshot: { drafts: [] } });
 		});
-		expect(container?.textContent).toContain("Demo Plugin");
-		await click(translate("appPlugins.close"));
+		expect(document.body.textContent).toContain("Demo Plugin");
+		await click(translate("common.close"));
 		expect(unsubscribe).toHaveBeenCalledOnce();
 	});
 	it("imports, enables, lists permissions/contributions, removes through the real API", async () => {
@@ -183,9 +183,9 @@ describe("Plugin manager and surfaces", () => {
 		await click(translate("appPlugins.import"));
 		expect(api.importPlugin).toHaveBeenCalledOnce();
 		await click(translate("appPlugins.openDetails", { name: plugin.manifest.name }));
-		expect(container?.textContent).toContain("https://example.com");
-		expect(container?.textContent).toContain("workspace.header");
-		expect(container?.textContent).toContain("1.2.3");
+		expect(document.body.textContent).toContain("https://example.com");
+		expect(document.body.textContent).toContain("workspace.header");
+		expect(document.body.textContent).toContain("1.2.3");
 		await click("Enable");
 		expect(api.setEnabled).toHaveBeenCalledExactlyOnceWith("demo", true);
 		expect(document.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts");
@@ -214,20 +214,19 @@ describe("Plugin manager and surfaces", () => {
 		expect(document.querySelector("iframe")).toBeNull();
 	});
 
-	it("keeps the session DOM mounted while views replace it, closes on disable, and shows operation errors", async () => {
+	it("keeps the session DOM behind a plugin dialog, closes on disable, and shows operation errors", async () => {
 		setupApi();
 		useAppPluginsStore.getState().apply({ plugins: [{ ...plugin, enabled: true }] });
 		await mount();
 		const session = document.querySelector("[data-session]");
 		await act(async () => useAppPluginsStore.getState().open("demo", "side"));
 		expect(document.querySelector("[data-session]")).toBe(session);
-		expect(session?.parentElement?.style.display).toBe("none");
-		expect(document.querySelector('iframe[title="Demo Plugin: Sidebar view"]')).not.toBeNull();
+		expect(document.querySelector('[role="dialog"] iframe[title="Demo Plugin: Sidebar view"]')).not.toBeNull();
 		await act(async () => {
 			useAppPluginsStore.getState().apply({ plugins: [plugin] });
 		});
 		expect(useAppPluginsStore.getState().selection).toBeNull();
-		expect(session?.parentElement?.style.display).toBe("flex");
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
 		await act(async () => useAppPluginsStore.getState().showManager());
 		await act(async () => {
 			await useAppPluginsStore.getState().run(async () => {

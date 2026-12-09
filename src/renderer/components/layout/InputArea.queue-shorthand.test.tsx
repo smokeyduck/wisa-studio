@@ -164,16 +164,26 @@ describe("InputArea Shift+Tab contract", () => {
 			await flush();
 			expect(setPlanMode).toHaveBeenCalledWith(true);
 			expect(useUiStore.getState()).toMatchObject({ panelTab: "diff", panelVisible });
-			const indicator = document.querySelector("[data-composer-plan-mode]");
-			expect(indicator?.textContent).toBe(translate("input.plan.label"));
-			expect(indicator?.getAttribute("title")).toBe(translate("titlebar.planMode"));
+			const plan = planControl();
+			expect(plan?.textContent).toBe(translate("input.plan.label"));
 			await pressShiftTab(findTextarea());
 			await flush();
 			expect(setPlanMode).toHaveBeenLastCalledWith(false);
-			expect(document.querySelector("[data-composer-plan-mode]")).toBeNull();
+			expect(planControl()).toBeNull();
 			expect(useUiStore.getState()).toMatchObject({ panelTab: "diff", panelVisible });
 		},
 	);
+
+	it("disables active Plan from the same control that indicates it is enabled", async () => {
+		await mount();
+		await pressShiftTab(findTextarea());
+		const plan = planControl();
+		if (!plan) throw new Error("active Plan control missing");
+		await click(plan);
+		await flush();
+		expect(setPlanMode).toHaveBeenLastCalledWith(false);
+		expect(planControl()).toBeNull();
+	});
 
 	it("keeps Shift+Tab and its acknowledgement on the composer pane when another pane is focused", async () => {
 		await mount(true);
@@ -189,10 +199,17 @@ describe("InputArea Shift+Tab contract", () => {
 		await pressShiftTab(findTextarea());
 		expect(rpc).toHaveBeenCalledWith("t0", { type: "set_plan_mode", enabled: true }, undefined);
 		await act(async () => result.resolve(ok({ enabled: true })));
-		expect(document.querySelector("[data-composer-plan-mode]")?.textContent).toBe(translate("input.plan.label"));
+		expect(planControl()?.textContent).toBe(translate("input.plan.label"));
 		expect(useSessionStore.getState().planModeEnabled).toBe(false);
 	});
 });
+
+function planControl(): TestElement | null {
+	return document.querySelector(
+		`button[aria-label="${translate("input.plan.title")}"][aria-pressed="true"]`,
+	) as unknown as TestElement | null;
+}
+
 async function click(element: TestElement): Promise<void> {
 	await act(async () => {
 		element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));

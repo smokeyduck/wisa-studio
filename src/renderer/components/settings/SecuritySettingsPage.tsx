@@ -57,9 +57,9 @@ function severityCounts(findings: RpcSecurityFindingInfo[]): Record<(typeof SEVE
 export function SecurityCenter() {
 	const t = useT();
 	const tabId = useTabsStore(state => state.activeTabId);
-	const close = useUiStore(state => state.returnToConversation);
+	const close = useUiStore(state => state.closeWorkspacePage);
 	return (
-		<Modal bodyClassName="p-0" dockable onClose={close} open title={t("security.title")}>
+		<Modal bodyClassName="p-0" workspace onClose={close} open title={t("security.title")}>
 			<div className="settings-page-frame settings-content py-6">
 				<SecuritySettingsPage key={tabId} />
 			</div>

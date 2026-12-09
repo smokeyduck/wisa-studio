@@ -112,8 +112,7 @@ describe("empty conversation canvas", () => {
 			);
 			const canvas = container?.querySelector(".omp-transcript-scroll .omp-empty-canvas");
 			expect(canvas).not.toBeNull();
-			if (kind === "chat") expect(canvas?.querySelector("img")?.getAttribute("src")).toBeTruthy();
-			else expect(canvas?.querySelector(".omp-welcome-wordmark")?.textContent).toBe("WISA");
+			expect(canvas?.querySelector(".omp-welcome-stage img")?.getAttribute("src")).toBeTruthy();
 			expect(canvas?.querySelector("h1")?.textContent).toBe(translate(titleKey));
 			expect(canvas?.querySelector("p")?.textContent).toBe(translate(subtitleKey));
 			expect(canvas?.querySelectorAll("textarea, .omp-card, .omp-starter-card, .omp-starter-grid")).toHaveLength(0);

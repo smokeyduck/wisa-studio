@@ -1,10 +1,10 @@
 import { Ban, ChevronRight, CircleAlert, Radio } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cx, formatDuration } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useToolsStore } from "../../stores/tools";
-import { Collapse, CollapseButton } from "../common/Collapse";
+import { Collapse } from "../common/Collapse";
 import { executionActivity } from "./execution-activity";
 
 interface ExecutionGroupProps {
@@ -43,7 +43,6 @@ export function ExecutionGroup({
 }: ExecutionGroupProps) {
 	const t = useT();
 	const detailsId = useId();
-	const headerRef = useRef<HTMLButtonElement>(null);
 	const activity = useToolsStore(useShallow(s => executionActivity(toolCallIds, s.activeTools, live)));
 	const { interrupted } = activity;
 	const failed = activity.failed + failureCount;
@@ -75,7 +74,6 @@ export function ExecutionGroup({
 		<section className={cx("omp-execution-group", className)} data-state={state} data-expanded={expanded}>
 			<button
 				aria-controls={detailsId}
-				ref={headerRef}
 				aria-expanded={expanded}
 				className="omp-execution-group-header"
 				disabled={!hasDetails}
@@ -119,16 +117,7 @@ export function ExecutionGroup({
 			<div id={detailsId} className="omp-execution-detail">
 				{hasDetails && (expanded || !immediateClose) && (
 					<Collapse open={expanded}>
-						<div className="omp-execution-group-body">
-							{children}
-							<CollapseButton
-								label={t("chat.process.collapse")}
-								onClick={() => {
-									headerRef.current?.focus();
-									onExpandedChange(false);
-								}}
-							/>
-						</div>
+						<div className="omp-execution-group-body">{children}</div>
 					</Collapse>
 				)}
 			</div>

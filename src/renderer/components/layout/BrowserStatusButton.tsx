@@ -32,7 +32,7 @@ export function BrowserStatusButton() {
 			title={[label, status, detail].filter(Boolean).join(" — ")}
 			disabled={disabled}
 			onClick={() => void activate()}
-			className={`no-drag omp-pressable flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-omp-xs hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)] disabled:opacity-60 ${paused ? "text-[var(--omp-accent)]" : "text-[var(--omp-muted)]"}`}
+			className={`omp-titlebar-icon no-drag omp-pressable flex shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-omp-xs hover:bg-[var(--omp-selected-bg)] hover:text-[var(--omp-text)] disabled:opacity-60 ${paused ? "text-[var(--omp-accent)]" : "text-[var(--omp-muted)]"}`}
 		>
 			<Globe2 aria-hidden="true" size={17} />
 			{paused && <span>{t("browser.resume")}</span>}

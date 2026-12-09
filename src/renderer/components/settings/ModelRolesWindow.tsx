@@ -534,7 +534,7 @@ export function ModelRolesWindow() {
 	};
 
 	return (
-		<Modal dockable open={open} onClose={close} title={t("modelRoles.title")} size="lg">
+		<Modal workspace open={open} onClose={close} title={t("modelRoles.title")} size="lg">
 			<div className="flex min-w-0 flex-col gap-3" data-tour="roles">
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<div className="omp-segmented" role="group" aria-label={t("modelRoles.mode.label")}>

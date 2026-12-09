@@ -59,18 +59,34 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 			const group = page.locator(".omp-execution-group").last();
 			const header = group.locator(".omp-execution-group-header");
 			await expect(header).toHaveAttribute("aria-expanded", "false");
-			await expect(header.getByRole("status")).toHaveText("Check TypeScript types");
+			await expect(header.getByRole("status")).toHaveText("Working");
 			await expect(header.locator(".omp-execution-group-elapsed")).toHaveText(/\d+s$/);
 			await expect(header).not.toContainText("failed");
 			await expect(page.locator('.omp-execution-group[data-state="running"]')).toHaveCount(1);
 			await expect(group.locator(".omp-execution-group-body")).toHaveCount(0);
 			await expect(group.getByRole("button")).toHaveCount(1);
 			await expect(header.locator(".omp-shimmer-text")).toHaveCSS("animation-name", "none");
+			const evalRows = page.locator(".omp-eval-progress .omp-tool-card");
+			const evalStep = evalRows.nth(0);
+			const failedEval = evalRows.nth(1);
+			await expect(evalRows.locator(".omp-tool-summary")).toHaveText([
+				"Check TypeScript types",
+				"Read the saved report",
+			]);
+			await expect(evalRows.locator(".omp-tool-name")).toHaveCount(0);
+			await expect(evalStep.locator(".omp-tool-status")).toHaveText("running");
+			await expect(evalStep.locator(".omp-tool-summary.omp-shimmer-text")).toHaveText("Check TypeScript types");
+			await expect(evalStep.locator(".omp-tool-header")).toHaveAttribute("aria-expanded", "false");
+			await expect(failedEval.locator(".omp-tool-status")).toHaveText("Failed");
+			await expect(evalRows.locator(".omp-tool-duration")).toHaveCount(0);
+			await expect(evalRows.locator(".omp-tool-body")).toHaveCount(0);
 			await page.screenshot({ path: `test-results/transcript-activity-${savedDetail ?? "default"}.png` });
 			await header.focus();
 			await page.keyboard.press("Enter");
 			await expect(header).toHaveAttribute("aria-expanded", "true");
 			await expect(group.locator(".omp-read-group-header")).toHaveCount(1);
+			await expect(group.getByText("Check TypeScript types", { exact: true })).toHaveCount(0);
+			await expect(evalStep.locator(".omp-tool-summary")).toBeVisible();
 			// Tool results and reasoning are still available inside the disclosure.
 			await expect(group.locator(".omp-thinking-header")).toBeVisible();
 			await expect(group.locator(".omp-thinking-body")).toHaveCount(0);
@@ -92,6 +108,7 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 				await page.getByRole("button", { name: "Abort", exact: true }).click();
 				await expect(header).toHaveAttribute("aria-expanded", "false");
 				await expect(group.locator('[role="status"]')).toContainText("interrupted");
+				await expect(evalStep.locator(".omp-tool-status")).toHaveText("Interrupted");
 				await expect(group.locator(".omp-execution-group-body")).toHaveCount(0);
 				await page.screenshot({ path: "test-results/transcript-activity-interrupted.png" });
 				expect(errors).toEqual([]);
@@ -110,12 +127,14 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 			const failedCard = group.locator('.omp-tool-card[data-tool-error="true"]');
 			await failedCard.locator(".omp-tool-header").click();
 			await expect(failedCard).toContainText("Build failed: missing local dependency");
-			await group.getByRole("button", { name: "Collapse process", exact: true }).click();
+			await header.click();
 			await expect(header).toHaveAttribute("aria-expanded", "false");
 			await expect(group.locator(".omp-tool-body")).toHaveCount(0);
 
 			await page.setViewportSize({ width: 800, height: 720 });
 			await expect(group.getByRole("button")).toHaveCount(1);
+			await expect(evalStep.locator(".omp-tool-summary")).toBeVisible();
+			await expect(evalRows.locator(".omp-tool-duration")).toHaveCount(0);
 			expect(
 				await header.evaluate(
 					node => node.getBoundingClientRect().right <= node.parentElement!.getBoundingClientRect().right,
@@ -127,11 +146,12 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 			if (savedDetail === undefined) {
 				await page.evaluate(() => window.omp.rpc.bash("fixture:activity:answer"));
 				await expect(page.locator(".omp-streaming-turn")).toContainText("Type checks passed.");
+				await expect(page.getByText("The build needs a local dependency.", { exact: false })).toHaveCount(0);
 				await expect(page.getByRole("button", { name: "Abort", exact: true })).toBeVisible();
 				await expect(group.getByText("Type checks passed.", { exact: true })).toHaveCount(0);
 				await expect(page.locator(".omp-streaming-turn")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 				await expect(group).toHaveAttribute("data-state", "running");
-				await expect(header.getByRole("status")).toHaveText("Check TypeScript types");
+				await expect(evalRows.locator(".omp-tool-duration")).toHaveCount(0);
 				const [answerBox, workingBox] = await Promise.all([
 					page.locator(".omp-streaming-turn").boundingBox(),
 					header.boundingBox(),
@@ -167,7 +187,14 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 			await expect(group.getByRole("button")).toHaveCount(1);
 			await expect(group.locator(".omp-shimmer-text")).toHaveCount(0);
 			await expect(header.getByRole("status")).toContainText("1 failed");
+			await expect(header.getByRole("status")).not.toContainText("Check TypeScript types");
 			await expect(header.locator(".omp-execution-group-elapsed")).toHaveCount(0);
+			await expect(evalRows.locator(".omp-tool-duration")).toHaveCount(0);
+			await failedEval.locator(".omp-tool-header").click();
+			await expect(failedEval.locator(".omp-tool-body")).toContainText("Report was not found");
+			await expect(header).toHaveAttribute("aria-expanded", "false");
+			await failedEval.locator(".omp-tool-header").click();
+			await expect(evalRows.locator(".omp-tool-body")).toHaveCount(0);
 			const changes = page.locator(".omp-turn-changes");
 			await expect(changes.getByText("1 file edited this turn")).toBeVisible();
 			await expect(changes.getByText("+2").first()).toBeVisible();
@@ -214,6 +241,15 @@ for (const savedDetail of [undefined, "compact", "full"] as const) {
 			await expect(header).toHaveAttribute("aria-expanded", "true");
 			await expect(group.locator(".omp-read-group-header")).toHaveCount(1);
 			await header.click();
+			if (savedDetail === undefined) {
+				await page.reload();
+				await expect(evalRows.locator(".omp-tool-summary")).toHaveText([
+					"Check TypeScript types",
+					"Read the saved report",
+				]);
+				await expect(evalRows.locator(".omp-tool-duration")).toHaveCount(0);
+				await expect(header).toHaveAttribute("aria-expanded", "false");
+			}
 
 			await page.evaluate(() => window.omp.rpc.prompt("fixture delegate"));
 			const scroll = page.locator(".omp-transcript-scroll");

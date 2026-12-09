@@ -219,53 +219,36 @@ kbd,
 .omp-window-caption {
 	display: none;
 	flex-shrink: 0;
-	height: 48px;
+	height: 32px;
 }
 
 :root[data-platform="darwin"]:not([data-fullscreen]) .omp-window-caption {
 	display: block;
 }
 
-/* Whichever pane reaches a top corner leaves room for the controls there. */
-[data-sidebar="closed"] .omp-titlebar {
-	padding-left: calc(var(--omp-caption-left) + 24px);
-}
-
-.omp-titlebar {
-	padding: 10px calc(var(--omp-caption-right) + 24px) 10px 24px;
-}
-
-.omp-docked-page-content > :first-child {
+.omp-workspace-dialog-body > :first-child {
 	max-height: none;
 }
 
-.omp-docked-page-content > .omp-docked-fill {
+.omp-workspace-dialog-body > .omp-docked-fill {
 	height: 100%;
 	min-height: 0;
 }
 
-.omp-docked-page-content .omp-docked-master-detail > aside {
+.omp-workspace-dialog-body .omp-docked-master-detail > aside {
 	width: min(42%, 20rem);
 }
 
-.omp-workspace-page {
-	container: omp-workspace-page / inline-size;
+.omp-workspace-dialog {
+	container: omp-workspace-dialog / inline-size;
 }
 
-.omp-workspace-page-header {
-	padding-right: max(1rem, var(--omp-caption-right));
-}
-
-[data-sidebar="closed"] .omp-workspace-page-header {
-	padding-left: calc(var(--omp-caption-left) + 0.75rem);
-}
-
-@container omp-workspace-page (max-width: 570px) {
+@container omp-workspace-dialog (max-width: 570px) {
 	.omp-docked-master-detail {
 		flex-direction: column;
 	}
 
-	.omp-docked-page-content .omp-docked-master-detail > aside {
+	.omp-workspace-dialog-body .omp-docked-master-detail > aside {
 		width: 100%;
 		max-height: 36%;
 		border-right: 0;
@@ -299,12 +282,20 @@ kbd,
 }
 
 /* A centered dialog tall or wide enough to reach the controls stays below them. */
-:root[data-platform]:not([data-fullscreen]) .omp-dialog-overlay.items-center {
+:root[data-platform]:not([data-fullscreen]) .omp-dialog-overlay.items-center:not(:has(> .omp-workspace-frame)) {
 	padding-top: 3rem;
 }
 
 :root[data-platform]:not([data-fullscreen]) .omp-dialog-size-full {
 	height: calc(100dvh - 4rem);
+}
+
+/* Only an edge-to-edge workspace dialog overlaps the native caption buttons. */
+@media (max-width: 760px), (max-height: 580px) {
+	:root[data-platform]:not([data-fullscreen]) .omp-workspace-dialog > .omp-dialog-header {
+		padding-inline-start: max(1rem, var(--omp-caption-left));
+		padding-inline-end: max(1rem, var(--omp-caption-right));
+	}
 }
 
 /* ============================================================================
@@ -689,19 +680,6 @@ kbd,
 	outline-offset: -2px;
 }
 
-/* The timestamp and menu share a cell: hover/focus never moves the title. */
-.omp-sidebar-row-end {
-	display: grid;
-	min-inline-size: 24px;
-	flex: none;
-	align-items: center;
-	justify-items: end;
-}
-
-.omp-sidebar-row-end > * {
-	grid-area: 1 / 1;
-}
-
 .omp-sidebar-row-menu {
 	opacity: 0;
 	pointer-events: none;
@@ -711,26 +689,6 @@ kbd,
 .omp-sidebar-row-menu[aria-expanded="true"] {
 	opacity: 1;
 	pointer-events: auto;
-}
-
-@media (hover: hover) {
-	.omp-sidebar-tree-row:is(:hover, :focus-within) .omp-sidebar-row-meta:has(+ .omp-sidebar-row-menu),
-	.omp-sidebar-row-meta:has(+ .omp-sidebar-row-menu[aria-expanded="true"]) {
-		visibility: hidden;
-	}
-}
-
-@media (hover: none) {
-	.omp-sidebar-row-end > .omp-sidebar-row-meta:has(+ .omp-sidebar-row-menu) {
-		grid-column: 1;
-		padding-inline-end: 0;
-	}
-
-	.omp-sidebar-row-end > .omp-sidebar-row-menu {
-		grid-column: 2;
-		opacity: 1;
-		pointer-events: auto;
-	}
 }
 
 @media (forced-colors: active) {

@@ -156,7 +156,6 @@ test("bounded history rendering and workspace interaction responsiveness", async
 						await page.getByRole("button", { name: "Right sidebar", exact: true }).click();
 						const inspector = page.locator('.omp-inspector[data-layout="docked"]');
 						await expect(inspector).toBeVisible();
-						await expect(inspector).toHaveAttribute("data-motion", "idle");
 						const inspectorHandle = inspector.getByRole("separator");
 						// Start at the minimum so the drag does not hit the conversation-width cap.
 						await inspectorHandle.press("Home");

@@ -116,7 +116,7 @@ test("long Model and Resume Session lists keep the active option mounted and sel
 			expect.objectContaining({ type: "set_model", provider: "fixture", modelId: "claude-picker-319" }),
 		);
 
-		await page.locator("[data-command-center-entry]").click();
+		await page.keyboard.press("ControlOrMeta+k");
 		const palette = page.getByRole("dialog");
 		await palette.getByRole("textbox").fill("Resume Session");
 		await palette.locator('button[data-command-name="resume"]').click();
