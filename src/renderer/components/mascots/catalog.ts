@@ -1,7 +1,7 @@
 export type RoomLighting = "day" | "night";
 
 export const BUILTIN_MASCOTS = [
-	{ id: "wisa", label: "Wisa" },
+	{ id: "wisa", label: "WISA" },
 	{ id: "openai", label: "ChatGPT" },
 	{ id: "deepseek", label: "DeepSeek" },
 	{ id: "anthropic", label: "Claude" },

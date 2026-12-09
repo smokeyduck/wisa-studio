@@ -26,7 +26,7 @@ import { NotchMiniApps } from "./NotchMiniApps";
 
 const widgetKinds: NotchWidgetKind[] = ["sessions", "clock", "note", "activity"];
 const agentNames: Record<NotchAgent, string> = {
-	wisa: "Wisa",
+	wisa: "WISA",
 	claude: "Claude Code",
 	codex: "Codex",
 	cursor: "Cursor",

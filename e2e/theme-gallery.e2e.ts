@@ -186,7 +186,7 @@ test("reset restores system appearance instead of the previous light theme", asy
 		await expect.poll(() => after.evaluate(() => localStorage.getItem("omp.themeScheme"))).toBe("system");
 		await expect.poll(async () => (await after.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
 		await after
-			.getByRole("dialog", { name: "Welcome to Wisa", exact: true })
+			.getByRole("dialog", { name: "Welcome to WISA", exact: true })
 			.getByRole("button", { name: "Close", exact: true })
 			.click();
 		await after.getByRole("button", { name: "Choose theme", exact: true }).click();

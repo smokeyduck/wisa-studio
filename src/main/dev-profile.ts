@@ -30,7 +30,7 @@ function profileRoot(): string | undefined {
 }
 
 export function applyAppProfile(): ReturnType<typeof appProfilePaths> {
-	app.setName("Wisa");
+	app.setName("WISA");
 	app.commandLine.removeSwitch("user-data-dir");
 	app.commandLine.removeSwitch("disk-cache-dir");
 	const root = profileRoot();
@@ -44,7 +44,7 @@ export function applyAppProfile(): ReturnType<typeof appProfilePaths> {
 	migrateLegacyProfile(paths, legacy, desktop => {
 		app.setPath("userData", desktop);
 		if (!app.requestSingleInstanceLock())
-			throw new Error(`Close the previous Wisa instance before upgrading ${desktop}.`);
+			throw new Error(`Close the previous WISA instance before upgrading ${desktop}.`);
 		return () => app.releaseSingleInstanceLock();
 	});
 	mkdirSync(paths.root, { recursive: true, mode: 0o700 });

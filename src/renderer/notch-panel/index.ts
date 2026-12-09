@@ -12,7 +12,7 @@ const selections = new Map<string, Record<string, string[]>>();
 const clocks: HTMLElement[] = [];
 const elapsed: Array<{ element: HTMLElement; start: number }> = [];
 const agentNames = {
-	wisa: "Wisa",
+	wisa: "WISA",
 	claude: "Claude Code",
 	codex: "Codex",
 	cursor: "Cursor",
@@ -124,7 +124,7 @@ function render(next: NotchPanelState): void {
 	const count = next.sessions.filter(session => session.waiting || session.failed).length;
 	const running = next.sessions.filter(session => session.running).length;
 	const title = button(
-		`Wisa · ${count ? `${label("needsAttention")} ${count}` : running ? `${label("working")} ${running}` : `${label("sessions")} ${next.sessions.length}`}`,
+		`WISA · ${count ? `${label("needsAttention")} ${count}` : running ? `${label("working")} ${running}` : `${label("sessions")} ${next.sessions.length}`}`,
 		{ type: next.expanded ? "collapse" : "expand" },
 		"summary",
 	);

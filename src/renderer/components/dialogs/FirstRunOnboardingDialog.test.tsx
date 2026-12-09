@@ -221,7 +221,7 @@ describe("FirstRunOnboardingDialog tutorial", () => {
 		expect(omp.prefs.set).not.toHaveBeenCalled();
 		if (action === "finish") {
 			for (let i = 1; i < FIRST_USE_TOUR.length; i++) await click("Next");
-			await click("Start using Wisa");
+			await click("Start using WISA");
 		} else await click("Skip tutorial");
 		expect(omp.prefs.set).toHaveBeenCalledWith(TUTORIAL_COMPLETION_KEY, true);
 		expect(document.querySelector('[role="dialog"]')).toBeNull();

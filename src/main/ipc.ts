@@ -481,11 +481,11 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		event.senderFrame === event.sender.mainFrame &&
 		windowManager.getAllWindows().some(window => !window.isDestroyed() && window.webContents === event.sender);
 	ipcMain.handle(BROWSER_CHANNELS.get, event => {
-		if (!isStudioSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Browser controls are only available in WISA windows.");
 		return deps.browserUse.getState();
 	});
 	ipcMain.handle(BROWSER_CHANNELS.command, (event, value: unknown) => {
-		if (!isStudioSender(event)) throw new Error("Browser controls are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Browser controls are only available in WISA windows.");
 		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid browser command.");
 		const command = value as Record<string, unknown>;
 		const action = command.action;
@@ -879,7 +879,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 		}
 	});
 	ipcMain.handle(IPC_COMMANDS.LOG_SNAPSHOT, async event => {
-		if (!isStudioSender(event)) throw new Error("Logs are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Logs are only available in WISA windows.");
 		if (logSubscribers.has(event.sender)) await logWatcher.start();
 		return logWatcher.getSnapshot();
 	});
@@ -1739,27 +1739,27 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 	ipcMain.handle(IPC_COMMANDS.SIDECAR_DEFAULT_WORKSPACE, () => ensureDefaultWorkspace());
 
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.inspect, event => {
-		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Local models are only available in WISA windows.");
 		return deps.localModels.inspect();
 	});
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.discoverGpus, event => {
-		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Local models are only available in WISA windows.");
 		return deps.localModels.discoverGpus();
 	});
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.gpu, (event, id: unknown) => {
-		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Local models are only available in WISA windows.");
 		return deps.localModels.setGpu(id);
 	});
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.search, (event, options: unknown) => {
-		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Local models are only available in WISA windows.");
 		return deps.localModels.search(options);
 	});
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.variants, (event, family: unknown) => {
-		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Local models are only available in WISA windows.");
 		return deps.localModels.variants(family);
 	});
 	const localDownloads = (event: Electron.IpcMainInvokeEvent) => {
-		if (!isStudioSender(event)) throw new Error("Local models are only available in Wisa windows.");
+		if (!isStudioSender(event)) throw new Error("Local models are only available in WISA windows.");
 		return deps.localModels;
 	};
 	ipcMain.handle(LOCAL_MODEL_CHANNELS.downloads, event => localDownloads(event).downloads());

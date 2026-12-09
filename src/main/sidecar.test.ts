@@ -574,7 +574,7 @@ if (args[0] === "session") {
 		try {
 			await fs.writeFile(binaryPath, "", { mode: 0o700 });
 			sidecar.start();
-			expect(statuses.at(-1)).toMatchObject({ status: "error", message: expect.stringContaining("Reinstall Wisa") });
+			expect(statuses.at(-1)).toMatchObject({ status: "error", message: expect.stringContaining("Reinstall WISA") });
 		} finally {
 			sidecar.dispose();
 			await fs.rm(cwd, { recursive: true, force: true });

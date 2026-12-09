@@ -283,7 +283,7 @@ async function linuxInstall(executable: string, arch: string): Promise<{ version
 			if (VERSION.test(version)) return undefined;
 		}
 	}
-	throw new Error("An unrecognized entry occupies Wisa's BrowserOS neo AppImage path.");
+	throw new Error("An unrecognized entry occupies WISA's BrowserOS neo AppImage path.");
 }
 
 export async function provisionNeoBrowser(

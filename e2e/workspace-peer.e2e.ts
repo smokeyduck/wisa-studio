@@ -164,9 +164,9 @@ test("split layout stays usable and agents exchange a handoff through Core", asy
 		await expect.poll(async () => (await tabs()).find(tab => tab.status === "ready")?.cwd).toBe(project);
 		const writer = (await tabs())[0]!.tabId;
 		const writerSession = await setupTab(writer, "Writer proof");
-		const onboarding = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
+		const onboarding = page.getByRole("dialog", { name: "Welcome to WISA", exact: true });
 		if (await onboarding.isVisible()) await onboarding.getByRole("button", { name: "Close", exact: true }).click();
-		const tutorial = page.getByRole("dialog", { name: "Getting started with Wisa", exact: true });
+		const tutorial = page.getByRole("dialog", { name: "Getting started with WISA", exact: true });
 		if (await tutorial.isVisible()) {
 			await tutorial.getByRole("button", { name: "Skip tutorial", exact: true }).click();
 			await expect(tutorial).toBeHidden();

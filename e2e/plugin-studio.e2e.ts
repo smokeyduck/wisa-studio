@@ -64,7 +64,7 @@ test("Plugin Studio opts in, reviews and reloads a prompt plugin, shares source 
 			return (response.data as { commands: AvailableCommand[] }).commands;
 		};
 		expect(await tools()).not.toContain("customize_agent_pack");
-		const welcome = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
+		const welcome = page.getByRole("dialog", { name: "Welcome to WISA", exact: true });
 		await expect(welcome).toBeVisible();
 		await welcome.getByRole("button", { name: "Later", exact: true }).click();
 		await expect(welcome).toHaveCount(0);
@@ -86,7 +86,7 @@ test("Plugin Studio opts in, reviews and reloads a prompt plugin, shares source 
 			const original = dialog.showMessageBox.bind(dialog);
 			dialog.showMessageBox = (async (...args: unknown[]) => {
 				const options = args.at(-1) as { title?: string; detail?: string };
-				if (options.title === "Wisa — Review Agent Pack") {
+				if (options.title === "WISA — Review Agent Pack") {
 					if (!options.detail?.includes("NOT a sandbox") || !options.detail.includes("Revision:"))
 						throw new Error("Incomplete native source confirmation");
 					return { response: 1, checkboxChecked: false };

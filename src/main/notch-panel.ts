@@ -163,7 +163,7 @@ export function createNotchPanel(options: {
 				alwaysOnTop: true,
 				show: false,
 				hasShadow: false,
-				title: options.labels.title ?? "Wisa",
+				title: options.labels.title ?? "WISA",
 				webPreferences: {
 					preload: join(__dirname, "../preload/notch-panel.cjs"),
 					sandbox: true,

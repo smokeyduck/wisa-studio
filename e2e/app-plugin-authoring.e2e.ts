@@ -34,7 +34,7 @@ test("customize-plugin authors application Plugins while Agent Packs use their s
 		await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 900));
 		await page.emulateMedia({ reducedMotion: "reduce", colorScheme: null });
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
-		const welcome = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
+		const welcome = page.getByRole("dialog", { name: "Welcome to WISA", exact: true });
 		await expect(welcome).toBeVisible();
 		await welcome.getByRole("button", { name: "Later", exact: true }).click();
 		await expect(welcome).toHaveCount(0);

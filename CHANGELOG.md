@@ -1,7 +1,7 @@
 # Changelog
 
-All notable changes to WISA STUDIO. Version numbers continue from the GUI this
-build is based on, so `0.9.46` here is the first WISA STUDIO release and also
+All notable changes to WISA. Version numbers continue from the GUI this
+build is based on, so `0.9.46` here is the first WISA release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 

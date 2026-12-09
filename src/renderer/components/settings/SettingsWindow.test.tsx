@@ -77,7 +77,7 @@ describe("CapabilitiesHome", () => {
 			</I18nProvider>,
 		);
 
-		expect(html).toContain("Start with what makes Wisa different");
+		expect(html).toContain("Start with what makes WISA different");
 		expect(html.indexOf("Mid-stream correction - TTSR")).toBeLessThan(html.indexOf("Parallel subagents"));
 		expect(html).toContain("Configure rules");
 		expect(html).toContain("Open Agent Hub");
@@ -824,7 +824,7 @@ describe("SettingsWindow", () => {
 				);
 			});
 			const destinations = [
-				["Wisa Capabilities", { workspacePage: "capabilities" }],
+				["WISA Capabilities", { workspacePage: "capabilities" }],
 				["Providers & login", { workspacePage: "providersOpen", providersOpen: true }],
 				["Feedback", { feedbackOpen: true }],
 			] as const;
@@ -879,7 +879,7 @@ describe("SettingsWindow", () => {
 			for (const [label, url] of [
 				["GitHub profile", "https://github.com/smokeyduck"],
 				["Facebook profile", "https://www.facebook.com/quochung.truong.1910"],
-				["Wisa on GitHub", "https://github.com/smokeyduck/wisa-studio"],
+				["WISA on GitHub", "https://github.com/smokeyduck/wisa-studio"],
 				["Message me on Facebook", "https://www.facebook.com/quochung.truong.1910"],
 			]) {
 				const button = [...document.querySelectorAll("button")].find(

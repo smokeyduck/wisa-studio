@@ -60,7 +60,7 @@ export const LINUX_DEV_DESKTOP_FILE = "wisa-studio-dev.desktop";
  * must point at the AppImage file itself (`APPIMAGE`), never at `execPath`.
  *
  * `name`/`icon` exist for the dev entry: a dev run and the installed app are both
- * "Wisa", so an "Open With" list shows the same label twice with no way to
+ * "WISA", so an "Open With" list shows the same label twice with no way to
  * tell which is which.
  */
 export function linuxDesktopEntry(
@@ -71,7 +71,7 @@ export function linuxDesktopEntry(
 	return [
 		"[Desktop Entry]",
 		"Type=Application",
-		`Name=${options.name ?? "Wisa"}`,
+		`Name=${options.name ?? "WISA"}`,
 		"Comment=Desktop GUI for the omp coding agent",
 		`Exec=${quoted}${options.execArgs ? ` ${options.execArgs}` : ""} %U`,
 		...(options.icon ? [`Icon=${options.icon}`] : []),
@@ -115,7 +115,7 @@ function ensureLinuxDesktopEntry(): void {
 
 /**
  * Register a `.desktop` entry for a dev run, so "Open With" lists it separately
- * from the installed app instead of showing "Wisa" twice.
+ * from the installed app instead of showing "WISA" twice.
  *
  * Deliberately not made the scheme default: a checkout must not hijack the
  * installed WISA application's browser hand-off.
@@ -132,7 +132,7 @@ function ensureLinuxDevDesktopEntry(): void {
 		writeFileSync(
 			join(dir, LINUX_DEV_DESKTOP_FILE),
 			linuxDesktopEntry(process.execPath, {
-				name: "Wisa (Dev)",
+				name: "WISA (Dev)",
 				icon: existsSync(icon) ? icon : undefined,
 				execArgs: quoteDesktopArg(app.getAppPath()),
 			}),

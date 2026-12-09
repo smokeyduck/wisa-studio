@@ -167,7 +167,7 @@ test("a BrowserOS handoff notifies once, reveals its Agent, and waits for explic
 			const resume = page.getByRole("button", { name: en["browser.resume"], exact: true });
 			await expect(resume).toBeVisible();
 			const shown = {
-				body: "Finish the requested step in BrowserOS neo, then click Resume Agent in Wisa.",
+				body: "Finish the requested step in BrowserOS neo, then click Resume Agent in WISA.",
 				silent: true,
 				closed: false,
 			};

@@ -15,6 +15,7 @@ import { parse } from "yaml";
 interface BuilderConfig {
 	afterPack?: string;
 	productName?: string;
+	executableName?: string;
 	extraResources?: { from: string; to: string }[];
 	protocols?: { name: string; schemes?: string[] }[];
 	mac?: {
@@ -84,8 +85,9 @@ describe("mac bundle configs", () => {
 	it("names the app in every privacy prompt the bundle can trigger", () => {
 		for (const { file, config } of configs) {
 			const info = config.mac?.extendInfo ?? {};
-			const productName = config.productName;
-			expect(productName, `${file} names no productName`).toBeTruthy();
+			const productName = info.CFBundleDisplayName;
+			expect(productName, `${file} names no CFBundleDisplayName`).toBe("WISA");
+			expect(info.CFBundleName).toBe(productName);
 			for (const key of PRIVACY_KEYS) {
 				const value = info[key];
 				// Electron's own default reads "This app needs access to the camera":
@@ -93,7 +95,7 @@ describe("mac bundle configs", () => {
 				// uses. The expected name comes from the config, so renaming the product
 				// cannot leave a stale prompt behind.
 				expect(typeof value, `${file} → ${key}`).toBe("string");
-				expect(value as string, `${file} → ${key}`).toContain(productName ?? "");
+				expect(value as string, `${file} → ${key}`).toContain(productName);
 			}
 		}
 	});
@@ -197,7 +199,9 @@ describe("release artifact names", () => {
 	it("pins a space-free artifact name for every target it builds", () => {
 		for (const [file, targets] of Object.entries(EXPECTED)) {
 			const config = parse(fs.readFileSync(path.join(PACKAGE_ROOT, file), "utf8")) as BuilderConfig;
-			expect(config.productName, `${file} names no productName`).toBe("Wisa");
+			expect(config.productName, `${file} → productName`).toBe(
+				file === "electron-builder.win.yml" ? "WISA" : "Wisa",
+			);
 			for (const [target, read] of targets) {
 				const name = read(config);
 				expect(name, `${file} pins no artifact name for ${target}`).toBeTypeOf("string");
@@ -221,11 +225,12 @@ describe("release artifact names", () => {
 		}
 	});
 
-	it("pins the Windows shortcut to the display name", () => {
+	it("renames the Windows shortcut without changing the installed executable", () => {
 		const config = parse(
 			fs.readFileSync(path.join(PACKAGE_ROOT, "electron-builder.win.yml"), "utf8"),
 		) as BuilderConfig;
-		expect(config.nsis?.shortcutName).toBe("Wisa");
+		expect(config.nsis?.shortcutName).toBe("WISA");
+		expect(config.executableName).toBe("Wisa");
 	});
 });
 

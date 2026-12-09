@@ -282,7 +282,7 @@ export class NotchApps {
 			minimizable: false,
 			fullscreenable: false,
 			skipTaskbar: true,
-			title: `WISA STUDIO — ${revision.name}`,
+			title: `WISA — ${revision.name}`,
 			webPreferences: {
 				preload: join(__dirname, "../preload/notch-app.cjs"),
 				session: partition,
@@ -310,7 +310,7 @@ export class NotchApps {
 		window.webContents.on("will-attach-webview", event => event.preventDefault());
 		const document = notchAppDocument({
 			html: revision.html,
-			title: `WISA STUDIO · ${preview ? `${mainT("notchApp.preview")} · ` : ""}${revision.name}`,
+			title: `WISA · ${preview ? `${mainT("notchApp.preview")} · ` : ""}${revision.name}`,
 			close: mainT(preview ? "notchApp.revert" : "notchApp.stop"),
 			preview,
 		});
@@ -421,7 +421,7 @@ export class NotchApps {
 				case "notification": {
 					if (!Notification.isSupported()) throw new Error("Notifications are not supported");
 					new Notification({
-						title: `WISA STUDIO · ${revision.name} · ${request.title}`,
+						title: `WISA · ${revision.name} · ${request.title}`,
 						body: request.body as string,
 					}).show();
 					return null;

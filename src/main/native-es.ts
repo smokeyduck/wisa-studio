@@ -3,23 +3,23 @@ import type { TrayLabelKey } from "./tray-labels";
 
 export const ES_MAIN_TEXT: Record<MainTextKey, string> = {
 	"browser.handoff.title": "BrowserOS necesita tu ayuda",
-	"browser.handoff.body": "Completa el paso solicitado en BrowserOS neo y luego haz clic en «Reanudar Agent» en Wisa.",
+	"browser.handoff.body": "Completa el paso solicitado en BrowserOS neo y luego haz clic en «Reanudar Agent» en WISA.",
 	"sidecar.restoreBlocked":
 		"Puede que esta sesión siga abierta en otra instancia. Ciérrala si es necesario y reinicia el agente.",
 	"appPlugins.exportTitle": "Exportar paquete de código fuente del plugin",
-	"appPlugins.importTitle": "Importar un plugin de Wisa",
-	"appPlugins.confirmTitle": "Wisa — Permisos del plugin",
+	"appPlugins.importTitle": "Importar un plugin de WISA",
+	"appPlugins.confirmTitle": "WISA — Permisos del plugin",
 	"appPlugins.installMessage": "¿Instalar y activar {name}?",
 	"appPlugins.installDisabledMessage": "¿Instalar {name} sin activarlo?",
 	"appPlugins.installDisabled": "Instalar sin activar",
 	"appPlugins.githubInvalidUrl":
 		"Introduce una URL HTTPS de un repositorio de GitHub o un enlace a un archivo .wisa-app-plugin.json del repositorio o de una versión publicada.",
 	"appPlugins.githubNotFound":
-		"No se encontró un paquete de plugin de Wisa en esta ubicación de GitHub. Consulta el README del proyecto. Si ofrece MCP, sigue sus instrucciones de configuración por separado.",
+		"No se encontró un paquete de plugin de WISA en esta ubicación de GitHub. Consulta el README del proyecto. Si ofrece MCP, sigue sus instrucciones de configuración por separado.",
 	"appPlugins.githubDownloadFailed": "No se pudo descargar el paquete de GitHub (límite de 8 MiB).",
-	"appPlugins.githubInvalidPackage": "Este archivo no es un paquete de plugin de Wisa válido.",
+	"appPlugins.githubInvalidPackage": "Este archivo no es un paquete de plugin de WISA válido.",
 	"appPlugins.installDetail":
-		"Autor (declarado): {author}\nVersión: {version}\nUbicaciones:\n{surfaces}\n\nOrígenes de red permitidos:\n{origins}\n\nEste plugin está aislado de la interfaz de Wisa y no puede acceder a credenciales del agente, archivos ni comandos del sistema. Puede enviar datos a los orígenes indicados. Sus datos guardados no están cifrados. Una actualización sustituye la versión instalada y requiere nueva aprobación. Instala solo código de confianza.",
+		"Autor (declarado): {author}\nVersión: {version}\nUbicaciones:\n{surfaces}\n\nOrígenes de red permitidos:\n{origins}\n\nEste plugin está aislado de la interfaz de WISA y no puede acceder a credenciales del agente, archivos ni comandos del sistema. Puede enviar datos a los orígenes indicados. Sus datos guardados no están cifrados. Una actualización sustituye la versión instalada y requiere nueva aprobación. Instala solo código de confianza.",
 	"appPlugins.install": "Instalar y activar",
 	"appPlugins.enableMessage": "¿Activar {name}?",
 	"appPlugins.removeMessage": "¿Eliminar {name}?",
@@ -27,10 +27,10 @@ export const ES_MAIN_TEXT: Record<MainTextKey, string> = {
 		"Elimina el plugin y sus datos guardados. No afecta a las conversaciones ni a los paquetes de agente.",
 	"appPlugins.remove": "Eliminar plugin",
 	"appPlugins.cancel": "Cancelar",
-	"pluginStudio.confirmTitle": "Wisa — Revisar paquete de agente",
+	"pluginStudio.confirmTitle": "WISA — Revisar paquete de agente",
 	"pluginStudio.applyMessage": "¿Instalar y activar {name}?",
 	"pluginStudio.applyDetail":
-		"Paquete de agente: {id}\nRevisión: {revision}\n\nArchivos:\n{files}\n\nArchivos ejecutables o de configuración:\n{executable}\n\nSe instala en tu perfil de usuario de Wisa y está disponible en todos los proyectos. Las extensiones de agente, los hooks y MCP pueden ejecutar código con los privilegios de tu cuenta; esto NO es un entorno aislado. Las habilidades pueden influir en el agente. Aplica únicamente contenido de fuentes en las que confíes. Los cambios en archivos ejecutables pueden reiniciar el agente de esta pestaña, conservando su conversación.",
+		"Paquete de agente: {id}\nRevisión: {revision}\n\nArchivos:\n{files}\n\nArchivos ejecutables o de configuración:\n{executable}\n\nSe instala en tu perfil de usuario de WISA y está disponible en todos los proyectos. Las extensiones de agente, los hooks y MCP pueden ejecutar código con los privilegios de tu cuenta; esto NO es un entorno aislado. Las habilidades pueden influir en el agente. Aplica únicamente contenido de fuentes en las que confíes. Los cambios en archivos ejecutables pueden reiniciar el agente de esta pestaña, conservando su conversación.",
 	"pluginStudio.apply": "Instalar y activar",
 	"pluginStudio.cancel": "Cancelar",
 	"pluginStudio.exportTitle": "Exportar código fuente del paquete de agente",
@@ -38,7 +38,7 @@ export const ES_MAIN_TEXT: Record<MainTextKey, string> = {
 	"pluginStudio.bundle": "Paquete de código fuente del paquete de agente",
 	"notchApp.storeError":
 		"El almacenamiento de miniaplicaciones no está disponible. Se ha conservado el archivo original. {detail}",
-	"notchApp.confirmTitle": "WISA STUDIO — Permiso de miniaplicación",
+	"notchApp.confirmTitle": "WISA — Permiso de miniaplicación",
 	"notchApp.apply": "Activar miniaplicación",
 	"notchApp.allow": "Permitir una vez",
 	"notchApp.cancel": "Cancelar",
@@ -88,12 +88,12 @@ export const ES_MAIN_TEXT: Record<MainTextKey, string> = {
 	"wallpaper.importFailed":
 		"No se ha podido importar el fondo de pantalla. Elige una imagen compatible de hasta 50 MiB o un vídeo de hasta 1 GiB.",
 	"wallpaper.clearFailed": "No se ha podido restablecer el fondo de pantalla.",
-	"menu.about": "Acerca de Wisa",
+	"menu.about": "Acerca de WISA",
 	"menu.addToDictionary": "Añadir al diccionario",
 	"menu.closeTab": "Cerrar pestaña",
 	"menu.closeWindow": "Cerrar ventana",
 	"menu.commandCenter": "Centro de comandos",
-	"menu.capabilities": "Capacidades de Wisa",
+	"menu.capabilities": "Capacidades de WISA",
 	"menu.importSession": "Importar sesión",
 	"menu.branchPicker": "Crear rama desde el mensaje",
 	"menu.sessionTree": "Árbol de sesiones",
@@ -123,7 +123,7 @@ export const ES_MAIN_TEXT: Record<MainTextKey, string> = {
 	"crash.body":
 		"El proceso de renderizado de esta ventana ha fallado repetidamente y no puede recuperarse por sí solo. El fallo se ha guardado en el registro de ejecución ({logPath}). Reiniciar puede ayudar, y enviar el registro a través de Ayuda → Informar de un problema nos ayuda a solucionarlo.",
 	"crash.close": "Cerrar",
-	"crash.title": "La ventana de Wisa ha fallado",
+	"crash.title": "La ventana de WISA ha fallado",
 	"menu.newChatTab": "Nueva pestaña de chat",
 	"menu.newSession": "Nueva sesión",
 	"menu.newTab": "Nueva pestaña",
@@ -153,7 +153,7 @@ export const ES_MAIN_TEXT: Record<MainTextKey, string> = {
 	"tasks.notify.blocked": "{title} no se ha podido iniciar",
 	"tasks.notify.missed": "{title} no se ha ejecutado a la hora prevista",
 	"tasks.notify.errorBody": "Abre la tarea para ver qué ha fallado.",
-	"tasks.notify.missedBody": "Wisa estaba cerrado o el equipo estaba en suspensión a la hora prevista.",
+	"tasks.notify.missedBody": "WISA estaba cerrado o el equipo estaba en suspensión a la hora prevista.",
 	"tasks.notify.disabled": "Se ha desactivado {title}",
 	"tasks.notify.disabledFailures": "Ha fallado tres veces seguidas. Soluciona el problema y vuelve a activarla.",
 	"tasks.notify.disabledConfig": "No se pudo iniciar tres veces seguidas. Revisa su carpeta y su modelo.",
@@ -170,7 +170,7 @@ export const ES_MAIN_TEXT: Record<MainTextKey, string> = {
 		"{working} de {total} sesiones siguen trabajando en {windows} ventana(s). Si sales, se detendrán esas sesiones y sus agentes.",
 	"quit.workingTitle": "Todavía hay sesiones en ejecución",
 	"restart.body":
-		"Los archivos instalados de Wisa se reemplazaron mientras se estaba ejecutando, por lo que esta ventana ya no puede cargarlos de forma fiable. {working} de {total} sesiones siguen trabajando.",
+		"Los archivos instalados de WISA se reemplazaron mientras se estaba ejecutando, por lo que esta ventana ya no puede cargarlos de forma fiable. {working} de {total} sesiones siguen trabajando.",
 	"restart.later": "Más tarde",
 	"restart.now": "Reiniciar ahora",
 	"restart.title": "Reiniciar para terminar la actualización",

@@ -20,7 +20,7 @@ function simonwTool(entry: string, html: string, manifest: unknown): { source: A
 		"</body>",
 		() => `<details style="max-width:48rem;margin:1rem auto;font:14px/1.5 system-ui,sans-serif">
 <summary>Third-party license (Apache-2.0)</summary>
-<p>Source: Simon Willison’s simonw/tools, ${entry}. Packaged by Wisa Studio.</p>
+<p>Source: Simon Willison’s simonw/tools, ${entry}. Packaged by WISA.</p>
 <pre style="white-space:pre-wrap;overflow-wrap:anywhere">\n${simonwToolsLicenseText}</pre>
 </details></body>`,
 	);

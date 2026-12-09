@@ -318,7 +318,7 @@ async function readSetting(page) {
 async function verifyWindowsTerminal(page) {
 	const options = { exact: true };
 	const wait = { timeout: 15_000 };
-	const welcome = page.getByRole("dialog", { name: "Welcome to Wisa", ...options });
+	const welcome = page.getByRole("dialog", { name: "Welcome to WISA", ...options });
 	const sidebar = page.getByRole("button", { name: "Right sidebar", ...options });
 	const inspector = page.locator(".omp-inspector");
 	const terminalTab = inspector.getByRole("button", { name: "Terminal", ...options });

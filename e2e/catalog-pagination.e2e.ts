@@ -194,7 +194,7 @@ test("GitHub package goes through native approval and is installed without runni
 		await screenshot(page, "app-plugin-import-github");
 		await url.fill("https://github.com/owner/other.git");
 		await review.click();
-		await expect(manager.getByRole("alert")).toContainText("No Wisa Plugin package was found");
+		await expect(manager.getByRole("alert")).toContainText("No WISA Plugin package was found");
 		await url.fill("https://github.com/owner/clock.git");
 		await review.click();
 		await manager.getByRole("button", { name: "View details for Fixture Clock", exact: true }).click();

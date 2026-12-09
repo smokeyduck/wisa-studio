@@ -252,7 +252,7 @@ export function FirstRunOnboardingDialog() {
 			>
 				<div className="omp-onboarding" data-first-run>
 					<header className="relative pr-9">
-						<p className="mb-3 text-omp-xs font-medium tracking-[0.16em] text-(--omp-dim)">Wisa</p>
+						<p className="mb-3 text-omp-xs font-medium tracking-[0.16em] text-(--omp-dim)">WISA</p>
 						<h2 className="font-display text-omp-display font-semibold leading-tight tracking-[-0.035em]">
 							{t("onboarding.heading")}
 						</h2>

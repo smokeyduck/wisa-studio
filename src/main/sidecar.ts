@@ -239,7 +239,7 @@ export function missingSidecarMessage(packaged: boolean, resourcesPath?: string)
 		return "Built-in omp not found. Build it with `bun --cwd=packages/gui run build:omp`, then relaunch.";
 	}
 	const target = resourcesPath ? join(resourcesPath, bundledOmpFilename()) : "the bundled omp binary";
-	return `This Wisa installation is missing a usable agent binary (${target}). Reinstall Wisa, then relaunch.`;
+	return `This WISA installation is missing a usable agent binary (${target}). Reinstall WISA, then relaunch.`;
 }
 
 export interface SidecarEvents {

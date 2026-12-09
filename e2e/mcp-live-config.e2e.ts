@@ -90,7 +90,7 @@ test("personal MCP installed after startup becomes usable and stays in sync acro
 		await page.waitForFunction(() => window.omp?.rpc != null);
 		await expect.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status).toBe("ready");
 		await page
-			.getByRole("dialog", { name: "Welcome to Wisa", exact: true })
+			.getByRole("dialog", { name: "Welcome to WISA", exact: true })
 			.getByRole("button", { name: "Close", exact: true })
 			.click();
 		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();

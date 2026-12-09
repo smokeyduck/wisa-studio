@@ -89,7 +89,7 @@ test("restored Core RichText resolves citations and copies authored atoms", asyn
 		app = await electron.launch({ executablePath, args: executablePath ? [] : [resolve("out/main/index.js")], env });
 		const page = await app.firstWindow();
 		await page
-			.getByRole("dialog", { name: "Welcome to Wisa", exact: true })
+			.getByRole("dialog", { name: "Welcome to WISA", exact: true })
 			.getByRole("button", { name: "Later" })
 			.click();
 		const reply = page.locator(".omp-assistant-turn .markdown-body");

@@ -123,7 +123,7 @@ ${legacyAskWisaImageIds.map(id => `      - id: ${id}\n        api: openai-comple
 		await expect
 			.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status, { timeout: 20_000 })
 			.toBe("ready");
-		const onboarding = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
+		const onboarding = page.getByRole("dialog", { name: "Welcome to WISA", exact: true });
 		if (await onboarding.isVisible()) await onboarding.getByRole("button", { name: "Close", exact: true }).click();
 		await page.getByRole("button", { name: /^Commands\b/ }).click();
 		const search = page.getByRole("dialog", { name: "Search commands" }).getByRole("textbox");

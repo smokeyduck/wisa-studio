@@ -83,7 +83,7 @@ function browserEnvironment(): NodeJS.ProcessEnv {
 	return env;
 }
 
-const INSTALL_REQUIRED = "BrowserOS neo is not installed. Ask the user to install it in Wisa Settings → Updates.";
+const INSTALL_REQUIRED = "BrowserOS neo is not installed. Ask the user to install it in WISA Settings → Updates.";
 // A native initialize + tools/list can take longer than a loopback TCP probe.
 const MCP_HANDSHAKE_MS = 12_000;
 const BROWSER_STARTUP_MS = 35_000;
@@ -376,7 +376,7 @@ export class BrowserController {
 		signal?.throwIfAborted();
 		if (this.#disposed) throw new Error("Browser host has closed.");
 		if (this.#paused || this.#handoff)
-			throw new BrowserToolError("Browser is paused. Only the user can Resume Agent in Wisa's title bar.");
+			throw new BrowserToolError("Browser is paused. Only the user can Resume Agent in WISA's title bar.");
 		const { promise, resolve, reject } = Promise.withResolvers<void>();
 		const cancel = () => reject(new Error("Browser handoff cancelled."));
 		this.#handoff = { resume: resolve, cancel };
@@ -423,7 +423,7 @@ export class BrowserController {
 		const epoch = this.#epoch;
 		const run = async (): Promise<BrowserContent[]> => {
 			if (this.#disposed) throw new Error("Browser host has closed.");
-			if (this.#paused) throw new Error("Browser is paused. Only the user can Resume Agent in Wisa's title bar.");
+			if (this.#paused) throw new Error("Browser is paused. Only the user can Resume Agent in WISA's title bar.");
 			if (epoch !== this.#epoch) throw new Error("Browser access changed. Inspect fresh state before continuing.");
 			signal?.throwIfAborted();
 			const active = new AbortController();

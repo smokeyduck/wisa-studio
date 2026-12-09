@@ -108,7 +108,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 			expect(runtime.isPackaged).toBe(true);
 			expect(runtime.sidecarOverride).toBeNull();
 		}
-		await closeWelcome("Welcome to Wisa", "Close");
+		await closeWelcome("Welcome to WISA", "Close");
 		// The file input creates a real Electron File with a local path.
 		await page.evaluate(() => {
 			const input = document.createElement("input");
@@ -497,7 +497,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		}, original.sessionFile!);
 		await page.reload();
 		await expect(page.locator("[data-transcript-kind]")).toContainText(["arm audit ok"]);
-		await closeWelcome("Welcome to Wisa", "Close");
+		await closeWelcome("Welcome to WISA", "Close");
 		await toolIndexToggle.click();
 		await toolIndex.getByRole("button", { name: "Session stats", exact: true }).click();
 		const stats = page.locator("[data-workspace-page]").getByRole("region");
@@ -524,7 +524,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		});
 		await page.reload();
 		await expect(page.getByRole("button", { name: "设置", exact: true })).toBeVisible();
-		await closeWelcome("欢迎使用 Wisa", "关闭");
+		await closeWelcome("欢迎使用 WISA", "关闭");
 		await page
 			.getByRole("complementary")
 			.getByRole("button", { name: /^安全中心/ })
@@ -621,7 +621,7 @@ test("real bundled sidecar persists settings and sessions and serves every stats
 		await expect.poll(() => app.evaluate(() => Reflect.get(globalThis, "auditPrefsRequested"))).toBe(true);
 		await expect(page.getByRole("button", { name: "选择主题", exact: true })).toBeVisible();
 		// Preferences are held below, so startup can still be in either locale.
-		await closeWelcome(/^(Welcome to Wisa|欢迎使用 Wisa)$/, /^(Close|关闭)$/);
+		await closeWelcome(/^(Welcome to WISA|欢迎使用 WISA)$/, /^(Close|关闭)$/);
 		await page.getByRole("button", { name: "选择主题", exact: true }).click();
 		const freshPicker = page.getByRole("dialog", { name: "选择主题", exact: true });
 		await freshPicker.getByPlaceholder("搜索主题…").fill("WISA 浅色");

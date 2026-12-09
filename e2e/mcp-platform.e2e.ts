@@ -48,7 +48,7 @@ test("MCP settings distinguish a server skipped on this operating system from a 
 				status: "ready",
 			});
 		await page
-			.getByRole("dialog", { name: "Welcome to Wisa", exact: true })
+			.getByRole("dialog", { name: "Welcome to WISA", exact: true })
 			.getByRole("button", { name: "Close", exact: true })
 			.click();
 		await page.getByRole("button", { name: "Right sidebar", exact: true }).click();

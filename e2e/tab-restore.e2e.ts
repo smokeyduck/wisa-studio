@@ -149,7 +149,7 @@ test("reopens the same session tabs after quit and force kill, even when reopene
 		await expect(transcriptText(page, second.text)).toBeVisible();
 		await expect(transcriptText(await windowWithSession(app, secondary.sessionPath), secondary.text)).toBeVisible();
 		// This offline profile has no model provider. Dismiss setup before driving the tab strip.
-		await page.getByRole("dialog", { name: "Welcome to Wisa" }).getByRole("button", { name: "Later" }).click();
+		await page.getByRole("dialog", { name: "Welcome to WISA" }).getByRole("button", { name: "Later" }).click();
 
 		const parkedChip = chip(page, restored[0]!.tabId);
 		await parkedChip.click();

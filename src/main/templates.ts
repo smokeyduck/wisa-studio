@@ -331,7 +331,7 @@ export async function installTemplate(id: string): Promise<IpcTemplateInstallRes
 async function writeTemplateNotes(dir: string, entry: TemplateEntry): Promise<void> {
 	const notes = `# ${entry.name}
 
-Installed by WISA STUDIO from the web-template catalog.
+Installed by WISA from the web-template catalog.
 
 - Upstream: https://github.com/${entry.source.repo} (${entry.source.license})
 - Pinned at: ${entry.source.ref}

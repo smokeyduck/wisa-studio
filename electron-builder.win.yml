@@ -1,5 +1,7 @@
 appId: org.wisa.studio
-productName: Wisa
+productName: WISA
+# Keep the installed executable, NSIS default directory and existing pins.
+executableName: Wisa
 afterPack: scripts/after-pack.cjs
 directories:
   buildResources: resources
@@ -43,10 +45,7 @@ nsis:
   deleteAppDataOnUninstall: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  # Display name and executable: electron-builder names the installed exe from
-  # productName ("Wisa.exe"); the sidecar stays `omp.exe` in extraResources.
-  # userData is pinned explicitly in src/main/index.ts, not derived from the exe name.
-  shortcutName: Wisa
+  shortcutName: WISA
   artifactName: wisa-studio-${version}-setup.${ext}
 
 portable:

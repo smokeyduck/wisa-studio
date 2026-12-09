@@ -27,5 +27,5 @@
 import { Agentation } from "agentation";
 
 export function DevAgentation() {
-	return <Agentation appName="Wisa" />;
+	return <Agentation appName="WISA" />;
 }

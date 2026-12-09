@@ -202,7 +202,7 @@ describe("consumer-visible profile isolation", () => {
 		symlinkSync(linked, join(xdg, "plugins"), "junction");
 
 		electron.lockAvailable = false;
-		expect(() => applyAppProfile()).toThrow("Close the previous Wisa instance");
+		expect(() => applyAppProfile()).toThrow("Close the previous WISA instance");
 		expect(existsSync(profile.root)).toBe(false);
 		electron.lockAvailable = true;
 		applyAppProfile();

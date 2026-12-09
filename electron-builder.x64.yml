@@ -48,12 +48,15 @@ mac:
   entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
   extendInfo:
-    NSMicrophoneUsageDescription: Wisa uses the microphone for voice dictation in the composer.
+    # Keep Wisa.app and its executable in place for upgrades.
+    CFBundleName: WISA
+    CFBundleDisplayName: WISA
+    NSMicrophoneUsageDescription: WISA uses the microphone for voice dictation in the composer.
     # Electron's stock bundle asks for camera and Bluetooth with text that names no
-    # app; Wisa never calls either API, so the prompt a user might see stays honest.
-    NSCameraUsageDescription: Wisa does not use the camera.
-    NSBluetoothAlwaysUsageDescription: Wisa does not use Bluetooth.
-    NSBluetoothPeripheralUsageDescription: Wisa does not use Bluetooth.
+    # app; WISA never calls either API, so the prompt a user might see stays honest.
+    NSCameraUsageDescription: WISA does not use the camera.
+    NSBluetoothAlwaysUsageDescription: WISA does not use Bluetooth.
+    NSBluetoothPeripheralUsageDescription: WISA does not use Bluetooth.
     # Two origins only: the loopback stats server and GitHub releases over TLS.
     # Declaring that is stricter than the default, so an accidental remote
     # cleartext request cannot start working because some build set

@@ -188,8 +188,8 @@ export function formatTokens(n: number): string {
 
 /** Hover text: the icon itself stays a static template mark by design. */
 export function trayTooltip(state: TrayState | null): string {
-	if (!state) return "Wisa";
-	return `Wisa - ${state.projectName} - ${statusLabel(state.language, state.status)}`;
+	if (!state) return "WISA";
+	return `WISA - ${state.projectName} - ${statusLabel(state.language, state.status)}`;
 }
 
 /**

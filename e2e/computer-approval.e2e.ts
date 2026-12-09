@@ -182,7 +182,7 @@ test("Computer executes without default approval, while explicit prompt and deny
 		await expect
 			.poll(async () => (await page.evaluate(() => window.omp.sidecar.getStatus())).status, { timeout: 60_000 })
 			.toBe("ready");
-		const welcome = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
+		const welcome = page.getByRole("dialog", { name: "Welcome to WISA", exact: true });
 		if (await welcome.isVisible()) await welcome.getByRole("button", { name: "Later", exact: true }).click();
 		await expect
 			.poll(async () => {

@@ -81,7 +81,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 			.poll(async () => (await servers()).find(server => server.name === "sidebar-proof")?.status)
 			.toBe("connected");
 		await page
-			.getByRole("dialog", { name: "Chào mừng đến với Wisa", exact: true })
+			.getByRole("dialog", { name: "Chào mừng đến với WISA", exact: true })
 			.getByRole("button", { name: "Đóng", exact: true })
 			.click();
 		const toggle = page.getByRole("button", { name: "Thanh bên phải", exact: true });

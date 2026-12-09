@@ -167,7 +167,7 @@ test("the Agent finds an enabled skill before a matching pack and distinguishes 
 			).toBeVisible();
 			await waitReady();
 		}
-		expect(description).toMatch(/Before using web search.*first search Wisa/);
+		expect(description).toMatch(/Before using web search.*first search WISA/);
 		const result = (index: number): unknown => {
 			const text = replies.get(index);
 			return typeof text === "string" ? JSON.parse(text) : text;

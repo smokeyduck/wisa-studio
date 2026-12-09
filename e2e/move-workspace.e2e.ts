@@ -30,7 +30,7 @@ test("moving an existing conversation changes its project and preserves its hist
 	});
 	try {
 		const page = await app.firstWindow();
-		const welcome = page.getByRole("dialog", { name: "Welcome to Wisa", exact: true });
+		const welcome = page.getByRole("dialog", { name: "Welcome to WISA", exact: true });
 		await page.addLocatorHandler(welcome, dialog =>
 			dialog.getByRole("button", { name: "Close", exact: true }).click(),
 		);
