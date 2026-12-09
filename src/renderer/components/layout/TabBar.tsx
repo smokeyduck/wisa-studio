@@ -386,7 +386,7 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 		tab.kind === "chat"
 			? t("sidebar.chats")
 			: isWorkCwd(tab.cwd, defaultWorkspace)
-				? t("workspacePicker.noProject")
+				? t("sidebar.defaultWorkspace")
 				: (groupAliases[tab.cwd] ?? basename(tab.cwd) ?? tab.cwd);
 	const current = stripTabs.find(tab => tab.id === activeTabId);
 	const currentTitle = current ? labelOf(current) : t("sidebar.untitled");

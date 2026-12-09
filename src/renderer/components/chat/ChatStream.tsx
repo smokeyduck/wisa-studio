@@ -1473,7 +1473,7 @@ function StartWorkspacePicker() {
 	const isWork = useTabIsWork(tabId);
 	const alias = useSidebarPrefs(state => state.groupAliases[cwd]);
 	const [open, setOpen] = useState(false);
-	const label = isWork || !cwd ? t("workspacePicker.noProject") : (alias ?? (basename(cwd) || cwd));
+	const label = isWork || !cwd ? t("sidebar.defaultWorkspace") : (alias ?? (basename(cwd) || cwd));
 	return (
 		<>
 			<button

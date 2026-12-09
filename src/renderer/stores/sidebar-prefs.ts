@@ -41,7 +41,7 @@ interface SidebarPrefsStore {
 	expandedLists: string[];
 	hydrated: boolean;
 	hydrate: () => Promise<void>;
-	addWorkspace: (cwd: string) => Promise<void>;
+	addWorkspace: (cwd: string, promote?: boolean) => Promise<void>;
 	toggleGroupPin: (cwd: string) => Promise<void>;
 	toggleSessionPin: (path: string) => Promise<void>;
 	/** Promote a tool index entry into the main navigation list, or send it back. */
@@ -162,11 +162,15 @@ export const useSidebarPrefs = create<SidebarPrefsStore>()((set, get) => ({
 		}
 	},
 
-	addWorkspace: async cwd => {
+	addWorkspace: async (cwd, promote = true) => {
 		if (!cwd || get().registeredWorkspaces.includes(cwd)) return;
 		await optimisticWrite({
 			store: { getState: get, setState: set },
-			mutate: state => ({ registeredWorkspaces: [...state.registeredWorkspaces, cwd] }),
+			mutate: state => ({
+				registeredWorkspaces: [...state.registeredWorkspaces, cwd],
+				workspaceOrder:
+					promote && !state.workspaceOrder.includes(cwd) ? [cwd, ...state.workspaceOrder] : state.workspaceOrder,
+			}),
 			persist: () => writePrefs(get),
 			onFailure: message => toast({ variant: "error", title: translate("titlebar.openProjectFailed"), message }),
 		});

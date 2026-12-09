@@ -33,9 +33,9 @@ import {
 	X,
 } from "lucide-react";
 import {
-	type DragEvent as ReactDragEvent,
 	type MouseEvent as ReactMouseEvent,
 	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -176,6 +176,11 @@ function SidebarRowTitle({ className, title }: { className?: string; title: stri
 }
 
 type DropSide = "before" | "after";
+type WorkspaceDrop = { cwd: string; zone: HTMLElement; side: DropSide };
+type WorkspaceDrag = { from: string; pointerId: number; x: number; y: number; active: boolean };
+
+const WORKSPACE_DRAG_THRESHOLD = 5;
+const WORKSPACE_SCROLL_EDGE = 36;
 
 const SIDEBAR_MIN = 180;
 const SIDEBAR_MAX = 420;
@@ -256,6 +261,7 @@ export function Sidebar() {
 	// Selection mode for bulk archive/delete: null while off. The anchor is the
 	// last row clicked, the start of a ⇧-click range.
 	const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+	const selecting = selection !== null;
 	const selectionAnchor = useRef<string | null>(null);
 	// Child sessions stay folded until explicitly opened, even if one is on screen.
 	const [openFamilies, setOpenFamilies] = useState<Record<string, boolean>>({});
@@ -319,8 +325,11 @@ export function Sidebar() {
 	const expandedLists = useSidebarPrefs(s => s.expandedLists);
 	const setListCollapsed = useSidebarPrefs(s => s.setListCollapsed);
 	const toggleListExpanded = useSidebarPrefs(s => s.toggleListExpanded);
-	const draggedWorkspace = useRef<string | null>(null);
-	const [dropTarget, setDropTarget] = useState<{ cwd: string; side: DropSide } | null>(null);
+	const workspaceList = useRef<HTMLDivElement>(null);
+	const projectsHeader = useRef<HTMLDivElement>(null);
+	const workspaceDrag = useRef<WorkspaceDrag | null>(null);
+	const scrollFrame = useRef<number | null>(null);
+	const dropZone = useRef<HTMLElement | null>(null);
 	const touchWorkspace = useSidebarPrefs(s => s.touchWorkspace);
 	const renameRef = useRef<HTMLInputElement>(null);
 	const {
@@ -384,9 +393,9 @@ export function Sidebar() {
 	useEffect(() => {
 		setOpenFamilies(prev => Object.fromEntries(Object.entries(prev).filter(([, open]) => open)));
 	}, [sessionId]);
-	// Default-workspace sessions and legacy chats are both outside projects.
-	const { projectSessions, archivedSessions } = useMemo(() => {
+	const { projectSessions, workSessions, archivedSessions } = useMemo(() => {
 		const projectSessions: SessionInfo[] = [];
+		const workSessions: SessionInfo[] = [];
 		const archivedSessions: SessionInfo[] = [];
 		for (const session of sessions) {
 			if (isArchived(session)) {
@@ -394,10 +403,13 @@ export function Sidebar() {
 				continue;
 			}
 			const root = familyRoot(session);
-			if (root.kind !== "chat" && root.cwd && !isWorkCwd(root.cwd, defaultWorkspace)) projectSessions.push(session);
+			if (root.kind === "chat" || !root.cwd) continue;
+			if (isWorkCwd(root.cwd, defaultWorkspace)) workSessions.push(session);
+			else projectSessions.push(session);
 		}
 		return {
 			projectSessions,
+			workSessions,
 			archivedSessions: archivedSessions.sort((a, b) => modifiedAt(b) - modifiedAt(a)),
 		};
 	}, [sessions, defaultWorkspace, familyRoot, isArchived]);
@@ -419,7 +431,7 @@ export function Sidebar() {
 			name:
 				groupAliases[groupCwd] ??
 				(/(?:^|[/\\])\.omp[/\\]work[/\\]?$/i.test(groupCwd)
-					? t("workspacePicker.noProject")
+					? t("sidebar.defaultWorkspace")
 					: basename(groupCwd) || groupCwd),
 			sessions: groupSessions.sort((a, b) => {
 				const aPinned = pinnedSessionPaths.has(a.path) ? 0 : 1;
@@ -449,6 +461,30 @@ export function Sidebar() {
 		t,
 		workspaceOrder,
 	]);
+	// A blank tab may not have a journal yet. Show the live tab until its indexed row takes over.
+	const indexedSessionKeys = useMemo(() => {
+		const keys = new Set<string>();
+		for (const session of sessions) {
+			keys.add(session.path);
+			keys.add(session.id);
+		}
+		return keys;
+	}, [sessions]);
+	const pendingWorkTabs = useMemo(
+		() =>
+			tabs
+				.filter(
+					tab =>
+						tab.kind === "agent" &&
+						isWorkCwd(tab.cwd, defaultWorkspace) &&
+						!(tab.sessionPath && indexedSessionKeys.has(tab.sessionPath)) &&
+						!(tab.sessionId && indexedSessionKeys.has(tab.sessionId)),
+				)
+				.reverse()
+				.sort((a, b) => Number(b.id === activeTabId) - Number(a.id === activeTabId)),
+		[activeTabId, defaultWorkspace, indexedSessionKeys, tabs],
+	);
+	const workListId = "__work__";
 	// Counts name the sessions you started; subagent transcripts sit inside them.
 	const listedCount = (list: readonly SessionInfo[]) => list.filter(session => !isSubagentSession(session)).length;
 	const archivedCollapsed = collapsed.__archived__ ?? true;
@@ -481,7 +517,7 @@ export function Sidebar() {
 	// (agents of earlier turns), forks and continuations still are, and so is a
 	// transcript open in a tab of its own.
 	const rowsOf = useCallback(
-		(list: readonly SessionInfo[], listId: string): SessionListPreview => {
+		(list: readonly SessionInfo[], listId: string, rowLimit?: number): SessionListPreview => {
 			const expanded = expandedLists.includes(listId);
 			const { roots, byPath, hidden } = previewSessionForest(treeForSessions(list), {
 				pinned: session => pinnedSessionPaths.has(session.path),
@@ -491,7 +527,7 @@ export function Sidebar() {
 					const pair = sessionPairs.get(path);
 					if (pair) return pair.first === path ? pair.second : pair.first;
 				},
-				limit: SESSION_PREVIEW_LIMIT,
+				limit: rowLimit ?? SESSION_PREVIEW_LIMIT,
 				expanded,
 			});
 			const placed = new Set<string>();
@@ -548,6 +584,15 @@ export function Sidebar() {
 				// Below a child that has a later sibling, that sibling line runs on.
 				appendChildren(node, children, depth + 1, depth > 0 && moreSiblings ? [...guides, depth] : guides);
 			};
+			// Keep the active conversation's family ahead of rows clipped by the compact section.
+			if (rowLimit !== undefined && !expanded) {
+				const activeRoot = roots.findIndex(node => isOnScreen(node.session) || holdsActive(node.children));
+				const activeFamily = roots[activeRoot];
+				if (activeRoot > 0 && activeFamily) {
+					roots.splice(activeRoot, 1);
+					roots.unshift(activeFamily);
+				}
+			}
 			for (const node of roots) {
 				if (placed.has(node.session.path)) continue;
 				const pair = sessionPairs.get(node.session.path);
@@ -571,6 +616,11 @@ export function Sidebar() {
 				placed.add(node.session.path);
 				appendNode(node, 0, undefined, false, []);
 			}
+			if (rowLimit !== undefined) {
+				const overflow = Math.max(0, specs.length - rowLimit);
+				if (!expanded && overflow) specs.length = rowLimit;
+				return { rows: specs, hidden: overflow + (expanded ? 0 : hidden), expanded };
+			}
 			return { rows: specs, hidden, expanded };
 		},
 		[
@@ -593,6 +643,19 @@ export function Sidebar() {
 		}
 		return rows;
 	}, [collapsed, groups, rowsOf]);
+
+	const workExpanded = expandedLists.includes(workListId);
+	const workCollapsed = collapsed[workListId] ?? false;
+	const indexedWorkActive = workSessions.some(isOnScreen);
+	const pendingLimit = SESSION_PREVIEW_LIMIT - (indexedWorkActive ? (shownPair ? 2 : 1) : 0);
+	const pendingCount = selecting ? 0 : pendingWorkTabs.length;
+	const pendingPreviewCount = Math.min(pendingCount, pendingLimit);
+	const workRowLimit = SESSION_PREVIEW_LIMIT - pendingPreviewCount;
+	const visiblePendingWorkTabs = pendingWorkTabs.slice(0, workExpanded ? pendingCount : pendingPreviewCount);
+	const workRows = useMemo(() => {
+		const preview = workSessions.length ? rowsOf(workSessions, workListId, workRowLimit) : EMPTY_PREVIEW;
+		return { ...preview, hidden: preview.hidden + pendingCount - pendingPreviewCount, expanded: workExpanded };
+	}, [pendingCount, pendingPreviewCount, rowsOf, workExpanded, workRowLimit, workSessions]);
 	const archiveRows = useMemo(
 		() => (!archivedCollapsed ? rowsOf(archivedSessions, archiveListId) : null),
 		[archivedCollapsed, archivedSessions, rowsOf],
@@ -600,11 +663,11 @@ export function Sidebar() {
 	// Select all and shift-click use the actual preview, in the same order as the DOM.
 	const visibleSessions = useMemo(() => {
 		const visible: SessionInfo[] = [];
-		for (const list of [...projectRows.values(), archiveRows]) {
+		for (const list of [workCollapsed ? null : workRows, ...projectRows.values(), archiveRows]) {
 			if (list) for (const spec of list.rows) visible.push(spec.session);
 		}
 		return visible;
-	}, [archiveRows, projectRows]);
+	}, [archiveRows, projectRows, workCollapsed, workRows]);
 	const selectedSessions = selection ? sessions.filter(session => selection.has(session.path)) : [];
 	const bulkLabel =
 		selectedSessions.length > 0
@@ -619,7 +682,8 @@ export function Sidebar() {
 	const moveWorkspace = useCallback(
 		(from: string, to: string, side: DropSide) => {
 			if (!canMoveWorkspace(from, to)) return;
-			const order = groups.map(group => group.cwd);
+			const pinned = pinnedGroupPaths.has(from);
+			const order = groups.filter(group => pinnedGroupPaths.has(group.cwd) === pinned).map(group => group.cwd);
 			const source = order.indexOf(from);
 			const target = order.indexOf(to);
 			if (source < 0 || target < 0) return;
@@ -628,22 +692,80 @@ export function Sidebar() {
 			order.splice(source, 1);
 			order.splice(destination, 0, from);
 			const seen = new Set(order);
-			// A workspace that temporarily has no listed sessions keeps its saved slot.
-			const visibleOrder = order[Symbol.iterator]();
-			const persisted = workspaceOrder.map(path => (seen.has(path) ? (visibleOrder.next().value ?? path) : path));
-			for (const path of visibleOrder) persisted.push(path);
-			void useSidebarPrefs.getState().setWorkspaceOrder(persisted);
+			// Fill only this lane's slots, keeping hidden and opposite-lane projects in place.
+			const ranked = new Set(workspaceOrder);
+			const persisted = [...workspaceOrder, ...groups.map(group => group.cwd).filter(path => !ranked.has(path))];
+			let index = 0;
+			const nextOrder = persisted.map(path => (seen.has(path) ? order[index++]! : path));
+			void useSidebarPrefs.getState().setWorkspaceOrder(nextOrder);
 		},
-		[canMoveWorkspace, groups, workspaceOrder],
+		[canMoveWorkspace, groups, pinnedGroupPaths, workspaceOrder],
 	);
-	const dragSide = useCallback((event: ReactDragEvent): DropSide => {
-		const bounds = event.currentTarget.getBoundingClientRect();
-		return event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+	const findWorkspaceDrop = (drag: WorkspaceDrag): WorkspaceDrop | null => {
+		const zone = document.elementFromPoint(drag.x, drag.y)?.closest<HTMLElement>("[data-workspace-drop-zone]");
+		if (!zone || !workspaceList.current?.contains(zone)) return null;
+		const target = zone.dataset.workspaceDropZone!;
+		if (!canMoveWorkspace(drag.from, target)) return null;
+		const bounds = zone.firstElementChild!.getBoundingClientRect();
+		return { cwd: target, zone, side: drag.y < bounds.top + bounds.height / 2 ? "before" : "after" };
+	};
+	const updateWorkspaceDrop = () => {
+		const drag = workspaceDrag.current;
+		if (!drag?.active) return;
+		const next = findWorkspaceDrop(drag);
+		// Scrolling can move the marker every frame. Keep it outside the session tree's render cycle.
+		if (dropZone.current !== next?.zone) dropZone.current?.removeAttribute("data-workspace-drop");
+		dropZone.current = next?.zone ?? null;
+		if (next && next.zone.dataset.workspaceDrop !== next.side) next.zone.dataset.workspaceDrop = next.side;
+	};
+	const stopWorkspaceScroll = useCallback(() => {
+		if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
+		scrollFrame.current = null;
 	}, []);
-	const clearWorkspaceDrag = useCallback(() => {
-		draggedWorkspace.current = null;
-		setDropTarget(null);
-	}, []);
+	useEffect(() => stopWorkspaceScroll, [stopWorkspaceScroll]);
+	const clearWorkspaceDrag = () => {
+		const drag = workspaceDrag.current;
+		workspaceDrag.current = null;
+		stopWorkspaceScroll();
+		if (!drag?.active) return;
+		dropZone.current?.removeAttribute("data-workspace-drop");
+		dropZone.current = null;
+		const list = workspaceList.current;
+		if (list?.hasPointerCapture(drag.pointerId)) list.releasePointerCapture(drag.pointerId);
+	};
+	const scheduleWorkspaceScroll = () => {
+		if (scrollFrame.current !== null) return;
+		const tick = () => {
+			scrollFrame.current = null;
+			const list = workspaceList.current;
+			const drag = workspaceDrag.current;
+			if (!list || !drag?.active) return;
+			const { left, right, top, bottom } = list.getBoundingClientRect();
+			if (drag.x < left || drag.x >= right || drag.y < top || drag.y >= bottom) return;
+			// The Projects toolbar covers the top of the scrolling area.
+			const inset = projectsHeader.current?.clientHeight ?? 0;
+			const edge = Math.min(WORKSPACE_SCROLL_EDGE, (bottom - top - inset) / 2);
+			const delta = drag.y < top + inset + edge ? drag.y - top - inset - edge : Math.max(0, drag.y - bottom + edge);
+			if (delta === 0) return;
+			const previous = list.scrollTop;
+			list.scrollTop += Math.sign(delta) * Math.min(12, Math.ceil(Math.abs(delta) / 4));
+			if (list.scrollTop !== previous) scrollFrame.current = requestAnimationFrame(tick);
+		};
+		scrollFrame.current = requestAnimationFrame(tick);
+	};
+	const trackWorkspaceDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+		const drag = workspaceDrag.current;
+		if (!drag || drag.pointerId !== event.pointerId) return;
+		if (!drag.active) {
+			if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < WORKSPACE_DRAG_THRESHOLD) return;
+			drag.active = true;
+			event.currentTarget.setPointerCapture(event.pointerId);
+		}
+		drag.x = event.clientX;
+		drag.y = event.clientY;
+		updateWorkspaceDrop();
+		scheduleWorkspaceScroll();
+	};
 	const sessionTabSignal = (session: SessionInfo) => {
 		const tab = tabForSession(session);
 		return tab ? tabSignalPresentation(tab, session.id === sessionId && (isStreaming || isCompacting)) : null;
@@ -833,7 +955,6 @@ export function Sidebar() {
 	// Escape leaves it, and with focus in the sidebar ⌘A selects every row shown
 	// and ⌫/Delete asks to delete the selection. A text field, dialog or menu
 	// keeps its keys.
-	const selecting = selection !== null;
 	const selectionKeys = useRef({ selectAll: () => {}, deleteSelected: () => {} });
 	selectionKeys.current = {
 		selectAll: () => startSelection(visibleSessions.map(session => session.path)),
@@ -925,7 +1046,13 @@ export function Sidebar() {
 						onClick={() => void toggleListExpanded(listId)}
 						className="flex min-h-8 w-full items-center gap-1 rounded-md py-1 ps-2 text-start text-omp-sm text-(--omp-muted) hover:bg-(--omp-sidebar-item-hover) hover:text-(--omp-text)"
 					>
-						<ChevronDown aria-hidden="true" size={13} className={cx("shrink-0", list.expanded && "rotate-180")} />
+						{listId !== workListId && (
+							<ChevronDown
+								aria-hidden="true"
+								size={13}
+								className={cx("shrink-0", list.expanded && "rotate-180")}
+							/>
+						)}
 						{list.expanded
 							? t("sidebar.sessions.showLess")
 							: t("sidebar.sessions.showMore", { count: list.hidden })}
@@ -1201,68 +1328,35 @@ export function Sidebar() {
 		}) => (
 			<div
 				data-workspace-group={id.startsWith("__") ? undefined : id}
-				draggable={reorderable || undefined}
-				data-workspace-drop={dropTarget?.cwd === id ? dropTarget.side : undefined}
-				onDragStart={
-					reorderable
-						? event => {
-								draggedWorkspace.current = id;
-								event.dataTransfer.effectAllowed = "move";
-								event.dataTransfer.setData("application/x-omp-workspace", id);
-							}
-						: undefined
-				}
-				onDragOver={
-					reorderable
-						? event => {
-								const from = draggedWorkspace.current;
-								if (!from || !canMoveWorkspace(from, id)) return;
-								event.preventDefault();
-								event.dataTransfer.dropEffect = "move";
-								const side = dragSide(event);
-								setDropTarget(previous =>
-									previous?.cwd === id && previous.side === side ? previous : { cwd: id, side },
-								);
-							}
-						: undefined
-				}
-				onDragLeave={
-					reorderable
-						? event => {
-								if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
-									return;
-								setDropTarget(previous => (previous?.cwd === id ? null : previous));
-							}
-						: undefined
-				}
-				onDrop={
-					reorderable
-						? event => {
-								const from = draggedWorkspace.current;
-								if (!from || !canMoveWorkspace(from, id)) return;
-								event.preventDefault();
-								moveWorkspace(from, id, dragSide(event));
-								clearWorkspaceDrag();
-							}
-						: undefined
-				}
-				onDragEnd={reorderable ? clearWorkspaceDrag : undefined}
 				onContextMenu={onContextMenu}
 				className={cx(
 					"omp-sidebar-workspace-row omp-sidebar-tree-row group/folder flex h-8 w-full items-center rounded-md pe-1 ps-2 text-omp-sm",
 					current ? "text-(--omp-text)" : "text-(--omp-text-secondary)",
 					reorderable && "select-none",
-					dropTarget?.cwd === id &&
-						(dropTarget.side === "before"
-							? "shadow-[inset_0_2px_var(--omp-accent)]"
-							: "shadow-[inset_0_-2px_var(--omp-accent)]"),
 				)}
 			>
 				<button
 					type="button"
 					onClick={onToggle}
 					aria-expanded={expandable ? !collapsedState : undefined}
-					className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-start"
+					onPointerDown={
+						reorderable
+							? event => {
+									if (event.button !== 0 || event.pointerType !== "mouse") return;
+									workspaceDrag.current = {
+										from: id,
+										pointerId: event.pointerId,
+										x: event.clientX,
+										y: event.clientY,
+										active: false,
+									};
+								}
+							: undefined
+					}
+					className={cx(
+						"flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-start",
+						reorderable && "cursor-grab",
+					)}
 				>
 					<span className="grid size-4 shrink-0 place-items-center text-(--omp-muted)">
 						<Icon
@@ -1299,7 +1393,7 @@ export function Sidebar() {
 				{actions}
 			</div>
 		),
-		[canMoveWorkspace, clearWorkspaceDrag, dragSide, dropTarget, moveWorkspace, t],
+		[t],
 	);
 	const openGroupMenuPath = groupMenu?.group.cwd;
 	const projectHeaders = useMemo(() => {
@@ -1399,7 +1493,33 @@ export function Sidebar() {
 					<SidebarSearchRow />
 				</header>
 
-				<div className="omp-sidebar-list relative min-h-12 flex-1 overflow-y-auto px-3 pb-3 [overflow-anchor:none]">
+				<div
+					ref={workspaceList}
+					onPointerMove={trackWorkspaceDrag}
+					onPointerUp={event => {
+						const drag = workspaceDrag.current;
+						if (!drag || drag.pointerId !== event.pointerId) return;
+						if (drag.active) {
+							drag.x = event.clientX;
+							drag.y = event.clientY;
+							const target = findWorkspaceDrop(drag);
+							if (target) moveWorkspace(drag.from, target.cwd, target.side);
+						}
+						clearWorkspaceDrag();
+					}}
+					onPointerCancel={clearWorkspaceDrag}
+					onLostPointerCapture={clearWorkspaceDrag}
+					onPointerLeave={() => {
+						if (!workspaceDrag.current?.active) clearWorkspaceDrag();
+					}}
+					onKeyDown={event => {
+						if (event.key !== "Escape" || !workspaceDrag.current?.active) return;
+						event.stopPropagation();
+						clearWorkspaceDrag();
+					}}
+					onScroll={updateWorkspaceDrop}
+					className="omp-sidebar-list relative min-h-12 flex-1 overflow-y-auto px-3 pb-3 [overflow-anchor:none]"
+				>
 					{listError && sessions.length > 0 && (
 						<p role="alert" className="mx-2 mb-1 break-words text-omp-xs text-[var(--omp-error)]">
 							{t("sidebar.stale")}: {listError}
@@ -1414,7 +1534,10 @@ export function Sidebar() {
 							</Button>
 						</div>
 					)}
-					<div className="omp-sidebar-projects-header sticky top-0 z-10 mb-1 bg-(--omp-sidebar-bg) flex min-h-8 shrink-0 items-center gap-1 px-1">
+					<div
+						ref={projectsHeader}
+						className="omp-sidebar-projects-header sticky top-0 z-10 mb-1 bg-(--omp-sidebar-bg) flex min-h-8 shrink-0 items-center gap-1 px-1"
+					>
 						<span className="min-w-0 flex-1 wrap-anywhere ps-1 text-omp-xs font-medium text-(--omp-muted)">
 							{t("sidebar.projects")}
 						</span>
@@ -1424,7 +1547,18 @@ export function Sidebar() {
 							title={t("workspaces.add")}
 							onClick={() =>
 								void pickWorkspaceDirectory()
-									.then(path => (path ? useSidebarPrefs.getState().addWorkspace(path) : undefined))
+									.then(async path => {
+										if (!path || isWorkCwd(path, defaultWorkspace)) return;
+										const isNew = !groups.some(group => group.cwd === path);
+										await useSidebarPrefs.getState().addWorkspace(path, isNew);
+										if (
+											isNew &&
+											useSidebarPrefs.getState().registeredWorkspaces.includes(path) &&
+											workspaceList.current
+										) {
+											workspaceList.current.scrollTop = 0;
+										}
+									})
 									.catch(error =>
 										toast({
 											variant: "error",
@@ -1466,10 +1600,53 @@ export function Sidebar() {
 							</span>
 						)}
 					</div>
+					{defaultWorkspace && (
+						<div className="mb-0.5" data-sidebar-default-workspace>
+							{renderGroupHeader({
+								id: defaultWorkspace,
+								name: t("sidebar.defaultWorkspace"),
+								icon:
+									!workCollapsed && (workSessions.length > 0 || pendingWorkTabs.length > 0)
+										? FolderOpen
+										: Folder,
+								expandable: workSessions.length > 0 || pendingWorkTabs.length > 0,
+								collapsedState: workCollapsed,
+								current: isWorkCwd(cwd, defaultWorkspace),
+								onToggle: () => {
+									if (workSessions.length > 0 || pendingWorkTabs.length > 0) {
+										void setListCollapsed(workListId, !workCollapsed);
+									} else startNew();
+								},
+							})}
+							{!workCollapsed && (workSessions.length > 0 || pendingCount > 0) && (
+								<div className="omp-sidebar-group-content space-y-px" data-session-group={defaultWorkspace}>
+									{visiblePendingWorkTabs.map(tab => (
+										<button
+											key={tab.id}
+											type="button"
+											aria-current={tab.id === activeTabId || undefined}
+											onClick={() => {
+												useUiStore.getState().returnToConversation();
+												void useTabsStore.getState().switchTab(tab.id);
+											}}
+											className="omp-sidebar-session-row omp-sidebar-tree-row flex h-8 w-full items-center rounded-md pe-1 ps-7 text-start text-omp-sm"
+										>
+											<SidebarRowTitle title={tab.title?.trim() || t("sidebar.untitled")} />
+										</button>
+									))}
+									{renderSessionRows(workRows, workListId)}
+								</div>
+							)}
+						</div>
+					)}
 					{groups.map(group => {
 						const preview = projectRows.get(group.cwd);
 						return (
-							<div key={group.cwd} className="mb-0.5">
+							<div
+								key={group.cwd}
+								data-workspace-drop-zone={group.cwd}
+								className="relative pb-0.5 before:pointer-events-none before:absolute before:inset-x-0 before:z-[1] before:h-0.5 before:rounded-full before:bg-(--omp-accent) before:hidden data-[workspace-drop=before]:before:top-0 data-[workspace-drop=before]:before:block data-[workspace-drop=after]:before:bottom-0 data-[workspace-drop=after]:before:block"
+							>
 								{projectHeaders.get(group.cwd)}
 								{preview && (
 									<div className="omp-sidebar-group-content space-y-px" data-session-group={group.cwd}>

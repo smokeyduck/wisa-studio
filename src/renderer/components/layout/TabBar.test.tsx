@@ -1046,7 +1046,7 @@ describe("TabBar chip labels (F-HYDRATE)", () => {
 		});
 		await mount(<TabBar />);
 		expect(tabTitles()).toEqual(["Phiên mới", "Phiên mới #2", "work", "work"]);
-		expect(tabWorkspaces()).toEqual(["Không có dự án", "Không có dự án", "work", "Không có dự án"]);
+		expect(tabWorkspaces()).toEqual(["Công việc", "Công việc", "work", "Công việc"]);
 	});
 
 	it("disambiguates identical untitled labels with an index suffix in tab order", async () => {

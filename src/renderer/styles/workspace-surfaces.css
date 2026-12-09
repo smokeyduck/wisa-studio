@@ -52,14 +52,6 @@
 	}
 }
 
-.omp-sidebar-workspace-row[data-workspace-drop="before"] {
-	box-shadow: inset 0 2px var(--omp-accent);
-}
-
-.omp-sidebar-workspace-row[data-workspace-drop="after"] {
-	box-shadow: inset 0 -2px var(--omp-accent);
-}
-
 /* Native option popups are separate OS surfaces. */
 option,
 optgroup {

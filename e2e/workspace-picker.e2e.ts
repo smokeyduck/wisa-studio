@@ -11,7 +11,8 @@ test("New session opens without a project and the picker stays responsive with h
 	const projects = Array.from({ length: 600 }, (_, i) => path.join(profile, `project-${String(i).padStart(3, "0")}`));
 	const first = projects[0];
 	const last = projects[projects.length - 1];
-	await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(first), fs.mkdir(last)]);
+	const added = path.join(profile, "new-project");
+	await Promise.all([fs.mkdir(userData, { recursive: true }), fs.mkdir(first), fs.mkdir(last), fs.mkdir(added)]);
 	await fs.writeFile(
 		path.join(userData, "prefs.json"),
 		JSON.stringify({
@@ -39,7 +40,7 @@ test("New session opens without a project and the picker stays responsive with h
 		await newSession.click();
 		const trigger = page.locator("[data-start-workspace-picker]");
 		const dialog = page.getByRole("dialog", { name: "Workspaces" });
-		await expect(trigger).toHaveText("No project");
+		await expect(trigger).toHaveText("Work");
 		await expect(dialog).toHaveCount(0);
 		await page.screenshot({ path: "test-results/wisa-new-session-1280x976.png", animations: "disabled" });
 		// Two rAFs include the first paint opportunity rather than just the React commit.
@@ -119,6 +120,20 @@ test("New session opens without a project and the picker stays responsive with h
 			body: JSON.stringify({ selectToWorkspaceReadyMs: Math.round(performance.now() - selectedAt) }),
 			contentType: "application/json",
 		});
+		await newSession.click();
+		await expect(trigger).toHaveText("Work");
+		await trigger.click();
+		await app.evaluate(({ dialog }, folder) => {
+			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+		}, added);
+		await add.click();
+		await expect(dialog).toHaveCount(0);
+		await expect(page.locator("[data-workspace-drop-zone] .omp-sidebar-title").first()).toHaveText("new-project");
+		await expect
+			.poll(() => page.evaluate(() => window.omp.prefs.get("sidebar")))
+			.toMatchObject({
+				workspaceOrder: [added],
+			});
 	} finally {
 		await Promise.all([
 			app.waitForEvent("close", { timeout: 10_000 }),

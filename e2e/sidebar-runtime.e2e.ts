@@ -2,13 +2,43 @@ import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "@playwright/test";
-import { _electron as electron, type Page } from "playwright";
+import { type ElectronApplication, _electron as electron, type Page } from "playwright";
+import { DEFAULT_CATALOGS, OFFERED_CATALOGS_PREF } from "../src/shared/agent-pack-catalogs";
 import { appProfilePaths, WISA_PROJECT_CONFIG_DIR } from "../src/shared/profile-paths";
-import type { RpcMcpServersResult, RpcTerminalSnapshot } from "../src/shared/rpc-types";
+import type { RpcMcpServersResult, RpcSessionState, RpcTerminalSnapshot } from "../src/shared/rpc-types";
+
+function launchStudio(profile: string, ...args: string[]) {
+	const env: Record<string, string> = {
+		WISA_PROFILE_ROOT: profile,
+		OMP_BUNDLED_OMP: path.resolve(
+			process.env.OMP_BUNDLED_OMP ?? (process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
+		),
+	};
+	for (const [key, value] of Object.entries(process.env)) {
+		if (value !== undefined && !/^(?:ELECTRON_|OMP_|PI_|WISA_)/i.test(key)) env[key] = value;
+	}
+	return electron.launch({ args: [path.resolve("out/main/index.js"), ...args], env });
+}
+
+async function closeStudio(app: ElectronApplication, profile: string) {
+	const child = app.process();
+	try {
+		if (child.exitCode === null && child.signalCode === null) {
+			const page = app.windows()[0];
+			await Promise.all([
+				once(child, "exit", { signal: AbortSignal.timeout(15_000) }),
+				page?.evaluate(() => window.omp.app.quit()).catch(() => {}),
+			]);
+		}
+	} finally {
+		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+	}
+}
 
 // Real bundled Core + a local stdio MCP server; no provider, credentials, or external network.
-test("sidebar embeds a working shell and follows live MCP disable/enable", async () => {
+test("sidebar embeds a working shell, follows live MCP changes and shows a new session in Work", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-sidebar-runtime-"));
 	const { agentDir: agent, userData } = appProfilePaths(profile, false);
 	const project = path.join(profile, "project");
@@ -45,16 +75,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 			},
 		}),
 	);
-	const env: Record<string, string> = {
-		WISA_PROFILE_ROOT: profile,
-		OMP_BUNDLED_OMP: path.resolve(
-			process.env.OMP_BUNDLED_OMP ?? (process.platform === "win32" ? "resources/omp.exe" : "resources/omp"),
-		),
-	};
-	for (const [key, value] of Object.entries(process.env)) {
-		if (value !== undefined && !/^(?:ELECTRON_|OMP_|PI_|WISA_)/i.test(key)) env[key] = value;
-	}
-	const app = await electron.launch({ args: [path.resolve("out/main/index.js"), project], env });
+	const app = await launchStudio(profile, project);
 	try {
 		let mainPage: Page | undefined;
 		await expect
@@ -148,11 +169,13 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 		);
 		await page.keyboard.press("Enter");
 		const terminalOutput = () =>
-			page.evaluate(async id => {
-				const result = await window.omp.rpc.command({ type: "terminal_snapshot", terminalId: id });
-				if (!result.success) throw new Error(result.error);
-				return (result.data as RpcTerminalSnapshot).data;
-			}, terminalId);
+			page
+				.evaluate(async id => {
+					const result = await window.omp.rpc.command({ type: "terminal_snapshot", terminalId: id });
+					if (!result.success) throw new Error(result.error);
+					return (result.data as RpcTerminalSnapshot).data;
+				}, terminalId)
+				.then(stripVTControlCharacters);
 		await expect.poll(terminalOutput).toMatch(windows ? /SIDEBAR_CMD_OK/ : /SIDEBAR_SHELL_OK:\d+\.\d+/);
 		await page.keyboard.type("node -i");
 		await page.keyboard.press("Enter");
@@ -178,18 +201,121 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 		expect(enabled.success).toBe(true);
 		await expect(inspector.getByText("Đã kết nối", { exact: true })).toBeVisible();
 		await expect(inspector.getByText("1 công cụ", { exact: true })).toBeVisible();
+		const sidebar = page.locator(".omp-session-sidebar");
+		await expect(sidebar).toBeVisible();
+		await sidebar.getByRole("button", { name: "Bật/tắt thanh bên", exact: true }).click();
+		await expect(sidebar).toHaveCount(0);
+		const initialTabs = await page.evaluate(() => window.omp.tabs.list());
+		await page.keyboard.press(process.platform === "darwin" ? "Meta+t" : "Control+t");
+		await expect(sidebar).toBeVisible();
+		const work = sidebar.locator("[data-sidebar-default-workspace]");
+		await expect(work.getByRole("button", { name: "Công việc", exact: true })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+		await expect(work.locator('[aria-current="true"]')).toBeVisible();
+		await expect(work.locator(".omp-sidebar-session-row")).toHaveCount(1);
+		const currentWorkTab = () => page.evaluate(async () => (await window.omp.tabs.list()).find(tab => tab.active));
+		await expect.poll(async () => (await currentWorkTab())?.status).toBe("ready");
+		const workTab = await currentWorkTab();
+		const workCwd = await page.evaluate(() => window.omp.sidecar.defaultWorkspace());
+		expect(initialTabs.map(tab => tab.tabId)).not.toContain(workTab?.tabId);
+		expect(await fs.realpath(workTab?.cwd ?? "")).toBe(await fs.realpath(workCwd));
+		await expect
+			.poll(async () => {
+				const result = await page.evaluate(() => window.omp.rpc.getState());
+				const cwd = result.success ? (result.data as RpcSessionState | undefined)?.cwd : undefined;
+				return cwd ? fs.realpath(cwd) : null;
+			})
+			.toBe(await fs.realpath(workCwd));
+		await sidebar.getByRole("button", { name: "Bật/tắt thanh bên", exact: true }).click();
+		await expect(sidebar).toHaveCount(0);
 		expect(errors).toEqual([]);
 	} finally {
-		const child = app.process();
-		if (child.exitCode === null && child.signalCode === null) {
-			const exited = once(child, "exit", { signal: AbortSignal.timeout(10_000) });
-			await Promise.all([
-				exited,
-				app.evaluate(({ app }) => {
-					setImmediate(() => app.quit());
-				}),
-			]);
+		await closeStudio(app, profile);
+	}
+});
+
+test("project dragging scrolls by wheel and edge, and new projects preserve the saved order", async () => {
+	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-sidebar-order-"));
+	const { userData } = appProfilePaths(profile, false);
+	const projectNames = Array.from({ length: 36 }, (_, i) => `Project ${String(i + 1).padStart(2, "0")}`);
+	const registeredWorkspaces = projectNames.map(name => path.join(profile, name));
+	const newNames = ["New project one", "New project two"];
+	const directories = [userData, ...registeredWorkspaces, ...newNames.map(name => path.join(profile, name))];
+	await Promise.all(directories.map(directory => fs.mkdir(directory, { recursive: true })));
+	await fs.writeFile(
+		path.join(userData, "prefs.json"),
+		JSON.stringify({
+			language: "en",
+			firstRunComplete: true,
+			[OFFERED_CATALOGS_PREF]: DEFAULT_CATALOGS.map(entry => entry.source),
+			sidebar: {
+				registeredWorkspaces,
+				pinnedGroups: [registeredWorkspaces[0]],
+				workspaceOrder: registeredWorkspaces,
+			},
+		}),
+	);
+	const app = await launchStudio(profile);
+	try {
+		const page = await app.firstWindow();
+		await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 700));
+		const list = page.locator(".omp-sidebar-list");
+		const projectTitle = list.locator("[data-workspace-drop-zone] .omp-sidebar-workspace-row .omp-sidebar-title");
+		await expect(projectTitle).toHaveText(projectNames);
+		const source = list.getByRole("button", { name: projectNames[1], exact: true });
+		const targetZone = list.locator("[data-workspace-drop-zone]").last();
+		const target = targetZone.getByRole("button", { name: projectNames.at(-1), exact: true });
+		const sourceBounds = await source.boundingBox();
+		const viewport = await list.boundingBox();
+		if (!sourceBounds || !viewport) throw new Error("Project list is not visible");
+		const scrollTop = () => list.evaluate(node => node.scrollTop);
+		const beforeWheel = await scrollTop();
+		const tabsBeforeDrag = await page.evaluate(() => window.omp.tabs.list());
+		const x = sourceBounds.x + sourceBounds.width / 2;
+		await page.mouse.move(x, sourceBounds.y + sourceBounds.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(x, viewport.y + viewport.height / 2, { steps: 8 });
+		await page.mouse.wheel(0, 360);
+		await expect.poll(scrollTop).toBeGreaterThan(beforeWheel + 250);
+		const afterWheel = await scrollTop();
+		await page.mouse.move(x, viewport.y + viewport.height - 4);
+		await expect.poll(scrollTop).toBeGreaterThan(afterWheel + 64);
+		await expect
+			.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop))
+			.toBeLessThan(2);
+		const targetBounds = await target.boundingBox();
+		if (!targetBounds) throw new Error("Last project did not scroll into view");
+		await page.mouse.move(x, targetBounds.y + targetBounds.height * 0.75);
+		await expect(targetZone).toHaveAttribute("data-workspace-drop", "after");
+		await page.mouse.up();
+		const reordered = [projectNames[0], ...projectNames.slice(2), projectNames[1]];
+		await expect(projectTitle).toHaveText(reordered);
+		const tabsAfterDrag = await page.evaluate(() => window.omp.tabs.list());
+		expect(tabsAfterDrag.map(tab => tab.tabId)).toEqual(tabsBeforeDrag.map(tab => tab.tabId));
+
+		for (const name of newNames) {
+			await app.evaluate(
+				({ dialog }, directory) => {
+					dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
+				},
+				path.join(profile, name),
+			);
+			await list.getByRole("button", { name: "Add project…", exact: true }).click();
+			await expect(projectTitle.nth(1)).toHaveText(name);
+			await expect(projectTitle.nth(1)).toBeInViewport();
 		}
-		await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+		const expected = [reordered[0], newNames[1], newNames[0], ...reordered.slice(1)];
+		await expect(projectTitle).toHaveText(expected);
+		await expect
+			.poll(() => page.evaluate(() => window.omp.prefs.get("sidebar")))
+			.toMatchObject({
+				workspaceOrder: [newNames[1], newNames[0], ...reordered].map(name => path.join(profile, name)),
+			});
+		await page.reload();
+		await expect(projectTitle).toHaveText(expected);
+	} finally {
+		await closeStudio(app, profile);
 	}
 });

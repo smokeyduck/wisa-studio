@@ -1,5 +1,5 @@
 /**
- * Sidebar integration contracts: project and projectless conversations,
+ * Sidebar integration contracts: Work and project sessions,
  * context menus, pinned-first ordering, per-task busy gates, and tab-first opening.
  * Same linkedom + react-dom harness as TabBar.test.tsx.
  */
@@ -175,12 +175,10 @@ async function mount(element: ReactElement): Promise<void> {
 /** Drive a React event prop directly in the linkedom harness. */
 async function fire(
 	element: Element | TestElement | null,
-	prop: "onClick" | "onContextMenu" | "onDragStart" | "onDragOver" | "onDrop" | "onDragEnd",
+	prop: "onClick" | "onContextMenu",
 	modifiers: {
 		metaKey?: boolean;
 		shiftKey?: boolean;
-		clientY?: number;
-		dataTransfer?: { setData: (type: string, value: string) => void; effectAllowed: string; dropEffect: string };
 	} = {},
 ): Promise<void> {
 	if (!element) throw new Error("fire: element is null");
@@ -439,8 +437,8 @@ describe("Sidebar menus and pinned ordering", () => {
 		await mount(<SidebarWithRecency />);
 
 		const workspaceOrder = () =>
-			[...container.querySelectorAll("[data-workspace-group]")].map(element =>
-				(element as unknown as Element).getAttribute("data-workspace-group"),
+			[...container.querySelectorAll("[data-workspace-drop-zone]")].map(element =>
+				(element as unknown as Element).getAttribute("data-workspace-drop-zone"),
 			);
 		const alphaSessionRows = () =>
 			[...container.querySelectorAll('[data-session-group="/work/alpha"] .omp-sidebar-session-row')].map(row => {
@@ -497,7 +495,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(await omp.prefs.get("sidebar")).not.toHaveProperty("sessionLastUsed");
 	});
 
-	it("drags workspaces to a stable order that survives a reload and later activity", async () => {
+	it("keeps keyboard-reordered projects stable across reload and later activity", async () => {
 		const omp = installMockOmp(LIST);
 		useSessionStore.setState({ sessionId: "", cwd: "/neutral", isStreaming: false });
 		useTabsStore.setState({
@@ -508,21 +506,18 @@ describe("Sidebar menus and pinned ordering", () => {
 		useSidebarPrefs.setState({ hydrated: true, workspaceOrder: ["/work/beta", "/work/alpha"] });
 		await mount(<SidebarWithRecency />);
 		const workspaceOrder = () =>
-			[...container.querySelectorAll("[data-workspace-group]")].map(element =>
-				(element as unknown as Element).getAttribute("data-workspace-group"),
+			[...container.querySelectorAll("[data-workspace-drop-zone]")].map(element =>
+				(element as unknown as Element).getAttribute("data-workspace-drop-zone"),
 			);
 		expect(container.querySelector("[data-workspace-sort]")).toBeNull();
 		expect(workspaceOrder()).toEqual(["/work/beta", "/work/alpha"]);
 
 		const alpha = container.querySelector('[data-workspace-group="/work/alpha"]');
-		const beta = container.querySelector('[data-workspace-group="/work/beta"]');
-		Object.assign(beta!, { getBoundingClientRect: () => ({ top: 20, height: 30 }) });
-		const dataTransfer = { setData: vi.fn(), effectAllowed: "none", dropEffect: "none" };
-		await fire(alpha, "onDragStart", { dataTransfer });
-		await fire(beta, "onDragOver", { dataTransfer });
-		expect(beta?.getAttribute("data-workspace-drop")).toBe("before");
-		await fire(beta, "onDrop", { dataTransfer });
-		expect(beta?.getAttribute("data-workspace-drop")).toBeNull();
+		await fire(alpha, "onContextMenu");
+		const moveUp = [...document.body.querySelectorAll('[role="menuitem"]')].find(
+			item => item.textContent?.trim() === "Move workspace up",
+		);
+		await fire(moveUp ?? null, "onClick");
 		expect(workspaceOrder()).toEqual(["/work/alpha", "/work/beta"]);
 		expect(omp.prefs.set).toHaveBeenCalledWith(
 			"sidebar",
@@ -545,7 +540,6 @@ describe("Sidebar menus and pinned ordering", () => {
 		await reloadSidebar();
 		expect(workspaceOrder()).toEqual(["/work/alpha", "/work/beta"]);
 
-		// The same persisted order can be changed from a keyboard-accessible workspace menu.
 		await fire(container.querySelector('[data-workspace-group="/work/alpha"]'), "onContextMenu");
 		const moveDown = [...document.body.querySelectorAll('[role="menuitem"]')].find(
 			item => item.textContent?.trim() === "Move workspace down",
@@ -554,20 +548,17 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(workspaceOrder()).toEqual(["/work/beta", "/work/alpha"]);
 
 		await act(async () => useSidebarPrefs.getState().toggleGroupPin("/work/beta"));
-		const calls = omp.prefs.set.mock.calls.length;
-		const unpinned = container.querySelector('[data-workspace-group="/work/alpha"]');
-		const pinned = container.querySelector('[data-workspace-group="/work/beta"]');
-		await fire(unpinned, "onDragStart", { dataTransfer });
-		await fire(pinned, "onDragOver", { dataTransfer });
-		expect(pinned?.getAttribute("data-workspace-drop")).toBeNull();
-		await fire(pinned, "onDrop", { dataTransfer });
-		await fire(unpinned, "onDragEnd");
+		await fire(container.querySelector('[data-workspace-group="/work/alpha"]'), "onContextMenu");
+		const acrossPinBoundary = [...document.body.querySelectorAll('[role="menuitem"]')].find(
+			item => item.textContent?.trim() === "Move workspace up",
+		);
+		expect(acrossPinBoundary?.hasAttribute("disabled")).toBe(true);
 		expect(workspaceOrder()).toEqual(["/work/beta", "/work/alpha"]);
-		expect(omp.prefs.set).toHaveBeenCalledTimes(calls);
 	});
 
 	it("opens a new session without a project or a workspace dialog", async () => {
-		const omp = installMockOmp(LIST);
+		const sessionList = [...LIST];
+		const omp = installMockOmp(sessionList);
 		seedStores();
 		await mount(<Sidebar />);
 
@@ -589,17 +580,39 @@ describe("Sidebar menus and pinned ordering", () => {
 				expect.objectContaining({ id: "t-new", kind: "agent", cwd: "/default/work" }),
 			]),
 		});
+		const workSelector = '[data-session-group="/default/work"]';
+		expect(container.querySelector(workSelector)?.querySelector('[aria-current="true"]')?.textContent).toBe(
+			"Untitled",
+		);
+
+		const indexed = session("/sessions/work.jsonl", "/default/work", { title: "Continue without a project" });
+		await act(async () => {
+			useTabsStore.setState(({ tabs }) => ({
+				tabs: tabs.map(tab =>
+					tab.id === "t-new" ? { ...tab, sessionPath: indexed.path, sessionId: indexed.id } : tab,
+				),
+			}));
+		});
+		sessionList.push(indexed);
+		await reloadSidebar();
+		const work = container.querySelector(workSelector);
+		expect(work?.querySelectorAll(".omp-sidebar-session-row")).toHaveLength(1);
+		expect(work?.textContent).toContain(indexed.title);
 	});
 
-	it("uses the same projectless session for the New Tab command", async () => {
+	it("uses the same default Work folder for the New Tab command", async () => {
 		const omp = installMockOmp(LIST);
 		seedStores();
+		useUiStore.setState({ sidebarVisible: false });
 		const command = buildCurrentCommandMenu([]).find(item => item.name === "new-tab")?.affordance;
 		if (command?.kind !== "action") throw new Error("New Tab command not found");
 		await command.run();
 		expect(omp.tabs.spawn).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({ kind: "agent", defaultWorkspace: true }),
 		);
+		expect(useUiStore.getState().sidebarVisible).toBe(true);
+		useUiStore.getState().toggleSidebar();
+		expect(useUiStore.getState().sidebarVisible).toBe(false);
 	});
 
 	it("creates a project agent tab without re-rooting the current chat", async () => {
@@ -845,7 +858,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(container.querySelector('[data-workspace-group="/work/original"]')).not.toBeNull();
 	});
 
-	it("shows project sessions but keeps legacy chats and default-workspace history off the sidebar", async () => {
+	it("lists default agent history in the Work folder and keeps legacy chats off the sidebar", async () => {
 		const chat = session("/work/alpha/chat.jsonl", "/work/alpha", { kind: "chat" });
 		const agent = session("/work/alpha/agent.jsonl", "/work/alpha");
 		const work = session("/default/work/personal.jsonl", "/default/work");
@@ -857,11 +870,40 @@ describe("Sidebar menus and pinned ordering", () => {
 		const sidebar = container.querySelector(".omp-session-sidebar");
 		expect(workspace?.textContent).toContain("Session /work/alpha/agent");
 		expect(sidebar?.textContent).not.toContain("Session /work/alpha/chat");
-		expect(sidebar?.textContent).not.toContain("Session /default/work/personal");
-		expect(container.querySelector('[data-workspace-group="/default/work"]')).toBeNull();
+		const workHeader = container.querySelector('[data-workspace-group="/default/work"] button');
+		expect(workHeader?.textContent).toBe("Work");
+		const workSessions = () => sidebar?.querySelector('[data-session-group="/default/work"]');
+		expect(workSessions()?.textContent).toContain(work.title);
+		expect(workspace?.textContent).not.toContain(work.title);
+		await fire(workHeader, "onClick");
+		expect(workHeader?.getAttribute("aria-expanded")).toBe("false");
+		expect(workSessions()).toBeNull();
+		await fire(workHeader, "onClick");
+		expect(workSessions()?.textContent).toContain(work.title);
 	});
 
-	it("uses the localized no-project label for legacy Work without changing its directory", async () => {
+	it("caps the Work folder preview at four including the active blank tab and reveals the rest on demand", async () => {
+		const history = Array.from({ length: 5 }, (_, index) => session(`/work/chat-${index}.jsonl`, "/default/work"));
+		installMockOmp(history);
+		seedStores();
+		await mount(<Sidebar />);
+		const work = () => container.querySelector('[data-session-group="/default/work"]');
+		const rows = () => work()?.querySelectorAll(".omp-sidebar-session-row");
+		const more = () => work()?.querySelector("[data-sidebar-overflow]") ?? null;
+		expect(rows()).toHaveLength(4);
+		expect(more()?.textContent).toBe("Show 1 more sessions");
+		await fire(container.querySelector("[data-sidebar-new-agent]"), "onClick");
+		expect(rows()).toHaveLength(4);
+		expect(work()?.querySelector('[aria-current="true"]')?.textContent).toBe("Untitled");
+		expect(more()?.textContent).toBe("Show 2 more sessions");
+		await fire(more(), "onClick");
+		expect(rows()).toHaveLength(6);
+		expect(more()?.getAttribute("aria-expanded")).toBe("true");
+		await fire(more(), "onClick");
+		expect(rows()).toHaveLength(4);
+	});
+
+	it("uses the localized Work label for legacy Work without changing its directory", async () => {
 		const legacy = "/home/work-user/.omp/work";
 		const unrelated = "/home/work-user/projects/work";
 		const omp = installMockOmp([
@@ -873,7 +915,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		await mount(<Sidebar />);
 
 		const header = container.querySelector(`[data-workspace-group="${legacy}"]`);
-		expect(header?.textContent).toContain("Không có dự án");
+		expect(header?.textContent).toContain("Công việc");
 		expect(container.querySelector(`[data-workspace-group="${unrelated}"]`)?.textContent).toContain("work");
 		const oldSession = container.querySelector(`[data-session-group="${legacy}"] div[role="button"]`);
 		await fire(oldSession, "onClick");

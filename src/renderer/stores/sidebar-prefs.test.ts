@@ -32,6 +32,25 @@ describe("sidebar-prefs store", () => {
 		expect(useSidebarPrefs.getState().registeredWorkspaces).toEqual(["/work/drawings"]);
 		expect(useSidebarPrefs.getState().groupAliases).toEqual({ "/work/drawings": "Delivery drawings" });
 	});
+
+	it("prepends new projects without moving a project already placed by the user", async () => {
+		const prefs = useSidebarPrefs.getState();
+		await prefs.setWorkspaceOrder(["/work/b", "/work/a"]);
+		await prefs.addWorkspace("/work/new-one");
+		await prefs.addWorkspace("/work/a");
+		await prefs.addWorkspace("/work/new-two");
+		await prefs.addWorkspace("/work/new-one");
+		const persisted = set.mock.lastCall?.[1];
+		prefs.reset();
+		get.mockResolvedValueOnce(persisted);
+		await prefs.hydrate();
+		expect(useSidebarPrefs.getState().workspaceOrder).toEqual([
+			"/work/new-two",
+			"/work/new-one",
+			"/work/b",
+			"/work/a",
+		]);
+	});
 	it("toggles group and session pins, persisting each change", () => {
 		useSidebarPrefs.getState().toggleGroupPin("/work/a");
 		expect(useSidebarPrefs.getState().pinnedGroups).toEqual(["/work/a"]);

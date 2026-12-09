@@ -660,8 +660,10 @@ export const useUiStore = create<UiStore>()((set, get) => ({
 	openWorkspaceDirs: () => set(workspacePagePatch("workspaceDirsOpen")),
 	closeWorkspaceDirs: () => set({ workspaceDirsOpen: false }),
 	openNewAgentTab: async () => {
+		const revealSidebar = !get().sidebarVisible;
 		get().returnToConversation();
-		await useTabsStore.getState().openTab({ work: true });
+		const tabId = await useTabsStore.getState().openTab({ work: true });
+		if (revealSidebar && tabId && useTabsStore.getState().activeTabId === tabId) set({ sidebarVisible: true });
 	},
 	forceToolOpen: false,
 	openForceTool: () => set({ forceToolOpen: true }),

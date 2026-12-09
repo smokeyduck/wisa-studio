@@ -85,10 +85,16 @@ export function WorkspaceDialog({
 				sessionCount += workspace.sessionCount;
 				byCwd.delete(workspace.cwd);
 			}
-			byCwd.set(path, { cwd: path, name: t("workspacePicker.noProject"), lastModified, sessionCount });
+			byCwd.set(path, { cwd: path, name: t("sidebar.defaultWorkspace"), lastModified, sessionCount });
 		}
 		return [...byCwd.values()].sort((a, b) => b.lastModified - a.lastModified);
 	}, [sessions, cwd, groupAliases, registeredWorkspaces, workspaceLastUsed, intent, defaultWorkspace, t]);
+
+	const registerProject = (target: string) => {
+		if (!isWorkCwd(target, defaultWorkspace)) {
+			void useSidebarPrefs.getState().addWorkspace(target, !workspaces.some(row => row.cwd === target));
+		}
+	};
 
 	// Title-bar switches restart the current sidecar; the start picker does not.
 	const guardBusy = (): boolean => {
@@ -105,6 +111,7 @@ export function WorkspaceDialog({
 		const originSessionId = originSession?.getState().sessionId;
 		const replacement = await tabs.openTab({ cwd: target, work: isWorkCwd(target, defaultWorkspace), kind: "agent" });
 		if (!replacement) return;
+		registerProject(target);
 		onClose();
 		if (!originTabId || !source || !originSessionId || useTabsStore.getState().activeTabId !== replacement) return;
 
@@ -182,8 +189,12 @@ export function WorkspaceDialog({
 			} else if (intent === "start") {
 				const picked = await pickWorkspaceDirectory();
 				if (picked) await pick(picked);
-			} else if (!guardBusy() && (await window.omp.sidecar.selectProject())) {
-				onClose();
+			} else if (!guardBusy()) {
+				const picked = await window.omp.sidecar.selectProject();
+				if (picked) {
+					registerProject(picked);
+					onClose();
+				}
 			}
 		} catch (error) {
 			toast({ variant: "error", title: t("titlebar.openProjectFailed"), message: String(error) });
