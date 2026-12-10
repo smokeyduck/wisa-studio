@@ -251,12 +251,12 @@ describe("Plugin Studio input and persistence boundaries", () => {
 	it("refuses symlink storage and never follows prepared symlinks", () => {
 		const root = directory();
 		const outside = directory();
-		symlinkSync(outside, join(root, "linked"), "dir");
+		symlinkSync(outside, join(root, "linked"), process.platform === "win32" ? "junction" : "dir");
 		expect(() => new PluginStudio(join(root, "linked"))).toThrow("Symlink");
 		const studio = new PluginStudio(root);
 		const first = save(studio);
 		mkdirSync(join(root, "catalog"));
-		symlinkSync(outside, join(root, "catalog", "revisions"), "dir");
+		symlinkSync(outside, join(root, "catalog", "revisions"), process.platform === "win32" ? "junction" : "dir");
 		expect(() => studio.prepare("brief", first.revision)).toThrow("Symlink");
 	});
 });

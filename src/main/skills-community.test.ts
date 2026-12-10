@@ -47,7 +47,7 @@ function skillFiles(): Array<{ path: string; contents: string }> {
 }
 
 describe("safeJoin", () => {
-	const root = path.join(path.sep, "srv", "skills");
+	const root = path.resolve(path.sep, "srv", "skills");
 
 	it("keeps an ordinary relative path inside the root", () => {
 		expect(safeJoin(root, "SKILL.md")).toBe(path.join(root, "SKILL.md"));

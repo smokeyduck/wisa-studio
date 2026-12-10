@@ -347,7 +347,7 @@ describe("dev-only Agentation overlay", () => {
 		const offenders = fs
 			.readdirSync(path.join(PACKAGE_ROOT, "src/renderer"), { recursive: true, encoding: "utf8" })
 			.filter(name => name.endsWith(".ts") || name.endsWith(".tsx"))
-			.filter(name => !name.startsWith("dev/") && !name.includes(".test."))
+			.filter(name => !name.startsWith(`dev${path.sep}`) && !name.includes(".test."))
 			.filter(name =>
 				/from\s+["']agentation["']/.test(fs.readFileSync(path.join(PACKAGE_ROOT, "src/renderer", name), "utf8")),
 			);

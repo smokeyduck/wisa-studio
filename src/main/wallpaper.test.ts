@@ -195,7 +195,11 @@ describe("profile-owned wallpaper", () => {
 
 	it("refuses a symlinked profile media directory", async () => {
 		await fs.mkdir(profile);
-		await fs.symlink(directory, path.join(profile, "conversation-wallpaper"), "dir");
+		await fs.symlink(
+			directory,
+			path.join(profile, "conversation-wallpaper"),
+			process.platform === "win32" ? "junction" : "dir",
+		);
 		await expect(store.get()).rejects.toThrow(/Unsafe/);
 	});
 
@@ -311,7 +315,7 @@ describe("offline community wallpapers", () => {
 
 	it("rejects a symlinked bundle directory and unavailable community configuration", async () => {
 		await fs.rename(bundled, `${bundled}-real`);
-		await fs.symlink(`${bundled}-real`, bundled, "dir");
+		await fs.symlink(`${bundled}-real`, bundled, process.platform === "win32" ? "junction" : "dir");
 		await expect(store.selectCommunity(theme.id)).rejects.toThrow(/Unsafe/);
 		expect((await store.respond(request(`wisa-wallpaper://community/${theme.id}`))).status).toBe(404);
 		await expect(new WallpaperStore(profile, () => {}).selectCommunity(theme.id)).rejects.toThrow();

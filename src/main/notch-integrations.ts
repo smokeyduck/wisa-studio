@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { chmod, copyFile, lstat, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { app } from "electron";
 import type { NotchAgent } from "../shared/agent-notch";
 import type { NotchIntegrationInfo } from "../shared/notch-integrations";
@@ -227,6 +228,21 @@ export class NotchIntegrations {
 		const script = `$env:ELECTRON_RUN_AS_NODE='1'; & ${invocation}`;
 		return `powershell.exe -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
 	}
+	private ownsEntry(value: unknown): boolean {
+		if (typeof value === "string") {
+			// Windows commands hide the invocation inside a UTF-16LE PowerShell script.
+			const encoded = /(?:^|\s)-EncodedCommand\s+([A-Za-z0-9+/]+={0,2})(?=\s|$)/i.exec(value);
+			const command = encoded ? `${value}\n${Buffer.from(encoded[1]!, "base64").toString("utf16le")}` : value;
+			return [this.helperPath, this.bridgePath].some(
+				path =>
+					command.includes(path) ||
+					command.includes(shellQuote(path, true)) ||
+					command.includes(shellQuote(path, false)),
+			);
+		}
+		if (Array.isArray(value)) return value.some(item => this.ownsEntry(item));
+		return value !== null && typeof value === "object" && Object.values(value).some(item => this.ownsEntry(item));
+	}
 	private entries(agent: string): Record<string, unknown[]> {
 		return Object.fromEntries(
 			(EVENTS[agent] ?? []).map(event => {
@@ -283,8 +299,9 @@ export class NotchIntegrations {
 			return Object.entries(this.entries(agent)).every(
 				([name, entries]) =>
 					Array.isArray(hooks[name]) &&
-					entries.every(entry =>
-						(hooks[name] as unknown[]).some(value => JSON.stringify(value) === JSON.stringify(entry)),
+					entries.every(entry => (hooks[name] as unknown[]).some(value => isDeepStrictEqual(value, entry))) &&
+					(hooks[name] as unknown[]).every(
+						value => !this.ownsEntry(value) || entries.some(entry => isDeepStrictEqual(value, entry)),
 					),
 			);
 		} catch {
@@ -332,15 +349,11 @@ export class NotchIntegrations {
 				for (const [event, entries] of Object.entries(this.entries(agent))) {
 					const existing = hooks[event] ?? [];
 					if (!Array.isArray(existing)) throw new Error(`Invalid existing ${event} hooks`);
-					const expected = JSON.stringify(entries[0]);
-					// A path match without an exact generated entry is an edited managed hook.
+					// Ownership includes encoded Windows invocations; compare the whole entry before modifying it.
 					for (const value of existing)
-						if (
-							JSON.stringify(value).includes(this.helperPath.replace(/\\/g, "\\\\")) &&
-							JSON.stringify(value) !== expected
-						)
+						if (this.ownsEntry(value) && !entries.some(entry => isDeepStrictEqual(value, entry)))
 							throw new Error(`Managed ${event} hook was edited`);
-					const kept = existing.filter(value => JSON.stringify(value) !== expected);
+					const kept = existing.filter(value => !entries.some(entry => isDeepStrictEqual(value, entry)));
 					if (connected) kept.push(...entries);
 					if (kept.length) hooks[event] = kept;
 					else delete hooks[event];

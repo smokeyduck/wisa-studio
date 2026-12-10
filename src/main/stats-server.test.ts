@@ -1,3 +1,4 @@
+import type * as childProcess from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -6,6 +7,22 @@ import * as path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { StatsClient } from "./stats-client";
 import { StatsServerManager } from "./stats-server";
+
+vi.mock("node:child_process", async importOriginal => {
+	const actual = await importOriginal<typeof childProcess>();
+	// Vitest hoists this factory before static imports are initialized.
+	const { basename } = await import("node:path");
+	const bun = process.versions.bun
+		? process.execPath
+		: actual.execFileSync("bun", ["--no-env-file", "--print", "process.execPath"], { encoding: "utf8" }).trim();
+	const fixtures: Record<string, true> = { "stats-live.ts": true, "stats-owner.ts": true, "stats.ts": true };
+	// Keep real subprocesses, but do not rely on POSIX shebang execution on Windows.
+	return {
+		...actual,
+		spawn: (file: string, args: readonly string[], options: childProcess.SpawnOptions) =>
+			fixtures[basename(file)] ? actual.spawn(bun, [file, ...args], options) : actual.spawn(file, args, options),
+	};
+});
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -19,7 +36,6 @@ process.stdout.write("Dashboard available at: http://127.0.0.1:55123\\n");
 await Bun.sleep(5000);
 `,
 	);
-	await fs.chmod(binary, 0o755);
 	const server = new StatsServerManager(binary);
 	try {
 		expect(server.port).toBe(0);
@@ -31,7 +47,7 @@ await Bun.sleep(5000);
 		expect(server.port).toBe(55123);
 	} finally {
 		server.kill();
-		await fs.rm(directory, { recursive: true, force: true });
+		await fs.rm(directory, { recursive: true, force: true, maxRetries: 2 });
 	}
 });
 
@@ -47,14 +63,13 @@ process.stdout.write("Dashboard available at: http://127.0.0.1:" + (named ? 5512
 await Bun.sleep(5000);
 `,
 	);
-	await fs.chmod(binary, 0o755);
 	const server = new StatsServerManager(binary);
 	try {
 		server.start();
 		await expect.poll(() => server.port, { timeout: 5000 }).toBe(55124);
 	} finally {
 		server.kill();
-		await fs.rm(directory, { recursive: true, force: true });
+		await fs.rm(directory, { recursive: true, force: true, maxRetries: 2 });
 	}
 });
 
@@ -79,7 +94,6 @@ await Bun.sleep(100);
 process.exit(1);
 `,
 	);
-	await fs.chmod(binary, 0o755);
 	const server = new StatsServerManager(binary);
 	const ports: number[] = [];
 	const exits: number[] = [];
@@ -91,7 +105,7 @@ process.exit(1);
 		await expect.poll(() => exits, { timeout: 5000 }).toEqual([0]);
 	} finally {
 		server.kill();
-		await fs.rm(directory, { recursive: true, force: true });
+		await fs.rm(directory, { recursive: true, force: true, maxRetries: 2 });
 	}
 });
 

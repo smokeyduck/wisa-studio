@@ -1,3 +1,4 @@
+import type * as childProcess from "node:child_process";
 import type * as Fs from "node:fs";
 import {
 	existsSync,
@@ -12,7 +13,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -26,6 +27,28 @@ import { SchedulerStore } from "./scheduler/store";
 import { SessionIndex } from "./session-index";
 import { SidecarManager } from "./sidecar";
 import { StatsServerManager } from "./stats-server";
+
+vi.mock("node:child_process", async importOriginal => {
+	const actual = await importOriginal<typeof childProcess>();
+	// Vitest hoists this factory before static imports are initialized.
+	const { basename } = await import("node:path");
+	const { promisify } = await import("node:util");
+	const bun = process.versions.bun
+		? process.execPath
+		: actual.execFileSync("bun", ["--no-env-file", "--print", "process.execPath"], { encoding: "utf8" }).trim();
+	// Match sidecar.test.ts: adapt fixture launch only, preserving real stdio and child options.
+	const withFixture =
+		<T extends unknown[], R>(launch: (file: string, args: readonly string[], ...options: T) => R) =>
+		(file: string, args: readonly string[], ...options: T): R =>
+			basename(file) === "fake-omp.ts" ? launch(bun, [file, ...args], ...options) : launch(file, args, ...options);
+	return {
+		...actual,
+		spawn: withFixture(actual.spawn),
+		execFile: Object.assign(withFixture(actual.execFile), {
+			[promisify.custom]: withFixture(promisify(actual.execFile)),
+		}),
+	};
+});
 
 const electron = vi.hoisted(() => ({
 	paths: {} as Record<string, string>,
@@ -73,7 +96,7 @@ afterEach(async () => {
 	vi.mocked(symlinkSync).mockReset();
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
-	await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true })));
+	await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true, maxRetries: 2 })));
 });
 
 function put(file: string, contents: string): void {
@@ -458,7 +481,6 @@ process.stdin.resume();
 watch(process.env.HOME!, () => {});
 `,
 			);
-			await chmod(binary, 0o755);
 			const rpc = new SidecarManager({
 				binaryPath: binary,
 				cwd: home,

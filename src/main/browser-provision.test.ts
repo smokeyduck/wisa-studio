@@ -175,16 +175,32 @@ describe("BrowserOS neo provisioner", () => {
 		expect(fetcher).not.toHaveBeenCalled();
 	});
 
-	it("does not download the payload again when the installed AppImage is current", async () => {
-		fixtureHost("linux", "x64");
-		const appImage = join(vendor, "BrowserOS neo.AppImage");
-		await mkdir(dirname(appImage), { recursive: true });
-		await writeFile(appImage, "existing fixture", { mode: 0o700 });
-		fetcher.mockResolvedValueOnce(Response.json([release([asset(LINUX_X64)])]));
-		await expect(provisionNeoBrowser(data, new AbortController().signal)).resolves.toBe(appImage);
-		expect(fetcher).toHaveBeenCalledOnce();
-		expect(await readFile(appImage, "utf8")).toBe("existing fixture");
-	});
+	it.skipIf(process.platform === "win32")(
+		"does not download the payload again when the installed AppImage is current",
+		async () => {
+			fixtureHost("linux", "x64");
+			const appImage = join(vendor, "BrowserOS neo.AppImage");
+			await mkdir(dirname(appImage), { recursive: true });
+			await writeFile(appImage, "existing fixture", { mode: 0o700 });
+			fetcher.mockResolvedValueOnce(Response.json([release([asset(LINUX_X64)])]));
+			await expect(provisionNeoBrowser(data, new AbortController().signal)).resolves.toBe(appImage);
+			expect(fetcher).toHaveBeenCalledOnce();
+			expect(await readFile(appImage, "utf8")).toBe("existing fixture");
+		},
+	);
+
+	it.runIf(process.platform === "win32")(
+		"does not treat a Windows file mode as an executable Linux AppImage",
+		async () => {
+			fixtureHost("linux", "x64");
+			const appImage = join(vendor, "BrowserOS neo.AppImage");
+			await mkdir(vendor, { recursive: true });
+			await writeFile(appImage, "existing fixture", { mode: 0o700 });
+			await expect(provisionNeoBrowser(data, new AbortController().signal)).rejects.toThrow("unrecognized entry");
+			expect(fetcher).not.toHaveBeenCalled();
+			expect(await readFile(appImage, "utf8")).toBe("existing fixture");
+		},
+	);
 
 	it.skipIf(process.platform === "win32")(
 		"replaces a legacy AppImage only after verifying the newer asset and prevents downgrades",

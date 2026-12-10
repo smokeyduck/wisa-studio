@@ -70,59 +70,70 @@ afterEach(() => {
 });
 
 describe("resolveLoginShellEnv", () => {
-	it("extracts the env dump between markers even when the rc file prints noise", async () => {
-		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-shell-env-"));
-		try {
-			const fakeShell = await writeFakeShell(
-				tempDir,
-				envDumpBody({ PATH: "/probed/bin:/usr/bin", VISUAL: "probed-editor", PROBED_ONLY_KEY: "k1" }, true),
-			);
-			setEnv("SHELL", fakeShell);
-			const probe = resolveLoginShellEnv();
-			expect(resolveLoginShellEnv()).toBe(probe);
-			const result = await probe;
-			expect(result.path).toBe("/probed/bin:/usr/bin");
-			expect(result.editor).toBe("probed-editor");
-			expect(result.env.PROBED_ONLY_KEY).toBe("k1");
-		} finally {
-			await fs.rm(tempDir, { recursive: true, force: true });
-		}
-	});
+	it.skipIf(process.platform === "win32")(
+		"extracts the env dump between markers even when the rc file prints noise",
+		async () => {
+			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-shell-env-"));
+			try {
+				const fakeShell = await writeFakeShell(
+					tempDir,
+					envDumpBody({ PATH: "/probed/bin:/usr/bin", VISUAL: "probed-editor", PROBED_ONLY_KEY: "k1" }, true),
+				);
+				setEnv("SHELL", fakeShell);
+				const probe = resolveLoginShellEnv();
+				expect(resolveLoginShellEnv()).toBe(probe);
+				const result = await probe;
+				expect(result.path).toBe("/probed/bin:/usr/bin");
+				expect(result.editor).toBe("probed-editor");
+				expect(result.env.PROBED_ONLY_KEY).toBe("k1");
+			} finally {
+				await fs.rm(tempDir, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("degrades to empty fields when the shell probe fails", async () => {
 		setEnv("SHELL", path.join(os.tmpdir(), "omp-no-such-shell"));
 		await expect(resolveLoginShellEnv()).resolves.toEqual({ env: {}, path: null, editor: null });
 	});
+
+	it.runIf(process.platform === "win32")("ignores SHELL and caches an empty probe on Windows", async () => {
+		setEnv("SHELL", "C:\\missing\\shell.exe");
+		const probe = resolveLoginShellEnv();
+		expect(resolveLoginShellEnv()).toBe(probe);
+		await expect(probe).resolves.toEqual({ env: {}, path: null, editor: null });
+	});
 });
 
 describe("spawnPath", () => {
-	it("puts inherited PATH entries first and appends the probed shell PATH", async () => {
-		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-shell-env-"));
-		try {
-			const fakeShell = await writeFakeShell(tempDir, envDumpBody({ PATH: "/probed/bin" }, false));
-			setEnv("SHELL", fakeShell);
-			setEnv("PATH", "/inherited/bin:/usr/bin");
-			const result = await spawnPath();
-			expect(result.startsWith("/inherited/bin:/usr/bin")).toBe(true);
-			expect(result.split(":")).toContain("/probed/bin");
-		} finally {
-			await fs.rm(tempDir, { recursive: true, force: true });
-		}
-	});
+	it.skipIf(process.platform === "win32")(
+		"puts inherited PATH entries first and appends the probed shell PATH",
+		async () => {
+			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-shell-env-"));
+			try {
+				const fakeShell = await writeFakeShell(tempDir, envDumpBody({ PATH: "/probed/bin" }, false));
+				setEnv("SHELL", fakeShell);
+				setEnv("PATH", "/inherited/bin:/usr/bin");
+				const result = await spawnPath();
+				expect(result.startsWith("/inherited/bin:/usr/bin")).toBe(true);
+				expect(result.split(":")).toContain("/probed/bin");
+			} finally {
+				await fs.rm(tempDir, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("falls back to existing well-known user bin dirs when the probe fails", async () => {
-		// homedir() differs across runners: node honors the stubbed $HOME while
-		// Bun's compat resolves the real home. Stub first, then anchor the
-		// assertion on the same homedir() the module calls, and mkdir -p
-		// whichever it returns (a no-op when the dir already exists).
+		// Isolate both HOME (POSIX) and USERPROFILE (Windows) before homedir().
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-shell-env-home-"));
 		setEnv("SHELL", path.join(os.tmpdir(), "omp-no-such-shell"));
 		setEnv("HOME", tempDir);
+		setEnv("USERPROFILE", tempDir);
 		setEnv("PATH", "/usr/bin");
 		const homeBin = path.join(homedir(), ".local", "bin");
 		await fs.mkdir(homeBin, { recursive: true });
 		try {
-			const entries = (await spawnPath()).split(":");
+			const entries = (await spawnPath()).split(path.delimiter);
 			expect(entries).toContain(homeBin);
 			expect(entries[0]).toBe("/usr/bin");
 		} finally {
@@ -132,47 +143,70 @@ describe("spawnPath", () => {
 });
 
 describe("shellSpawnEnv", () => {
-	it("overlays shell-only keys (rc-exported API keys) but never keys the launch env defines", async () => {
-		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-shell-env-"));
-		try {
-			const fakeShell = await writeFakeShell(
-				tempDir,
-				envDumpBody(
-					{
-						PATH: "/probed/bin",
-						SHELL_ONLY_API_KEY: "from-rc",
-						LAUNCH_WINS_KEY: "from-rc",
-						HTTPS_PROXY: "rc-proxy-must-not-leak",
-						NO_PROXY: "git.corp.example,.internal",
-						no_proxy: "wiki.example",
-						PWD: "/rc/pwd/must/not/leak",
-					},
-					false,
-				),
-			);
-			setEnv("SHELL", fakeShell);
-			deleteEnv("SHELL_ONLY_API_KEY");
-			deleteEnv("NO_PROXY");
-			deleteEnv("no_proxy");
+	it.skipIf(process.platform === "win32")(
+		"overlays shell-only keys (rc-exported API keys) but never keys the launch env defines",
+		async () => {
+			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-shell-env-"));
+			try {
+				const fakeShell = await writeFakeShell(
+					tempDir,
+					envDumpBody(
+						{
+							PATH: "/probed/bin",
+							SHELL_ONLY_API_KEY: "from-rc",
+							LAUNCH_WINS_KEY: "from-rc",
+							HTTPS_PROXY: "rc-proxy-must-not-leak",
+							NO_PROXY: "git.corp.example,.internal",
+							no_proxy: "wiki.example",
+							PWD: "/rc/pwd/must/not/leak",
+						},
+						false,
+					),
+				);
+				setEnv("SHELL", fakeShell);
+				deleteEnv("SHELL_ONLY_API_KEY");
+				deleteEnv("NO_PROXY");
+				deleteEnv("no_proxy");
+				setEnv("LAUNCH_WINS_KEY", "from-launch");
+				const overlay = await shellSpawnEnv();
+				expect(overlay.SHELL_ONLY_API_KEY).toBe("from-rc");
+				expect(overlay.LAUNCH_WINS_KEY).toBeUndefined();
+				expect(overlay.HTTPS_PROXY).toBeUndefined();
+				expect(overlay.NO_PROXY).toBe("git.corp.example,.internal");
+				expect(overlay.no_proxy).toBe("wiki.example");
+				expect(overlay.PWD).toBeUndefined();
+				expect(overlay.PATH.split(":")).toContain("/probed/bin");
+			} finally {
+				await fs.rm(tempDir, { recursive: true, force: true });
+			}
+		},
+	);
+
+	it.runIf(process.platform === "win32")(
+		"keeps inherited Windows PATH entries without importing shell variables",
+		async () => {
+			const inherited = ["C:\\tools\\bin", "C:\\Windows\\System32"];
+			setEnv("PATH", inherited.join(path.delimiter));
+			setEnv("SHELL", "C:\\missing\\shell.exe");
 			setEnv("LAUNCH_WINS_KEY", "from-launch");
 			const overlay = await shellSpawnEnv();
-			expect(overlay.SHELL_ONLY_API_KEY).toBe("from-rc");
+			expect(overlay.PATH.split(path.delimiter).slice(0, inherited.length)).toEqual(inherited);
 			expect(overlay.LAUNCH_WINS_KEY).toBeUndefined();
-			expect(overlay.HTTPS_PROXY).toBeUndefined();
-			expect(overlay.NO_PROXY).toBe("git.corp.example,.internal");
-			expect(overlay.no_proxy).toBe("wiki.example");
-			expect(overlay.PWD).toBeUndefined();
-			expect(overlay.PATH.split(":")).toContain("/probed/bin");
-		} finally {
-			await fs.rm(tempDir, { recursive: true, force: true });
-		}
-	});
+			expect(Object.keys(overlay)).toEqual(["PATH"]);
+		},
+	);
 });
 
 describe("resolveEditorCommand", () => {
 	it("prefers process-env $VISUAL over the login-shell editor", async () => {
 		setEnv("VISUAL", "explicit-editor");
 		await expect(resolveEditorCommand()).resolves.toBe("explicit-editor");
+	});
+
+	it.runIf(process.platform === "win32")("uses Notepad when no editor is explicitly configured", async () => {
+		deleteEnv("VISUAL");
+		deleteEnv("EDITOR");
+		await expect(resolveEditorCommand()).resolves.toBe("notepad");
 	});
 });
 

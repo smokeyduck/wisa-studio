@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SidecarPool } from "./sidecar-pool";
 import type { WindowManager } from "./window";
@@ -167,7 +168,7 @@ describe("Notch native helper lifecycle", () => {
 		const { bridge, children, connections, publish, changeModel, focus, unsubscribe } = setup();
 		expect(mocks.spawn).toHaveBeenCalledTimes(2);
 		expect(mocks.spawn.mock.calls[0]![2].env).toMatchObject({
-			HOME: "/private/profile/notch-island-home",
+			HOME: join("/private/profile", "notch-island-home"),
 			WISA_NOTCH: "1",
 			WISA_NOTCH_DISPLAY_ID: "1",
 			WISA_NOTCH_SHOW_IDLE: "1",

@@ -128,6 +128,60 @@ describe("opt-in registrations", () => {
 		await expect(bridge.connect("claude", true)).rejects.toThrow("Invalid existing");
 		expect(await readFile(info!.configPath, "utf8")).toBe("[1,2]");
 	});
+	it.each([true, false])("preserves normal managed hooks with Windows commands: %s", async windows => {
+		const internal = bridge as unknown as { command: (agent: string, event: string, windows?: boolean) => string };
+		const command = internal.command.bind(bridge);
+		vi.spyOn(internal, "command").mockImplementation((agent, event) => command(agent, event, windows));
+		for (const agent of ["claude", "cursor", "copilot"] as NotchAgent[]) {
+			const info = (await bridge.connect(agent, true)).find(item => item.agent === agent)!;
+			const config = JSON.parse(await readFile(info.configPath, "utf8"));
+			const event = Object.keys(config.hooks)[0]!;
+			const entry = config.hooks[event][0];
+			// JSON object ordering is not a user edit; all fields must still match.
+			config.hooks[event][0] = Object.fromEntries(Object.entries(entry).reverse());
+			const unrelated = { command: "my-existing-hook", timeout: 42 };
+			config.hooks[event].push(unrelated);
+			await writeFile(info.configPath, JSON.stringify(config));
+			expect((await bridge.list()).find(item => item.agent === agent)?.connected).toBe(true);
+			expect((await bridge.connect(agent, true)).find(item => item.agent === agent)?.connected).toBe(true);
+			expect(JSON.parse(await readFile(info.configPath, "utf8")).hooks[event]).toHaveLength(2);
+			await bridge.connect(agent, false);
+			expect(JSON.parse(await readFile(info.configPath, "utf8")).hooks[event]).toEqual([unrelated]);
+		}
+	});
+	it.each(
+		[true, false].flatMap(windows =>
+			(["claude", "codex", "cursor", "gemini", "copilot"] as NotchAgent[]).flatMap(agent =>
+				["timeout", "command"].map(field => ({ windows, agent, field })),
+			),
+		),
+	)(
+		"refuses edited $field for $agent (Windows: $windows) on install and disconnect",
+		async ({ windows, agent, field }) => {
+			const internal = bridge as unknown as { command: (agent: string, event: string, windows?: boolean) => string };
+			const command = internal.command.bind(bridge);
+			vi.spyOn(internal, "command").mockImplementation((agent, event) => command(agent, event, windows));
+			const info = (await bridge.connect(agent, true)).find(item => item.agent === agent)!;
+			const config = JSON.parse(await readFile(info.configPath, "utf8"));
+			const event = Object.keys(config.hooks)[0]!;
+			const entry = config.hooks[event][0];
+			const hook = agent === "cursor" || agent === "copilot" ? entry : entry.hooks[0];
+			if (field === "timeout") hook[agent === "copilot" ? "timeoutSec" : "timeout"] = 999;
+			else if (agent === "copilot") hook.exec = "edited-executable";
+			else if (windows) {
+				const prefix = hook.command.slice(0, hook.command.lastIndexOf(" ") + 1);
+				const script = Buffer.from(hook.command.slice(prefix.length), "base64").toString("utf16le");
+				hook.command = prefix + Buffer.from(`${script}; Write-Output 'edited'`, "utf16le").toString("base64");
+			} else hook.command += " --edited";
+			const edited = JSON.stringify(config);
+			await writeFile(info.configPath, edited);
+			expect((await bridge.list()).find(item => item.agent === agent)?.connected).toBe(false);
+			for (const connected of [true, false]) {
+				await expect(bridge.connect(agent, connected)).rejects.toThrow("edited");
+				expect(await readFile(info.configPath, "utf8")).toBe(edited);
+			}
+		},
+	);
 	it("uses real agent hook layouts and an OpenCode plugin without a system Node dependency", async () => {
 		for (const agent of ["claude", "codex", "cursor", "gemini", "copilot", "opencode"] as NotchAgent[])
 			await bridge.connect(agent, true);

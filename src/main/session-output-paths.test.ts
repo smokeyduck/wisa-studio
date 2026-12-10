@@ -84,7 +84,11 @@ describe("session output references", () => {
 		await fs.writeFile(path.join(dir, "secret.log"), "secret");
 		await fs.symlink(path.join(dir, "secret.log"), path.join(dir, "active/99.bash.log"));
 		expect(await resolveSessionOutputPath("artifact://99", session)).toBeNull();
-		await fs.symlink(path.join(dir, "active"), path.join(dir, "redirect"));
+		await fs.symlink(
+			path.join(dir, "active"),
+			path.join(dir, "redirect"),
+			process.platform === "win32" ? "junction" : "dir",
+		);
 		expect(await resolveSessionOutputPath("local://0.log", path.join(dir, "redirect.jsonl"))).toBeNull();
 	});
 });
