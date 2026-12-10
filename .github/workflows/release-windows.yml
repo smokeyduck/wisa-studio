@@ -448,11 +448,12 @@ jobs:
           }
           # WScript.Shell can expose the ANSI target of a Unicode shortcut.
           $shell = New-Object -ComObject Shell.Application
+          $shortcutName = 'WISA.lnk'
           foreach ($folder in @('Desktop', 'Programs')) {
             $directory = [Environment]::GetFolderPath($folder)
-            $shortcut = Join-Path $directory 'Wisa.lnk'
+            $shortcut = Join-Path $directory $shortcutName
             if (-not (Test-Path $shortcut -PathType Leaf)) { throw 'NSIS shortcut is missing' }
-            $target = $shell.NameSpace($directory).ParseName('Wisa.lnk').GetLink.Path
+            $target = $shell.NameSpace($directory).ParseName($shortcutName).GetLink.Path
             if ($target -ne $installedExe) { throw "NSIS shortcut targets the wrong executable: shortcut=[$target] expected=[$installedExe]" }
           }
           node scripts/smoke-packaged-gui.mjs $installedExe --upgrade-profile
