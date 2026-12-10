@@ -63,7 +63,7 @@ describe("ConfigWarningsBanner", () => {
 		"No default model selected. Use /login, set an API key environment variable, or select a local model with /model or --model.";
 
 	it("replaces missing-model CLI advice with an actionable setup step after connecting a provider", async () => {
-		useSessionStore.setState({ status: "ready", configWarnings: [missingModel] });
+		useSessionStore.setState({ status: "ready", sessionId: "loaded", configWarnings: [missingModel] });
 		useModelStore.setState({
 			providers: [
 				{ id: "wisa", name: "WISA", authenticated: true, disabled: false, modelCount: 2, loginAvailable: false },
@@ -94,12 +94,16 @@ describe("ConfigWarningsBanner", () => {
 		expect(container.textContent).not.toContain(translate("configWarnings.modelSetupTitle"));
 	});
 
-	it("waits for sidecar readiness and shows setup again if the live model is cleared", async () => {
+	it("waits for session state before showing setup and shows it again if the live model is cleared", async () => {
 		useSessionStore.setState({ status: "starting", configWarnings: [missingModel] });
 		await mount(<ConfigWarningsBanner />);
 		expect(container.textContent).toBe("");
 		await act(async () => {
 			useSessionStore.setState({ status: "ready" });
+		});
+		expect(container.textContent).toBe("");
+		await act(async () => {
+			useSessionStore.setState({ sessionId: "loaded" });
 		});
 		expect(container.textContent).toContain(translate("configWarnings.chooseModel"));
 		await act(async () => {
@@ -110,6 +114,15 @@ describe("ConfigWarningsBanner", () => {
 			useModelStore.setState({ model: null });
 		});
 		expect(container.textContent).toContain(translate("configWarnings.chooseModel"));
+		await act(async () => {
+			useSessionStore.setState({ switchPending: { fromId: "loaded", toId: "next" } });
+		});
+		expect(container.textContent).toBe("");
+		await act(async () => {
+			useModelStore.setState({ model: { provider: "wisa", id: "selected-model", int: 40 } });
+			useSessionStore.setState({ sessionId: "next", switchPending: null });
+		});
+		expect(container.textContent).toBe("");
 	});
 
 	it("renders nothing without warnings", async () => {

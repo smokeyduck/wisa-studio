@@ -1682,7 +1682,7 @@
 
 /* Center the empty conversation and its editor as one group. Keep the
    existing composer mounted when the first message moves it to the bottom. */
-.omp-session-conversation:has(> .omp-conversation-log :is(.omp-empty-canvas, .omp-empty-footer)):has(> :not([hidden]) > .omp-composer-region) {
+.omp-session-conversation:has(> .omp-conversation-log [data-start-layout]):has(> :not([hidden]) > .omp-composer-region) {
 	> .omp-conversation-log {
 		flex: 0 1 auto;
 		margin-block-start: auto;

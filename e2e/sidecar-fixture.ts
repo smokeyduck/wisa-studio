@@ -177,7 +177,8 @@ if (process.argv.includes("stats")) {
 		steeringMode: "all",
 		followUpMode: "all",
 		interruptMode: "immediate",
-		sessionFile: sessionArg >= 0 ? (process.argv[sessionArg + 1] ?? null) : null,
+		sessionFile:
+			sessionArg >= 0 ? (process.argv[sessionArg + 1] ?? null) : (process.env.OMP_GUI_TEST_SESSION_FILE ?? null),
 		cwd: process.cwd(),
 		sessionId: `fixture-${process.pid}`,
 		sessionName: "Audit session",
@@ -350,7 +351,9 @@ if (process.argv.includes("stats")) {
 	let settleFixtureRouting: (() => void) | undefined;
 	let thinkingFixture: AgentMessage | undefined;
 	const officeTodos: AgentMessage[] = [];
-	let configWarnings: string[] = [];
+	let configWarnings: string[] = process.env.OMP_GUI_TEST_STARTUP_LAYOUT
+		? ["No default model selected. Use /model."]
+		: [];
 	const jevFixture = process.env.OMP_GUI_TEST_JEV === "1";
 	const browserOnboardingMarker = process.env.OMP_GUI_TEST_BROWSER_MODEL_MARKER;
 	let typesafeAuthenticated = false;
@@ -407,7 +410,8 @@ if (process.argv.includes("stats")) {
 			write({ type: "response", id: command.id, command: command.type, success: true, data });
 		switch (command.type) {
 			case "get_state":
-				ok(state);
+				if (process.env.OMP_GUI_TEST_STARTUP_LAYOUT) setTimeout(() => ok(state), 150);
+				else ok(state);
 				break;
 			case "set_todos":
 				state.todoPhases = command.phases;
@@ -429,7 +433,8 @@ if (process.argv.includes("stats")) {
 				break;
 			case "get_messages":
 			case "get_transcript":
-				ok({ messages });
+				if (process.env.OMP_GUI_TEST_STARTUP_LAYOUT) setTimeout(() => ok({ messages }), 650);
+				else ok({ messages });
 				break;
 			case "get_subagents":
 				ok({ subagents });

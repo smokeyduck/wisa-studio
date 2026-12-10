@@ -521,8 +521,12 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 	const tabHasHistory = useTabsStore(state =>
 		tabAwaitsTranscript(state.tabs.find(candidate => candidate.id === tabId)),
 	);
+	const emptySessionLoaded = useSessionStore(
+		state => Boolean(state.sessionId) && state.sessionFile === sessionKey && state.messageCount === 0,
+	);
 	const awaitingTranscript =
 		(tabHasHistory || readOnly !== null) &&
+		!emptySessionLoaded &&
 		transcriptStatus === "pending" &&
 		(status === "starting" || status === "ready");
 	const transcriptFailed = tabHasHistory && readOnly === null && transcriptStatus === "error";
@@ -1189,10 +1193,15 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 		!isStreaming &&
 		!switchPending &&
 		readOnly === null;
+	// Loading an empty surface must not move the editor to the footer and back.
+	const startLayout = rows.length === 0 && !isStreaming && readOnly === null && !transcriptFailed;
 
 	return (
 		<TranscriptAtomContext.Provider value={transcriptAtoms}>
-			<div className="omp-transcript-editorial relative flex min-h-0 flex-1 flex-col bg-transparent [container-type:size]">
+			<div
+				className="omp-transcript-editorial relative flex min-h-0 flex-1 flex-col bg-transparent [container-type:size]"
+				data-start-layout={startLayout || undefined}
+			>
 				{findOpen && (
 					<TranscriptFindBar
 						current={findCurrent}
@@ -1233,7 +1242,7 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 					tabIndex={0}
 					className={cx(
 						"omp-transcript-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain",
-						!showWelcome && (rows.length > 0 ? "pb-8" : Boolean(footer) && "pb-4"),
+						!startLayout && (rows.length > 0 ? "pb-8" : Boolean(footer) && "pb-4"),
 					)}
 				>
 					{readOnly === null && <TranscriptQuoteAction tabId={tabId} transcriptRef={parentRef} />}
@@ -1256,8 +1265,13 @@ function SessionTranscript({ footer, subagentDialogHost }: ChatStreamProps) {
 							)}
 						</div>
 					)}
-					{showWelcome && (
-						<WelcomeScenes mode={isChat ? "chat" : "agent"} footer={!isChat && <StartWorkspacePicker />} />
+					{startLayout && (
+						<div
+							style={{ visibility: showWelcome ? undefined : "hidden" }}
+							aria-hidden={!showWelcome || undefined}
+						>
+							<WelcomeScenes mode={isChat ? "chat" : "agent"} footer={!isChat && <StartWorkspacePicker />} />
+						</div>
 					)}
 					<div
 						ref={canvasRef}

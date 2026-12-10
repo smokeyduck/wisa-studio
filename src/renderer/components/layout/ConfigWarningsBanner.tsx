@@ -22,11 +22,17 @@ export function ConfigWarningsBanner() {
 	const dismissed = useSessionStore(s => s.configWarningsDismissed);
 	const model = useModelStore(s => s.model);
 	const status = useSessionStore(s => s.status);
+	const sessionId = useSessionStore(s => s.sessionId);
+	const switchPending = useSessionStore(s => s.switchPending);
 	const openModelPicker = useUiStore(s => s.openModelPicker);
 	const [expanded, setExpanded] = useState(false);
 	// Core collects this at startup and may return it even after set_model.
 	const showModelSetup =
-		!model && status === "ready" && configWarnings.some(warning => warning.startsWith(MISSING_DEFAULT_MODEL_WARNING));
+		!model &&
+		status === "ready" &&
+		Boolean(sessionId) &&
+		!switchPending &&
+		configWarnings.some(warning => warning.startsWith(MISSING_DEFAULT_MODEL_WARNING));
 	const warnings = [
 		...proxyWarnings.map(dropped =>
 			t(
