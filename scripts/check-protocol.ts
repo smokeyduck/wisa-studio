@@ -30,7 +30,7 @@ try {
 		}),
 	);
 	const compiler = path.join(root, "node_modules/typescript/bin/tsc");
-	compilerExit = (await $`${process.execPath} ${compiler} -p ${config} --noEmit`.nothrow()).exitCode;
+	compilerExit = (await $`node ${compiler} -p ${config} --noEmit`.nothrow()).exitCode;
 } finally {
 	await rm(dir, { recursive: true, force: true });
 }
