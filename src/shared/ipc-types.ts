@@ -1443,6 +1443,7 @@ export interface OmpApi {
 		steer(message: string, images?: ImageContent[], voiceLanguage?: string): Promise<RpcResponse>;
 		followUp(message: string, images?: ImageContent[], voiceLanguage?: string): Promise<RpcResponse>;
 		abort(): Promise<RpcResponse>;
+		resume(): Promise<RpcResponse>;
 		abortCompaction(): Promise<RpcResponse>;
 		abortAndPrompt(message: string): Promise<RpcResponse>;
 		newSession(parentSession?: string): Promise<RpcResponse>;

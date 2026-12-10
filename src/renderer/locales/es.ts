@@ -222,6 +222,7 @@ export const es: Record<string, string> = {
 	"jobs.durationUnavailable": "Duración no disponible",
 	"jobs.recentLimited": "Trabajos recientes conservados (hasta 5)",
 	"jobs.type.eval": "Evaluación de código",
+	"jobs.type.extension": "Extensión",
 	"shareDialog.preparing": "Preparando vista previa local…",
 	"shareDialog.preview": "Vista previa local del contenido para compartir",
 	"shareDialog.previewHint":
@@ -2857,6 +2858,8 @@ export const es: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"De forma predeterminada, Intro activa el botón enfocado; las opciones de aprobación no reciben el foco automáticamente. El modo estricto ignora Intro. En ambos modos, haz clic en una opción, pulsa Ctrl+Intro para aprobar una vez o Esc para denegar.",
 	"approval.deny": "Denegar",
+	"approval.guidance": "Añadir instrucciones alternativas",
+	"approval.denyAndSend": "Denegar y enviar instrucciones",
 	"approval.approve": "Aprobar",
 	"approval.approveOnce": "Aprobar una vez",
 	"approval.remember": "Recordar esta aprobación",

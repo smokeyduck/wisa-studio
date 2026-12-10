@@ -31,6 +31,74 @@ import {
 import { foldConversationTurns, mergeSubagentRows, processExpansionKey, processTurnAnchor } from "./chat-stream-utils";
 import { foldSubagentNotices } from "./completion-events";
 
+it("streams out replies as prose without a write card while ordinary writes remain work", async () => {
+	const { document, window } = parseHTML("<html><body></body></html>");
+	Object.assign(window, { omp: { initialLanguagePreference: "en" } });
+	vi.stubGlobal("window", window);
+	vi.stubGlobal("document", document);
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	const root = createRoot(document.body as unknown as HTMLElement);
+	vi.useFakeTimers();
+	try {
+		for (const text of ["First passage", "First passage completed"]) {
+			await act(() =>
+				root.render(
+					<I18nProvider>
+						<ProcessTurn
+							expanded={false}
+							onExpandedChange={() => {}}
+							streamingMessage={{
+								role: "assistant",
+								timestamp: 1,
+								content: [
+									{
+										type: "toolCall",
+										id: "reply",
+										name: "write",
+										arguments: { path: "out://answer.md", content: text },
+									},
+								],
+							}}
+						/>
+					</I18nProvider>,
+				),
+			);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(150);
+			});
+			expect(document.body.textContent).toContain(text);
+			expect(document.body.textContent).not.toContain("answer.md");
+		}
+		await act(() =>
+			root.render(
+				<I18nProvider>
+					<ProcessTurn
+						expanded
+						onExpandedChange={() => {}}
+						streamingMessage={{
+							role: "assistant",
+							timestamp: 1,
+							content: [
+								{
+									type: "toolCall",
+									id: "file",
+									name: "write",
+									arguments: { path: "ordinary.txt", content: "saved" },
+								},
+							],
+						}}
+					/>
+				</I18nProvider>,
+			),
+		);
+		expect(document.body.textContent).toContain("ordinary.txt");
+	} finally {
+		await act(() => root.unmount());
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	}
+});
+
 it("explains local cache before the slow-wait threshold and offers Stop without a network diagnosis", async () => {
 	const { document, window } = parseHTML("<html><body></body></html>");
 	const networkStatus = vi.fn();

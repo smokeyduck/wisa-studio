@@ -119,4 +119,14 @@ describe("JobsDialog", () => {
 		expect(order.every(index => index >= 0)).toBe(true);
 		expect([...order].sort((a, b) => a - b)).toEqual(order);
 	});
+
+	it("shows an extension job with its native type, status and purpose", async () => {
+		await openWith({
+			jobs: [{ id: "extension-1", type: "extension", status: "running", label: "Index workspace", startTime: 1 }],
+		});
+		const text = document.body.textContent ?? "";
+		expect(text).toContain("Extension");
+		expect(text).toContain("Index workspace");
+		expect(text).toContain("Running1");
+	});
 });

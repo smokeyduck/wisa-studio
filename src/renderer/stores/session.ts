@@ -94,6 +94,7 @@ export interface SessionStore {
 	configWarningsDismissed: string | null;
 	/** Advisor roster + spend (get_advisor_status); null until fetched. */
 	advisorStatus: RpcAdvisorStatus | null;
+	continueShortcuts: string[];
 	setFromState: (state: RpcSessionState) => void;
 	setStatus: (status: SidecarStatus, cwd: string) => void;
 	reset: () => void;
@@ -134,6 +135,7 @@ const initialState = {
 	proxyWarnings: [] as DroppedProxy[],
 	configWarningsDismissed: null as string | null,
 	advisorStatus: null as RpcAdvisorStatus | null,
+	continueShortcuts: [] as string[],
 };
 
 export const createSessionStore = () =>
@@ -155,6 +157,7 @@ export const createSessionStore = () =>
 				isStreaming: state.isStreaming,
 				isCompacting: state.isCompacting,
 				isBackgroundCompacting: state.isBackgroundCompacting === true,
+				continueShortcuts: state.continueShortcuts ?? [],
 				...(state.isBackgroundCompacting && !current.manualMaintenance
 					? { manualMaintenance: { kind: "handoff", startedAt: Date.now() } }
 					: current.isBackgroundCompacting && !state.isBackgroundCompacting

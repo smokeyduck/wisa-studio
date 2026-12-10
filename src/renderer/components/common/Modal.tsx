@@ -122,7 +122,7 @@ export function Modal({
 			// decision; a modal hidden beneath Settings must remain untouched.
 			if (!isTopmostDialog(panel)) return;
 			const target = event.target as Partial<HTMLElement> | null;
-			if (target?.matches?.("select:open")) return;
+			if (target?.tagName === "SELECT" && target.matches?.(":open")) return;
 			if (event.key !== "Tab" && target?.closest?.('[role="menu"], [role="listbox"]')) return;
 			if (event.key === "Escape" && target?.closest?.("[data-owns-escape]")) return;
 			if (event.key === "Escape") {

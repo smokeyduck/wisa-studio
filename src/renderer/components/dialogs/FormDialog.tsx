@@ -15,6 +15,7 @@ import type {
 } from "../../../shared/rpc-types";
 import { cx, sanitizeToolText } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { isImeKeyEvent } from "../../lib/ime";
 import { Button, Input, Modal, TextArea } from "../common";
 
 /** One selectable row; `multi` draws a checkbox, otherwise a radio. */
@@ -320,6 +321,15 @@ export function QuestionSurface({
 			aria-label={title}
 			className="omp-inline-question rounded-xl border border-(--omp-border-accent) bg-(--omp-bg-secondary)"
 			data-inline-question
+			onKeyDown={event => {
+				if (event.key !== "Escape" || event.defaultPrevented || isImeKeyEvent(event.nativeEvent)) return;
+				const target = event.target as HTMLElement;
+				if (target.closest('[role="menu"], [role="listbox"], [data-owns-escape]')) return;
+				if (target.tagName === "SELECT" && target.matches(":open")) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onClose();
+			}}
 		>
 			<h2 className="omp-inline-question-title text-omp-sm font-semibold text-(--omp-text)">{title}</h2>
 			{children}

@@ -29,6 +29,20 @@ function conversationMessage(message: AgentMessage): AgentMessage | null {
 	return content?.length ? { ...message, content } : null;
 }
 
+/** Incremental journal reads may settle a tool result that an earlier page already returned. */
+export function mergeSubagentTranscript(previous: AgentMessage[], incoming: AgentMessage[]): AgentMessage[] {
+	const messages = [...previous];
+	for (const message of incoming) {
+		const index =
+			message.role === "toolResult"
+				? messages.findIndex(old => old.role === "toolResult" && old.toolCallId === message.toolCallId)
+				: -1;
+		if (index < 0) messages.push(message);
+		else messages[index] = message;
+	}
+	return messages;
+}
+
 interface TranscriptState {
 	loading: boolean;
 	messages: AgentMessage[];
@@ -84,7 +98,7 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 				else registerTranscriptToolCalls(agent.id, incoming);
 				setState(prev => ({
 					loading: false,
-					messages: data.reset || fromByte === 0 ? incoming : [...prev.messages, ...incoming],
+					messages: data.reset || fromByte === 0 ? incoming : mergeSubagentTranscript(prev.messages, incoming),
 					nextByte: data.nextByte ?? fromByte,
 					hasMore: incoming.length > 0,
 				}));
@@ -162,9 +176,7 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 				</p>
 			)}
 			{!error && !rows.some(Boolean) && (
-				<div className={cx("text-omp-sm text-(--omp-muted)", conversationInset)}>
-					{t("subagent.noEntries")}
-				</div>
+				<div className={cx("text-omp-sm text-(--omp-muted)", conversationInset)}>{t("subagent.noEntries")}</div>
 			)}
 			{conversationOnly ? (
 				<ReadOnlyTranscriptContext.Provider value={{ authorLabel: t("subagent.messageSent") }}>
@@ -184,19 +196,21 @@ export const SubagentTranscript = memo(function SubagentTranscript({
 						{t("common.retry")}
 					</Button>
 				</div>
-			) : (state.hasMore || canRefresh) && (
-				<button
-					className={cx(
-						"flex min-h-8 items-center gap-1.5 rounded text-omp-sm text-(--omp-link) hover:underline focus-visible:outline-2 focus-visible:outline-(--omp-accent) disabled:opacity-50",
-						conversationInset,
-					)}
-					disabled={state.loading}
-					onClick={() => void load(state.nextByte)}
-					type="button"
-				>
-					{state.loading ? <Spinner size="sm" /> : <RefreshCw aria-hidden="true" size={10} />}
-					{state.hasMore ? t("subagent.loadMore") : t("common.refresh")}
-				</button>
+			) : (
+				(state.hasMore || canRefresh) && (
+					<button
+						className={cx(
+							"flex min-h-8 items-center gap-1.5 rounded text-omp-sm text-(--omp-link) hover:underline focus-visible:outline-2 focus-visible:outline-(--omp-accent) disabled:opacity-50",
+							conversationInset,
+						)}
+						disabled={state.loading}
+						onClick={() => void load(state.nextByte)}
+						type="button"
+					>
+						{state.loading ? <Spinner size="sm" /> : <RefreshCw aria-hidden="true" size={10} />}
+						{state.hasMore ? t("subagent.loadMore") : t("common.refresh")}
+					</button>
+				)
 			)}
 		</div>
 	);

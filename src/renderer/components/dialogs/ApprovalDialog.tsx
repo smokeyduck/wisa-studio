@@ -10,18 +10,23 @@
  */
 
 import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	APPROVAL_DENY,
 	type ApprovalSelect,
 	approvalOnceOption,
 	parseApprovalTitle,
 } from "../../../shared/approval-prompt";
+import { useDisplayPreference } from "../../lib/display-preferences";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { useComposerStore } from "../../stores/composer";
+import { useSessionStore } from "../../stores/session";
+import { useRuntimeTabId } from "../../stores/session-runtime-context";
 import { useSettingsStore } from "../../stores/settings";
-import { Badge, type BadgeVariant, Button, Modal } from "../common";
+import { Badge, type BadgeVariant, Button, Modal, TextArea } from "../common";
 import { isTopmostDialog } from "../common/dialog-layer";
+import { useComposerSubmit } from "../layout/use-composer-submit";
 
 const SESSION_OPTION = /^Approve (.+) for this session$/;
 // Match Core's arming window so a composer chord already in flight cannot approve.
@@ -87,24 +92,69 @@ export function ApprovalDialog({
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const [openedAt] = useState(() => performance.now());
 	const approve = approvalOnceOption(request);
+	const composer = useComposerStore();
+	const status = useSessionStore(state => state.status);
+	const tabId = useRuntimeTabId();
+	const emojiAutocomplete = useDisplayPreference("emojiAutocomplete");
+	const [navigated, setNavigated] = useState<string | null>(null);
+	const hasDraft =
+		tabId !== null && (composer.draft.trim().length > 0 || composer.images.length > 0 || composer.files.length > 0);
+	const sendDraft = useComposerSubmit({
+		text: composer.draft,
+		sending: composer.sending,
+		status,
+		isStreaming: true,
+		queuedMessageCount: 0,
+		commands: [],
+		emojiAutocomplete,
+		routeReady: tabId !== null,
+		setText: composer.setDraft,
+		setImages: composer.setImages,
+		setMenu: () => {},
+		setSending: composer.setSending,
+		approval: { requestId: request.id, onSteered: () => onRespond({ value: APPROVAL_DENY }) },
+	});
+	const draftKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+		if (isImeKeyEvent(event.nativeEvent) || event.altKey || event.metaKey || event.ctrlKey) return;
+		if (!strict && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+			event.preventDefault();
+			const choices = [APPROVAL_DENY, ...request.options.filter(option => option !== APPROVAL_DENY)];
+			const index = navigated === null ? 0 : choices.indexOf(navigated);
+			setNavigated(choices[(index + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length]!);
+		} else if (event.key === "Enter" && !event.shiftKey) {
+			event.preventDefault();
+			if (event.repeat || composer.sending) return;
+			if (!strict && navigated && navigated !== APPROVAL_DENY) {
+				if (performance.now() - openedAt >= APPROVE_ARM_MS) onRespond({ value: navigated });
+			} else if (hasDraft) sendDraft();
+		}
+	};
 	useLayoutEffect(() => {
 		const panel = bodyRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null;
 		const onKey = (event: KeyboardEvent) => {
 			const enter = event.key === "Enter";
 			const approveChord =
 				event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && (enter || event.key === "q");
-			const strictActivation = strict && (enter || event.key === " ");
+			const inDraft = event.target instanceof HTMLElement && event.target.tagName === "TEXTAREA";
+			const strictActivation = strict && !inDraft && (enter || event.key === " ");
 			if (!(approveChord || strictActivation) || !isTopmostDialog(panel) || isImeKeyEvent(event)) return;
 			const canAnswer = !event.defaultPrevented && event.target instanceof Node && panel?.contains(event.target);
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			if (approveChord && canAnswer && !event.repeat && approve && performance.now() - openedAt >= APPROVE_ARM_MS) {
+			if (
+				approveChord &&
+				canAnswer &&
+				!composer.sending &&
+				!event.repeat &&
+				approve &&
+				performance.now() - openedAt >= APPROVE_ARM_MS
+			) {
 				onRespond({ value: approve });
 			}
 		};
 		document.addEventListener("keydown", onKey, true);
 		return () => document.removeEventListener("keydown", onKey, true);
-	}, [approve, onRespond, openedAt, strict]);
+	}, [approve, onRespond, openedAt, strict, composer.sending]);
 	const t = useT();
 	const { toolName, body } = useMemo(() => {
 		const { toolName: name, body: rest } = parseApprovalTitle(request.title);
@@ -137,11 +187,31 @@ export function ApprovalDialog({
 						<span className="text-omp-sm text-(--omp-dim) italic">{t("approval.noArgs")}</span>
 					)}
 				</div>
+				{tabId !== null && (
+					<div className="mt-3">
+						<TextArea
+							label={t("approval.guidance")}
+							value={composer.draft}
+							onChange={event => {
+								if (!hasDraft) setNavigated(null);
+								composer.editDraft(event.target.value);
+							}}
+							onKeyDown={draftKey}
+							disabled={composer.sending}
+						/>
+						{navigated && (
+							<p className="mt-1 text-omp-xs text-(--omp-muted)" aria-live="polite">
+								{navigated}
+							</p>
+						)}
+					</div>
+				)}
 				{grants.length > 0 && (
 					<div className="mt-3 flex flex-col gap-1.5">
 						<span className="text-omp-xs font-medium text-(--omp-dim)">{t("approval.remember")}</span>
 						{grants.map(option => (
 							<button
+								disabled={composer.sending}
 								className="rounded-md border border-(--omp-border-muted) px-3 py-1.5 text-left text-omp-xs text-(--omp-text-secondary) transition-colors hover:border-(--omp-border-accent) hover:bg-(--omp-selected-bg)"
 								key={option}
 								onClick={() => onRespond({ value: option })}
@@ -157,11 +227,17 @@ export function ApprovalDialog({
 						{strict && approve ? t("approval.strictKeysHint") : t("approval.waiting")}
 					</span>
 					<div className="flex gap-2">
-						<Button onClick={deny} size="md" variant="danger">
-							{t("approval.deny")}
+						<Button
+							onClick={hasDraft ? () => sendDraft() : deny}
+							disabled={composer.sending}
+							size="md"
+							variant="danger"
+						>
+							{t(hasDraft ? "approval.denyAndSend" : "approval.deny")}
 						</Button>
 						{session ? (
 							<Button
+								disabled={composer.sending}
 								className="max-w-64"
 								onClick={() => onRespond({ value: session.value })}
 								size="md"
@@ -173,6 +249,7 @@ export function ApprovalDialog({
 						) : null}
 						{approve && (
 							<Button
+								disabled={composer.sending}
 								aria-keyshortcuts="Control+Enter Control+Q"
 								variant="primary"
 								size="md"

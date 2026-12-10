@@ -41,6 +41,46 @@ afterEach(() => {
 	initial.showTokenUsage = false;
 });
 
+describe("provider-reported usage", () => {
+	it("keeps missing Kiro token counts unknown while showing committed credits", () => {
+		const html = render({
+			...baseMessage,
+			usage: {
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+				cacheWrite: 0,
+				tokensMissing: true,
+				credits: { cost: 2, committedCost: 1.25 },
+				cost: { total: 0 },
+			},
+		});
+		expect(html).toContain("Credits: 1.25");
+		expect(html).toContain('title="— uncached input tokens"');
+		expect(html).toContain('title="— output tokens"');
+		expect(html).not.toContain("Output throughput");
+		expect(html).not.toContain("Request cost");
+	});
+	it("shows Copilot AI credits without treating a missing billing frame as zero", () => {
+		const metered = render({ ...baseMessage, usage: { input: 10, output: 20, aiu: { nano: 1250000000 } } });
+		expect(metered).toContain("AIU: 1.25");
+		const missing = render({ ...baseMessage, usage: { input: 10, output: 20, aiuMissing: true } });
+		expect(missing).toContain("AIU: —");
+		expect(missing).not.toContain("AIU: 0");
+		expect(missing).not.toContain("Request cost");
+	});
+	it("keeps reported zero credits and ACU visible", () => {
+		const html = render({ ...baseMessage, usage: { credits: { committedCost: 0, acuCost: 0 } } });
+		expect(html).toContain("Credits: 0");
+		expect(html).toContain("ACU: 0");
+	});
+	it("does not infer throughput when output tokens are absent", () => {
+		const html = render({ ...baseMessage, usage: { input: 10 } });
+		expect(html).toContain('title="— output tokens"');
+		expect(html).not.toContain("Output throughput");
+	});
+});
+
 describe("UsageRow cache segments", () => {
 	it("reports fresh input, reads and writes separately on a cache hit", () => {
 		const html = render({ ...baseMessage, usage: { input: 5, output: 1, cacheRead: 340446, cacheWrite: 113477 } });

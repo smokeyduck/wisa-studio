@@ -9,6 +9,7 @@ import type { AgentMessage, AvailableCommand } from "../../../shared/rpc-types";
 import { hydrateTabSession } from "../../hooks/use-rpc-events";
 import {
 	type ComposerSendMode,
+	type ComposerSubmit,
 	hasQueuedSecretsCommand,
 	isGuiOnlyBuiltinCommand,
 	planComposerSubmit,
@@ -25,6 +26,7 @@ import { parseQueueShorthand, splitQueuedMessages } from "../../lib/queue-input"
 import { useTabRpc } from "../../lib/tab-rpc";
 import { type BtwStore, useBtwStore } from "../../stores/btw";
 import { type ComposerFile, type ComposerImage, type ComposerStore, useComposerStore } from "../../stores/composer";
+import type { ExtensionUiStore } from "../../stores/extension-ui";
 import { useInputHistoryStore } from "../../stores/input-history";
 import { type MessagesStore, useMessagesStore } from "../../stores/messages";
 import { type SessionStore, useSessionStore } from "../../stores/session";
@@ -55,6 +57,7 @@ export function useComposerSubmit({
 	setImages,
 	setMenu,
 	setSending,
+	approval,
 }: {
 	text: string;
 	sending: boolean;
@@ -68,6 +71,7 @@ export function useComposerSubmit({
 	setImages: (next: ComposerImage[] | ((current: ComposerImage[]) => ComposerImage[])) => void;
 	setMenu: (menu: null) => void;
 	setSending: (value: boolean) => void;
+	approval?: { requestId: string; onSteered: () => void };
 }) {
 	const t = useT();
 	const rpc = useTabRpc();
@@ -174,7 +178,7 @@ export function useComposerSubmit({
 			// blocked send in the list, and a recalled entry replays a prompt that
 			// never ran.
 			const parsed = parseComposerMode(expandedMessage);
-			if (parsed?.mode === "bash" && parsed.body) {
+			if (!approval && parsed?.mode === "bash" && parsed.body) {
 				const previousImages = images;
 				setText("");
 				setImages([]);
@@ -225,7 +229,7 @@ export function useComposerSubmit({
 			// running ExecutionBubble (cancel → abortEval) until the transcript record
 			// lands. Language is left to the sidecar — interactive eval is python-only
 			// today and the GUI tracks no kernel state to source it from.
-			if (parsed?.mode === "python" && parsed.body) {
+			if (!approval && parsed?.mode === "python" && parsed.body) {
 				const previousImages = images;
 				setText("");
 				setImages([]);
@@ -275,7 +279,7 @@ export function useComposerSubmit({
 			// enumerated list into one queue entry per item; first item prompts with
 			// streamingBehavior:"followUp" when idle, everything else followUps;
 			// images ride on the first item only.
-			const queueBody = parseQueueShorthand(expandedMessage);
+			const queueBody = approval ? undefined : parseQueueShorthand(expandedMessage);
 			if (queueBody !== undefined) {
 				const payload = images.map(image => image.content);
 				const items = splitQueuedMessages(queueBody);
@@ -377,16 +381,18 @@ export function useComposerSubmit({
 			// busy, and local-only resolutions rehydrate the transcript.
 			const payload = images.map(image => image.content);
 			const wireMessage = withFileMentions(minifyInput(expandedMessage), files, originCwd);
-			const submit = planComposerSubmit({
-				message: expandedMessage,
-				wireMessage,
-				voiceLanguage: draftVoiceLanguage,
-				images: payload,
-				isStreaming,
-				mode,
-				commands,
-				rpc,
-			});
+			const submit: ComposerSubmit = approval
+				? { kind: "send" as const, request: () => rpc.steer(wireMessage, payload, draftVoiceLanguage) }
+				: planComposerSubmit({
+						message: expandedMessage,
+						wireMessage,
+						voiceLanguage: draftVoiceLanguage,
+						images: payload,
+						isStreaming,
+						mode,
+						commands,
+						rpc,
+					});
 			if (submit.kind === "blocked") return;
 			if (submit.kind === "btw") {
 				const originBtw = sessionRuntimeStore<BtwStore>(originTabId, "btw") ?? useBtwStore;
@@ -476,7 +482,7 @@ export function useComposerSubmit({
 			}
 			const previousImages = images;
 			const optimisticMessage: AgentMessage | undefined =
-				!isStreaming && !expandedMessage.startsWith("/")
+				!approval && !submit.resumes && !isStreaming && !expandedMessage.startsWith("/")
 					? {
 							role: "user",
 							content: [{ type: "text", text: wireMessage }, ...payload],
@@ -500,9 +506,15 @@ export function useComposerSubmit({
 			// request payload. On large sessions/attachments that synchronous bridge
 			// work used to make Enter look ignored for a noticeable beat.
 			setTimeout(() => {
-				if (!originStillActive()) {
+				const approvalPending =
+					!approval ||
+					sessionRuntimeStore<ExtensionUiStore>(originTabId, "extensionUi")
+						?.getState()
+						.pendingRequests.some(request => request.id === approval.requestId);
+				if (!originStillActive() || !approvalPending) {
 					if (optimisticMessage) originMessages.getState().removeLiveMessage(optimisticMessage);
 					restoreDraft(message, previousImages, files);
+					originComposer.getState().setSending(false);
 					return;
 				}
 				void submit
@@ -516,6 +528,7 @@ export function useComposerSubmit({
 							return;
 						}
 						accepted = true;
+						approval?.onSteered();
 						useInputHistoryStore.getState().record(withFileMentions(message, files, originCwd), originCwd);
 						if (!originStillActive()) return;
 						dropReferencedPastes(message);
@@ -538,6 +551,7 @@ export function useComposerSubmit({
 		},
 		[
 			text,
+			approval,
 			sending,
 			status,
 			isStreaming,

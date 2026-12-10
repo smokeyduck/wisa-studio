@@ -165,6 +165,8 @@ describe("GUI settings visibility", () => {
 			"colorBlindMode",
 			"display.showTokenUsage",
 			"display.collapseCompacted",
+			"display.stepSummaries",
+			"composer.predictionTimeoutMs",
 			"terminal.showProgress",
 			"spelling.typoDetection",
 			"spelling.autocomplete",

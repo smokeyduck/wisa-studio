@@ -8,12 +8,16 @@ import { useT } from "../../lib/i18n";
 const MIN_DURATION_MS = 100;
 
 interface MessageUsage {
-	input: number;
-	output: number;
+	input: number | undefined;
+	output: number | undefined;
 	reasoningTokens: number;
 	cacheRead: number | undefined;
 	cacheWrite: number;
 	costTotal: number | undefined;
+	credits: number | undefined;
+	acu: number | undefined;
+	aiu: number | undefined;
+	aiuMissing: boolean;
 }
 
 /**
@@ -45,19 +49,38 @@ function readUsage(message: UsageSource): MessageUsage | null {
 		const value = record[key];
 		return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 	};
-	const input = read("input") ?? 0;
-	const output = read("output") ?? 0;
+	const tokensMissing = record.tokensMissing === true;
+	const input = tokensMissing ? undefined : read("input");
+	const output = tokensMissing ? undefined : read("output");
 	const reasoningTokens = read("reasoningTokens") ?? 0;
-	const cacheRead = read("cacheRead");
-	const cacheWrite = read("cacheWrite") ?? 0;
+	const cacheRead = tokensMissing ? undefined : read("cacheRead");
+	const cacheWrite = tokensMissing ? 0 : (read("cacheWrite") ?? 0);
 	let costTotal: number | undefined;
 	const cost = record.cost;
-	if (cost != null && typeof cost === "object") {
+	if (!tokensMissing && cost != null && typeof cost === "object") {
 		const total = (cost as Record<string, unknown>).total;
 		if (typeof total === "number" && Number.isFinite(total) && total > 0) costTotal = total;
 	}
-	if (input + output + (cacheRead ?? 0) + cacheWrite <= 0 && costTotal === undefined) return null;
-	return { input, output, reasoningTokens, cacheRead, cacheWrite, costTotal };
+	const creditRecord = record.credits as Record<string, unknown> | undefined;
+	const finite = (value: unknown): number | undefined =>
+		typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+	const credits = finite(creditRecord?.committedCost) ?? finite(creditRecord?.cost);
+	const acu = finite(creditRecord?.acuCost);
+	const aiuRecord = record.aiu as Record<string, unknown> | undefined;
+	const nano = finite(aiuRecord?.nano);
+	const aiu = nano === undefined ? undefined : nano / 1e9;
+	const aiuMissing = record.aiuMissing === true;
+	if (
+		(input ?? 0) + (output ?? 0) + (cacheRead ?? 0) + cacheWrite <= 0 &&
+		costTotal === undefined &&
+		credits === undefined &&
+		acu === undefined &&
+		aiu === undefined &&
+		!tokensMissing &&
+		!aiuMissing
+	)
+		return null;
+	return { input, output, reasoningTokens, cacheRead, cacheWrite, costTotal, credits, acu, aiu, aiuMissing };
 }
 
 function formatCost(total: number): string {
@@ -102,7 +125,7 @@ export function UsageRow({ message }: { message: UsageSource }) {
 	if (!usage) return null;
 	// A missing counter is unknown, not a miss.
 	const cacheBadge =
-		isLocalReply && usage.cacheRead !== undefined && usage.input + usage.cacheRead > 0 ? (
+		isLocalReply && usage.cacheRead !== undefined && (usage.input ?? 0) + usage.cacheRead > 0 ? (
 			<LocalCacheBadge cached={usage.cacheRead} />
 		) : null;
 	if (!showTokenUsage) return cacheBadge;
@@ -111,7 +134,10 @@ export function UsageRow({ message }: { message: UsageSource }) {
 	const model = typeof message.model === "string" ? message.model : "";
 	const durationMs = typeof message.duration === "number" && Number.isFinite(message.duration) ? message.duration : 0;
 	const ttftMs = typeof message.ttft === "number" && Number.isFinite(message.ttft) ? message.ttft : 0;
-	const tokPerSec = durationMs > MIN_DURATION_MS && usage.output > 0 ? (usage.output / durationMs) * 1000 : 0;
+	const tokPerSec =
+		durationMs > MIN_DURATION_MS && usage.output !== undefined && usage.output > 0
+			? (usage.output / durationMs) * 1000
+			: 0;
 	// Message time (TUI usage-row parity): the wire timestamp is an ISO string
 	// or epoch ms; render a compact HH:MM.
 	const timestampMs =
@@ -134,24 +160,24 @@ export function UsageRow({ message }: { message: UsageSource }) {
 			{model && <span className="font-mono">{model}</span>}
 			<span
 				className="flex items-center gap-1"
-				title={t("chat.usage.inputTokens", { count: usage.input.toLocaleString() })}
+				title={t("chat.usage.inputTokens", { count: usage.input?.toLocaleString() ?? "—" })}
 			>
 				<ArrowUp size={10} />
-				{formatTokens(usage.input)}
+				{usage.input === undefined ? "—" : formatTokens(usage.input)}
 			</span>
 			<span
 				className="flex items-center gap-1"
 				title={
-					usage.reasoningTokens > 0
+					usage.output !== undefined && usage.reasoningTokens > 0
 						? t("chat.usage.outputTokensWithReasoning", {
 								count: usage.output.toLocaleString(),
 								reasoning: usage.reasoningTokens.toLocaleString(),
 							})
-						: t("chat.usage.outputTokens", { count: usage.output.toLocaleString() })
+						: t("chat.usage.outputTokens", { count: usage.output?.toLocaleString() ?? "—" })
 				}
 			>
 				<ArrowDown size={10} />
-				{formatTokens(usage.output)}
+				{usage.output === undefined ? "—" : formatTokens(usage.output)}
 			</span>
 			{(cacheRead > 0 || usage.cacheWrite > 0) && (
 				<>
@@ -169,6 +195,18 @@ export function UsageRow({ message }: { message: UsageSource }) {
 					{formatCost(usage.costTotal)}
 				</span>
 			)}
+			{usage.credits !== undefined && (
+				<span>
+					{t("sessionInfo.credits")}: {usage.credits.toLocaleString(undefined, { maximumFractionDigits: 9 })}
+				</span>
+			)}
+			{usage.acu !== undefined && (
+				<span>ACU: {usage.acu.toLocaleString(undefined, { maximumFractionDigits: 9 })}</span>
+			)}
+			{usage.aiu !== undefined && (
+				<span>AIU: {usage.aiu.toLocaleString(undefined, { maximumFractionDigits: 9 })}</span>
+			)}
+			{usage.aiuMissing && <span>AIU: —</span>}
 			{durationMs > 0 && (
 				<span className="flex items-center gap-1" title={t("chat.usage.duration")}>
 					<Clock size={10} />

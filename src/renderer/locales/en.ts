@@ -218,6 +218,7 @@ export const en: Record<string, string> = {
 	"jobs.durationUnavailable": "Duration unavailable",
 	"jobs.recentLimited": "Recent retained jobs (up to 5)",
 	"jobs.type.eval": "Code evaluation",
+	"jobs.type.extension": "Extension",
 
 	"shareDialog.preparing": "Preparing local preview…",
 	"shareDialog.preview": "Local share preview",
@@ -2851,6 +2852,8 @@ export const en: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"By default, Enter activates the focused button; approval is never focused automatically. Strict mode ignores Enter. In either mode, click a choice, press Ctrl+Enter to approve once, or press Esc to deny.",
 	"approval.deny": "Deny",
+	"approval.guidance": "Add guidance instead",
+	"approval.denyAndSend": "Deny and send guidance",
 	"approval.approve": "Approve",
 	"approval.approveOnce": "Approve once",
 	"approval.remember": "Remember this approval",

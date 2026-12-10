@@ -217,6 +217,7 @@ export const ko: Record<string, string> = {
 	"jobs.durationUnavailable": "소요 시간 확인 불가",
 	"jobs.recentLimited": "최근 보관된 작업(최대 5개)",
 	"jobs.type.eval": "코드 평가",
+	"jobs.type.extension": "확장 기능",
 	"shareDialog.preparing": "로컬 미리보기 준비 중…",
 	"shareDialog.preview": "공유 내용 로컬 미리보기",
 	"shareDialog.previewHint":
@@ -2773,6 +2774,8 @@ export const ko: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"기본 모드에서는 Enter로 포커스된 버튼을 누를 수 있습니다. 승인 버튼에는 자동으로 포커스되지 않습니다. 엄격 모드에서는 Enter를 무시합니다. 두 모드 모두 선택지를 클릭하거나 Ctrl+Enter로 한 번만 승인하고 Esc로 거부할 수 있습니다.",
 	"approval.deny": "거부",
+	"approval.guidance": "대신 지침 추가",
+	"approval.denyAndSend": "거부하고 지침 보내기",
 	"approval.approve": "승인",
 	"approval.approveOnce": "한 번만 승인",
 	"approval.remember": "이 승인 기억하기",

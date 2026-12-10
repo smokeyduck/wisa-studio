@@ -640,7 +640,9 @@ export function useRpcEvents(heartbeatMs = 15_000): void {
 							break;
 						}
 						case "advisor_cost_changed":
-						case "advisor_yielded": {
+						case "advisor_yielded":
+						case "advisor_catchup_start":
+						case "advisor_catchup_end": {
 							void refreshAdvisorStatus(tabId);
 							break;
 						}

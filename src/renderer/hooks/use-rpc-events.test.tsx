@@ -952,23 +952,46 @@ describe("useRpcEvents awaiting-model marker", () => {
 		}
 	});
 
-	it("drives the compaction row state across the maintenance window", async () => {
-		const { emitBatch } = installMockOmp();
+	it.each(["spotlight", "smolscan", "snapcompact"])(
+		"drives the %s compaction row across the maintenance window",
+		async action => {
+			const { emitBatch } = installMockOmp();
+			await mount(<RpcEventsProbe />);
+
+			await act(async () => {
+				emitBatch([{ type: "auto_compaction_start", reason: "overflow", action }]);
+			});
+			expect(useSessionStore.getState().isCompacting).toBe(true);
+			expect(useSessionStore.getState().compactionInfo).toEqual({ reason: "overflow", action });
+
+			await act(async () => {
+				emitBatch([{ type: "auto_compaction_end", action, result: null, aborted: false, willRetry: false }]);
+			});
+			expect(useSessionStore.getState().isCompacting).toBe(false);
+			expect(useSessionStore.getState().compactionInfo).toBeNull();
+		},
+	);
+
+	it("refreshes the originating advisor badge when catch-up starts and ends", async () => {
+		const { emitTabBatch, commandForTab } = installTabRoutedMockOmp();
+		ensureTabRuntime("advisor-tab");
 		await mount(<RpcEventsProbe />);
-
-		await act(async () => {
-			emitBatch([{ type: "auto_compaction_start", reason: "overflow", action: "compact" }]);
-		});
-		expect(useSessionStore.getState().isCompacting).toBe(true);
-		expect(useSessionStore.getState().compactionInfo).toEqual({ reason: "overflow", action: "compact" });
-
-		await act(async () => {
-			emitBatch([
-				{ type: "auto_compaction_end", action: "compact", result: null, aborted: false, willRetry: false },
-			]);
-		});
-		expect(useSessionStore.getState().isCompacting).toBe(false);
-		expect(useSessionStore.getState().compactionInfo).toBeNull();
+		let yielded = false;
+		commandForTab.mockImplementation(async (_tab, command) =>
+			command.type === "get_advisor_status"
+				? success({
+						configured: true,
+						advisors: [{ name: "reviewer", status: yielded ? "idle" : "running", yielded }],
+						cost: 0,
+					})
+				: success({}),
+		);
+		await act(async () => emitTabBatch([{ type: "advisor_catchup_start", advisors: ["reviewer"] }], "advisor-tab"));
+		const session = sessionRuntimeStore<SessionStore>("advisor-tab", "session");
+		expect(session?.getState().advisorStatus?.advisors[0]?.yielded).toBe(false);
+		yielded = true;
+		await act(async () => emitTabBatch([{ type: "advisor_catchup_end" }], "advisor-tab"));
+		expect(session?.getState().advisorStatus?.advisors[0]?.yielded).toBe(true);
 	});
 
 	it("keeps the marker through the user-prompt echo, clearing only on assistant message_end", async () => {

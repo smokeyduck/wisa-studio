@@ -367,6 +367,35 @@ test("long approval remains complete and Enter is neutral", async () => {
 	await page.keyboard.press("Escape");
 	await expect(modal).toHaveCount(0);
 	expect(errors).toEqual([]);
+	const steersBefore = (await recorded("steer")).length;
+	await command("fixture approval");
+	const guidance = modal.getByLabel("Add guidance instead");
+	await guidance.fill("Keep this draft after approval");
+	await guidance.press("ArrowDown");
+	await expect(modal.locator('[aria-live="polite"]')).toHaveText("Approve");
+	await guidance.press("End");
+	await guidance.pressSequentially(" edited");
+	await expect(guidance).toHaveValue("Keep this draft after approval edited");
+	await expect.poll(() => recorded("steer").then(items => items.length)).toBe(steersBefore);
+	// Keep the production safety arm; send Enter exactly once.
+	await page.waitForTimeout(510);
+	await guidance.press("Enter");
+	await expect(modal).toHaveCount(0);
+	const composer = page.locator(".omp-composer-box textarea");
+	await expect(composer).toHaveValue("Keep this draft after approval edited");
+	expect((await recorded("steer")).length).toBe(steersBefore);
+	await composer.fill("");
+	await command("fixture approval");
+	await guidance.fill("Use the safer alternative");
+	await guidance.press("ArrowDown");
+	await guidance.press("ArrowUp");
+	await guidance.press("Enter");
+	await expect(modal).toHaveCount(0);
+	await expect
+		.poll(() => recorded("steer").then(items => items.slice(steersBefore)))
+		.toEqual([expect.objectContaining({ message: "Use the safer alternative" })]);
+	await expect(composer).toHaveValue("");
+	expect(errors).toEqual([]);
 });
 
 test("computer subcommand completion edits the draft without changing settings", async () => {

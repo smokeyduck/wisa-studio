@@ -220,6 +220,7 @@ export const fr: Record<string, string> = {
 	"jobs.durationUnavailable": "Durée indisponible",
 	"jobs.recentLimited": "Tâches récentes conservées (5 maximum)",
 	"jobs.type.eval": "Évaluation de code",
+	"jobs.type.extension": "Extension",
 	"shareDialog.preparing": "Préparation de l’aperçu local…",
 	"shareDialog.preview": "Aperçu local du partage",
 	"shareDialog.previewHint":
@@ -2882,6 +2883,8 @@ export const fr: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"Par défaut, Entrée active le bouton sélectionné, mais l’approbation ne reçoit jamais le focus automatiquement. Le mode strict ignore Entrée. Dans les deux modes, cliquez sur un choix, appuyez sur Ctrl+Entrée pour approuver une fois ou sur Échap pour refuser.",
 	"approval.deny": "Refuser",
+	"approval.guidance": "Ajouter des instructions alternatives",
+	"approval.denyAndSend": "Refuser et envoyer les instructions",
 	"approval.approve": "Autoriser",
 	"approval.approveOnce": "Autoriser une fois",
 	"approval.remember": "Mémoriser cette autorisation",

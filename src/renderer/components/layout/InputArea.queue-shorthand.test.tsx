@@ -991,7 +991,7 @@ describe("InputArea run settings", () => {
 			translate("input.thinking.name.high"),
 		);
 		expect(document.querySelector('[data-tour="approvals"]')?.textContent).toContain("Full access");
-		expect(buttonWithText(translate("input.modes.label"))).toBeDefined();
+		expect(buttonWithText(translate("modesPanel.title"))).toBeDefined();
 	});
 
 	it("keeps the model name accessible and shows its maker rather than the gateway", async () => {
@@ -1063,7 +1063,7 @@ describe("InputArea run settings", () => {
 
 	it("opens session controls directly from the compact composer", async () => {
 		await mountCompact();
-		const modes = buttonWithText(translate("input.modes.label"));
+		const modes = buttonWithText(translate("modesPanel.title"));
 		if (!modes) throw new Error("session controls trigger missing");
 		await click(modes);
 		expect(useUiStore.getState().modesOpen).toBe(true);

@@ -1592,6 +1592,20 @@ export function ProcessTurn({
 	const hasThinking = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingThinking));
 	const reasoning = useMessagesStore(s => !!streamingMessage && s.streamingReasoning);
 	const hasText = useMessagesStore(s => !!streamingMessage && isRenderableMessageText(s.streamingText));
+	const replyText =
+		streamingMessage && Array.isArray(streamingMessage.content)
+			? streamingMessage.content
+					.flatMap(block =>
+						block.type === "toolCall" &&
+						block.name === "write" &&
+						typeof block.arguments?.path === "string" &&
+						block.arguments.path.startsWith("out://") &&
+						typeof block.arguments.content === "string"
+							? [block.arguments.content]
+							: [],
+					)
+					.join("\n\n")
+			: "";
 	// Only the live row watches pending tool cards. Historical groups subscribe
 	// to their own calls in ExecutionGroup and ToolCard.
 	const activeTools = useToolsStore(s => (streamingMessage && s.streamingToolKeys.length > 0 ? s.activeTools : null));
@@ -1678,7 +1692,7 @@ export function ProcessTurn({
 	const prose = streamingMessage && (
 		<div key="prose" className={cx("omp-streaming-turn flex", turnClass)}>
 			<div className="omp-transcript-content min-w-0">
-				<StreamingText />
+				<StreamingText replyText={replyText} />
 			</div>
 		</div>
 	);
@@ -1708,6 +1722,12 @@ function streamingProcessCards(
 	if (Array.isArray(message.content)) {
 		for (const block of message.content) {
 			if (block.type !== "toolCall") continue;
+			if (
+				block.name === "write" &&
+				typeof block.arguments?.path === "string" &&
+				block.arguments.path.startsWith("out://")
+			)
+				continue;
 			const id = toolEntryKey(block);
 			if (seen.has(id)) continue;
 			seen.add(id);
@@ -1717,7 +1737,16 @@ function streamingProcessCards(
 	if (streamingToolKeys && activeTools) {
 		for (const id of streamingToolKeys) {
 			const entry = activeTools.get(id);
-			if (entry?.toolName && !seen.has(id)) cards.push({ id, name: entry.toolName, args: entry.args });
+			if (
+				entry?.toolName &&
+				!seen.has(id) &&
+				!(
+					entry.toolName === "write" &&
+					typeof entry.args?.path === "string" &&
+					entry.args.path.startsWith("out://")
+				)
+			)
+				cards.push({ id, name: entry.toolName, args: entry.args });
 		}
 	}
 	return cards;

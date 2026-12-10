@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { ExtensionUIRequest, ExtensionUIResponse, RpcCommand, RpcResponse } from "../../../shared/rpc-types";
 import { I18nProvider } from "../../lib/i18n";
+import type { ComposerStore } from "../../stores/composer";
 import { type ExtensionUiStore, useExtensionUiStore } from "../../stores/extension-ui";
+import type { SessionStore } from "../../stores/session";
 import {
 	deleteSessionRuntime,
 	SessionRuntimeProvider,
@@ -235,6 +237,45 @@ describe("ExtensionDialog select", () => {
 			type: "extension_ui_response",
 			id: "select-details",
 			value: "Subscription",
+		});
+	});
+
+	it("returns the explicit literal-paste choice without exposing clipboard contents", async () => {
+		await mount();
+		await push({
+			type: "extension_ui_request",
+			id: "paste-choice",
+			method: "select",
+			title: "Secret detected (API token, 22 chars)",
+			options: ["Protect for this session", "Save as named secret", "Not a secret"],
+		});
+		const plain = buttonWithText("Not a secret");
+		if (!plain) throw new Error("missing literal paste choice");
+		await click(plain);
+		expect(respondExtensionUi).toHaveBeenCalledWith({
+			type: "extension_ui_response",
+			id: "paste-choice",
+			value: "Not a secret",
+		});
+	});
+
+	it("cancels the secret choice on Escape so Core applies session-only protection", async () => {
+		await mount();
+		await push({
+			type: "extension_ui_request",
+			id: "paste-escape",
+			method: "select",
+			title: "Secret detected (API token, 22 chars)",
+			options: ["Protect for this session", "Save as named secret", "Not a secret"],
+		});
+		const protect = buttonWithText("Protect for this session");
+		if (!protect) throw new Error("missing session protection choice");
+		await pressKey(protect, "Escape");
+		await flush();
+		expect(respondExtensionUi).toHaveBeenCalledWith({
+			type: "extension_ui_response",
+			id: "paste-escape",
+			cancelled: true,
 		});
 	});
 });
@@ -688,6 +729,146 @@ describe("ExtensionDialog cross-tab requests", () => {
 		// consuming it here would drop the text into the wrong composer.
 		expect(editorFired).toBe(false);
 		expect(bgStore.getState().pendingRequests.map(request => request.id)).toEqual(["bg-editor"]);
+	});
+});
+
+describe("approval draft and run lifetime", () => {
+	async function openApproval(draft = "Use a safer command") {
+		createTabRuntime("tab-fg");
+		createTabRuntime("tab-bg");
+		setFocusedSessionRuntime("tab-fg");
+		const composer = sessionRuntimeStore<ComposerStore>("tab-bg", "composer")!;
+		const session = sessionRuntimeStore<SessionStore>("tab-bg", "session")!;
+		const requests = sessionRuntimeStore<ExtensionUiStore>("tab-bg", "extensionUi")!;
+		composer.getState().setDraft(draft);
+		session.setState({ status: "ready", isStreaming: true, sessionId: "approval-session" });
+		await mount();
+		await act(async () =>
+			requests.getState().pushRequest({
+				type: "extension_ui_request",
+				id: "draft-approval",
+				method: "select",
+				title: "Allow tool: bash\nCommand: echo test",
+				options: ["Approve Once", "Deny"],
+			}),
+		);
+		return { composer, requests };
+	}
+
+	async function draftKey(key: string) {
+		const element = document.querySelector('[role="dialog"] textarea')!;
+		const record = element as unknown as Record<string, unknown>;
+		const propsKey = Object.keys(record).find(name => name.startsWith("__reactProps$"))!;
+		const props = record[propsKey] as { onKeyDown: (event: object) => void };
+		await act(async () =>
+			props.onKeyDown({
+				key,
+				nativeEvent: { isComposing: false },
+				preventDefault() {},
+			}),
+		);
+	}
+
+	it("navigates approval choices while preserving an edited draft", async () => {
+		const clock = vi.spyOn(performance, "now").mockReturnValue(1_000);
+		const { composer } = await openApproval();
+		clock.mockReturnValue(1_600);
+		await draftKey("ArrowDown");
+		await typeInto(document.querySelector('[role="dialog"] textarea') as unknown as TestElement, "Edited guidance");
+		await draftKey("Enter");
+		expect(respondExtensionUi).toHaveBeenCalledExactlyOnceWith({
+			type: "extension_ui_response",
+			id: "draft-approval",
+			value: "Approve Once",
+		});
+		expect(composer.getState().draft).toBe("Edited guidance");
+		expect(window.omp.rpc.commandForTab).not.toHaveBeenCalled();
+	});
+
+	it("returns to Deny with arrows and sends the draft with Enter", async () => {
+		await openApproval();
+		await draftKey("ArrowDown");
+		await draftKey("ArrowUp");
+		await draftKey("Enter");
+		await flush();
+		expect(window.omp.rpc.commandForTab).toHaveBeenCalledWith(
+			"tab-bg",
+			expect.objectContaining({
+				type: "steer",
+				message: "Use a safer command",
+			}),
+			undefined,
+		);
+		expect(respondExtensionUi).toHaveBeenCalledExactlyOnceWith({
+			type: "extension_ui_response",
+			id: "draft-approval",
+			value: "Deny",
+		});
+	});
+
+	it("preserves the draft and pending approval when steering is refused", async () => {
+		const { composer, requests } = await openApproval();
+		vi.mocked(window.omp.rpc.commandForTab).mockResolvedValueOnce({
+			type: "response",
+			command: "steer",
+			success: false,
+			error: "Steering refused",
+		});
+		await click(buttonWithText("Deny and send guidance")!);
+		await flush();
+		expect(respondExtensionUi).not.toHaveBeenCalled();
+		expect(composer.getState().draft).toBe("Use a safer command");
+		expect(composer.getState().sending).toBe(false);
+		expect(requests.getState().pendingRequests.map(request => request.id)).toEqual(["draft-approval"]);
+	});
+
+	it("approves without sending or losing the owning background draft", async () => {
+		const { composer } = await openApproval();
+		await click(buttonWithText("Approve")!);
+		expect(respondExtensionUi).toHaveBeenCalledExactlyOnceWith({
+			type: "extension_ui_response",
+			id: "draft-approval",
+			value: "Approve Once",
+		});
+		expect(window.omp.rpc.commandForTab).not.toHaveBeenCalled();
+		expect(composer.getState().draft).toBe("Use a safer command");
+	});
+
+	it("denies with guidance through the owning tab's steer RPC", async () => {
+		const { composer } = await openApproval();
+		await click(buttonWithText("Deny and send guidance")!);
+		await flush();
+		expect(window.omp.rpc.commandForTab).toHaveBeenCalledWith(
+			"tab-bg",
+			expect.objectContaining({
+				type: "steer",
+				message: "Use a safer command",
+			}),
+			undefined,
+		);
+		expect(respondExtensionUi).toHaveBeenCalledExactlyOnceWith({
+			type: "extension_ui_response",
+			id: "draft-approval",
+			value: "Deny",
+		});
+		expect(composer.getState().draft).toBe("");
+	});
+
+	it("closes a cancelled run's rendered approval without answering or losing its draft", async () => {
+		const { composer, requests } = await openApproval();
+		expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Command: echo test");
+		await act(async () =>
+			requests.getState().pushRequest({
+				type: "extension_ui_request",
+				id: "run-ended",
+				method: "cancel",
+				targetId: "draft-approval",
+			}),
+		);
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
+		expect(respondExtensionUi).not.toHaveBeenCalled();
+		expect(window.omp.rpc.commandForTab).not.toHaveBeenCalled();
+		expect(composer.getState().draft).toBe("Use a safer command");
 	});
 });
 

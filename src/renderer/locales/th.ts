@@ -208,6 +208,7 @@ export const th: Record<string, string> = {
 	"jobs.durationUnavailable": "ไม่มีข้อมูลระยะเวลา",
 	"jobs.recentLimited": "งานที่เก็บไว้ล่าสุด (ไม่เกิน 5 รายการ)",
 	"jobs.type.eval": "การประเมินโค้ด",
+	"jobs.type.extension": "ส่วนขยาย",
 
 	"shareDialog.preparing": "กำลังเตรียมตัวอย่างในเครื่อง…",
 	"shareDialog.preview": "ตัวอย่างการแชร์ในเครื่อง",
@@ -2750,6 +2751,8 @@ export const th: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"ตามค่าเริ่มต้น Enter จะกดปุ่มที่อยู่ในโฟกัส แต่ปุ่มอนุมัติจะไม่ได้รับโฟกัสอัตโนมัติ โหมดเข้มงวดจะไม่รับ Enter ทั้งสองโหมดให้คลิกตัวเลือก กด Ctrl+Enter เพื่ออนุมัติครั้งเดียว หรือกด Esc เพื่อปฏิเสธ",
 	"approval.deny": "ปฏิเสธ",
+	"approval.guidance": "เพิ่มคำแนะนำแทน",
+	"approval.denyAndSend": "ปฏิเสธและส่งคำแนะนำ",
 	"approval.approve": "อนุมัติ",
 	"approval.approveOnce": "อนุมัติครั้งเดียว",
 	"approval.remember": "จดจำการอนุมัตินี้",

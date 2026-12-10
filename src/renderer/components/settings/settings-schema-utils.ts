@@ -73,6 +73,9 @@ const TERMINAL_DISPLAY_SETTINGS = new Set([
 	// runs them; in the GUI the toggles would do nothing.
 	"composer.predictions",
 	"composer.predictionAlternatives",
+	"composer.predictionTimeoutMs",
+	// Captions belong to the TUI step-usage rows, not the desktop transcript.
+	"display.stepSummaries",
 	// OSC 7501 status goes to the hosting terminal, which the GUI is not.
 	"terminal.programStatus",
 	// Consumed only by the TUI input controller; GUI submission goes through RPC.

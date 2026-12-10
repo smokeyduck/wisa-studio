@@ -215,6 +215,7 @@ export const vi: Record<string, string> = {
 	"jobs.durationUnavailable": "Không có thời lượng",
 	"jobs.recentLimited": "Các tác vụ gần đây được giữ lại (tối đa 5)",
 	"jobs.type.eval": "Đánh giá mã",
+	"jobs.type.extension": "Tiện ích mở rộng",
 	"shareDialog.preparing": "Đang chuẩn bị bản xem trước cục bộ…",
 	"shareDialog.preview": "Bản xem trước chia sẻ cục bộ",
 	"shareDialog.previewHint":
@@ -2778,6 +2779,8 @@ export const vi: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"Ở chế độ mặc định, Enter kích hoạt nút đang có tiêu điểm; ứng dụng không tự đặt tiêu điểm vào lựa chọn phê duyệt. Chế độ nghiêm ngặt bỏ qua Enter. Ở cả hai chế độ, bấm vào lựa chọn, nhấn Ctrl+Enter để duyệt một lần hoặc Esc để từ chối.",
 	"approval.deny": "Từ chối",
+	"approval.guidance": "Hướng dẫn cách làm khác",
+	"approval.denyAndSend": "Từ chối và gửi hướng dẫn",
 	"approval.approve": "Phê duyệt",
 	"approval.approveOnce": "Duyệt một lần",
 	"approval.remember": "Ghi nhớ phê duyệt này",

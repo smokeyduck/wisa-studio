@@ -218,6 +218,7 @@ export const ru: Record<string, string> = {
 	"jobs.durationUnavailable": "Длительность недоступна",
 	"jobs.recentLimited": "Недавно сохранённые задачи (до 5)",
 	"jobs.type.eval": "Выполнение кода",
+	"jobs.type.extension": "Расширение",
 	"shareDialog.preparing": "Подготовка локального предварительного просмотра…",
 	"shareDialog.preview": "Локальный предварительный просмотр общего доступа",
 	"shareDialog.previewHint":
@@ -2804,6 +2805,8 @@ export const ru: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"По умолчанию Enter нажимает кнопку в фокусе. Кнопка подтверждения не получает фокус автоматически. В строгом режиме Enter игнорируется. В обоих режимах можно выбрать вариант мышью, нажать Ctrl+Enter для разового разрешения или Esc для отказа.",
 	"approval.deny": "Запретить",
+	"approval.guidance": "Добавить другие указания",
+	"approval.denyAndSend": "Запретить и отправить указания",
 	"approval.approve": "Подтвердить",
 	"approval.approveOnce": "Разрешить один раз",
 	"approval.remember": "Запомнить это решение",

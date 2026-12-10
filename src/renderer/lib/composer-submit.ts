@@ -10,6 +10,7 @@
 
 import type { AvailableCommand, ImageContent, RpcResponse } from "../../shared/rpc-types";
 import { hydrateSession } from "../hooks/use-rpc-events";
+import { useSessionStore } from "../stores/session";
 import { toast } from "../stores/toast";
 import { buildCurrentCommandMenu, type CommandAffordance, withGuiNativeCommands } from "./command-registry";
 import { translate } from "./i18n";
@@ -46,7 +47,7 @@ export type ComposerSubmit =
 	 * outcome to report, not a lost message to restore. */
 	| { kind: "compact"; request: () => Promise<RpcResponse> }
 	/** Dispatch this lazy request; on success call {@link settleComposerResponse}. */
-	| { kind: "send"; request: () => Promise<RpcResponse> };
+	| { kind: "send"; request: () => Promise<RpcResponse>; resumes?: true };
 
 function runGuiAffordance(affordance: CommandAffordance, args?: string): boolean {
 	const reportFailure = (cause: unknown): void => {
@@ -166,7 +167,7 @@ export function planComposerSubmit(input: {
 	isStreaming: boolean;
 	mode: ComposerSendMode;
 	commands: AvailableCommand[];
-	rpc?: Pick<TabRpc, "compact" | "followUp" | "prompt" | "steer">;
+	rpc?: Pick<TabRpc, "compact" | "followUp" | "prompt" | "steer" | "resume">;
 }): ComposerSubmit {
 	const { message, wireMessage = message, images, isStreaming, mode, rpc = window.omp.rpc } = input;
 	if (hasSecretsCommand(message) || (wireMessage !== message && hasSecretsCommand(wireMessage))) {
@@ -187,6 +188,15 @@ export function planComposerSubmit(input: {
 			return { kind: "blocked" };
 		}
 		return { kind: "send", request: () => rpc.prompt(local) };
+	}
+	const session = useSessionStore.getState();
+	if (
+		images.length === 0 &&
+		wireMessage === message &&
+		session.continueShortcuts.includes(message) &&
+		!(session.goalState?.status === "answering" && /[\p{L}\p{N}]/u.test(message))
+	) {
+		return { kind: "send", resumes: true, request: () => rpc.resume() };
 	}
 	const commands = withGuiNativeCommands(input.commands);
 	const shortcut = parseComposerMode(message);

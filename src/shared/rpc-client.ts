@@ -40,6 +40,7 @@ const RPC_COMMAND_TIMEOUTS: Record<string, number> = {
 	plan_approval: 660_000,
 	switch_leaf: 660_000,
 	login: 660_000,
+	protect_paste: 660_000,
 	// Core refreshes this provider online after the new credential has been stored.
 	set_api_key: 120_000,
 	get_transcript: 30_000,
@@ -115,6 +116,7 @@ export function createSessionRpcClient(transport: RpcTransport): SessionRpcClien
 		followUp: (message: string, images?: ImageContent[], voiceLanguage?: string) =>
 			rpcCommand({ type: "follow_up", message, images, ...(voiceLanguage && { voiceLanguage }) }),
 		abort: () => rpcCommand({ type: "abort" }),
+		resume: () => rpcCommand({ type: "resume" }),
 		abortCompaction: () => rpcCommand({ type: "abort_compaction" }),
 		abortAndPrompt: (message: string) => rpcCommand({ type: "abort_and_prompt", message }),
 		newSession: (parentSession?: string) => rpcCommand({ type: "new_session", parentSession }),

@@ -222,6 +222,7 @@ export const de: Record<string, string> = {
 	"jobs.durationUnavailable": "Dauer nicht verfügbar",
 	"jobs.recentLimited": "Zuletzt gespeicherte Aufträge (bis zu 5)",
 	"jobs.type.eval": "Codeauswertung",
+	"jobs.type.extension": "Erweiterung",
 	"shareDialog.preparing": "Lokale Vorschau wird vorbereitet…",
 	"shareDialog.preview": "Lokale Freigabevorschau",
 	"shareDialog.previewHint":
@@ -2879,6 +2880,8 @@ export const de: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"Standardmäßig aktiviert die Eingabetaste die fokussierte Schaltfläche. Eine Freigabeoption erhält nie automatisch den Fokus. Der strikte Modus ignoriert die Eingabetaste. In beiden Modi können Sie eine Option anklicken, mit Strg+Eingabe einmal freigeben oder mit Esc ablehnen.",
 	"approval.deny": "Ablehnen",
+	"approval.guidance": "Stattdessen Anweisungen hinzufügen",
+	"approval.denyAndSend": "Ablehnen und Anweisungen senden",
 	"approval.approve": "Freigeben",
 	"approval.approveOnce": "Einmal freigeben",
 	"approval.remember": "Diese Freigabe merken",

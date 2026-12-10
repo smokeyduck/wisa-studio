@@ -329,6 +329,14 @@ function messageContent(message: AgentMessage): MessageContent[] {
 
 export function transcriptMessageContent(message: AgentMessage): MessageContent[] {
 	const content = messageContent(message);
+	if (message.role === "assistant") {
+		return content.flatMap<MessageContent>(block => {
+			if (block.type !== "toolCall" || block.name !== "write") return [block];
+			const args = block.arguments;
+			if (typeof args?.path !== "string" || !args.path.startsWith("out://")) return [block];
+			return typeof args.content === "string" ? [{ type: "text", text: args.content }] : [];
+		});
+	}
 	if (message.role !== "developer" || message.attribution !== "agent") return content;
 	return content.flatMap<MessageContent>(block => {
 		if (block.type !== "text") return [block];
@@ -535,10 +543,22 @@ export function buildHistoryRows(
 		}
 		// Keep an interacted-with live phase separate on finalization and after closing it.
 		if (preservedProcessStarts?.has(processExpansionKey(incoming))) flushProcess();
-		let message =
-			incoming.role === "assistant" && !incoming.errorMessage && !incoming.steering
-				? withoutChecklistUpdates(incoming, messages, index)
+		const projected =
+			incoming.role === "assistant" &&
+			Array.isArray(incoming.content) &&
+			incoming.content.some(
+				block =>
+					block.type === "toolCall" &&
+					block.name === "write" &&
+					typeof block.arguments?.path === "string" &&
+					block.arguments.path.startsWith("out://"),
+			)
+				? { ...incoming, content: transcriptMessageContent(incoming) }
 				: incoming;
+		let message =
+			projected.role === "assistant" && !projected.errorMessage && !projected.steering
+				? withoutChecklistUpdates(projected, messages, index)
+				: projected;
 		if (message.role === "assistant") {
 			if (reactionTargetIndex !== undefined) {
 				const split = splitMessageReaction(message);

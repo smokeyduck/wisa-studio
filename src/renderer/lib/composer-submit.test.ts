@@ -30,6 +30,7 @@ interface MockOmp {
 	rpc: {
 		prompt: Mock<(message: string, images?: unknown[]) => Promise<RpcResponse>>;
 		compact: Mock<() => Promise<RpcResponse>>;
+		resume: Mock<() => Promise<RpcResponse>>;
 		steer: Mock<(message: string, images?: unknown[]) => Promise<RpcResponse>>;
 		followUp: Mock<(message: string, images?: unknown[]) => Promise<RpcResponse>>;
 		dropSession: Mock<() => Promise<RpcResponse>>;
@@ -51,6 +52,7 @@ function installMockOmp(): MockOmp {
 		rpc: {
 			prompt: vi.fn(async () => success({})),
 			compact: vi.fn(async () => ({ ...success({}), command: "compact" })),
+			resume: vi.fn(async () => ({ ...success({}), command: "resume" })),
 			steer: vi.fn(async () => success({})),
 			followUp: vi.fn(async () => success({})),
 			dropSession: vi.fn(async () => success({ cancelled: false })),
@@ -84,6 +86,31 @@ function installMockOmp(): MockOmp {
 	return omp;
 }
 
+describe("configured continue shortcuts", () => {
+	it.each([false, true])("resumes without submitting text while streaming=%s", async isStreaming => {
+		const omp = installMockOmp();
+		useSessionStore.setState({ continueShortcuts: [".", "c"] });
+		const result = planComposerSubmit({ message: ".", images: [], isStreaming, mode: "prompt", commands: [] });
+		if (result.kind !== "send") throw new Error("Expected resume request");
+		await result.request();
+		expect(omp.rpc.resume).toHaveBeenCalledOnce();
+		expect(omp.rpc.prompt).not.toHaveBeenCalled();
+		expect(omp.rpc.steer).not.toHaveBeenCalled();
+	});
+
+	it("sends a letter answer to a guided interview and honors disabled shortcuts", async () => {
+		const omp = installMockOmp();
+		useSessionStore.setState({ continueShortcuts: ["c"], goalState: { status: "answering" } });
+		for (const message of ["c", "."]) {
+			const result = planComposerSubmit({ message, images: [], isStreaming: false, mode: "prompt", commands: [] });
+			if (result.kind !== "send") throw new Error("Expected prompt");
+			await result.request();
+			expect(omp.rpc.prompt).toHaveBeenCalledWith(message, []);
+		}
+		expect(omp.rpc.resume).not.toHaveBeenCalled();
+	});
+});
+
 afterEach(() => {
 	vi.restoreAllMocks();
 	delete (globalThis as Record<string, unknown>).window;
@@ -109,6 +136,26 @@ const guiOnly = (name: string): AvailableCommand => ({
 });
 describe("planComposerSubmit", () => {
 	const secrets = { ...guiOnly("secrets"), textModeExecutable: true };
+	it.each(["/cd ../destination", "/perf 3", "/compact handoff focus on API"])(
+		"preserves arguments of %s for Core even while a turn streams",
+		async message => {
+			const omp = installMockOmp();
+			const name = message.slice(1).split(" ")[0];
+			const submit = planComposerSubmit({
+				message,
+				commands: [{ name, description: name, source: "builtin", textModeExecutable: true }],
+				images: [],
+				isStreaming: true,
+				mode: "steer",
+			});
+			expect(submit.kind).toBe("send");
+			if (submit.kind !== "send") throw new Error("Core command was intercepted");
+			await submit.request();
+			expect(omp.rpc.prompt).toHaveBeenCalledExactlyOnceWith(message, []);
+			expect(omp.rpc.steer).not.toHaveBeenCalled();
+			expect(omp.rpc.compact).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each(["/model", "/models", "/switch"])("opens the model picker rather than sending bare %s to Core", message => {
 		const omp = installMockOmp();

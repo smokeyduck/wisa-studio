@@ -927,7 +927,7 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(projects).toHaveLength(1);
 		expect(projects[0]?.textContent).toContain(projectSession.title);
 		const row = Array.from(group?.querySelectorAll('div[role="button"]') ?? []).find(node =>
-			node.textContent?.includes(oldSession.title),
+			node.textContent?.includes("Old Work conversation"),
 		);
 		await fire(row ?? null, "onClick");
 		expect(omp.tabs.spawn).toHaveBeenLastCalledWith(

@@ -31,6 +31,7 @@ export type RpcCommand =
 	| { id?: string; type: "steer"; message: string; images?: ImageContent[]; voiceLanguage?: string }
 	| { id?: string; type: "follow_up"; message: string; images?: ImageContent[]; voiceLanguage?: string }
 	| { id?: string; type: "abort" }
+	| { id?: string; type: "resume" }
 	| { id?: string; type: "abort_compaction" }
 	| { id?: string; type: "abort_and_prompt"; message: string; images?: ImageContent[] }
 	| { id?: string; type: "new_session"; parentSession?: string }
@@ -502,7 +503,7 @@ export interface RpcJobWidgetView {
 /** One async background job, as carried by the agent's job snapshot. */
 export interface RpcAsyncJobItem {
 	id: string;
-	type: "bash" | "task" | "eval";
+	type: "bash" | "task" | "eval" | "extension";
 	status: "running" | "completed" | "failed" | "cancelled";
 	label: string;
 	/** What the model said the call is for (omp ≥18.15 sidecars); listings lead with it ahead of the command. */
@@ -1686,6 +1687,8 @@ export interface RpcSessionState {
 	steeringMode: "all" | "one-at-a-time";
 	followUpMode: "all" | "one-at-a-time";
 	interruptMode: "immediate" | "wait";
+	/** Exact standalone texts that resume without appending a user message. */
+	continueShortcuts?: string[];
 	sessionFile?: string | null;
 	cwd: string;
 	sessionId: string;
@@ -2893,6 +2896,8 @@ export type AgentSessionEvent =
 	| { type: "config_warnings_changed" }
 	| { type: "advisor_cost_changed" }
 	| { type: "advisor_yielded" }
+	| { type: "advisor_catchup_start"; advisors: string[] }
+	| { type: "advisor_catchup_end" }
 	| { type: "ttsr_triggered"; rules: unknown[] }
 	| { type: "todo_reminder"; todos: TodoTask[]; attempt: number; maxAttempts: number }
 	| { type: "todo_auto_clear" }

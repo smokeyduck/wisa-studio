@@ -85,7 +85,9 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
 	);
 });
 
-export function StreamingText() {
+export function StreamingText({ replyText = "" }: { replyText?: string }) {
 	const content = useMessagesStore(s => s.streamingText);
-	return <StreamingMarkdown content={content} assistant />;
+	return (
+		<StreamingMarkdown content={replyText ? `${content}${content ? "\n\n" : ""}${replyText}` : content} assistant />
+	);
 }

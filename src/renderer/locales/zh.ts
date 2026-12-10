@@ -204,6 +204,7 @@ export const zh: Record<string, string> = {
 	"jobs.durationUnavailable": "时长不可用",
 	"jobs.recentLimited": "近期保留任务（最多 5 项）",
 	"jobs.type.eval": "代码执行",
+	"jobs.type.extension": "扩展",
 
 	"shareDialog.preparing": "正在准备本地预览…",
 	"shareDialog.preview": "分享内容本地预览",
@@ -2748,6 +2749,8 @@ export const zh: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"默认模式下，回车键会触发当前聚焦的按钮，但批准按钮不会自动获得焦点。严格模式忽略回车键。两种模式下都可以点击选项，按 Ctrl+Enter 批准一次，或按 Esc 拒绝。",
 	"approval.deny": "拒绝",
+	"approval.guidance": "添加替代指示",
+	"approval.denyAndSend": "拒绝并发送指示",
 	"approval.approve": "批准",
 	"approval.approveOnce": "仅批准本次",
 	"approval.remember": "记住这个审批",

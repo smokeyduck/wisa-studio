@@ -97,6 +97,7 @@ function seedHub(): void {
 			id: "a1",
 			index: 1,
 			task: "x".repeat(70),
+			description: "x".repeat(70),
 			kind: "sub",
 			progress: progress({ id: "a1", resolvedModel: "openai/gpt-5.2-codex", description: "editing files" }),
 		}),

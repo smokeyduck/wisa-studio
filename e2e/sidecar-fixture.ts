@@ -156,6 +156,23 @@ if (process.argv.includes("stats")) {
 				stopReason: "stop",
 			});
 	}
+	if (process.env.OMP_GUI_TEST_USAGE === "1") {
+		const samples = [
+			{ text: "Credit-only reply", usage: { tokensMissing: true, credits: { cost: 2, committedCost: 1.25 } } },
+			{ text: "Missing billing frame", usage: { input: 10, output: 20, aiuMissing: true } },
+			{ text: "Reported zero credits", usage: { tokensMissing: true, credits: { committedCost: 0, acuCost: 0 } } },
+		];
+		for (const [index, sample] of samples.entries()) {
+			messages.push({
+				role: "assistant",
+				content: [{ type: "text", text: sample.text }],
+				usage: sample.usage,
+				entryId: `usage-${index}`,
+				timestamp: 1700000000000 + index * 1000,
+				stopReason: "stop",
+			});
+		}
+	}
 
 	const model = {
 		id: process.env.OMP_GUI_TEST_MODEL_ID ?? "local-fixture",

@@ -218,6 +218,7 @@ export const ja: Record<string, string> = {
 	"jobs.durationUnavailable": "所要時間を取得できません",
 	"jobs.recentLimited": "最近の保持されているジョブ（最大5件）",
 	"jobs.type.eval": "コード評価",
+	"jobs.type.extension": "拡張機能",
 	"shareDialog.preparing": "ローカルプレビューを準備中…",
 	"shareDialog.preview": "共有内容のローカルプレビュー",
 	"shareDialog.previewHint":
@@ -2810,6 +2811,8 @@ export const ja: Record<string, string> = {
 	"settings.approvalKeys.description":
 		"既定では Enter でフォーカス中のボタンを実行します。承認ボタンに自動でフォーカスすることはありません。厳格モードでは Enter を無視します。どちらのモードでも、選択肢をクリックするか、Ctrl+Enter で一度だけ承認、Esc で拒否できます。",
 	"approval.deny": "拒否",
+	"approval.guidance": "代わりの指示を入力",
+	"approval.denyAndSend": "拒否して指示を送信",
 	"approval.approve": "承認",
 	"approval.approveOnce": "一度だけ承認",
 	"approval.remember": "この承認を記憶する",

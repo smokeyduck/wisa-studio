@@ -472,7 +472,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 		} finally {
 			if (app.process().exitCode === null) {
 				const exited = once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) });
-				await app.evaluate(({ app }) => app.exit(0));
+				await app
+					.windows()[0]
+					?.evaluate(() => window.omp.app.quit())
+					.catch(() => undefined);
 				await exited;
 			}
 			await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -567,8 +570,19 @@ for (const hideThinkingBlock of [false, true]) {
 			await expect(indicator).toHaveCount(0);
 		} finally {
 			if (app.process().exitCode === null) {
+				const page = app.windows().find(page => page.url().includes("/out/renderer/index.html"))!;
+				await page.evaluate(() => window.omp.rpc.abort());
+				await expect
+					.poll(async () => {
+						const state = await page.evaluate(() => window.omp.rpc.getState());
+						return state.success && !(state.data as { isStreaming?: boolean }).isStreaming;
+					})
+					.toBe(true);
 				const exited = once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) });
-				await app.evaluate(({ app }) => app.exit(0));
+				await app
+					.windows()[0]
+					?.evaluate(() => window.omp.app.quit())
+					.catch(() => undefined);
 				await exited;
 			}
 			await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
