@@ -32,7 +32,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - New sessions show the WISA logo and composer while the agent starts in the background. Notifications live in the session header. The tool directory opens over the conversation, and selecting a tool opens a full-size dialog above it.
 - Settings loads its interface before the first click when the window is idle. The tool directory and tool dialogs use the same frame as Settings.
 - Remove Agent Office, its settings, and session mascots.
-- Find sessions opened without a project under Work. Newly added projects appear first among unpinned projects. The sidebar scrolls while you drag projects to reorder them.
+- Find old and new sessions opened without a project under one Work group. Sessions keep their original folders. Newly added projects appear first among unpinned projects, and the sidebar scrolls while you drag projects to reorder them.
 - The composer puts the microphone beside Send, shows reasoning on a compact slider, and highlights where to drop files.
 - First-run setup offers WISA, another provider, or a model that runs on your device. It links to OMP release notes for subscription sign-in restrictions.
 - Tool Directory tiles keep their labels in the top-left corner, with the icon tucked into the background. The reasoning slider shows the selected level above a thin, rounded track that changes from blue to violet as the level increases.

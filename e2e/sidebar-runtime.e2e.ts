@@ -236,6 +236,50 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
 	}
 });
 
+test("sidebar shows pre-upgrade and current Work sessions in a single group", async () => {
+	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-sidebar-work-upgrade-"));
+	const { root, agentDir, userData } = appProfilePaths(profile, false);
+	const current = path.join(root, "work");
+	const legacy = path.join(profile, ".wisa-studio-dev", "work");
+	const project = path.join(profile, "projects", "work");
+	const journals = path.join(agentDir, "sessions", "work-upgrade");
+	await Promise.all([userData, current, legacy, project, journals].map(dir => fs.mkdir(dir, { recursive: true })));
+	await fs.writeFile(
+		path.join(userData, "prefs.json"),
+		JSON.stringify({
+			language: "vi",
+			firstRunComplete: true,
+			onboarding: { tutorialCompleted: { v1: true } },
+			sidebar: { registeredWorkspaces: [legacy, current, project] },
+		}),
+	);
+	for (const [id, cwd, title] of [
+		["old-work", legacy, "Phiên Work cũ"],
+		["new-work", current, "Phiên Work mới"],
+		["project-work", project, "Phiên dự án work"],
+	]) {
+		const slot = { type: "title", v: 1, title };
+		const header = { type: "session", version: 3, id, timestamp: "2026-12-01T00:00:00Z", cwd };
+		const message = { type: "message", message: { role: "user", content: title } };
+		await fs.writeFile(path.join(journals, `${id}.jsonl`), `${[slot, header, message].map(line => JSON.stringify(line)).join("\n")}\n`);
+	}
+	const app = await launchStudio(profile);
+	try {
+		const page = await app.firstWindow();
+		await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 976));
+		const sidebar = page.locator(".omp-session-sidebar");
+		const work = sidebar.locator("[data-sidebar-default-workspace]");
+		await expect(sidebar.getByRole("button", { name: "Công việc", exact: true })).toHaveCount(1);
+		await expect(work.getByText("Phiên Work cũ", { exact: true })).toBeVisible();
+		await expect(work.getByText("Phiên Work mới", { exact: true })).toBeVisible();
+		const projects = sidebar.locator("[data-workspace-drop-zone]");
+		await expect(projects).toHaveCount(1);
+		await expect(projects.getByText("Phiên dự án work", { exact: true })).toBeVisible();
+	} finally {
+		await closeStudio(app, profile);
+	}
+});
+
 test("project dragging scrolls by wheel and edge, and new projects preserve the saved order", async () => {
 	const profile = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-sidebar-order-"));
 	const { userData } = appProfilePaths(profile, false);

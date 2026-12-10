@@ -254,6 +254,17 @@ export function Sidebar() {
 	const tabRpc = useTabRpc();
 	const t = useT();
 	const defaultWorkspace = useDefaultWorkspace();
+	// Upgrades leave old Work folders in place. Group their sessions without changing cwd.
+	const legacyWork =
+		defaultWorkspace?.replace(
+			/([/\\])\.wisa[/\\](studio|dev)([/\\])work[/\\]?$/i,
+			(_, sep: string, mode: string, tail: string) =>
+				`${sep}.wisa-studio${mode.toLowerCase() === "dev" ? "-dev" : ""}${tail}work`,
+		) ?? null;
+	const isWorkGroup = useCallback(
+		(path: string | null | undefined) => isWorkCwd(path, defaultWorkspace) || isWorkCwd(path, legacyWork),
+		[defaultWorkspace, legacyWork],
+	);
 	const switchPendingTo = useSessionStore(s => s.switchPending?.toId ?? null);
 	const [deleting, setDeleting] = useState(false);
 	// Bulk deletes run one file at a time; the dialog counts them off.
@@ -404,7 +415,7 @@ export function Sidebar() {
 			}
 			const root = familyRoot(session);
 			if (root.kind === "chat" || !root.cwd) continue;
-			if (isWorkCwd(root.cwd, defaultWorkspace)) workSessions.push(session);
+			if (isWorkGroup(root.cwd)) workSessions.push(session);
 			else projectSessions.push(session);
 		}
 		return {
@@ -412,7 +423,7 @@ export function Sidebar() {
 			workSessions,
 			archivedSessions: archivedSessions.sort((a, b) => modifiedAt(b) - modifiedAt(a)),
 		};
-	}, [sessions, defaultWorkspace, familyRoot, isArchived]);
+	}, [sessions, isWorkGroup, familyRoot, isArchived]);
 
 	// Pinned workspaces stay first. Paths give unranked workspaces a stable order independent of activity.
 	const groups = useMemo<WorkspaceGroup[]>(() => {
@@ -424,7 +435,7 @@ export function Sidebar() {
 			byCwd.set(groupCwd, list);
 		}
 		for (const project of registeredWorkspaces) {
-			if (!isWorkCwd(project, defaultWorkspace) && !byCwd.has(project)) byCwd.set(project, []);
+			if (!isWorkGroup(project) && !byCwd.has(project)) byCwd.set(project, []);
 		}
 		const result: WorkspaceGroup[] = [...byCwd.entries()].map(([groupCwd, groupSessions]) => ({
 			cwd: groupCwd,
@@ -451,7 +462,7 @@ export function Sidebar() {
 		});
 		return result;
 	}, [
-		defaultWorkspace,
+		isWorkGroup,
 		familyRoot,
 		groupAliases,
 		pinnedGroupPaths,
@@ -476,13 +487,13 @@ export function Sidebar() {
 				.filter(
 					tab =>
 						tab.kind === "agent" &&
-						isWorkCwd(tab.cwd, defaultWorkspace) &&
+						isWorkGroup(tab.cwd) &&
 						!(tab.sessionPath && indexedSessionKeys.has(tab.sessionPath)) &&
 						!(tab.sessionId && indexedSessionKeys.has(tab.sessionId)),
 				)
 				.reverse()
 				.sort((a, b) => Number(b.id === activeTabId) - Number(a.id === activeTabId)),
-		[activeTabId, defaultWorkspace, indexedSessionKeys, tabs],
+		[activeTabId, isWorkGroup, indexedSessionKeys, tabs],
 	);
 	const workListId = "__work__";
 	// Counts name the sessions you started; subagent transcripts sit inside them.
@@ -1548,7 +1559,7 @@ export function Sidebar() {
 							onClick={() =>
 								void pickWorkspaceDirectory()
 									.then(async path => {
-										if (!path || isWorkCwd(path, defaultWorkspace)) return;
+										if (!path || isWorkGroup(path)) return;
 										const isNew = !groups.some(group => group.cwd === path);
 										await useSidebarPrefs.getState().addWorkspace(path, isNew);
 										if (
@@ -1611,7 +1622,7 @@ export function Sidebar() {
 										: Folder,
 								expandable: workSessions.length > 0 || pendingWorkTabs.length > 0,
 								collapsedState: workCollapsed,
-								current: isWorkCwd(cwd, defaultWorkspace),
+								current: isWorkGroup(cwd),
 								onToggle: () => {
 									if (workSessions.length > 0 || pendingWorkTabs.length > 0) {
 										void setListCollapsed(workListId, !workCollapsed);

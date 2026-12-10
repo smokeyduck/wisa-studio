@@ -903,6 +903,38 @@ describe("Sidebar menus and pinned ordering", () => {
 		expect(rows()).toHaveLength(4);
 	});
 
+	it.each([
+		["/home/user/.wisa/studio/work", "/home/user/.wisa-studio/work"],
+		["C:\\Users\\User\\.wisa\\dev\\work", "c:/users/user/.wisa-studio-dev/work/"],
+	])("groups pre-upgrade Work sessions with the current Work folder for %s", async (current, legacy) => {
+		const project = "/projects/work";
+		const oldSession = session("/sessions/old.jsonl", legacy, { title: "Old Work conversation" });
+		const newSession = session("/sessions/new.jsonl", current, { title: "New Work conversation" });
+		const projectSession = session("/sessions/project.jsonl", project, { title: "Project conversation" });
+		const omp = installMockOmp([oldSession, newSession, projectSession]);
+		Object.assign(omp, { initialLanguage: "vi" });
+		seedStores();
+		useWorkspaceMode.setState({ defaultWorkspace: current });
+		useSidebarPrefs.setState({ registeredWorkspaces: [legacy, current, project], hydrated: true });
+		await mount(<Sidebar />);
+
+		const group = container.querySelector("[data-sidebar-default-workspace]");
+		expect(group?.textContent).toContain("Công việc");
+		expect(group?.textContent).toContain(oldSession.title);
+		expect(group?.textContent).toContain(newSession.title);
+		expect(group?.textContent).not.toContain(projectSession.title);
+		const projects = container.querySelectorAll("[data-workspace-drop-zone]");
+		expect(projects).toHaveLength(1);
+		expect(projects[0]?.textContent).toContain(projectSession.title);
+		const row = Array.from(group?.querySelectorAll('div[role="button"]') ?? []).find(node =>
+			node.textContent?.includes(oldSession.title),
+		);
+		await fire(row ?? null, "onClick");
+		expect(omp.tabs.spawn).toHaveBeenLastCalledWith(
+			expect.objectContaining({ cwd: legacy, sessionPath: oldSession.path }),
+		);
+	});
+
 	it("uses the localized Work label for legacy Work without changing its directory", async () => {
 		const legacy = "/home/work-user/.omp/work";
 		const unrelated = "/home/work-user/projects/work";
