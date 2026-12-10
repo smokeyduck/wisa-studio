@@ -130,7 +130,7 @@ describe("BrowserStatusButton", () => {
 		await mount(undefined, false);
 		const button = container.querySelector("button");
 		expect(button?.disabled).toBe(true);
-		expect(button?.getAttribute("title")).toContain("Restart Wisa");
+		expect(button?.getAttribute("title")).toContain("Restart WISA");
 	});
 
 	it("exposes host errors in its tooltip and unsubscribes on unmount", async () => {

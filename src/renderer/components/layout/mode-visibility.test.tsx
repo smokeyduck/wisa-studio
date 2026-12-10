@@ -93,12 +93,6 @@ afterEach(async () => {
 	useUiStore.setState({ panelVisible: false, panelTab: "overview" });
 });
 
-function buttonByTitle(title: string): TestElement | null {
-	const match = Array.from(document.body.querySelectorAll("button")).find(button => button.title === title);
-	// linkedom's element type and the minimal test facade are structurally equivalent at runtime.
-	return (match ?? null) as unknown as TestElement | null;
-}
-
 describe("ComposerModes controls", () => {
 	it("surfaces active modes and toggles the sidebar without changing their state", async () => {
 		installMockOmp();
@@ -129,7 +123,9 @@ describe("ComposerModes controls", () => {
 		const omp = installMockOmp();
 		useSessionStore.setState({ planModeEnabled: true });
 		await mount(<ComposerModes />);
-		await act(async () => buttonByTitle("Plan mode: agent drafts a plan before acting")?.click());
+		const planButton = container.querySelector('button[aria-label="Plan mode: agent drafts a plan before acting"]');
+		expect(planButton?.getAttribute("aria-pressed")).toBe("true");
+		await act(async () => planButton?.click());
 		expect(omp.rpc.setPlanMode).toHaveBeenCalledWith(false);
 		expect(useSessionStore.getState().planModeEnabled).toBe(false);
 		expect(useUiStore.getState().modesOpen).toBe(false);

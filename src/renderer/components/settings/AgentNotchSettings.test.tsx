@@ -65,7 +65,7 @@ afterEach(async () => {
 describe("AgentNotchSettings", () => {
 	it("explains that a stale preload requires an application restart", async () => {
 		await mount(undefined);
-		expect(container.querySelector('[role="alert"]')?.textContent).toContain("Restart Wisa");
+		expect(container.querySelector('[role="alert"]')?.textContent).toContain("Restart WISA");
 		expect(container.querySelector('button[role="switch"]')?.hasAttribute("disabled")).toBe(true);
 	});
 
@@ -80,7 +80,7 @@ describe("AgentNotchSettings", () => {
 			configure: async settings => ({ ...initial, settings }),
 			onChanged: () => () => {},
 		});
-		expect(container.querySelector('[role="alert"]')?.textContent).toContain("Restart Wisa");
+		expect(container.querySelector('[role="alert"]')?.textContent).toContain("Restart WISA");
 	});
 
 	it("preserves the native helper failure in settings", async () => {

@@ -107,12 +107,12 @@ afterEach(async () => {
 describe("ShortcutsSettingsPage", () => {
 	it("turns a shortcut off in the saved prefs and stops offering to change it", async () => {
 		await mount();
-		const toggle = byLabel("Show or hide the Wisa window");
+		const toggle = byLabel("Show or hide the WISA window");
 		expect(toggle.getAttribute("aria-checked")).toBe("true");
 		await click(toggle);
 		expect(lastSaved("keymapDisabled")).toEqual(["window.toggle"]);
-		expect(byLabel("Show or hide the Wisa window").getAttribute("aria-checked")).toBe("false");
-		expect(byLabel("Change the shortcut for “Show or hide the Wisa window”").hasAttribute("disabled")).toBe(true);
+		expect(byLabel("Show or hide the WISA window").getAttribute("aria-checked")).toBe("false");
+		expect(byLabel("Change the shortcut for “Show or hide the WISA window”").hasAttribute("disabled")).toBe(true);
 	});
 
 	it("saves the keys recorded for a shortcut", async () => {

@@ -15,6 +15,13 @@ globals.HTMLElement = HTMLElement;
 globals.Element = Element;
 globals.Node = Node;
 globals.IS_REACT_ACT_ENVIRONMENT = true;
+vi.stubGlobal(
+	"ResizeObserver",
+	class {
+		observe() {}
+		disconnect() {}
+	},
+);
 
 let container: HTMLElement;
 let root: Root;
@@ -56,7 +63,7 @@ describe("ConversationNavigator", () => {
 		expect(buttons).toHaveLength(3);
 		expect(container.querySelector(".omp-conversation-nav-stack")).not.toBeNull();
 		expect(buttons.every(button => !button.hasAttribute("style"))).toBe(true);
-		expect(buttons[1]?.getAttribute("aria-current")).toBe("location");
+		expect(buttons[1]?.getAttribute("aria-current")).toBe("step");
 		await act(async () => buttons[2]?.dispatchEvent(new Event("click", { bubbles: true, cancelable: true })));
 		expect(onNavigate).toHaveBeenCalledWith(14);
 	});
@@ -66,6 +73,7 @@ describe("ConversationNavigator", () => {
 		const first = container.querySelector("button");
 		await act(async () => first?.dispatchEvent(new Event("mouseover", { bubbles: true })));
 
-		expect(container.querySelector("[role='tooltip']")?.textContent ?? "").toContain("First question");
+		expect(first?.getAttribute("aria-expanded")).toBe("true");
+		expect(container.querySelector(".omp-conversation-nav-preview")?.textContent).toContain("First question");
 	});
 });

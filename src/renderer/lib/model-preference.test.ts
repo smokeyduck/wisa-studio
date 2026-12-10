@@ -5,6 +5,7 @@ import type { ModelStore } from "../stores/model";
 import type { SessionStore } from "../stores/session";
 import { type SessionRuntime, sessionRuntimeStore, setFocusedSessionRuntime } from "../stores/session-runtime-context";
 import { ensureTabRuntime, replaceTabRuntime } from "../stores/tab-runtime";
+import { useTabsStore } from "../stores/tabs";
 import {
 	applyPreferredModel,
 	beginProviderConnection,
@@ -99,6 +100,7 @@ describe("the default model of a new tab", () => {
 
 describe("first provider connection", () => {
 	const originalWindow = window;
+	const originalActiveTabId = useTabsStore.getState().activeTabId;
 	const first = model("provider-a", "z-first-in-catalog");
 	const second = model("provider-a", "a-second-in-catalog");
 	let serial = 0;
@@ -157,12 +159,14 @@ describe("first provider connection", () => {
 		tabId = `provider-first-${++serial}`;
 		runtime = ensureTabRuntime(tabId);
 		setFocusedSessionRuntime(tabId);
+		useTabsStore.setState({ activeTabId: tabId });
 		catalog = sessionRuntimeStore<ModelStore>(tabId, "model")!;
 		session = sessionRuntimeStore<SessionStore>(tabId, "session")!;
 		session.setState({ sessionId: tabId, messageCount: 0, isStreaming: false });
 	});
 	afterEach(() => {
 		setFocusedSessionRuntime(null);
+		useTabsStore.setState({ activeTabId: originalActiveTabId });
 		Object.assign(globalThis, { window: originalWindow });
 	});
 
