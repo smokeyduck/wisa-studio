@@ -540,6 +540,12 @@ export function formatShortcut(
 	return formatKeybindings(chords, platform);
 }
 
+/** Keep the accessible action label separate from its effective hover hint. */
+export function shortcutTitle(label: string, id: string, overrides: KeymapOverrides): string {
+	const shortcut = formatShortcut(id, overrides);
+	return shortcut ? `${label} (${shortcut})` : label;
+}
+
 /** The saved overrides with `[]` for every shortcut the user turned off. */
 export function effectiveOverrides(overrides: KeymapOverrides, disabled: readonly string[]): KeymapOverrides {
 	if (disabled.length === 0) return overrides;

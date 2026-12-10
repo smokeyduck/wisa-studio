@@ -9,6 +9,7 @@ import { cx, formatTokens } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useUiStore } from "../../stores/ui";
 import { Button } from "../common";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { ContextBreakdown } from "./ContextBreakdown";
 
 interface AnchorPosition {
@@ -199,6 +200,7 @@ export function ContextUsagePopover({
 						role="group"
 						style={popoverStyle}
 					>
+						<LiquidGlassLayer floating />
 						<div className="flex items-baseline justify-between gap-4">
 							<span className="text-omp-lg text-[var(--omp-muted)]">
 								{t("contextUsage.used")}{" "}

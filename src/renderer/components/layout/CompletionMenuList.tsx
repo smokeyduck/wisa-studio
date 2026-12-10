@@ -3,6 +3,7 @@ import { type CSSProperties, Fragment, useEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import type { CompletionItem, CompletionMenu } from "./use-completion-menu";
 
 const DESCRIPTION_DELAY_MS = 550;
@@ -69,6 +70,7 @@ export function CompletionMenuList({
 			onScroll={hideHelp}
 			className="absolute bottom-full left-0 z-10 mb-2 max-h-[60vh] w-[420px] max-w-full overflow-y-auto rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] p-1 shadow-[var(--omp-shadow-lg)]"
 		>
+			<LiquidGlassLayer floating />
 			{menu.items.map((item, index) => {
 				const hasHelp = slashMenu && Boolean(item.description);
 				return (

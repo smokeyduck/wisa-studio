@@ -18,12 +18,13 @@ import {
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import { formatShortcut } from "../../lib/keymap";
+import { formatShortcut, shortcutTitle } from "../../lib/keymap";
 import { isRecording, subscribeRecording, toggleRecording } from "../../lib/recording";
 import { useSessionStore } from "../../stores/session";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
 import { BrowserStatusButton } from "./BrowserStatusButton";
 import { NotificationBell } from "./NotificationBell";
@@ -189,6 +190,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 
 	return (
 		<header className="omp-titlebar drag-region flex min-w-0 shrink-0 items-center">
+			<LiquidGlassLayer />
 			{!sidebarVisible && (
 				<>
 					<button
@@ -196,7 +198,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 						data-tour="navigation-toggle"
 						aria-label={t("titlebar.toggleSidebar")}
 						onClick={toggleSidebar}
-						title={t("titlebar.toggleSidebar")}
+						title={shortcutTitle(t("titlebar.toggleSidebar"), "sidebar.toggle", shortcuts)}
 						className={iconButton}
 					>
 						<PanelLeft aria-hidden="true" size={18} />
@@ -204,7 +206,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 					<button
 						type="button"
 						aria-label={t("titlebar.commands")}
-						title={t("titlebar.commands")}
+						title={shortcutTitle(t("titlebar.commands"), "palette", shortcuts)}
 						onClick={openCommandPalette}
 						className={iconButton}
 					>
@@ -232,7 +234,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 					aria-label={panelLabel}
 					aria-expanded={panelVisible}
 					onClick={openPanel}
-					title={panelLabel}
+					title={shortcutTitle(panelLabel, "panel.toggle", shortcuts)}
 					className={cx(
 						iconButton,
 						"omp-review-toggle aria-expanded:bg-(--omp-selected-bg) aria-expanded:text-(--omp-text)",

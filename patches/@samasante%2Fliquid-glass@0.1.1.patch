@@ -1,0 +1,13 @@
+diff --git a/dist/index.js b/dist/index.js
+index 81c5c028d769ef5544cb965fceeed5367c2b36ab..a7410af38376ee16aa7b061cfe35fd4285d98f38 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1255,7 +1255,7 @@ var MaterialFilterContents = ({
+       "feImage",
+       {
+         ref: feImageRef,
+-        href: mapUrl || void 0,
++        href: mapUrl || BLANK_MAP,
+         x: 0,
+         y: 0,
+         width,

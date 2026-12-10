@@ -10,12 +10,15 @@ import { isDevOverlayEvent, isDevOverlayTarget } from "../../lib/dev-overlay";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
+import { shortcutTitle } from "../../lib/keymap";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { type ModelStore, useModelStore } from "../../stores/model";
 import { useSessionStore } from "../../stores/session";
 import { sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
 import { useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
+import { useEffectiveKeymapOverrides } from "../../stores/ui";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { useComposerMenuPosition } from "./use-composer-menu-position";
 
 type ThinkingSelector = ThinkingLevel | "auto";
@@ -24,6 +27,7 @@ const RANGE_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "
 
 export function ThinkingControl() {
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const rpc = useTabRpc();
 	const tabId = useRuntimeTabId();
 	const modelStore = sessionRuntimeStore<ModelStore>(tabId, "model");
@@ -193,7 +197,7 @@ export function ThinkingControl() {
 					setOpen(value => !value);
 				}}
 				aria-label={current ? triggerTitle : label}
-				title={triggerTitle}
+				title={supportsThinking ? shortcutTitle(triggerTitle, "thinking.cycle", shortcuts) : triggerTitle}
 				className="omp-run-indicator omp-pressable rounded-md"
 			>
 				<span className="min-w-0 truncate">{label}</span>
@@ -223,6 +227,7 @@ export function ThinkingControl() {
 								closing && "pointer-events-none",
 							)}
 						>
+							<LiquidGlassLayer floating />
 							{preview ? (
 								<div
 									className="omp-thinking-instrument"

@@ -45,6 +45,11 @@ globals.IS_REACT_ACT_ENVIRONMENT = true;
 globals.requestAnimationFrame = (callback: () => void) => setTimeout(callback, 0);
 (window as unknown as { innerHeight: number; innerWidth: number }).innerWidth = 1024;
 (window as unknown as { innerHeight: number; innerWidth: number }).innerHeight = 768;
+// The switcher is anchored in viewport coordinates, outside the titlebar.
+Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+	configurable: true,
+	value: () => ({ left: 0, top: 0, right: 200, bottom: 28, width: 200, height: 28 }),
+});
 
 interface TestElement {
 	textContent: string | null;
@@ -249,7 +254,7 @@ function menuItem(label: string): TestElement | null {
 }
 
 function chips(): TestElement[] {
-	return container.querySelectorAll('[role="tab"]');
+	return (document.body as unknown as TestElement).querySelectorAll('#omp-open-sessions [role="tab"]');
 }
 
 function tabTitles(): Array<string | null> {
@@ -336,7 +341,7 @@ describe("TabBar", () => {
 				statusText: "Working",
 			}),
 		);
-		expect(container.querySelectorAll("[data-needs-reply]")).toHaveLength(0);
+		expect(chips().filter(chip => chip.getAttribute("data-needs-reply") !== null)).toHaveLength(0);
 		await act(async () =>
 			extensions
 				.getState()
@@ -556,7 +561,7 @@ describe("TabBar", () => {
 			bundles: new Map(),
 		});
 		await mount(<TabBar />);
-		expect(container.querySelectorAll('[role="tab"] button')).toHaveLength(0);
+		expect(chips().flatMap(chip => chip.querySelectorAll("button"))).toHaveLength(0);
 
 		useTabsStore.setState({
 			tabs: [
@@ -565,7 +570,7 @@ describe("TabBar", () => {
 			],
 		});
 		await flush();
-		expect(container.querySelectorAll('[role="tab"] button').length).toBeGreaterThan(0);
+		expect(chips().flatMap(chip => chip.querySelectorAll("button")).length).toBeGreaterThan(0);
 	});
 
 	it("renders status dots for running and completed tabs", async () => {
@@ -608,7 +613,7 @@ describe("TabBar", () => {
 		expect(useTabsStore.getState()).toMatchObject({ activeTabId: "t2", split: pair, groups: [pair] });
 		expect(omp.tabs.setView).toHaveBeenCalledWith("t2", ["t0", "t2"], [pair]);
 		// One merged chip, its halves in pane order, ahead of the single tab.
-		const merged = container.querySelectorAll("[data-tab-pair]");
+		const merged = (document.body as unknown as TestElement).querySelectorAll("#omp-open-sessions [data-tab-pair]");
 		expect(merged).toHaveLength(1);
 		expect(merged[0]?.querySelectorAll('[role="tab"]').map(chip => chip.getAttribute("id"))).toEqual([
 			"omp-tab-t0",
@@ -617,7 +622,7 @@ describe("TabBar", () => {
 		expect(chips().map(chip => chip.getAttribute("id"))).toEqual(["omp-tab-t0", "omp-tab-t2", "omp-tab-t1"]);
 
 		await click(chips()[2]!);
-		expect(container.querySelectorAll("[data-tab-pair]")).toHaveLength(1);
+		expect(document.querySelectorAll("#omp-open-sessions [data-tab-pair]")).toHaveLength(1);
 		await click(chips()[1]!);
 
 		await rightClick(chips()[1]!);
@@ -625,7 +630,7 @@ describe("TabBar", () => {
 		expect(useTabsStore.getState().split).toBeNull();
 		expect(useTabsStore.getState().activeTabId).toBe("t2");
 		expect(omp.tabs.setView).toHaveBeenLastCalledWith("t2", ["t2"], []);
-		expect(container.querySelectorAll("[data-tab-pair]")).toHaveLength(0);
+		expect(document.querySelectorAll("#omp-open-sessions [data-tab-pair]")).toHaveLength(0);
 	});
 
 	it("dropping a dragged chip on the near or far half of another moves it there", async () => {

@@ -11,6 +11,7 @@ import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
 import { DIALOG_OVERLAY_Z, handOffRestoreTarget, isTopmostDialog, registerDialogLayer } from "./dialog-layer";
+import { LiquidGlassLayer } from "./LiquidGlassLayer";
 
 export type ModalSize = "sm" | "md" | "lg" | "full" | "picker";
 
@@ -195,8 +196,10 @@ export function Modal({
 				style={host ? { maxHeight: "100%", maxWidth: "100%" } : undefined}
 				tabIndex={-1}
 			>
+				{!workspace && <LiquidGlassLayer floating />}
 				{!chromeless && (
 					<div className="omp-dialog-header flex shrink-0 items-center justify-between gap-3">
+						{workspace && <LiquidGlassLayer floating />}
 						<h2 id={titleId} className="min-w-0 truncate text-omp-xl font-semibold text-(--omp-text)">
 							{shown.title}
 						</h2>

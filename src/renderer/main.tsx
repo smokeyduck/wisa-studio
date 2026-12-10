@@ -10,6 +10,7 @@ import "./styles/theme-dark.css";
 import "./styles/theme-light.css";
 import "./styles/components.css";
 import "./styles/workspace-surfaces.css";
+import "./styles/glass-materials.css";
 
 document.documentElement.lang = window.omp?.initialLanguage ?? getCurrentLanguage();
 installGlobalRuntimeErrorHandlers();

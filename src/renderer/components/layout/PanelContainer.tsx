@@ -12,10 +12,11 @@ import { useActiveTabRouteReady } from "../../hooks/use-active-tab-route";
 import { usePointerResize } from "../../hooks/use-pointer-resize";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { shortcutTitle } from "../../lib/keymap";
 import { usePlanApprovalStore } from "../../stores/plan-approval";
 import { useSessionStore } from "../../stores/session";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
-import { CHAT_PANEL_TABS, type PanelTab, useUiStore } from "../../stores/ui";
+import { CHAT_PANEL_TABS, type PanelTab, useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { PanelErrorBoundary } from "../common";
 import { PlanApprovalPanel } from "../dialogs/PlanApprovalPanel";
 import { BtwPanel } from "../panels/BtwPanel";
@@ -96,6 +97,7 @@ function InspectorPlan() {
 /** Session inspector: plans and approvals live here; execution cards stay in the transcript. */
 export function PanelContainer({ open, split = false }: { open: boolean; split?: boolean }) {
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const panelTab = useUiStore(s => s.panelTab);
 	const setPanelTab = useUiStore(s => s.setPanelTab);
 	const closePanel = useUiStore(s => s.closePanel);
@@ -204,7 +206,7 @@ export function PanelContainer({ open, split = false }: { open: boolean; split?:
 				<button
 					type="button"
 					aria-label={t("common.close")}
-					title={t("common.close")}
+					title={shortcutTitle(t("common.close"), "panel.toggle", shortcuts)}
 					onClick={closePanel}
 					className="omp-pressable flex size-8 shrink-0 items-center justify-center rounded-md text-(--omp-muted) hover:bg-(--omp-selected-bg) hover:text-(--omp-text)"
 				>

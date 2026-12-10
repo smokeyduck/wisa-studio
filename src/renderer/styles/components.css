@@ -1665,7 +1665,7 @@
 	margin: 0.75rem auto 0;
 	padding-inline: 0.625rem;
 	border: 1px solid var(--omp-border-muted);
-	border-radius: 0.5rem;
+	border-radius: 999px;
 	color: var(--omp-muted);
 	font-size: var(--text-omp-sm);
 }
@@ -1792,14 +1792,6 @@
 	padding-block-end: 18px;
 }
 
-.omp-session-conversation:not(:has(> .omp-wallpaper-layer)) .omp-composer-dock::before {
-	content: "";
-	position: absolute;
-	inset: auto 0 100%;
-	height: 22px;
-	background: linear-gradient(transparent, var(--omp-bg-primary));
-	pointer-events: none;
-}
 
 .omp-composer-dock .omp-composer-shell {
 	position: relative;
@@ -1840,7 +1832,7 @@
 	min-width: 0;
 }
 
-.omp-composer-utilities :is(.omp-composer-icon, [data-session-controls-trigger]) {
+.omp-composer-utilities .omp-composer-icon {
 	width: 24px;
 	height: 24px;
 	justify-content: center;
@@ -1848,9 +1840,16 @@
 	border-radius: 6px;
 }
 
-.omp-composer-utilities [data-session-controls-trigger]:has(.tabular-nums) {
+.omp-composer-utilities [data-session-controls-trigger] {
 	width: auto;
-	padding-inline: 4px;
+	height: 28px;
+	padding-inline: 10px;
+	white-space: nowrap;
+}
+
+.omp-composer-utilities [data-session-controls-trigger] .omp-composer-control-label {
+	display: inline;
+	max-width: none;
 }
 
 .omp-composer-context {

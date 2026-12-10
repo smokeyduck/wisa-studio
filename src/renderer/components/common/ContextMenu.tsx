@@ -12,6 +12,7 @@ import { useSurfaceMotion } from "../../hooks/use-overlay-presence";
 import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { cx } from "../../lib/format";
 import { isImeKeyEvent } from "../../lib/ime";
+import { LiquidGlassLayer } from "./LiquidGlassLayer";
 
 export interface ContextMenuItem {
 	/** Stable id for keyboard focus tracking. */
@@ -164,6 +165,7 @@ export function ContextMenu({ items, x, y, placement = "below", onClose }: Conte
 			}}
 			className="fixed z-50 min-w-44 overflow-x-hidden overflow-y-auto rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] py-1 shadow-xl"
 		>
+			<LiquidGlassLayer floating />
 			{items.map((item, index) => (
 				<div
 					key={item.id}

@@ -3,6 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../../lib/i18n";
+import { formatKeybinding } from "../../lib/keymap";
 import { en } from "../../locales/en";
 import { useSchedulerStore } from "../../stores/scheduler";
 import { useSessionStore } from "../../stores/session";
@@ -100,12 +101,35 @@ afterEach(async () => {
 		usageOpen: false,
 		statsDashboardOpen: false,
 	});
+	useUiStore.setState({ keymapOverrides: {}, keymapDisabled: [] });
 	useUiStore.getState().closeSessionOverlays();
 	delete document.documentElement.dataset.platform;
 	vi.clearAllMocks();
 });
 
 describe("TitleBar", () => {
+	it("updates hover shortcuts when remapped or disabled without changing accessible labels", async () => {
+		useUiStore.setState({ sidebarVisible: false });
+		await mount();
+		const panel = button(en["titlebar.togglePanel"]);
+		expect(panel?.getAttribute("title")).toMatch(/\((?:Ctrl|Command) \+ J(?: \/ Ctrl \+ J)?\)$/);
+		await act(async () =>
+			useUiStore.setState({
+				keymapOverrides: { "panel.toggle": ["⌥J"], "sidebar.toggle": ["⌥B"], palette: ["⌥K"] },
+			}),
+		);
+		expect(panel?.getAttribute("title")).toBe(`${en["titlebar.togglePanel"]} (${formatKeybinding("⌥J")})`);
+		expect(button(en["titlebar.toggleSidebar"])?.getAttribute("title")).toBe(
+			`${en["titlebar.toggleSidebar"]} (${formatKeybinding("⌥B")})`,
+		);
+		expect(button(en["titlebar.commands"])?.getAttribute("title")).toBe(
+			`${en["titlebar.commands"]} (${formatKeybinding("⌥K")})`,
+		);
+		await act(async () => useUiStore.setState({ keymapDisabled: ["panel.toggle", "sidebar.toggle", "palette"] }));
+		for (const key of ["titlebar.togglePanel", "titlebar.toggleSidebar", "titlebar.commands"] as const) {
+			expect(button(en[key])?.getAttribute("title")).toBe(en[key]);
+		}
+	});
 	it("counts scheduled and interactive unread notices and marks a clicked turn read", async () => {
 		useSchedulerStore.setState({
 			notices: [

@@ -69,6 +69,8 @@ describe("ComposerModes Plan receipts", () => {
 		await mount();
 
 		expect(planButton()).toBeNull();
+		const controls = container.querySelector<HTMLButtonElement>("[data-session-controls-trigger]");
+		expect(controls?.textContent).toBe(translate("modesPanel.title"));
 		const options = planSwitch().closest("details");
 		expect(options).not.toBeNull();
 		options?.setAttribute("open", "");

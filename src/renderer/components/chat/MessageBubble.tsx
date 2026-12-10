@@ -25,6 +25,7 @@ import { localizeCompactionWarning } from "../../lib/compaction-warning";
 import { describeProviderError, isCyberPolicyError } from "../../lib/errors";
 import { cx, formatTokens } from "../../lib/format";
 import { useLang, useT } from "../../lib/i18n";
+import { shortcutTitle } from "../../lib/keymap";
 import { MarkdownRenderer } from "../../lib/markdown";
 import { messageTimestampMs } from "../../lib/message-identity";
 import { editFromMessage, forkSessionFromMessageInNewTab, isRenderableMessageText } from "../../lib/messages";
@@ -38,7 +39,7 @@ import { useSessionStore } from "../../stores/session";
 import { useRuntimeTabId } from "../../stores/session-runtime-context";
 import { toast } from "../../stores/toast";
 import { toolEntryKey } from "../../stores/tools";
-import { useUiStore } from "../../stores/ui";
+import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { CollapseButton } from "../common/Collapse";
 import { FileAttachmentCard } from "../common/FileAttachmentCard";
 import { ZoomableImage } from "../common/ImageViewer";
@@ -119,6 +120,7 @@ const GENERIC_ABORT_RE = /^(?:Request was aborted\.?|Stopped before model call)?
 
 function MessageError({ message, repeats = 1 }: { message: AgentMessage; repeats?: number }) {
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const rpc = useTabRpc();
 	const [retrying, setRetrying] = useState(false);
 	const readOnly = useReadOnlyTranscript();
@@ -145,6 +147,7 @@ function MessageError({ message, repeats = 1 }: { message: AgentMessage; repeats
 			type="button"
 			disabled={retrying}
 			onClick={() => void retry()}
+			title={shortcutTitle(t("common.retry"), "retry", shortcuts)}
 			className="omp-pressable -my-0.5 flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-[var(--omp-border)] px-2.5 text-omp-sm font-medium text-[var(--omp-text)] hover:bg-[var(--omp-selected-bg)] disabled:opacity-50"
 		>
 			<RotateCw aria-hidden size={12} className={cx(retrying && "animate-spin")} />

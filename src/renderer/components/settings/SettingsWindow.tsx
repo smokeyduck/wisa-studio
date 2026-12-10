@@ -77,6 +77,7 @@ import { useUiStore } from "../../stores/ui";
 import { CodeBlock } from "../chat/CodeBlock";
 import { Button, ConfirmDialog, Input, Spinner, type TabItem, TextArea } from "../common";
 import { handOffRestoreTarget, isTopmostDialog, registerDialogLayer } from "../common/dialog-layer";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { ExtensionSettingsPage } from "../panels/ExtensionsPanel";
 import { InventorySettingsPage, type TabId as InventoryTabId } from "../panels/InventoryPanel";
 import { AboutSettingsPage } from "./AboutSettingsPage";
@@ -1009,6 +1010,7 @@ export function SettingsWindow() {
 							!wideTab && "settings-page-frame--form",
 						)}
 					>
+						<LiquidGlassLayer floating />
 						<div className="min-w-0 flex-1">
 							<h1 className="truncate text-omp-xl font-semibold text-(--omp-text)">
 								{tabTitle({ id: tab, label: tab })}

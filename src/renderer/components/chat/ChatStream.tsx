@@ -39,6 +39,7 @@ import { useUiStore } from "../../stores/ui";
 import { useTabIsWork } from "../../stores/workspace-mode";
 import { subagentActivity } from "../agents/agent-activity";
 import { LongTaskStatus } from "../common";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { WorkspaceDialog } from "../dialogs/WorkspaceDialog";
 import { buildEditCandidates } from "../panels/DiffPanel";
 import { DiffStat } from "../panels/workspace-ui";
@@ -1500,6 +1501,7 @@ function StartWorkspacePicker() {
 				onClick={() => setOpen(true)}
 				className="omp-start-workspace-picker omp-pressable"
 			>
+				<LiquidGlassLayer />
 				<Folder size={15} aria-hidden="true" className="shrink-0" />
 				<span className="truncate">{label}</span>
 				<ChevronDown size={13} aria-hidden="true" className="shrink-0" />

@@ -7,8 +7,17 @@ import { useRuntimeTabId } from "../../stores/session-runtime-context";
  */
 
 import { Check, ChevronRight, History, Search, X } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type KeyboardEvent as ReactKeyboardEvent,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { AvailableCommand } from "../../../shared/rpc-types";
+import { useOverlayPresence } from "../../hooks/use-overlay-presence";
 import { hydrateSession, hydrateTabSession } from "../../hooks/use-rpc-events";
 import { newSessionNow } from "../../hooks/use-session-switch";
 import { scoreCommand } from "../../lib/command-ranking";
@@ -36,6 +45,7 @@ import { toast } from "../../stores/toast";
 import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { Kbd, Spinner } from "../common";
 import { DIALOG_OVERLAY_Z, isTopmostDialog, registerDialogLayer } from "../common/dialog-layer";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { commandIcon } from "./command-icons";
 
 const RECENT_KEY = "omp.palette.recent";
@@ -179,6 +189,7 @@ export function CommandPalette() {
 	const inputRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const dialogRef = useRef<HTMLDivElement>(null);
+	const { mounted, closing } = useOverlayPresence(open, dialogRef, "popover");
 	const fetchSeq = useRef(0);
 
 	const refreshCommands = useCallback(() => {
@@ -211,7 +222,7 @@ export function CommandPalette() {
 			});
 	}, [sidecarReady, t, tabRpc.getAvailableCommands]);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!open) return;
 		const panel = dialogRef.current;
 		const unregisterLayer = registerDialogLayer(panel);
@@ -221,7 +232,7 @@ export function CommandPalette() {
 		setQuery("");
 		setActiveIndex(0);
 		setSubmenu(null);
-		requestAnimationFrame(() => inputRef.current?.focus());
+		inputRef.current?.focus();
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key !== "Tab") return;
 			if (!panel) return;
@@ -556,7 +567,7 @@ export function CommandPalette() {
 		listRef.current?.querySelector(`[data-palette-index="${activeIndex}"]`)?.scrollIntoView({ block: "nearest" });
 	}, [activeIndex]);
 
-	if (!open) return null;
+	if (!mounted) return null;
 
 	let flatIndex = -1;
 
@@ -632,6 +643,7 @@ export function CommandPalette() {
 	return (
 		<div
 			className={`omp-dialog-overlay omp-fade-in fixed inset-0 ${DIALOG_OVERLAY_Z} flex items-start justify-center bg-[var(--omp-overlay-bg)] p-4 pt-[12dvh]`}
+			inert={closing || undefined}
 			onMouseDown={event => {
 				if (event.target === event.currentTarget) close();
 			}}
@@ -639,12 +651,13 @@ export function CommandPalette() {
 		>
 			<div
 				aria-label={t("palette.searchLabel")}
-				aria-modal="true"
+				aria-modal={!closing}
 				className="omp-dialog-panel omp-dialog-surface omp-dialog-size-picker overflow-hidden"
 				onKeyDown={onKeyDown}
 				ref={dialogRef}
-				role="dialog"
+				role={closing ? "presentation" : "dialog"}
 			>
+				<LiquidGlassLayer floating />
 				<div className="flex items-center gap-2.5 border-b border-(--omp-border-muted) px-3.5 py-2.5">
 					{submenu && (
 						<button

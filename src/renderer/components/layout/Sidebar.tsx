@@ -51,7 +51,7 @@ import { useViewportWidth } from "../../hooks/use-viewport-width";
 import { basename, cx, formatTimeAgo } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { isImeKeyEvent } from "../../lib/ime";
-import { formatKeybinding, onEscape, PRIMARY_MODIFIER } from "../../lib/keymap";
+import { formatKeybinding, onEscape, PRIMARY_MODIFIER, shortcutTitle } from "../../lib/keymap";
 import { sessionDisplayTitle } from "../../lib/session-title";
 import {
 	buildSessionTree,
@@ -71,7 +71,7 @@ import { sessionRuntime } from "../../stores/session-runtime-context";
 import { useSidebarPrefs } from "../../stores/sidebar-prefs";
 import { type SplitAxis, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
-import { useUiStore } from "../../stores/ui";
+import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { isWorkCwd, useDefaultWorkspace } from "../../stores/workspace-mode";
 import {
 	SessionAgentsScope,
@@ -83,6 +83,7 @@ import { Button } from "../common";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { anchorFromEvent, ContextMenu, type ContextMenuAnchor } from "../common/ContextMenu";
 import { LangSwitcher } from "../common/LangSwitcher";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { ProjectSettingsDialog } from "../dialogs/ProjectSettingsDialog";
 import { AppPluginSlot } from "../plugins/AppPluginHost";
 import { SidebarQuotas } from "./SidebarQuotas";
@@ -225,6 +226,7 @@ function SidebarRail({ children }: { children: ReactNode }) {
 			className="omp-session-sidebar relative flex h-full shrink-0 flex-col border-r border-[var(--omp-border-muted)] bg-[var(--omp-sidebar-bg)]"
 			style={{ width: Math.min(width, limit) }}
 		>
+			<LiquidGlassLayer />
 			{children}
 			<div
 				role="separator"
@@ -371,6 +373,7 @@ export function Sidebar() {
 	// signal — it needs the user, not just time.
 	const awaitingConfirmation = useAwaitingConfirmation();
 	const openThemePicker = useUiStore(s => s.openThemePicker);
+	const shortcuts = useEffectiveKeymapOverrides();
 
 	// A child session follows its root's project. Archiving takes its family along
 	// instead of leaving the children behind as top-level rows.
@@ -1445,13 +1448,13 @@ export function Sidebar() {
 								aria-label={t("sidebar.groupMenu")}
 								aria-haspopup="menu"
 								aria-expanded={menuOpen}
-								className={cx(rowActionButton, "omp-sidebar-row-menu")}
+								className={rowActionButton}
 								onClick={event => {
 									const rect = event.currentTarget.getBoundingClientRect();
 									setGroupMenu(menuOpen ? null : { anchor: { x: rect.left, y: rect.bottom + 4 }, group });
 								}}
 							>
-								<MoreHorizontal aria-hidden="true" size={14} strokeWidth={1.5} />
+								<MoreHorizontal aria-hidden="true" size={15} strokeWidth={1.75} />
 							</button>
 						</span>
 					),
@@ -1485,7 +1488,7 @@ export function Sidebar() {
 							type="button"
 							data-tour="navigation-toggle"
 							aria-label={t("titlebar.toggleSidebar")}
-							title={t("titlebar.toggleSidebar")}
+							title={shortcutTitle(t("titlebar.toggleSidebar"), "sidebar.toggle", shortcuts)}
 							onClick={() => useUiStore.getState().toggleSidebar()}
 							className={cx("no-drag", utilityButton)}
 						>
@@ -1496,6 +1499,7 @@ export function Sidebar() {
 						type="button"
 						data-sidebar-new-agent
 						onClick={startNew}
+						title={shortcutTitle(t("sidebar.newSession"), "tab.new", shortcuts)}
 						className={cx(navigationRow, "w-full font-medium !text-(--omp-text)")}
 					>
 						<SquarePen aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0" />
@@ -1769,7 +1773,7 @@ export function Sidebar() {
 							type="button"
 							data-sidebar-settings
 							onClick={() => useUiStore.getState().openSettings()}
-							title={t("titlebar.settings")}
+							title={shortcutTitle(t("titlebar.settings"), "settings", shortcuts)}
 							aria-label={t("titlebar.settings")}
 							className={navigationRow}
 						>

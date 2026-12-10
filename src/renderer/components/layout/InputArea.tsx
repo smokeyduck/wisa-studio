@@ -20,6 +20,7 @@ import {
 	formatKeybinding,
 	isComposerShortcut,
 	isFollowUpSend,
+	shortcutTitle,
 } from "../../lib/keymap";
 import { abortActiveTurn } from "../../lib/messages";
 import { modelLabel } from "../../lib/model-label";
@@ -48,9 +49,10 @@ import { sessionRuntimeStore, useRuntimeTabId, withSessionRuntime } from "../../
 import { useSettingsStore } from "../../stores/settings";
 import { useActiveTabKind, useTabsStore } from "../../stores/tabs";
 import { toast } from "../../stores/toast";
-import { useUiStore } from "../../stores/ui";
+import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { FileAttachmentCard } from "../common/FileAttachmentCard";
 import { ZoomableImage } from "../common/ImageViewer";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { AdvisorBadge } from "./AdvisorBadge";
 import { ApprovalControl } from "./ApprovalControl";
 import { ChatContextBar } from "./ChatContextBar";
@@ -85,6 +87,7 @@ export function InputArea() {
 	const { attachFiles, attachImages, readingImages, readOnly: collabReadOnly } = useComposerFiles();
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const rpc = useTabRpc();
 	const contextTabId = useRuntimeTabId();
 	const activeTabId = useTabsStore(state => state.activeTabId);
@@ -106,7 +109,11 @@ export function InputArea() {
 	const modelName = modelLabel(model);
 	const localFastResponse = useLocalFastResponse(model?.provider === LOCAL_MODEL_PROVIDER ? model.id : undefined);
 	const modelPickerLabel = `${t("input.model")}: ${modelName ?? t("input.chooseModel")}`;
-	const modelPickerTitle = model && modelName ? `${modelPickerLabel} (${model.id})` : modelPickerLabel;
+	const modelPickerTitle = shortcutTitle(
+		model && modelName ? `${modelPickerLabel} (${model.id})` : modelPickerLabel,
+		"model.select",
+		shortcuts,
+	);
 	// A recognizable family wins over a gateway namespace (e.g. openrouter/claude-sonnet-4).
 	const modelFamilyManufacturer = model
 		? manufacturerLabel({ id: model.id.slice(model.id.lastIndexOf("/") + 1) })
@@ -846,6 +853,7 @@ export function InputArea() {
 						data-mode={composerMode?.mode}
 						style={modeColor ? { borderColor: modeColor } : undefined}
 					>
+						<LiquidGlassLayer />
 						<div className="min-w-0" data-tour="commands">
 							{submissionUncertain && (
 								<div

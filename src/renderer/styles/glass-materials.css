@@ -1,0 +1,245 @@
+/* Shared Liquid Glass material for Chromium on every Electron platform. */
+:root {
+	--wisa-glass-fill: color-mix(in srgb, var(--omp-bg-primary) 64%, transparent);
+	--wisa-glass-edge: color-mix(in srgb, var(--omp-text) 15%, transparent);
+	--wisa-glass-highlight: rgb(255 255 255 / 72%);
+	--wisa-glass-sheen: rgb(255 255 255 / 26%);
+}
+
+[data-theme="dark"] {
+	--wisa-glass-fill: color-mix(in srgb, var(--omp-bg-primary) 72%, transparent);
+	--wisa-glass-highlight: rgb(255 255 255 / 24%);
+	--wisa-glass-sheen: rgb(255 255 255 / 8%);
+}
+
+.omp-composer-dock .omp-composer-box,
+.omp-dialog-surface,
+.omp-composer-dock .omp-composer-box:focus-within,
+.omp-settings-window,
+[role="menu"],
+[role="listbox"],
+#omp-context-usage-popover,
+.omp-thinking-slider-panel,
+.omp-toast-in,
+.omp-toast-out {
+	background-color: var(--omp-bg-primary);
+	background-image: linear-gradient(155deg, var(--wisa-glass-sheen), transparent 48%);
+	border-color: var(--wisa-glass-edge);
+	box-shadow:
+		inset 0 1px 0 var(--wisa-glass-highlight),
+		inset 0 -1px 0 color-mix(in srgb, var(--omp-text) 5%, transparent),
+		0 8px 24px rgb(0 0 0 / 12%);
+}
+
+/* The React owner mounts exactly one decorative layer; no document-wide scans. */
+[data-liquid-host] {
+	isolation: isolate;
+	background: transparent !important;
+	backdrop-filter: none !important;
+}
+
+[data-liquid-static] {
+	position: relative;
+}
+
+.wisa-liquid-layer {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	overflow: clip;
+	pointer-events: none;
+	background: var(--wisa-glass-fill);
+	box-shadow: inset 0 1px 0 var(--wisa-glass-highlight);
+}
+
+.wisa-liquid-lens {
+	background: transparent;
+	border-radius: inherit;
+}
+
+
+/* Navigation reads as regular glass, while document and settings content stay solid. */
+.omp-titlebar > .wisa-liquid-layer {
+	border-radius: 0;
+}
+
+.omp-dialog-header:has(> .wisa-liquid-layer),
+.settings-page-header:has(> .wisa-liquid-layer) {
+	border-radius: 18px 18px 0 0;
+}
+
+.omp-dialog-surface,
+.omp-settings-window {
+	border-radius: 20px;
+}
+
+/* Sidebar owns one optical surface regardless of the number of sessions. */
+.omp-session-sidebar {
+	--wisa-glass-fill: color-mix(in srgb, var(--omp-sidebar-bg) 65%, transparent);
+	border-radius: 0 22px 22px 0;
+	box-shadow: inset -1px 0 0 var(--wisa-glass-highlight), 4px 0 18px rgb(0 0 0 / 5%);
+}
+
+.omp-session-sidebar .omp-sidebar-projects-header {
+	background: color-mix(in srgb, var(--omp-sidebar-bg) 90%, transparent);
+	border-radius: 999px;
+}
+
+/* Leave breathing room between the outlined pills without shrinking hit targets. */
+.omp-session-sidebar [data-sidebar-new-agent] {
+	margin-block-end: 4px;
+}
+
+.omp-session-sidebar .omp-sidebar-group-content {
+	margin-block-start: 4px;
+}
+
+.omp-session-sidebar :is(.omp-sidebar-group-content, .omp-sidebar-pair) > * {
+	margin-block: 0;
+}
+
+.omp-session-sidebar :is(.omp-sidebar-group-content, .omp-sidebar-pair) > * + * {
+	margin-block-start: 4px;
+}
+
+.omp-session-sidebar [data-sidebar-default-workspace] {
+	margin-block-end: 10px;
+}
+
+.omp-session-sidebar [data-workspace-drop-zone] {
+	padding-block-end: 10px;
+}
+
+.omp-session-sidebar [data-sidebar-navigation] {
+	gap: 4px;
+	padding-block-end: 4px;
+}
+
+.omp-session-sidebar .omp-sidebar-tool-group + .omp-sidebar-tool-group {
+	margin-block-start: 4px;
+}
+
+.omp-session-sidebar > footer > div {
+	row-gap: 4px;
+}
+
+.omp-session-sidebar .omp-sidebar-session-row > .omp-sidebar-agent-elbow {
+	top: -4px;
+	height: calc(50% + 4px);
+}
+
+.omp-session-sidebar .omp-sidebar-session-row > .omp-sidebar-agent-guide--full {
+	top: -4px;
+}
+
+.omp-pressable,
+.omp-button,
+.omp-start-workspace-picker,
+.omp-session-sidebar :is(button, .omp-sidebar-tree-row) {
+	border-radius: 999px;
+}
+
+.omp-start-workspace-picker,
+.omp-button:not([data-variant="ghost"]),
+.omp-session-sidebar :is(.omp-pressable, .omp-sidebar-tree-row, .omp-sidebar-action) {
+	background-image: linear-gradient(155deg, var(--wisa-glass-sheen), transparent 60%);
+	box-shadow: inset 0 1px 0 var(--wisa-glass-highlight), inset 0 -1px 0 var(--wisa-glass-edge);
+}
+
+.omp-session-sidebar :is(.omp-pressable, .omp-sidebar-tree-row, .omp-sidebar-action):is(:hover, :focus-visible) {
+	background-color: var(--omp-sidebar-item-hover);
+}
+
+.omp-session-sidebar .omp-sidebar-tree-row:is([aria-current="true"], [data-selected="true"]) {
+	background-color: var(--omp-selected-bg);
+	box-shadow: inset 0 0 0 1px var(--wisa-glass-edge), inset 0 1px 0 var(--wisa-glass-highlight);
+}
+
+.omp-inspector {
+	background: var(--omp-bg-secondary);
+}
+
+.omp-dialog-overlay,
+.omp-settings-backdrop {
+	background: var(--omp-overlay-bg);
+}
+
+@media (max-width: 760px), (max-height: 580px) {
+	.omp-workspace-frame,
+	.omp-settings-window {
+		border-radius: 0;
+	}
+}
+
+.omp-pressable,
+.omp-dialog-close,
+.omp-composer-icon,
+.omp-run-indicator,
+.omp-tool-tile-open {
+	transition:
+		background-color var(--omp-motion-fast) var(--omp-ease),
+		border-color var(--omp-motion-fast) var(--omp-ease);
+}
+
+.omp-dialog-close,
+.omp-composer-icon,
+.omp-run-indicator {
+	border-radius: 999px;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+	.wisa-liquid-layer {
+		background: var(--omp-bg-primary);
+		box-shadow: none;
+	}
+
+	.omp-start-workspace-picker,
+	.omp-button,
+	.omp-session-sidebar :is(.omp-pressable, .omp-sidebar-tree-row, .omp-sidebar-action) {
+		background-image: none;
+		box-shadow: none;
+	}
+
+	.omp-composer-dock .omp-composer-box,
+	.omp-dialog-surface,
+	.omp-settings-window,
+	[role="menu"],
+	[role="listbox"],
+	#omp-context-usage-popover,
+	.omp-thinking-slider-panel,
+	.omp-toast-in,
+	.omp-toast-out {
+		background: var(--omp-bg-primary);
+		backdrop-filter: none;
+		border-color: var(--omp-border-strong);
+		box-shadow: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.wisa-liquid-layer {
+		background: Canvas;
+	}
+
+	.omp-composer-dock .omp-composer-box,
+	.omp-dialog-surface,
+	.omp-settings-window,
+	[role="menu"],
+	[role="listbox"],
+	#omp-context-usage-popover,
+	.omp-thinking-slider-panel {
+		background: Canvas;
+		border: 1px solid CanvasText;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.omp-pressable,
+	.omp-dialog-close,
+	.omp-composer-icon,
+	.omp-run-indicator,
+	.omp-tool-tile-open {
+		transition: none;
+	}
+}

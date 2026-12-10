@@ -3,12 +3,13 @@ import { useId, useState } from "react";
 import type { RpcResponse, RpcSessionState } from "../../../shared/rpc-types";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
+import { shortcutTitle } from "../../lib/keymap";
 import { useTabRpc } from "../../lib/tab-rpc";
 import { type SessionStore, useSessionStore } from "../../stores/session";
 import { sessionRuntimeStore, useRuntimeTabId } from "../../stores/session-runtime-context";
 import { type SettingsStore, useSettingsStore } from "../../stores/settings";
 import { toast } from "../../stores/toast";
-import { useUiStore } from "../../stores/ui";
+import { useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 
 const triggerClass = (active: boolean) =>
 	cx(
@@ -59,6 +60,7 @@ function useModeUpdate() {
 /** Active Plan can be disabled immediately; other session controls live in the sidebar. */
 export function ComposerModes() {
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const { rpc, pending, update } = useModeUpdate();
 	const plan = useSessionStore(state => state.planModeEnabled);
 	const goal = useSessionStore(state => state.goalState?.status === "active" || !!state.goal);
@@ -80,7 +82,7 @@ export function ComposerModes() {
 					type="button"
 					aria-pressed={plan}
 					aria-label={t("input.plan.title")}
-					title={t("input.plan.title")}
+					title={shortcutTitle(t("input.plan.title"), "plan.toggle", shortcuts)}
 					disabled={pending}
 					className={triggerClass(plan)}
 					onClick={() => void update(() => rpc.setPlanMode(false), "plan")}
@@ -99,7 +101,7 @@ export function ComposerModes() {
 				onClick={() => (open ? closeModes() : openModes())}
 			>
 				<SlidersHorizontal aria-hidden size={14} />
-				<span className="omp-composer-control-label">{t("input.modes.label")}</span>
+				<span className="omp-composer-control-label">{t("modesPanel.title")}</span>
 				{active.length > 0 && (
 					<span className="rounded-full bg-(--omp-btn-primary-bg) px-1.5 text-omp-xs leading-4 text-(--omp-btn-primary-text) tabular-nums">
 						{active.length}
@@ -113,6 +115,7 @@ export function ComposerModes() {
 /** Plan and lower-frequency controls remain available inside the session sidebar. */
 export function SessionModeOptions() {
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const { rpc, pending, update } = useModeUpdate();
 	const plan = useSessionStore(state => state.planModeEnabled);
 	const prewalk = useSessionStore(state => state.prewalkArmed);
@@ -130,6 +133,7 @@ export function SessionModeOptions() {
 				<div className="mt-2" aria-busy={pending} inert={pending}>
 					<MoreRow
 						label={t("input.plan.label")}
+						title={shortcutTitle(t("input.plan.label"), "plan.toggle", shortcuts)}
 						checked={plan}
 						onToggle={() => void update(() => rpc.setPlanMode(!plan), "plan")}
 					/>
@@ -177,11 +181,13 @@ export function SessionModeOptions() {
 function MoreRow({
 	label,
 	description,
+	title,
 	checked,
 	onToggle,
 }: {
 	label: string;
 	description?: string;
+	title?: string;
 	checked: boolean;
 	onToggle: () => void;
 }) {
@@ -189,6 +195,7 @@ function MoreRow({
 	return (
 		<button
 			type="button"
+			title={title}
 			onClick={onToggle}
 			role="switch"
 			aria-checked={checked}

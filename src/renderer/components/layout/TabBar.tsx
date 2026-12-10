@@ -25,11 +25,12 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useAwaitingConfirmationTabIds } from "../../hooks/use-awaiting-confirmation";
 import { useSessionList } from "../../hooks/use-session-list";
 import { basename, cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import { onEscape } from "../../lib/keymap";
+import { onEscape, shortcutTitle } from "../../lib/keymap";
 import { sessionHasContent } from "../../lib/session-title";
 import { isSubagentSession } from "../../lib/session-tree";
 import { type LiveTabRuntime, performTabClose, tabNeedsCloseConfirm } from "../../lib/tab-close";
@@ -56,10 +57,12 @@ import {
 	useTabsStore,
 	visibleTabIds,
 } from "../../stores/tabs";
-import { type TabWidth, useUiStore } from "../../stores/ui";
+import { type TabWidth, useEffectiveKeymapOverrides, useUiStore } from "../../stores/ui";
 import { isWorkCwd, useDefaultWorkspace } from "../../stores/workspace-mode";
 import { anchorFromEvent, ContextMenu, type ContextMenuAnchor, type ContextMenuItem } from "../common/ContextMenu";
+import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { TabSearchMenu } from "./TabSearchMenu";
+import { useComposerMenuPosition } from "./use-composer-menu-position";
 
 /** Auto-cancel window for the armed close confirm (injectable for tests). */
 const CONFIRM_CLOSE_MS = 3000;
@@ -125,6 +128,7 @@ function TabChip({
 	onKeyboardNavigate: (key: string) => void;
 }) {
 	const t = useT();
+	const shortcuts = useEffectiveKeymapOverrides();
 	const waitingLabel = t("tabs.needsReply");
 	const switchTab = useTabsStore(s => s.switchTab);
 	const closable = useTabsStore(s => s.tabs.length > 1);
@@ -267,7 +271,7 @@ function TabChip({
 					<button
 						type="button"
 						aria-label={t("tabs.close")}
-						title={t("tabs.close")}
+						title={active ? shortcutTitle(t("tabs.close"), "tab.close", shortcuts) : t("tabs.close")}
 						onClick={event => {
 							event.stopPropagation();
 							// Live tabs arm the inline confirm (the close kills their
@@ -371,7 +375,9 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 	const [switcherOpen, setSwitcherOpen] = useState(false);
 	const switcherRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
+	const panelRef = useRef<HTMLDivElement>(null);
 	const showSwitcher = switcherOpen || armedCloseTab !== null;
+	const switcherStyle = useComposerMenuPosition(showSwitcher, triggerRef, panelRef, 520);
 	const [searchMenu, setSearchMenu] = useState<{ anchor: ContextMenuAnchor; pairWith: string } | null>(null);
 	const [dragTabId, setDragTabId] = useState<string | null>(null);
 	const [dropMark, setDropMark] = useState<{ tabId: string; side: TabDropSide } | null>(null);
@@ -398,7 +404,12 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 	useEffect(() => {
 		if (!showSwitcher || tabMenu || searchMenu || armedCloseTab) return;
 		const dismiss = (event: PointerEvent) => {
-			if (event.target instanceof Node && !switcherRef.current?.contains(event.target)) setSwitcherOpen(false);
+			if (
+				event.target instanceof Node &&
+				!switcherRef.current?.contains(event.target) &&
+				!panelRef.current?.contains(event.target)
+			)
+				setSwitcherOpen(false);
 		};
 		const dismissOnEscape = (event: KeyboardEvent) => {
 			if (
@@ -693,51 +704,56 @@ export function TabBar({ confirmCloseMs = CONFIRM_CLOSE_MS }: { confirmCloseMs?:
 					</span>
 					<ChevronDown size={12} aria-hidden className="shrink-0 text-(--omp-muted)" />
 				</button>
-				{showSwitcher && (
-					<div
-						id="omp-open-sessions"
-						className="omp-open-sessions no-drag absolute left-0 top-full z-50 mt-2 w-max max-w-[min(520px,calc(100vw-300px))] rounded-xl border border-(--omp-border-muted) bg-(--omp-bg-elevated) p-1.5 shadow-lg"
-					>
+				{showSwitcher &&
+					createPortal(
 						<div
-							ref={stripRef}
-							role="tablist"
-							aria-label={t("tabs.strip")}
-							aria-orientation={multiRow ? "horizontal" : "vertical"}
-							data-rows={tabRows}
-							data-fade-start={overflow.start || undefined}
-							data-fade-end={overflow.end || undefined}
-							className={cx(
-								"omp-tab-scroller flex max-h-[min(60vh,480px)] min-w-0 gap-1 overflow-y-auto p-0.5",
-								multiRow ? "flex-wrap items-center" : "flex-col items-stretch",
-							)}
-							onScroll={measure}
-							{...stripDropProps}
+							ref={panelRef}
+							id="omp-open-sessions"
+							style={switcherStyle}
+							className="omp-open-sessions no-drag fixed z-40 flex flex-col rounded-xl border border-(--omp-border-muted) bg-(--omp-bg-elevated) p-1.5 shadow-lg"
 						>
-							{units.map(unit => {
-								const first = unit.tabs[0];
-								if (!first) return null;
-								if (!unit.group) return renderChip(first, false, unitDropProps(unit));
-								return (
-									<PairChip
-										key={`${unit.group.firstTabId}|${unit.group.secondTabId}`}
-										unit={unit}
-										onScreen={unit.tabs.some(tab => visible.includes(tab.id))}
-										dropProps={unitDropProps(unit)}
-									>
-										{unit.tabs.map((tab, index) => (
-											<Fragment key={tab.id}>
-												{index > 0 && (
-													<span aria-hidden className="h-4 w-px shrink-0 bg-[var(--omp-border)]" />
-												)}
-												{renderChip(tab, true)}
-											</Fragment>
-										))}
-									</PairChip>
-								);
-							})}
-						</div>
-					</div>
-				)}
+							<LiquidGlassLayer floating />
+							<div
+								ref={stripRef}
+								role="tablist"
+								aria-label={t("tabs.strip")}
+								aria-orientation={multiRow ? "horizontal" : "vertical"}
+								data-rows={tabRows}
+								data-fade-start={overflow.start || undefined}
+								data-fade-end={overflow.end || undefined}
+								className={cx(
+									"omp-tab-scroller flex max-h-[min(60vh,480px)] min-h-0 min-w-0 gap-1 overflow-y-auto p-0.5",
+									multiRow ? "flex-wrap items-center" : "flex-col items-stretch",
+								)}
+								onScroll={measure}
+								{...stripDropProps}
+							>
+								{units.map(unit => {
+									const first = unit.tabs[0];
+									if (!first) return null;
+									if (!unit.group) return renderChip(first, false, unitDropProps(unit));
+									return (
+										<PairChip
+											key={`${unit.group.firstTabId}|${unit.group.secondTabId}`}
+											unit={unit}
+											onScreen={unit.tabs.some(tab => visible.includes(tab.id))}
+											dropProps={unitDropProps(unit)}
+										>
+											{unit.tabs.map((tab, index) => (
+												<Fragment key={tab.id}>
+													{index > 0 && (
+														<span aria-hidden className="h-4 w-px shrink-0 bg-[var(--omp-border)]" />
+													)}
+													{renderChip(tab, true)}
+												</Fragment>
+											))}
+										</PairChip>
+									);
+								})}
+							</div>
+						</div>,
+						document.body,
+					)}
 				{waitingTabs.length > 0 && (
 					<button
 						type="button"

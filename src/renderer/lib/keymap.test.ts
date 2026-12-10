@@ -31,6 +31,7 @@ import {
 	sanitizeDisabled,
 	sanitizeOverrides,
 	serializeChord,
+	shortcutTitle,
 } from "./keymap";
 
 /** Canonical form of an input chord; throws when the chord does not parse. */
@@ -300,6 +301,15 @@ describe("keybinding display", () => {
 		const override = { "composer.editor": ["meta+shift+e"] };
 		expect(formatShortcut("composer.editor", override, platform)).toBe(custom);
 		expect(formatShortcut("composer.editor", effectiveOverrides(override, ["composer.editor"]), platform)).toBe("");
+	});
+	it("omits disabled hover hints and preserves the localized action label", () => {
+		const overrides = { "panel.toggle": ["⌥J"] };
+		expect(shortcutTitle("Thanh bên phải", "panel.toggle", overrides)).toBe(
+			`Thanh bên phải (${formatKeybinding("⌥J")})`,
+		);
+		expect(shortcutTitle("Thanh bên phải", "panel.toggle", effectiveOverrides(overrides, ["panel.toggle"]))).toBe(
+			"Thanh bên phải",
+		);
 	});
 });
 
