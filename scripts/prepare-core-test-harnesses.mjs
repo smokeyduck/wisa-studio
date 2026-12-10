@@ -5,9 +5,18 @@ import { isAbsolute } from "node:path";
 const output = process.env.GITHUB_ENV;
 if (!output) throw new Error("Set GITHUB_ENV to record the Core test harness paths");
 
-const harnesses = [["omp-shell", "WISA_CORE_SHELL_TEST"]];
-if (process.platform !== "linux") harnesses.push(["omp-natives", "WISA_CORE_DESKTOP_TEST"]);
-for (const [crate, key] of harnesses) {
+const harnesses = [
+	["omp-shell", "WISA_CORE_SHELL_TEST"],
+	["omp-natives", "WISA_CORE_DESKTOP_TEST"],
+	["omp-vcs", "WISA_CORE_VCS_TEST"],
+	["omp-builtins", "WISA_CORE_BUILTINS_TEST"],
+	["omp-edit", "WISA_CORE_EDIT_TEST"],
+	["omp-iso", "WISA_CORE_ISO_TEST"],
+	["omp-shell", "WISA_CORE_OBASH_TEST", "obash"],
+	["omp-edit", "WISA_CORE_HASHLINE_PATCHER_TEST", "hashline_patcher"],
+	["omp-edit", "WISA_CORE_HASHLINE_PARSE_TEST", "hashline_parse"],
+];
+for (const [crate, key, target] of harnesses) {
 	const result = spawnSync(
 		"cargo",
 		[
@@ -17,7 +26,7 @@ for (const [crate, key] of harnesses) {
 			"ci",
 			"-p",
 			crate,
-			"--lib",
+			...(target ? ["--test", target] : ["--lib"]),
 			"--no-run",
 			"--message-format=json-render-diagnostics",
 		],
@@ -35,7 +44,7 @@ for (const [crate, key] of harnesses) {
 	}
 	const [executable] = executables;
 	if (executables.length !== 1 || !isAbsolute(executable) || /[\r\n]/.test(executable)) {
-		throw new Error(`Expected exactly one ${crate} library test executable`);
+		throw new Error(`Expected exactly one ${crate} ${target ?? "library"} test executable`);
 	}
 	appendFileSync(output, `${key}=${executable}\n`);
 }

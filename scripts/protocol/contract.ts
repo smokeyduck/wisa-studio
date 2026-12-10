@@ -17,7 +17,11 @@ type MaintenanceEventType =
 	| "manual_compaction_start"
 	| "manual_compaction_end"
 	| "cache_warming_start"
-	| "cache_warming_end";
+	| "cache_warming_end"
+	| "auto_compaction_start"
+	| "auto_compaction_end"
+	| "advisor_catchup_start"
+	| "advisor_catchup_end";
 export type MaintenanceEvents = Accepts<
 	Extract<Gui.AgentSessionEvent, { type: MaintenanceEventType }>,
 	Wire<Extract<CoreAgentSessionEvent, { type: MaintenanceEventType }>>

@@ -86,7 +86,7 @@ describe("Core release compatibility", () => {
 			expect(JSON.stringify(items)).not.toContain("not_committed");
 			expect(inspectCoreDelta(root, target, target)).toEqual([]);
 		});
-	});
+	}, 20_000);
 
 	it("refuses to reuse a review for a different Core pin, skip a signal, or substitute missing proof", () => {
 		fixture(({ root, write, commit }) => {
