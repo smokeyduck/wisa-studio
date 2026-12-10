@@ -24,17 +24,23 @@ export function useOverlayPresence(
 	const previousNode = useRef<HTMLElement | null>(null);
 	const initiallyOpen = useRef(open);
 	const stop = useRef<(() => void) | null>(null);
-	const last = useRef<{ node: HTMLElement | null; phase: Phase; kind: MotionKind } | null>(null);
+	const last = useRef<{ node: HTMLElement | null; phase: Phase; kind: MotionKind; immediate: boolean } | null>(null);
 	if (open && phase !== "open") setPhase("open");
 	else if (!open && phase === "open") setPhase(immediate || prefersReducedMotion() ? "closed" : "closing");
 
 	useLayoutEffect(() => {
 		const node = ref.current;
-		if (last.current?.node === node && last.current.phase === phase && last.current.kind === kind) return;
+		if (
+			last.current?.node === node &&
+			last.current.phase === phase &&
+			last.current.kind === kind &&
+			last.current.immediate === immediate
+		)
+			return;
 		stop.current?.();
 		stop.current = null;
-		last.current = { node, phase, kind };
-		if (!node || phase === "closed" || immediate) {
+		last.current = { node, phase, kind, immediate };
+		if (!node || phase === "closed") {
 			previousNode.current = null;
 			return;
 		}
@@ -51,7 +57,7 @@ export function useOverlayPresence(
 				() => {
 					if (!open) setPhase("closed");
 				},
-				skipMotion,
+				immediate || skipMotion,
 			) ?? null;
 	});
 	useLayoutEffect(
