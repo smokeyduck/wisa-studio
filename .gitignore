@@ -46,3 +46,7 @@ test-results/
 .wisa/
 .wisa-studio/
 .wisa-studio-dev/
+
+# Local compiler cache and empty launcher artifact
+/.bun-cache/
+/workspace
