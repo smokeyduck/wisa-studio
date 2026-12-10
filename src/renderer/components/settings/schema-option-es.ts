@@ -1458,4 +1458,41 @@ export const ES_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Intro elige la opción resaltada. Si hay un borrador, Intro lo envía y rechaza las llamadas pendientes.",
 	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
 		"Solo se responde con un clic, la tecla de aprobación (Ctrl+Intro) o Esc. Intro no hace nada y las flechas se reservan para el editor.",
+	"Never poll usage endpoints in the background": "No consultar nunca los puntos de acceso de uso en segundo plano",
+	".": ".",
+	c: "c",
+	"Sent as a normal reply while a /guided-goal interview asks questions":
+		"Se envía como una respuesta normal mientras una entrevista /guided-goal hace preguntas",
+	branches: "Ramas",
+	Spotlight: "Spotlight",
+	"Rank conversation context against the followup query with Spotlight and progressively trim to budget":
+		"Ordenar el contexto de la conversación por relevancia para la siguiente consulta con Spotlight y reducirlo progresivamente hasta ajustarlo al presupuesto",
+	"Progressively compact and elide recoverable heavy content in place without an LLM call":
+		"Compactar y omitir progresivamente en su ubicación el contenido voluminoso recuperable sin llamar a un modelo de lenguaje",
+	Smolscan: "Smolscan",
+	"Have the @smol model scan the turn index, mark key turns verbatim, and deliver a grounded digest":
+		"Hacer que el modelo @smol examine el índice de turnos, marque literalmente los turnos clave y entregue un resumen fiel al contenido original",
+	"32K tokens": "32K tokens",
+	"48K tokens": "48K tokens",
+	"64K tokens": "64K tokens",
+	"96K tokens": "96K tokens",
+	"128K tokens": "128K tokens",
+	"Hand Off": "Transferir",
+	"Return the result at once; its running bash jobs pass to the parent, which gets their results and a notice naming them. Eval cells, child agents and isolated runs' jobs still hold the subagent until they settle.":
+		"Devolver el resultado de inmediato; los trabajos bash en ejecución se transfieren al agente principal, que recibe sus resultados y un aviso con sus nombres. Las celdas Eval, los agentes hijos y los trabajos de ejecuciones aisladas siguen reteniendo al subagente hasta que finalicen.",
+	"Refuse every turn end while any job runs: the subagent is reminded each time to wait on its jobs or cancel them":
+		"Impedir todo fin de turno mientras haya algún trabajo en ejecución: recordar cada vez al subagente que espere a sus trabajos o los cancele",
+	Lite: "Ligero",
+	"Low-latency search with query-relevant highlights as snippets":
+		"Búsqueda de baja latencia con pasajes destacados relevantes para la consulta como extractos",
+	"Auto search with per-result summaries and a synthesized answer; Exa bills each summary":
+		"Búsqueda automática con resúmenes de cada resultado y una respuesta sintetizada; Exa cobra por cada resumen",
+	"Google Chrome when installed, else the first browser found":
+		"Google Chrome si está instalado; de lo contrario, el primer navegador encontrado",
+	"Google Chrome": "Google Chrome",
+	"Google Chrome Beta": "Google Chrome Beta",
+	"Google Chrome Dev": "Google Chrome Dev",
+	"Google Chrome Canary": "Google Chrome Canary",
+	Chromium: "Chromium",
+	Helium: "Helium",
 };

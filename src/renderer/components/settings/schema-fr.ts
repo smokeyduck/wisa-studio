@@ -3122,4 +3122,68 @@ export const FR_SETTINGS: Record<string, { label?: string; description?: string 
 			"Charger uniquement les serveurs MCP configurés dont le nom figure dans la liste. Laisser la liste vide pour ne pas filtrer par nom.",
 	},
 	"mcp.acpServers": { label: "Serveurs MCP configurés localement pour ACP" },
+	"usage.refreshInterval": {
+		label: "Intervalle d’actualisation de l’utilisation",
+		description:
+			"Fréquence à laquelle omp interroge le fournisseur sur l’utilisation pour afficher les quotas dans la ligne d’état et classer les comptes. Si cette option est désactivée, aucune interrogation périodique n’a lieu en arrière-plan ; les données proviennent des en-têtes de réponse, de /usage et des réinitialisations. Le courtier d’authentification suit son propre calendrier.",
+	},
+	"display.stepSummaries": {
+		label: "Résumés des étapes",
+		description:
+			"Ajoute à chaque étape d’utilisation d’un outil une légende en anglais clair au-dessus de la ligne d’utilisation. Les étapes de lecture regroupées sans ligne distincte n’ont pas de légende. Chaque légende envoie une petite requête au modèle du rôle tiny, qui peut appartenir à un autre fournisseur sauf si models.offline est activé. La requête contient le texte de l’étape, les appels d’outils et leurs résultats, mais ni votre demande ni le raisonnement du modèle.",
+	},
+	"input.continueShortcuts": {
+		label: "Raccourcis de continuation",
+		description:
+			"L’envoi d’exactement un élément sélectionné ici fait continuer l’agent sans envoyer de message et interrompt le tour en cours. Les éléments non sélectionnés sont envoyés comme des messages ordinaires.",
+	},
+	"composer.predictionTimeoutMs": {
+		label: "Délai d’attente des prédictions",
+		description:
+			"Délai d’attente du résultat d’une prédiction ; les résultats arrivant après cette limite ne sont plus affichés. Augmentez cette valeur si la lenteur du fournisseur provoque souvent des dépassements de délai.",
+	},
+	relocateForeignReasoning: {
+		label: "Conserver le raisonnement des autres modèles lors du passage à Claude",
+		description:
+			"Après le passage à Claude, conserve les blocs de code et les notes techniques du raisonnement des autres modèles dans leurs résultats d’outils, au lieu de supprimer ce raisonnement.",
+	},
+	"compaction.idleMethodOrder": {
+		label: "Ordre des méthodes de compression en période d’inactivité",
+		description:
+			"Ordre de priorité des méthodes de repli pour compresser le contexte pendant l’inactivité. Les méthodes qui ne préservent pas le préfixe (spotlight, shake, smolscan, snapcompact) sont reportées à la reprise de la session, lorsque le préfixe n’est plus en cache. Celles qui préservent le préfixe en cache (remote, handoff, soft) s’exécutent à l’expiration du délai d’inactivité.",
+	},
+	"compaction.spotlightTargetTokens": {
+		label: "Budget cible de jetons pour Spotlight",
+		description:
+			"Budget cible de jetons pour la compression du contexte selon la requête et la réduction progressive avec Spotlight.",
+	},
+	"autolearn.maxTurns": { label: "Nombre maximal de tours pour Auto-Learn" },
+	"hindsight.conversationTags": { label: "Étiquettes de conversation Hindsight" },
+	"task.pendingJobs": {
+		label: "Tâches d’arrière-plan inachevées des sous-agents",
+		description:
+			"Comportement lorsqu’un sous-agent se termine alors que les tâches d’arrière-plan qu’il a lancées sont encore en cours.",
+	},
+	"task.maxIdleAgents": {
+		label: "Nombre maximal d’agents inactifs",
+		description:
+			"Nombre de sous-agents ayant terminé qui restent actifs en mémoire simultanément. Au-delà de cette limite, les agents inactifs depuis le plus longtemps sont immédiatement enregistrés sur disque, même avant l’expiration de leur durée de conservation. Ils sont automatiquement restaurés à la réception d’un message ou à leur reprise. La valeur 0 supprime la limite.",
+	},
+	"task.agentCacheRetentionOverrides": { label: "Durées de conservation du cache personnalisées par agent" },
+	"task.agentMcp": { label: "Serveurs MCP par agent" },
+	enabledExtensions: { label: "Extensions activées" },
+	"exa.searchMode": {
+		label: "Mode de recherche Exa",
+		description: "Méthode de recherche d’Exa avec une clé API.",
+	},
+	"browser.relayBrowser": {
+		label: "Navigateur utilisé par Browser Relay",
+		description:
+			"Navigateur dans lequel `omp browser-relay install` enregistre l’extension et que `omp browser-relay chill` redémarre. La sélection automatique choisit Google Chrome s’il est installé, sinon le premier navigateur compatible trouvé. Si un navigateur explicitement choisi n’est pas installé, une erreur est signalée au lieu d’en utiliser un autre.",
+	},
+	"dev.perfSampling": {
+		label: "Échantillonnage du processeur en arrière-plan",
+		description:
+			"Pendant l’exécution de l’agent, recueille des profils processeur de tous les fils d’exécution pendant 5 à 20 secondes à intervalles aléatoires. Un processus d’arrière-plan rassemble les points chauds du processeur et les blocages de la boucle d’événements dans perf/perf.db, dans le répertoire de l’agent.",
+	},
 };

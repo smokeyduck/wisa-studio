@@ -1419,4 +1419,41 @@ export const VI_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Enter chọn mục đang được tô sáng. Nếu có bản nháp, Enter gửi bản nháp và từ chối các lệnh gọi đang chờ.",
 	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
 		"Chỉ có thể trả lời bằng cách nhấp, nhấn phím phê duyệt (Ctrl+Enter) hoặc Esc. Enter không làm gì và các phím mũi tên vẫn dùng để di chuyển trong khung soạn.",
+	"Never poll usage endpoints in the background": "Không bao giờ truy vấn mức sử dụng ở chế độ nền",
+	".": ".",
+	c: "c",
+	"Sent as a normal reply while a /guided-goal interview asks questions":
+		"Được gửi như câu trả lời bình thường khi cuộc phỏng vấn /guided-goal đang đặt câu hỏi",
+	branches: "Các nhánh",
+	Spotlight: "Spotlight",
+	"Rank conversation context against the followup query with Spotlight and progressively trim to budget":
+		"Dùng Spotlight xếp hạng ngữ cảnh hội thoại theo truy vấn tiếp theo rồi cắt giảm dần cho vừa ngân sách",
+	"Progressively compact and elide recoverable heavy content in place without an LLM call":
+		"Nén và lược bỏ dần tại chỗ những nội dung lớn có thể khôi phục mà không gọi mô hình ngôn ngữ",
+	Smolscan: "Smolscan",
+	"Have the @smol model scan the turn index, mark key turns verbatim, and deliver a grounded digest":
+		"Cho mô hình @smol quét chỉ mục các lượt, đánh dấu nguyên văn các lượt quan trọng và tạo bản tóm lược bám sát nội dung gốc",
+	"32K tokens": "32K token",
+	"48K tokens": "48K token",
+	"64K tokens": "64K token",
+	"96K tokens": "96K token",
+	"128K tokens": "128K token",
+	"Hand Off": "Bàn giao",
+	"Return the result at once; its running bash jobs pass to the parent, which gets their results and a notice naming them. Eval cells, child agents and isolated runs' jobs still hold the subagent until they settle.":
+		"Trả kết quả ngay; các tác vụ bash đang chạy được chuyển cho tác nhân cha, nơi nhận kết quả và thông báo nêu tên chúng. Các ô Eval, tác nhân con và tác vụ của lần chạy cô lập vẫn giữ tác nhân con lại cho đến khi hoàn tất.",
+	"Refuse every turn end while any job runs: the subagent is reminded each time to wait on its jobs or cancel them":
+		"Không cho kết thúc lượt khi còn tác vụ đang chạy: mỗi lần như vậy, tác nhân con được nhắc chờ các tác vụ của mình hoặc hủy chúng",
+	Lite: "Gọn nhẹ",
+	"Low-latency search with query-relevant highlights as snippets":
+		"Tìm kiếm có độ trễ thấp, dùng các đoạn trích nổi bật liên quan đến truy vấn",
+	"Auto search with per-result summaries and a synthesized answer; Exa bills each summary":
+		"Tìm kiếm tự động kèm tóm tắt từng kết quả và câu trả lời tổng hợp; Exa tính phí cho mỗi bản tóm tắt",
+	"Google Chrome when installed, else the first browser found":
+		"Google Chrome nếu đã cài, nếu không thì trình duyệt đầu tiên tìm thấy",
+	"Google Chrome": "Google Chrome",
+	"Google Chrome Beta": "Google Chrome Beta",
+	"Google Chrome Dev": "Google Chrome Dev",
+	"Google Chrome Canary": "Google Chrome Canary",
+	Chromium: "Chromium",
+	Helium: "Helium",
 };

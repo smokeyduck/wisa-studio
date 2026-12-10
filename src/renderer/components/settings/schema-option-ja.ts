@@ -1412,4 +1412,41 @@ export const JA_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Enter で強調表示された項目を選びます。下書きがある場合は、Enter で下書きを送信し、保留中の呼び出しを拒否します。",
 	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
 		"クリック、承認キー（Ctrl+Enter）、Esc でのみ応答できます。Enter は何もせず、矢印キーは引き続きエディターで使えます。",
+	"Never poll usage endpoints in the background": "バックグラウンドで使用量のエンドポイントに定期問い合わせをしない",
+	".": ".",
+	c: "c",
+	"Sent as a normal reply while a /guided-goal interview asks questions":
+		"/guided-goal の聞き取りで質問に答えている間は通常の返信として送信",
+	branches: "ブランチ",
+	Spotlight: "Spotlight",
+	"Rank conversation context against the followup query with Spotlight and progressively trim to budget":
+		"Spotlight で後続のクエリに対する会話コンテキストの関連度を評価し、トークン予算内に収まるまで段階的に削減",
+	"Progressively compact and elide recoverable heavy content in place without an LLM call":
+		"LLM を呼び出さずに、復元可能な大きなコンテンツをその場で段階的に圧縮・省略",
+	Smolscan: "Smolscan",
+	"Have the @smol model scan the turn index, mark key turns verbatim, and deliver a grounded digest":
+		"@smol モデルがターンの索引を走査し、重要なターンを原文のまま選び、元の内容に基づく要約を作成",
+	"32K tokens": "32K トークン",
+	"48K tokens": "48K トークン",
+	"64K tokens": "64K トークン",
+	"96K tokens": "96K トークン",
+	"128K tokens": "128K トークン",
+	"Hand Off": "引き継ぐ",
+	"Return the result at once; its running bash jobs pass to the parent, which gets their results and a notice naming them. Eval cells, child agents and isolated runs' jobs still hold the subagent until they settle.":
+		"結果を直ちに返します。実行中の bash ジョブは親エージェントに引き継がれ、親がジョブの結果と名前付きの通知を受け取ります。Eval セル、子エージェント、隔離実行のジョブについては、完了するまでサブエージェントの終了を待ちます。",
+	"Refuse every turn end while any job runs: the subagent is reminded each time to wait on its jobs or cancel them":
+		"実行中のジョブがある限りターンの終了を許可せず、その都度サブエージェントにジョブの完了を待つかキャンセルするよう促す",
+	Lite: "軽量",
+	"Low-latency search with query-relevant highlights as snippets":
+		"クエリに関連する重要箇所を抜粋として表示する低遅延の検索",
+	"Auto search with per-result summaries and a synthesized answer; Exa bills each summary":
+		"結果ごとの要約と統合した回答を返す自動検索。Exa は要約ごとに課金",
+	"Google Chrome when installed, else the first browser found":
+		"Google Chrome がインストール済みなら使用し、なければ最初に見つかったブラウザーを使用",
+	"Google Chrome": "Google Chrome",
+	"Google Chrome Beta": "Google Chrome Beta",
+	"Google Chrome Dev": "Google Chrome Dev",
+	"Google Chrome Canary": "Google Chrome Canary",
+	Chromium: "Chromium",
+	Helium: "Helium",
 };

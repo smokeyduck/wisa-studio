@@ -3126,4 +3126,67 @@ export const DE_SETTINGS: Record<string, { label?: string; description?: string 
 			"Nur konfigurierte MCP-Server laden, deren Namen in der Liste stehen. Eine leere Liste filtert nicht nach Namen.",
 	},
 	"mcp.acpServers": { label: "Lokal konfigurierte MCP-Server für ACP" },
+	"usage.refreshInterval": {
+		label: "Aktualisierungsintervall der Nutzung",
+		description:
+			"Wie oft omp die Nutzung beim Anbieter abfragt, um Kontingente in der Statuszeile anzuzeigen und Konten zu bewerten. Bei deaktivierter Option gibt es keine regelmäßigen Hintergrundabfragen; Nutzungsdaten stammen aus Antwort-Headern, /usage und Zurücksetzungen. Der Authentifizierungsbroker fragt nach seinem eigenen Zeitplan ab.",
+	},
+	"display.stepSummaries": {
+		label: "Zusammenfassungen einzelner Schritte",
+		description:
+			"Beschriftet jeden Werkzeugschritt oberhalb der Nutzungszeile in verständlichem Englisch. Leseschritte, die ohne eigene Zeile in einer Lesegruppe zusammengefasst werden, erhalten keine Beschriftung. Jede Beschriftung sendet eine kleine Anfrage an das Modell der Rolle tiny; dieses kann von einem anderen Anbieter stammen, sofern models.offline nicht aktiviert ist. Die Anfrage enthält den Text des Schritts, Werkzeugaufrufe und Ergebnisse, aber weder Ihre Anfrage noch die Überlegungen des Modells.",
+	},
+	"input.continueShortcuts": {
+		label: "Tastenkürzel zum Fortsetzen",
+		description:
+			"Wenn Sie genau einen der hier ausgewählten Einträge senden, setzt der Agent ohne Nachricht fort und unterbricht dabei einen laufenden Durchlauf. Nicht ausgewählte Einträge werden als normale Nachrichten gesendet.",
+	},
+	"composer.predictionTimeoutMs": {
+		label: "Zeitlimit für Vorhersagen",
+		description:
+			"Wartezeit auf ein Vorhersageergebnis; nach Ablauf eintreffende Ergebnisse werden nicht mehr angezeigt. Erhöhen Sie diesen Wert, wenn Vorhersagen wegen eines langsamen Anbieters häufig das Zeitlimit überschreiten.",
+	},
+	relocateForeignReasoning: {
+		label: "Überlegungen anderer Modelle beim Wechsel zu Claude behalten",
+		description:
+			"Behält nach einem Wechsel zu Claude Codeblöcke und technische Notizen aus den Überlegungen anderer Modelle in deren Werkzeugergebnissen, statt diese Überlegungen zu verwerfen.",
+	},
+	"compaction.idleMethodOrder": {
+		label: "Reihenfolge der Komprimierungsmethoden im Leerlauf",
+		description:
+			"Prioritätsreihenfolge der Ausweichmethoden zur Kontextkomprimierung im Leerlauf. Methoden, die das Präfix nicht erhalten (spotlight, shake, smolscan, snapcompact), werden bis zur Fortsetzung der Sitzung aufgeschoben, wenn das Präfix nicht mehr im Cache liegt. Methoden, die das zwischengespeicherte Präfix erhalten (remote, handoff, soft), laufen nach Ablauf des Leerlauftimers.",
+	},
+	"compaction.spotlightTargetTokens": {
+		label: "Zielbudget für Spotlight-Token",
+		description:
+			"Zielbudget an Token für die abfragebezogene Kontextkomprimierung und schrittweise Kürzung mit Spotlight.",
+	},
+	"autolearn.maxTurns": { label: "Maximale Anzahl an Durchläufen für Auto-Learn" },
+	"hindsight.conversationTags": { label: "Hindsight-Gesprächsschlagwörter" },
+	"task.pendingJobs": {
+		label: "Ausstehende Hintergrundaufträge von Subagenten",
+		description: "Verhalten, wenn ein Subagent endet, während von ihm gestartete Hintergrundaufträge noch laufen.",
+	},
+	"task.maxIdleAgents": {
+		label: "Maximale Anzahl inaktiver Agenten",
+		description:
+			"Anzahl abgeschlossener Subagenten, die gleichzeitig im Speicher aktiv bleiben. Wird die Grenze überschritten, werden die am längsten inaktiven Agenten sofort auf Datenträger ausgelagert, auch vor Ablauf der Aufbewahrungszeit. Bei einer Nachricht oder Fortsetzung werden sie automatisch wiederhergestellt. 0 hebt die Begrenzung auf.",
+	},
+	"task.agentCacheRetentionOverrides": { label: "Abweichende Cache-Aufbewahrungszeiten je Agent" },
+	"task.agentMcp": { label: "MCP-Server je Agent" },
+	enabledExtensions: { label: "Aktivierte Erweiterungen" },
+	"exa.searchMode": {
+		label: "Exa-Suchmodus",
+		description: "Wie Exa bei Verwendung eines API-Schlüssels sucht.",
+	},
+	"browser.relayBrowser": {
+		label: "Browser für Browser Relay",
+		description:
+			"Browser, in dem `omp browser-relay install` die Erweiterung registriert und den `omp browser-relay chill` neu startet. Die automatische Auswahl verwendet Google Chrome, falls installiert, sonst den ersten gefundenen unterstützten Browser. Ist ein ausdrücklich gewählter Browser nicht installiert, wird ein Fehler gemeldet, statt auf einen anderen Browser auszuweichen.",
+	},
+	"dev.perfSampling": {
+		label: "CPU-Stichproben im Hintergrund",
+		description:
+			"Erfasst während der Agentenausführung in zufälligen Abständen 5–20 Sekunden lange CPU-Profile aller Threads. Ein Hintergrundprozess fasst CPU-Hotspots und Blockierungen der Ereignisschleife in perf/perf.db im Agentenverzeichnis zusammen.",
+	},
 };

@@ -1406,4 +1406,41 @@ export const KO_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Enter로 강조된 항목을 선택합니다. 초안이 있으면 Enter로 초안을 전송하고 대기 중인 호출을 거절합니다.",
 	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
 		"클릭, 승인 키(Ctrl+Enter), Esc로만 응답할 수 있습니다. Enter는 아무 동작도 하지 않고 화살표 키는 계속 편집기에서 사용합니다.",
+	"Never poll usage endpoints in the background": "백그라운드에서 사용량 엔드포인트를 주기적으로 조회하지 않음",
+	".": ".",
+	c: "c",
+	"Sent as a normal reply while a /guided-goal interview asks questions":
+		"/guided-goal 인터뷰가 질문하는 동안에는 일반 답변으로 전송",
+	branches: "브랜치",
+	Spotlight: "Spotlight",
+	"Rank conversation context against the followup query with Spotlight and progressively trim to budget":
+		"Spotlight로 후속 쿼리에 대한 대화 컨텍스트의 관련도를 평가하고 토큰 예산에 맞도록 단계적으로 축소",
+	"Progressively compact and elide recoverable heavy content in place without an LLM call":
+		"LLM 호출 없이 복구 가능한 대용량 콘텐츠를 제자리에서 단계적으로 압축하고 생략",
+	Smolscan: "Smolscan",
+	"Have the @smol model scan the turn index, mark key turns verbatim, and deliver a grounded digest":
+		"@smol 모델이 턴 색인을 훑고 중요한 턴을 원문 그대로 표시하여 원본 내용에 근거한 요약을 생성",
+	"32K tokens": "32K 토큰",
+	"48K tokens": "48K 토큰",
+	"64K tokens": "64K 토큰",
+	"96K tokens": "96K 토큰",
+	"128K tokens": "128K 토큰",
+	"Hand Off": "인계",
+	"Return the result at once; its running bash jobs pass to the parent, which gets their results and a notice naming them. Eval cells, child agents and isolated runs' jobs still hold the subagent until they settle.":
+		"결과를 즉시 반환합니다. 실행 중인 bash 작업은 상위 에이전트로 인계되며, 상위 에이전트가 결과와 작업 이름이 명시된 알림을 받습니다. Eval 셀, 하위 에이전트 및 격리 실행의 작업은 완료될 때까지 해당 하위 에이전트의 종료를 보류합니다.",
+	"Refuse every turn end while any job runs: the subagent is reminded each time to wait on its jobs or cancel them":
+		"실행 중인 작업이 하나라도 있으면 턴 종료를 허용하지 않으며, 매번 하위 에이전트에 작업을 기다리거나 취소하도록 알림",
+	Lite: "경량",
+	"Low-latency search with query-relevant highlights as snippets":
+		"쿼리와 관련된 주요 부분을 발췌문으로 제공하는 저지연 검색",
+	"Auto search with per-result summaries and a synthesized answer; Exa bills each summary":
+		"결과별 요약과 종합 답변을 제공하는 자동 검색. Exa는 요약마다 요금을 부과함",
+	"Google Chrome when installed, else the first browser found":
+		"Google Chrome이 설치되어 있으면 사용하고, 없으면 처음 발견한 브라우저 사용",
+	"Google Chrome": "Google Chrome",
+	"Google Chrome Beta": "Google Chrome Beta",
+	"Google Chrome Dev": "Google Chrome Dev",
+	"Google Chrome Canary": "Google Chrome Canary",
+	Chromium: "Chromium",
+	Helium: "Helium",
 };

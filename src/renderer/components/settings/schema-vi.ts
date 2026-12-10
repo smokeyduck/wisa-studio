@@ -3048,4 +3048,66 @@ export const VI_SETTINGS: Record<string, { label?: string; description?: string 
 			"Chỉ tải máy chủ MCP đã cấu hình có tên trong danh sách. Để trống danh sách nếu không muốn lọc theo tên.",
 	},
 	"mcp.acpServers": { label: "Máy chủ MCP cấu hình cục bộ cho ACP" },
+	"usage.refreshInterval": {
+		label: "Chu kỳ cập nhật mức sử dụng",
+		description:
+			"Tần suất omp truy vấn mức sử dụng từ nhà cung cấp để hiển thị hạn mức trên dòng trạng thái và xếp hạng tài khoản. Khi tắt, không truy vấn định kỳ ở chế độ nền; mức sử dụng được lấy từ header phản hồi, /usage và các lần đặt lại. Trình môi giới xác thực truy vấn theo lịch riêng.",
+	},
+	"display.stepSummaries": {
+		label: "Tóm tắt từng bước",
+		description:
+			"Chú thích mỗi bước gọi công cụ bằng tiếng Anh dễ hiểu phía trên hàng mức sử dụng; bước đọc được gộp vào nhóm đọc không có hàng riêng nên không có chú thích. Mỗi chú thích gửi một yêu cầu nhỏ đến mô hình của vai trò tiny; mô hình này có thể thuộc nhà cung cấp khác trừ khi bật models.offline. Yêu cầu chứa văn bản của bước, các lệnh gọi công cụ và kết quả, nhưng không chứa yêu cầu của bạn hay phần suy luận của mô hình.",
+	},
+	"input.continueShortcuts": {
+		label: "Phím tắt tiếp tục",
+		description:
+			"Gửi đúng một mục được chọn ở đây sẽ cho tác nhân tiếp tục mà không gửi tin nhắn, đồng thời ngắt lượt đang chạy. Các mục không được chọn sẽ được gửi như tin nhắn bình thường.",
+	},
+	"composer.predictionTimeoutMs": {
+		label: "Thời gian chờ dự đoán",
+		description:
+			"Thời gian chờ kết quả dự đoán; kết quả chưa đến trước hạn sẽ không được hiển thị nữa. Tăng giá trị này nếu nhà cung cấp chậm khiến dự đoán thường xuyên hết thời gian chờ.",
+	},
+	relocateForeignReasoning: {
+		label: "Giữ suy luận của mô hình khác khi chuyển sang Claude",
+		description:
+			"Sau khi chuyển sang Claude, giữ các khối mã và ghi chú kỹ thuật trong phần suy luận của mô hình khác ở kết quả công cụ của chúng, thay vì loại bỏ phần suy luận đó.",
+	},
+	"compaction.idleMethodOrder": {
+		label: "Thứ tự các phương pháp nén ngữ cảnh khi nhàn rỗi",
+		description:
+			"Thứ tự ưu tiên các phương pháp dự phòng để nén ngữ cảnh khi nhàn rỗi. Các phương pháp không giữ tiền tố (spotlight, shake, smolscan, snapcompact) được hoãn đến lúc tiếp tục phiên khi tiền tố không còn trong bộ nhớ đệm; các phương pháp giữ tiền tố đã lưu đệm (remote, handoff, soft) chạy khi bộ đếm thời gian nhàn rỗi đến hạn.",
+	},
+	"compaction.spotlightTargetTokens": {
+		label: "Ngân sách token mục tiêu của Spotlight",
+		description: "Ngân sách token mục tiêu cho việc nén ngữ cảnh theo truy vấn và cắt giảm dần bằng Spotlight.",
+	},
+	"autolearn.maxTurns": { label: "Số lượt tối đa cho Auto-Learn" },
+	"hindsight.conversationTags": { label: "Thẻ hội thoại Hindsight" },
+	"task.pendingJobs": {
+		label: "Tác vụ nền chưa hoàn tất của tác nhân con",
+		description: "Cách xử lý khi tác nhân con kết thúc nhưng các tác vụ nền do nó khởi chạy vẫn đang chạy.",
+	},
+	"task.maxIdleAgents": {
+		label: "Số tác nhân nhàn rỗi tối đa",
+		description:
+			"Số tác nhân con đã hoàn tất được giữ hoạt động trong bộ nhớ cùng lúc. Khi vượt giới hạn, các tác nhân nhàn rỗi lâu nhất được lưu xuống đĩa ngay, kể cả trước khi hết thời gian lưu nhàn rỗi; chúng tự khôi phục khi nhận tin nhắn hoặc được tiếp tục. Đặt 0 để bỏ giới hạn.",
+	},
+	"task.agentCacheRetentionOverrides": { label: "Ghi đè thời gian lưu bộ nhớ đệm theo tác nhân" },
+	"task.agentMcp": { label: "Máy chủ MCP theo tác nhân" },
+	enabledExtensions: { label: "Tiện ích mở rộng được bật" },
+	"exa.searchMode": {
+		label: "Chế độ tìm kiếm Exa",
+		description: "Cách Exa tìm kiếm khi dùng khóa API.",
+	},
+	"browser.relayBrowser": {
+		label: "Trình duyệt dùng cho Browser Relay",
+		description:
+			"Trình duyệt mà `omp browser-relay install` đăng ký tiện ích mở rộng và `omp browser-relay chill` khởi động lại. Tự động chọn Google Chrome nếu đã cài, nếu không thì chọn trình duyệt được hỗ trợ đầu tiên tìm thấy. Nếu chỉ định một trình duyệt chưa cài, hệ thống sẽ báo lỗi chứ không thay bằng trình duyệt khác.",
+	},
+	"dev.perfSampling": {
+		label: "Lấy mẫu CPU ở chế độ nền",
+		description:
+			"Khi tác nhân đang chạy, thu thập hồ sơ CPU của mọi luồng trong 5–20 giây theo các khoảng thời gian ngẫu nhiên; tiến trình nền tổng hợp các điểm nóng CPU và lần nghẽn vòng lặp sự kiện vào perf/perf.db trong thư mục tác nhân.",
+	},
 };

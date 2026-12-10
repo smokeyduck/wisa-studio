@@ -3013,4 +3013,66 @@ export const KO_SETTINGS: Record<string, { label?: string; description?: string 
 			"구성된 MCP 서버 중 이름이 목록에 있는 서버만 불러옵니다. 목록을 비우면 이름으로 필터링하지 않습니다.",
 	},
 	"mcp.acpServers": { label: "ACP용 로컬 구성 MCP 서버" },
+	"usage.refreshInterval": {
+		label: "사용량 갱신 간격",
+		description:
+			"omp가 제공업체의 사용량을 조회하여 상태 표시줄에 한도를 표시하고 계정의 우선순위를 정하는 주기입니다. 끄면 백그라운드에서 주기적으로 조회하지 않으며, 응답 헤더, /usage 및 초기화 시점에 사용량을 가져옵니다. 인증 브로커는 별도의 일정에 따라 조회합니다.",
+	},
+	"display.stepSummaries": {
+		label: "단계별 요약",
+		description:
+			"도구를 호출하는 각 단계의 설명을 쉬운 영어로 사용량 행 위에 표시합니다. 읽기 그룹으로 묶여 별도 행이 없는 읽기 단계에는 설명이 없습니다. 설명마다 tiny 역할의 모델에 작은 요청을 보내며, models.offline을 켜지 않으면 다른 제공업체의 모델을 사용할 수도 있습니다. 요청에는 해당 단계의 텍스트, 도구 호출 및 결과가 포함되지만, 사용자의 요청이나 모델의 추론은 포함되지 않습니다.",
+	},
+	"input.continueShortcuts": {
+		label: "계속하기 단축 입력",
+		description:
+			"여기서 선택한 항목 하나만 보내면 메시지를 전송하지 않고 에이전트를 계속 진행시키며, 실행 중인 턴을 중단합니다. 선택하지 않은 항목은 일반 메시지로 전송됩니다.",
+	},
+	"composer.predictionTimeoutMs": {
+		label: "예측 대기 시간",
+		description:
+			"예측 결과를 기다리는 시간입니다. 기한 내에 도착하지 않은 결과는 표시하지 않습니다. 제공업체가 느려 예측 시간이 자주 초과되면 이 값을 높이세요.",
+	},
+	relocateForeignReasoning: {
+		label: "Claude로 전환할 때 다른 모델의 추론 유지",
+		description:
+			"Claude로 전환한 뒤 다른 모델의 추론에 포함된 코드 블록과 기술 메모를 삭제하지 않고 해당 도구 결과 안에 유지합니다.",
+	},
+	"compaction.idleMethodOrder": {
+		label: "유휴 상태의 컨텍스트 압축 방식 우선순위",
+		description:
+			"유휴 상태에서 컨텍스트를 압축할 때 사용할 대체 방식의 우선순위입니다. 접두사를 유지하지 않는 방식(spotlight, shake, smolscan, snapcompact)은 세션을 재개할 때 접두사 캐시가 만료된 경우까지 미룹니다. 캐시된 접두사를 유지하는 방식(remote, handoff, soft)은 유휴 타이머가 만료되면 실행합니다.",
+	},
+	"compaction.spotlightTargetTokens": {
+		label: "Spotlight 목표 토큰 예산",
+		description: "Spotlight가 쿼리에 맞춰 컨텍스트를 압축하고 단계적으로 줄일 때 목표로 삼는 토큰 예산입니다.",
+	},
+	"autolearn.maxTurns": { label: "Auto-Learn 최대 턴 수" },
+	"hindsight.conversationTags": { label: "Hindsight 대화 태그" },
+	"task.pendingJobs": {
+		label: "하위 에이전트의 미완료 백그라운드 작업",
+		description: "하위 에이전트가 종료할 때 자신이 시작한 백그라운드 작업이 여전히 실행 중인 경우의 처리 방식입니다.",
+	},
+	"task.maxIdleAgents": {
+		label: "최대 유휴 에이전트 수",
+		description:
+			"완료된 하위 에이전트를 메모리에 유지할 수 있는 최대 수입니다. 한도를 넘으면 유휴 유지 시간이 끝나기 전이라도 가장 오래 유휴 상태였던 에이전트부터 즉시 디스크에 저장합니다. 메시지를 받거나 다시 진행할 때 자동으로 복원됩니다. 0으로 설정하면 제한을 두지 않습니다.",
+	},
+	"task.agentCacheRetentionOverrides": { label: "에이전트별 캐시 유지 시간 재정의" },
+	"task.agentMcp": { label: "에이전트별 MCP 서버" },
+	enabledExtensions: { label: "활성화된 확장 기능" },
+	"exa.searchMode": {
+		label: "Exa 검색 모드",
+		description: "API 키를 사용할 때 Exa의 검색 방식입니다.",
+	},
+	"browser.relayBrowser": {
+		label: "Browser Relay에 사용할 브라우저",
+		description:
+			"`omp browser-relay install`이 확장 기능을 등록하고 `omp browser-relay chill`이 다시 시작하는 브라우저입니다. 자동은 Google Chrome이 설치되어 있으면 선택하고, 없으면 처음 발견한 지원 브라우저를 선택합니다. 지정한 브라우저가 설치되어 있지 않으면 다른 브라우저로 대체하지 않고 오류를 표시합니다.",
+	},
+	"dev.perfSampling": {
+		label: "백그라운드 CPU 샘플링",
+		description:
+			"에이전트가 실행되는 동안 불규칙한 간격으로 모든 스레드의 CPU 프로파일을 5~20초 동안 수집합니다. 백그라운드 프로세스가 CPU 부하 집중 지점과 이벤트 루프 지연을 집계하여 에이전트 디렉터리의 perf/perf.db에 저장합니다.",
+	},
 };

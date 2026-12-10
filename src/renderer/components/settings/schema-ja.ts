@@ -3039,4 +3039,67 @@ export const JA_SETTINGS: Record<string, { label?: string; description?: string 
 			"構成済みの MCP サーバーのうち、リストに名前があるものだけを読み込みます。空欄の場合は名前で絞り込みません。",
 	},
 	"mcp.acpServers": { label: "ACP で使うローカル設定済み MCP サーバー" },
+	"usage.refreshInterval": {
+		label: "使用量の更新間隔",
+		description:
+			"omp がプロバイダーに使用量を問い合わせ、ステータス行の利用枠表示やアカウントの順位付けに反映する頻度です。無効にするとバックグラウンドで定期的に問い合わせず、応答ヘッダー、/usage、リセット時に使用量を取得します。認証ブローカーは独自のスケジュールで問い合わせます。",
+	},
+	"display.stepSummaries": {
+		label: "ステップごとの要約",
+		description:
+			"ツールを呼び出す各ステップについて、わかりやすい英語の説明を使用量の行の上に表示します。読み取りグループにまとめられ、個別の行がない読み取りステップには説明を付けません。説明ごとに tiny ロールのモデルへ小さなリクエストを送信します。models.offline が有効でなければ、別のプロバイダーのモデルを使用する場合もあります。リクエストにはステップのテキスト、ツール呼び出しと結果が含まれますが、ユーザーの依頼やモデルの推論は含まれません。",
+	},
+	"input.continueShortcuts": {
+		label: "続行のショートカット",
+		description:
+			"ここで選択した項目を単独で送信すると、メッセージを送らずにエージェントを続行させ、実行中のターンを中断します。選択していない項目は通常のメッセージとして送信されます。",
+	},
+	"composer.predictionTimeoutMs": {
+		label: "予測の待ち時間",
+		description:
+			"予測結果を待つ時間です。期限までに届かなかった結果は表示されません。プロバイダーが遅く、予測が頻繁にタイムアウトする場合は、この値を増やしてください。",
+	},
+	relocateForeignReasoning: {
+		label: "Claude への切り替え時に他のモデルの推論を保持",
+		description:
+			"Claude に切り替えた後も、他のモデルの推論に含まれるコードブロックや技術的なメモを削除せず、それぞれのツール結果内に保持します。",
+	},
+	"compaction.idleMethodOrder": {
+		label: "アイドル時のコンテキスト圧縮方法の優先順",
+		description:
+			"アイドル時にコンテキストを圧縮する際の代替手法の優先順です。プレフィックスを保持しない手法（spotlight、shake、smolscan、snapcompact）は、セッション再開時にプレフィックスのキャッシュが失効している場合まで延期されます。キャッシュ済みプレフィックスを保持する手法（remote、handoff、soft）は、アイドルタイマーが満了すると実行されます。",
+	},
+	"compaction.spotlightTargetTokens": {
+		label: "Spotlight の目標トークン数",
+		description: "Spotlight によるクエリに応じたコンテキスト圧縮と段階的な削減で目標とするトークン数です。",
+	},
+	"autolearn.maxTurns": { label: "Auto-Learn の最大ターン数" },
+	"hindsight.conversationTags": { label: "Hindsight の会話タグ" },
+	"task.pendingJobs": {
+		label: "サブエージェントの未完了バックグラウンドジョブ",
+		description:
+			"サブエージェントの終了時に、そのエージェントが起動したバックグラウンドジョブがまだ実行中の場合の処理です。",
+	},
+	"task.maxIdleAgents": {
+		label: "アイドル状態のエージェント数の上限",
+		description:
+			"完了したサブエージェントをメモリ内で維持する数の上限です。上限を超えると、アイドル保持時間が満了する前でも、最も長くアイドル状態にあるエージェントから直ちにディスクへ保存します。メッセージを受信したときや続行時には自動的に復元されます。0 にすると上限を設けません。",
+	},
+	"task.agentCacheRetentionOverrides": { label: "エージェントごとのキャッシュ保持時間の上書き" },
+	"task.agentMcp": { label: "エージェントごとの MCP サーバー" },
+	enabledExtensions: { label: "有効な拡張機能" },
+	"exa.searchMode": {
+		label: "Exa の検索モード",
+		description: "API キーを使用する場合の Exa の検索方法です。",
+	},
+	"browser.relayBrowser": {
+		label: "Browser Relay で使用するブラウザー",
+		description:
+			"`omp browser-relay install` が拡張機能を登録し、`omp browser-relay chill` が再起動するブラウザーです。自動では、Google Chrome がインストールされていればそれを選び、なければ最初に見つかった対応ブラウザーを選びます。指定したブラウザーがインストールされていない場合は、別のブラウザーに切り替えずエラーになります。",
+	},
+	"dev.perfSampling": {
+		label: "バックグラウンドでの CPU サンプリング",
+		description:
+			"エージェントの実行中、不定期に全スレッドの CPU プロファイルを 5〜20 秒間収集します。バックグラウンドプロセスが CPU の負荷集中箇所とイベントループの停滞を集計し、エージェントディレクトリ内の perf/perf.db に保存します。",
+	},
 };

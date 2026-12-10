@@ -3116,4 +3116,68 @@ export const ES_SETTINGS: Record<string, { label?: string; description?: string 
 			"Cargar solo los servidores MCP configurados cuyos nombres estén en la lista. Dejarla vacía para no filtrar por nombre.",
 	},
 	"mcp.acpServers": { label: "Servidores MCP configurados localmente para ACP" },
+	"usage.refreshInterval": {
+		label: "Intervalo de actualización del uso",
+		description:
+			"Frecuencia con la que omp consulta el uso al proveedor para mostrar las cuotas en la línea de estado y clasificar las cuentas. Si se desactiva, no se realizan consultas periódicas en segundo plano; los datos proceden de las cabeceras de respuesta, /usage y los restablecimientos. El intermediario de autenticación sigue su propio calendario.",
+	},
+	"display.stepSummaries": {
+		label: "Resúmenes de cada paso",
+		description:
+			"Añade a cada paso de uso de herramientas una leyenda en inglés claro sobre la fila de uso. Los pasos de lectura agrupados sin fila propia no reciben una leyenda. Cada leyenda envía una pequeña solicitud al modelo del rol tiny, que puede pertenecer a otro proveedor salvo que models.offline esté activado. La solicitud contiene el texto del paso, las llamadas a herramientas y sus resultados, pero no tu petición ni el razonamiento del modelo.",
+	},
+	"input.continueShortcuts": {
+		label: "Atajos para continuar",
+		description:
+			"Enviar exactamente uno de los elementos seleccionados aquí hace que el agente continúe sin enviar un mensaje e interrumpe el turno en curso. Los elementos no seleccionados se envían como mensajes normales.",
+	},
+	"composer.predictionTimeoutMs": {
+		label: "Tiempo de espera de las predicciones",
+		description:
+			"Tiempo de espera del resultado de una predicción; los resultados que lleguen después del límite ya no se muestran. Aumenta este valor si la lentitud del proveedor provoca que las predicciones agoten el tiempo de espera con frecuencia.",
+	},
+	relocateForeignReasoning: {
+		label: "Conservar el razonamiento de otros modelos al cambiar a Claude",
+		description:
+			"Tras cambiar a Claude, conserva los bloques de código y las notas técnicas del razonamiento de otros modelos en sus resultados de herramientas, en lugar de descartar ese razonamiento.",
+	},
+	"compaction.idleMethodOrder": {
+		label: "Orden de los métodos de compactación durante la inactividad",
+		description:
+			"Orden de prioridad de los métodos alternativos para compactar el contexto durante la inactividad. Los métodos que no conservan el prefijo (spotlight, shake, smolscan, snapcompact) se aplazan hasta que se reanude la sesión, cuando el prefijo ya no esté en caché. Los que conservan el prefijo en caché (remote, handoff, soft) se ejecutan al vencer el temporizador de inactividad.",
+	},
+	"compaction.spotlightTargetTokens": {
+		label: "Presupuesto objetivo de tokens de Spotlight",
+		description:
+			"Presupuesto objetivo de tokens para la compactación del contexto según la consulta y la reducción progresiva con Spotlight.",
+	},
+	"autolearn.maxTurns": { label: "Número máximo de turnos de Auto-Learn" },
+	"hindsight.conversationTags": { label: "Etiquetas de conversación de Hindsight" },
+	"task.pendingJobs": {
+		label: "Trabajos en segundo plano pendientes de los subagentes",
+		description:
+			"Comportamiento cuando un subagente termina mientras los trabajos en segundo plano que inició siguen en ejecución.",
+	},
+	"task.maxIdleAgents": {
+		label: "Número máximo de agentes inactivos",
+		description:
+			"Número de subagentes que han terminado y se mantienen activos en memoria al mismo tiempo. Al superar el límite, los agentes que llevan más tiempo inactivos se guardan en disco de inmediato, incluso antes de que venza el periodo de retención. Se restauran automáticamente al recibir un mensaje o reanudarse. El valor 0 elimina el límite.",
+	},
+	"task.agentCacheRetentionOverrides": { label: "Periodos de retención de caché personalizados por agente" },
+	"task.agentMcp": { label: "Servidores MCP por agente" },
+	enabledExtensions: { label: "Extensiones activadas" },
+	"exa.searchMode": {
+		label: "Modo de búsqueda de Exa",
+		description: "Cómo busca Exa al usar una clave API.",
+	},
+	"browser.relayBrowser": {
+		label: "Navegador para Browser Relay",
+		description:
+			"Navegador en el que `omp browser-relay install` registra la extensión y que `omp browser-relay chill` reinicia. La selección automática elige Google Chrome si está instalado; de lo contrario, el primer navegador compatible que encuentre. Si el navegador elegido explícitamente no está instalado, se informa de un error en lugar de sustituirlo por otro.",
+	},
+	"dev.perfSampling": {
+		label: "Muestreo de CPU en segundo plano",
+		description:
+			"Mientras el agente está en ejecución, recoge perfiles de CPU de todos los hilos durante 5–20 segundos a intervalos aleatorios. Un proceso en segundo plano agrupa los puntos de mayor uso de CPU y los bloqueos del bucle de eventos en perf/perf.db, dentro del directorio del agente.",
+	},
 };

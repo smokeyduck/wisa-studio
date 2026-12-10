@@ -1442,4 +1442,41 @@ export const RU_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Enter выбирает выделенный вариант. Если есть черновик, Enter отправляет его и отклоняет ожидающие вызовы.",
 	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
 		"Ответить можно только щелчком, клавишами подтверждения (Ctrl+Enter) или клавишей Esc. Enter ничего не делает, а стрелки продолжают работать в редакторе.",
+	"Never poll usage endpoints in the background": "Никогда не опрашивать API использования в фоновом режиме",
+	".": ".",
+	c: "c",
+	"Sent as a normal reply while a /guided-goal interview asks questions":
+		"Отправляется как обычный ответ, пока /guided-goal задаёт вопросы",
+	branches: "Ветви",
+	Spotlight: "Spotlight",
+	"Rank conversation context against the followup query with Spotlight and progressively trim to budget":
+		"Оценивать релевантность контекста разговора следующему запросу с помощью Spotlight и постепенно сокращать его до заданного бюджета",
+	"Progressively compact and elide recoverable heavy content in place without an LLM call":
+		"Постепенно сжимать и убирать на месте объёмное содержимое, которое можно восстановить, без обращения к языковой модели",
+	Smolscan: "Smolscan",
+	"Have the @smol model scan the turn index, mark key turns verbatim, and deliver a grounded digest":
+		"Поручить модели @smol просмотреть индекс ходов, дословно выделить ключевые ходы и подготовить сводку на основе исходного материала",
+	"32K tokens": "32 тысячи токенов",
+	"48K tokens": "48 тысяч токенов",
+	"64K tokens": "64 тысячи токенов",
+	"96K tokens": "96 тысяч токенов",
+	"128K tokens": "128 тысяч токенов",
+	"Hand Off": "Передать основному агенту",
+	"Return the result at once; its running bash jobs pass to the parent, which gets their results and a notice naming them. Eval cells, child agents and isolated runs' jobs still hold the subagent until they settle.":
+		"Сразу вернуть результат; выполняющиеся задания bash передаются родительскому агенту, который получает их результаты и уведомление с их именами. Ячейки eval, дочерние агенты и задания изолированных запусков по-прежнему удерживают субагента до своего завершения.",
+	"Refuse every turn end while any job runs: the subagent is reminded each time to wait on its jobs or cancel them":
+		"Не разрешать завершение хода, пока выполняется хотя бы одно задание: каждый раз напоминать субагенту дождаться своих заданий или отменить их",
+	Lite: "Облегчённый",
+	"Low-latency search with query-relevant highlights as snippets":
+		"Быстрый поиск с фрагментами, содержащими выдержки, релевантные запросу",
+	"Auto search with per-result summaries and a synthesized answer; Exa bills each summary":
+		"Автоматический поиск со сводкой по каждому результату и обобщённым ответом; Exa взимает плату за каждую сводку",
+	"Google Chrome when installed, else the first browser found":
+		"Google Chrome, если он установлен, иначе первый найденный браузер",
+	"Google Chrome": "Google Chrome",
+	"Google Chrome Beta": "Google Chrome Beta",
+	"Google Chrome Dev": "Google Chrome Dev",
+	"Google Chrome Canary": "Google Chrome Canary",
+	Chromium: "Chromium",
+	Helium: "Helium",
 };

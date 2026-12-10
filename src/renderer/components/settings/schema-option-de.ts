@@ -1455,4 +1455,41 @@ export const DE_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Enter übernimmt die markierte Auswahl. Liegt ein Entwurf vor, sendet Enter ihn und verweigert die ausstehenden Aufrufe.",
 	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
 		"Nur ein Klick, die Genehmigungstaste (Strg+Enter) oder Esc beantworten die Anfrage. Enter tut nichts und die Pfeiltasten bleiben beim Editor.",
+	"Never poll usage endpoints in the background": "Nutzungsendpunkte niemals im Hintergrund abfragen",
+	".": ".",
+	c: "c",
+	"Sent as a normal reply while a /guided-goal interview asks questions":
+		"Wird als normale Antwort gesendet, während ein /guided-goal-Interview Fragen stellt",
+	branches: "Zweige",
+	Spotlight: "Spotlight",
+	"Rank conversation context against the followup query with Spotlight and progressively trim to budget":
+		"Gesprächskontext mit Spotlight nach Relevanz für die Folgeanfrage ordnen und schrittweise auf das Budget kürzen",
+	"Progressively compact and elide recoverable heavy content in place without an LLM call":
+		"Umfangreiche, wiederherstellbare Inhalte ohne LLM-Aufruf schrittweise an Ort und Stelle komprimieren und ausblenden",
+	Smolscan: "Smolscan",
+	"Have the @smol model scan the turn index, mark key turns verbatim, and deliver a grounded digest":
+		"Das Modell @smol den Durchlaufindex durchsuchen, wichtige Durchläufe wortgetreu markieren und eine auf den Originalinhalten beruhende Zusammenfassung erstellen lassen",
+	"32K tokens": "32K Token",
+	"48K tokens": "48K Token",
+	"64K tokens": "64K Token",
+	"96K tokens": "96K Token",
+	"128K tokens": "128K Token",
+	"Hand Off": "Übergeben",
+	"Return the result at once; its running bash jobs pass to the parent, which gets their results and a notice naming them. Eval cells, child agents and isolated runs' jobs still hold the subagent until they settle.":
+		"Das Ergebnis sofort zurückgeben; laufende bash-Aufträge werden an den übergeordneten Agenten übergeben, der ihre Ergebnisse und einen Hinweis mit ihren Namen erhält. Eval-Zellen, untergeordnete Agenten und Aufträge isolierter Ausführungen halten den Subagenten weiterhin bis zu ihrem Abschluss fest.",
+	"Refuse every turn end while any job runs: the subagent is reminded each time to wait on its jobs or cancel them":
+		"Jedes Durchlaufende verweigern, solange ein Auftrag läuft: Der Subagent wird jedes Mal daran erinnert, auf seine Aufträge zu warten oder sie abzubrechen",
+	Lite: "Leichtgewichtig",
+	"Low-latency search with query-relevant highlights as snippets":
+		"Suche mit geringer Latenz und zur Anfrage passenden hervorgehobenen Textauszügen",
+	"Auto search with per-result summaries and a synthesized answer; Exa bills each summary":
+		"Automatische Suche mit Zusammenfassungen je Ergebnis und einer zusammengeführten Antwort; Exa berechnet jede Zusammenfassung",
+	"Google Chrome when installed, else the first browser found":
+		"Google Chrome, falls installiert, sonst der erste gefundene Browser",
+	"Google Chrome": "Google Chrome",
+	"Google Chrome Beta": "Google Chrome Beta",
+	"Google Chrome Dev": "Google Chrome Dev",
+	"Google Chrome Canary": "Google Chrome Canary",
+	Chromium: "Chromium",
+	Helium: "Helium",
 };

@@ -1463,4 +1463,42 @@ export const FR_SCHEMA_OPTION_TEXT: Readonly<Record<string, string>> = {
 		"Entrée valide l’option en surbrillance. S’il y a un brouillon, Entrée l’envoie et refuse les appels en attente.",
 	"Only a click, the approve key (Ctrl+Enter) and Esc answer; Enter does nothing and the arrows stay with the editor.":
 		"Seuls un clic, la touche d’approbation (Ctrl+Entrée) ou Échap permettent de répondre. Entrée ne fait rien et les flèches restent réservées à l’éditeur.",
+	"Never poll usage endpoints in the background":
+		"Ne jamais interroger les points d’accès d’utilisation en arrière-plan",
+	".": ".",
+	c: "c",
+	"Sent as a normal reply while a /guided-goal interview asks questions":
+		"Envoyé comme une réponse ordinaire pendant qu’un entretien /guided-goal pose des questions",
+	branches: "Branches",
+	Spotlight: "Spotlight",
+	"Rank conversation context against the followup query with Spotlight and progressively trim to budget":
+		"Classer le contexte de la conversation selon sa pertinence pour la requête suivante avec Spotlight, puis le réduire progressivement au budget prévu",
+	"Progressively compact and elide recoverable heavy content in place without an LLM call":
+		"Compresser et masquer progressivement sur place les contenus volumineux récupérables, sans appel à un modèle de langage",
+	Smolscan: "Smolscan",
+	"Have the @smol model scan the turn index, mark key turns verbatim, and deliver a grounded digest":
+		"Faire parcourir l’index des tours au modèle @smol, lui faire marquer les tours clés mot pour mot et produire un résumé fidèle au contenu d’origine",
+	"32K tokens": "32K jetons",
+	"48K tokens": "48K jetons",
+	"64K tokens": "64K jetons",
+	"96K tokens": "96K jetons",
+	"128K tokens": "128K jetons",
+	"Hand Off": "Transférer",
+	"Return the result at once; its running bash jobs pass to the parent, which gets their results and a notice naming them. Eval cells, child agents and isolated runs' jobs still hold the subagent until they settle.":
+		"Renvoyer immédiatement le résultat ; les tâches bash en cours sont transférées à l’agent parent, qui reçoit leurs résultats et un avis indiquant leurs noms. Les cellules Eval, les agents enfants et les tâches des exécutions isolées retiennent toujours le sous-agent jusqu’à leur achèvement.",
+	"Refuse every turn end while any job runs: the subagent is reminded each time to wait on its jobs or cancel them":
+		"Refuser toute fin de tour tant qu’une tâche est en cours : rappeler chaque fois au sous-agent d’attendre ses tâches ou de les annuler",
+	Lite: "Léger",
+	"Low-latency search with query-relevant highlights as snippets":
+		"Recherche à faible latence avec des passages pertinents pour la requête présentés sous forme d’extraits",
+	"Auto search with per-result summaries and a synthesized answer; Exa bills each summary":
+		"Recherche automatique avec un résumé par résultat et une réponse de synthèse ; Exa facture chaque résumé",
+	"Google Chrome when installed, else the first browser found":
+		"Google Chrome s’il est installé, sinon le premier navigateur trouvé",
+	"Google Chrome": "Google Chrome",
+	"Google Chrome Beta": "Google Chrome Beta",
+	"Google Chrome Dev": "Google Chrome Dev",
+	"Google Chrome Canary": "Google Chrome Canary",
+	Chromium: "Chromium",
+	Helium: "Helium",
 };
