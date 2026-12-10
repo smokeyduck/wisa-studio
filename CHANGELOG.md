@@ -36,6 +36,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - The composer puts the microphone beside Send, shows reasoning on a compact slider, and highlights where to drop files.
 - First-run setup offers WISA, another provider, or a model that runs on your device. It links to OMP release notes for subscription sign-in restrictions.
 - Tool Directory tiles keep their labels in the top-left corner, with the icon tucked into the background. The reasoning slider shows the selected level above a thin, rounded track that changes from blue to violet as the level increases.
+- Shared navigation and floating controls use live background refraction and rounded glass rims on Electron across platforms, without pointer-following lights. Text stays crisp outside the optical layer. Covered surfaces pause refraction; reduced transparency and high contrast use solid controls, and reduced motion limits animation.
 
 ## [1.1.18] - 2026-12-05
 
