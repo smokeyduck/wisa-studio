@@ -335,10 +335,28 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 		const quit = async () => {
 			const page = mainPage();
 			if (!app || !page) return;
-			await Promise.all([
-				once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) }),
-				page.evaluate(() => window.omp.app.quit()).catch(() => {}),
-			]);
+			const launched = app.process();
+			const tabs = await page.evaluate(() => window.omp.tabs.list());
+			for (const tab of tabs) {
+				if (tab.status === "asleep") {
+					expect(tab.compacting).toBeFalsy();
+					expect(tab.backgroundCompacting).toBeFalsy();
+					continue;
+				}
+				await expect(async () => {
+					const response = await page.evaluate(
+						id => window.omp.rpc.commandForTab(id, { type: "get_state" }),
+						tab.tabId,
+					);
+					if (!response.success) throw new Error(`Idle state for tab ${tab.tabId}: ${response.error}`);
+					expect(response.data).toMatchObject({ isStreaming: false });
+					const state = response.data as RpcSessionState;
+					expect(state.isCompacting, `Compaction for tab ${tab.tabId}`).toBeFalsy();
+					expect(state.hasPendingAsyncWork, `Async work for tab ${tab.tabId}`).toBeFalsy();
+				}).toPass({ timeout: 10_000 });
+			}
+			await Promise.all([once(launched, "exit", { signal: AbortSignal.timeout(15_000) }), app.close()]);
+			expect(launched.exitCode).toBe(0);
 			app = undefined;
 		};
 		app = await launch();
@@ -531,7 +549,11 @@ test("Work and Code use native BrowserOS through real Core across sessions and r
 		releaseFirstPage.resolve();
 		// Terminate only this disposable Wisa instance; never external BrowserOS.
 		if (app) {
-			await app.evaluate(({ app }) => app.exit(0));
+			await app
+				.evaluate(({ app }) => app.exit(0))
+				.catch(error => {
+					if (!String(error).includes("Target page, context or browser has been closed")) throw error;
+				});
 			await app.close();
 		}
 		await client.close();
