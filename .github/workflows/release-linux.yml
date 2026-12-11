@@ -317,6 +317,23 @@ jobs:
         working-directory: gui
         run: bun scripts/smoke-sidecar.mjs resources/omp
 
+      - name: Prepare isolated Xorg input regression prerequisites
+        if: needs.source.outputs.proofs_needed == 'true'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-libinput x11-utils udev openssh-server
+          sudo install -d -m 0755 /run/sshd
+          sudo modprobe uinput
+          # This disposable runner needs real libinput hotplug, not Xvfb's static devices.
+          group="$(id -gn)"
+          printf 'SUBSYSTEM=="input", KERNEL=="event*", MODE="0660", GROUP="%s"\nKERNEL=="uinput", MODE="0660", GROUP="%s"\n' "$group" "$group" | sudo tee /etc/udev/rules.d/99-wisa-test-input.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --subsystem-match=input
+          sudo udevadm trigger --sysname-match=uinput
+          sudo udevadm settle
+          test -w /dev/uinput
+
       - name: Prepare the Core shell test harness and a verified OVNFS mount helper
         if: needs.source.outputs.proofs_needed == 'true'
         working-directory: oh-my-pi

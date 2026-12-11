@@ -37,14 +37,24 @@ async function runRustRegression(
 	const harness = harnessKey ? process.env[harnessKey] : undefined;
 	const executable = harness ?? "cargo";
 	const args = harness
-		? [title, "--exact"]
-		: ["test", "--locked", "--profile", "ci", "-p", pkg, "--lib", title, "--", "--exact"];
+		? [title, "--exact", "--nocapture"]
+		: ["test", "--locked", "--profile", "ci", "-p", pkg, "--lib", title, "--", "--exact", "--nocapture"];
 	if (runIgnored) args.push("--ignored");
-	const { stdout } = await exec(executable, args, {
-		cwd: coreReleaseRoot,
-		env: { ...process.env, CARGO_TERM_COLOR: "never" },
-		timeout: cargoTimeout,
-		killSignal: "SIGKILL",
+	const isolatedX11 =
+		title === "desktop::linux::x11::mpx::tests::a_client_catching_up_late_finds_no_slave_on_an_unannounced_master";
+	const { stdout } = await exec(
+		isolatedX11 ? "bash" : executable,
+		isolatedX11 ? [join(process.cwd(), "scripts/run-core-x11-regression.sh"), executable, ...args] : args,
+		{
+			cwd: coreReleaseRoot,
+			env: { ...process.env, CARGO_TERM_COLOR: "never" },
+			timeout: cargoTimeout,
+			killSignal: "SIGKILL",
+		},
+	).catch((error: Error & { stdout?: string; stderr?: string }) => {
+		throw new Error(`${error.message}\nstdout:\n${error.stdout ?? ""}\nstderr:\n${error.stderr ?? ""}`, {
+			cause: error,
+		});
 	});
 	expect(stdout.split(/\r?\n/)).toContain(`test ${title} ... ok`);
 }
@@ -706,6 +716,7 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 			runRustRegression(
 				"omp-natives",
 				"desktop::linux::x11::mpx::tests::a_client_catching_up_late_finds_no_slave_on_an_unannounced_master",
+				true,
 			),
 		cargoTimeout + 2_000,
 	);

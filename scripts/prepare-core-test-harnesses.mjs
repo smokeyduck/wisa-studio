@@ -48,3 +48,19 @@ for (const [crate, key, target] of harnesses) {
 	}
 	appendFileSync(output, `${key}=${executable}\n`);
 }
+
+// Cargo normally injects this runtime path when launching integration tests.
+// A directly executed libtest harness needs the matching non-test binary too.
+const obash = spawnSync("cargo", [
+	"build", "--locked", "--profile", "ci", "-p", "omp-shell", "--bin", "obash", "--message-format=json-render-diagnostics",
+], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] });
+if (obash.error) throw obash.error;
+if (obash.status !== 0) throw new Error(`Cargo could not build obash (${obash.signal ?? obash.status})`);
+const binaries = obash.stdout.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
+	.filter((message) => message.reason === "compiler-artifact" && message.target.name === "obash"
+		&& message.target.kind.includes("bin") && message.executable)
+	.map((message) => message.executable);
+if (binaries.length !== 1 || !isAbsolute(binaries[0]) || /[\r\n]/.test(binaries[0])) {
+	throw new Error("Expected exactly one obash binary executable");
+}
+appendFileSync(output, `CARGO_BIN_EXE_obash=${binaries[0]}\n`);

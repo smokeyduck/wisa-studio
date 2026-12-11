@@ -687,6 +687,7 @@ assert.equal(resolveJsPackageEnvironment(workspace, "project").root, await fs.re
 				"packages/coding-agent/test/tools/ssh-url-localhost-e2e.test.ts",
 				/^closing a shared SSH master lets an attached command finish$/,
 				1,
+				{ localhostSsh: true },
 			);
 		},
 		20_000,
@@ -697,7 +698,7 @@ assert.equal(resolveJsPackageEnvironment(workspace, "project").root, await fs.re
 		async () => {
 			await runCoreRegression(
 				"packages/coding-agent/test/bash-executor.test.ts",
-				/^drains a session's namespaced cancelled commands, leaving other sessions' alone$/,
+				/drains a session's namespaced cancelled commands, leaving other sessions' alone$/,
 				1,
 			);
 		},

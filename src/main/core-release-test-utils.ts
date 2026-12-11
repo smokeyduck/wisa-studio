@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,7 +75,7 @@ export async function runCoreRegression(
 	file: string,
 	title: RegExp,
 	minimumPassed = 1,
-	{ tracksWorkspaceFiles = false, timeoutMs = timeout, preload = "" } = {},
+	{ tracksWorkspaceFiles = false, timeoutMs = timeout, preload = "", localhostSsh = false } = {},
 ): Promise<void> {
 	if (!coreReleaseRoot) throw new Error("WISA_CORE_ROOT is required for Core regressions");
 	if (title.flags) throw new Error("Bun test-name patterns do not accept RegExp flags");
@@ -86,7 +86,7 @@ export async function runCoreRegression(
 	const homeRoot = tracksWorkspaceFiles ? await realpath(homedir()) : tmpdir();
 	const home = await mkdtemp(join(homeRoot, ".wisa-core-regression-"));
 	const daemonDir = join(home, "d");
-	const env = {
+	const env: NodeJS.ProcessEnv = {
 		...systemEnv(),
 		HOME: home,
 		USERPROFILE: home,
@@ -96,18 +96,36 @@ export async function runCoreRegression(
 		PI_TEST_SESSION_OWNERS_DIR: join(home, "owners"),
 	};
 	try {
+		if (localhostSsh) {
+			// OpenSSH reads the passwd home, not HOME. Force the fixture config on
+			// every Core subprocess without touching the user's ~/.ssh.
+			const bin = join(home, "bin");
+			await mkdir(bin);
+			const wrapper = join(bin, "ssh");
+			await writeFile(wrapper, '#!/bin/sh\nexec /usr/bin/ssh -F "$WISA_CORE_SSH_CONFIG" "$@"\n');
+			await chmod(wrapper, 0o700);
+			Object.assign(env, {
+				PATH: `${bin}:${env.PATH ?? ""}`,
+			});
+		}
 		const args = ["--no-env-file", "test", `./${file}`, "-t", title.source];
 		if (preload) {
 			const setup = join(home, "setup.ts");
 			await writeFile(setup, preload);
 			args.splice(2, 0, "--preload", setup);
 		}
-		const { stdout, stderr } = await exec("bun", args, {
-			cwd: coreReleaseRoot,
-			env,
-			timeout: timeoutMs,
-			killSignal: "SIGKILL",
-		});
+		const { stdout, stderr } = await exec(
+			localhostSsh ? "bash" : "bun",
+			localhostSsh
+				? [fileURLToPath(new URL("../../scripts/with-localhost-ssh.sh", import.meta.url)), "bun", ...args]
+				: args,
+			{
+				cwd: coreReleaseRoot,
+				env,
+				timeout: timeoutMs,
+				killSignal: "SIGKILL",
+			},
+		);
 		const output = `${stdout}\n${stderr}`;
 		const passed = Number(output.match(/^\s*(\d+) pass\s*$/m)?.[1] ?? 0);
 		const required = Math.max(1, minimumPassed);
