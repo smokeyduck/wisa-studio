@@ -547,7 +547,7 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 		() =>
 			runRustRegression(
 				"omp-natives",
-				"desktop::macos::applications::tests::a_background_open_notes_the_app_it_came_in_front_of",
+				"desktop::applications::platform::tests::a_background_open_notes_the_app_it_came_in_front_of",
 			),
 		cargoTimeout + 2_000,
 	);
@@ -592,9 +592,9 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 		["omp-vcs", "git::patch::tests::selective_commit_publishes_on_a_reftable_repository", "all"],
 		["omp-builtins", "proc_match::tests::the_full_subject_names_a_process_without_a_command_line", "all"],
 		["omp-builtins", "proc_match::tests::the_guard_counts_neither_a_zombie_nor_an_unread_command_line", "all"],
-		["omp-shell", "shell::tests::builtins::utility_builtins_keep_non_utf8_operand_bytes", "unix"],
+		["omp-shell", "shell::tests::builtins::utility_builtins_keep_non_utf8_operand_bytes", "linux"],
 	] as const) {
-		it.skipIf(host === "unix" && !unix)(
+		it.skipIf((host === "unix" && !unix) || (host === "linux" && process.platform !== "linux"))(
 			`preserves native tool contract: ${title}`,
 			() => runRustRegression(pkg, title),
 			cargoTimeout + 2_000,
@@ -725,7 +725,7 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 		() =>
 			runRustRegression(
 				"omp-natives",
-				"desktop::macos::applications::tests::a_revealed_symlink_is_selected_as_the_link_in_its_own_folder",
+				"desktop::applications::platform::tests::a_revealed_symlink_is_selected_as_the_link_in_its_own_folder",
 			),
 		cargoTimeout + 2_000,
 	);

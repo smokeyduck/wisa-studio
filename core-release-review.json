@@ -1,6 +1,6 @@
 {
   "base": "0096868b5f47d394f9a555c5183e9836d0e3b90c",
-  "target": "0a2c09fd56f012758f1c29e8ccd1427d74e3059a",
+  "target": "0388fee7c888def1c6c179d763880e2fc1579896",
   "decisions": {
     "area:other-core-changes": {
       "status": "core",
@@ -2993,7 +2993,7 @@
       "group": "native-tool-runtime",
       "status": "core",
       "contract": "`python` commands in the bash tool start in a few milliseconds: the shell hands each one to an interpreter it started in advance, with common standard modules already imported, and every command still runs in a process of its own; `PI_DISABLE_WARM_PYTHON=1` opts a command out.",
-      "reason": "Consumer Linux WSL2 x64 chạy public executeBash với addon build từ đúng Core pin: arithmetic 42, state interpreter sạch, PID riêng, 5 lượt warm được timestamp xác nhận prestarted và 6 lượt opt-out đều fresh. Median warm 23.424 ms, opt-out 35.085 ms; không khẳng định end-to-end vài milliseconds trên WSL. macOS cần native candidate CI; Windows không có warm-spare Unix.",
+      "reason": "Warm Python giữ interpreter riêng cho từng lệnh và hỗ trợ PI_DISABLE_WARM_PYTHON=1. Linux có libffi mở descriptor khi import ctypes phải exec lại interpreter, giữ PID, argv, môi trường và descriptor của lệnh thay vì đóng descriptor nội bộ của libffi. So sánh giao thức trực tiếp trên Python 3.12.3 và 3.14.10 đạt 10 case mỗi phiên bản, gồm script, -c, -m, thư mục, stdin, -u/-B, lỗi và callback ctypes với fd 3. Số đo WSL2 trước bản sửa (median warm 23.424 ms, opt-out 35.085 ms) chỉ áp dụng build không cần exec lại; không khẳng định tốc độ đó trên Python 3.14. Candidate native còn phải chạy regression Rust và public executeBash trên từng host; Windows không có warm-spare Unix.",
       "tests": [
         "src/main/core-native-platform-release.test.ts",
         "src/main/core-tools-delta-release.test.ts"
@@ -3015,7 +3015,7 @@
         }
       ],
       "assertion": [
-        "warm-python-optout-and-arithmetic-microbenchmark: output 42, independent interpreter state/PIDs, prestarted timestamps and explicit opt-out; measured warm median 23.424 ms versus opt-out 35.085 ms on Linux WSL2"
+        "warm-python-optout-and-arithmetic-microbenchmark: output 42, independent interpreter state/PIDs, prestarted timestamps only for descriptor-preserving bootstrap, fresh timestamps for libffi re-exec and explicit opt-out"
       ]
     },
     "release-notes:893ee73d0d94f29974d3": {

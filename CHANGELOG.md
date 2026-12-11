@@ -9,7 +9,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [1.1.19] - 2026-12-10
 
-Core source: `smokeyduck/oh-my-pi@0a2c09fd56f012758f1c29e8ccd1427d74e3059a` (upstream `v19.4.11` with WISA patches).
+Core source: `smokeyduck/oh-my-pi@0388fee7c888def1c6c179d763880e2fc1579896` (upstream `v19.4.11` with WISA patches).
 
 - The top bar takes one line and shows the workspace and session name side by side.
 - WISA keeps a generated session name when the agent replans by default; the existing title refresh settings can still opt in.

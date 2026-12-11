@@ -1363,23 +1363,27 @@ try {
  // sitecustomize records interpreter startup, distinguishing a ready spare from a cold spawn.
  const cold=await run(true);
  assert.equal(cold.warm,false,"Explicit opt-out must start after the command was requested");
+ const compatibility=await executeBash("python3 -c 'import os,json; f=lambda:{n for n in os.listdir(\"/proc/self/fd\") if os.path.exists(\"/proc/self/fd/\"+n)}; before=f() if os.path.isdir(\"/proc/self/fd\") else set(); import ctypes; print(json.dumps(bool(f()-before) if os.path.isdir(\"/proc/self/fd\") else False))'",{cwd,sessionKey,env:{PI_DISABLE_WARM_PYTHON:"1"},timeout:3000,minimize:false});
+ assert.equal(compatibility.exitCode,0,JSON.stringify(compatibility));
+ const reexec=JSON.parse(compatibility.output.trim());
+ assert.equal(typeof reexec,"boolean");
  const deadline=Date.now()+5000;
  let ready;
- while(Date.now()<deadline) {ready=await run(false); if(ready.warm) break;}
- assert.ok(ready?.warm,"No ready warm interpreter served an arithmetic command within 5s");
+ while(Date.now()<deadline) {ready=await run(false); if(ready.warm || reexec) break;}
+ assert.equal(ready?.warm,!reexec,"Only a descriptor-preserving bootstrap may reuse interpreter state");
  const samples={cold,warm:[],optout:[]};
  for(let i=0;i<5;i++) {
   // Native spare readiness has no public event: await real commands, not a guessed delay.
   const until=Date.now()+3000;
   let warm;
-  do {warm=await run(false);} while(!warm.warm && Date.now()<until);
-  assert.equal(warm.warm,true,"Measured warm sample must actually use a prestarted interpreter");
+  do {warm=await run(false);} while(!warm.warm && !reexec && Date.now()<until);
+  assert.equal(warm.warm,!reexec,"libffi descriptors require a fresh interpreter; other builds must stay warm");
   samples.warm.push(warm);
   const fresh=await run(true);
   assert.equal(fresh.warm,false,"PI_DISABLE_WARM_PYTHON must start a fresh interpreter");
   samples.optout.push(fresh);
  }
- console.log(JSON.stringify({probe:"warm-python-arithmetic",platform:process.platform,arch:process.arch,executor:"executeBash",freshInterpreterState:true,samples}));
+ console.log(JSON.stringify({probe:"warm-python-arithmetic",platform:process.platform,arch:process.arch,executor:"executeBash",freshInterpreterState:true,reexec,samples}));
 } finally { releaseShellSessions(sessionKey); }
 `,
 					],
