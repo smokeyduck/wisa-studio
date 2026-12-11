@@ -1,7 +1,7 @@
 // CI-only proof of the packaged GUI's own sidecar, preload IPC, and settings persistence.
 // Usage: node scripts/smoke-packaged-gui.mjs <packaged executable> [--upgrade-profile]
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -9,6 +9,7 @@ import * as path from "node:path";
 import { createInterface as readline } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { chromium, _electron as electron } from "playwright";
 
 const upgrade = process.argv[3] === "--upgrade-profile";
@@ -254,6 +255,41 @@ async function launchPortable(watchRenderer) {
 	throw new Error("portable-debug-port-timeout");
 }
 
+async function launchElectron() {
+	const diagnostics = process.env.WISA_GUI_PROOF_DIAGNOSTICS;
+	const execute = promisify(execFile);
+	let sampling;
+	const timer =
+		process.platform === "darwin" && diagnostics
+			? setTimeout(() => {
+				sampling = (async () => {
+					await fs.mkdir(diagnostics, { recursive: true });
+					const { stdout } = await execute("/bin/ps", ["-ww", "-axo", "pid=,ppid=,comm="], { timeout: 5000 });
+					for (const line of stdout.split("\n")) {
+						const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+						if (!match || Number(match[2]) !== process.pid || match[3] !== executablePath) continue;
+						await execute(
+							"/usr/bin/sample",
+							[match[1], "3", "1", "-file", path.join(diagnostics, `startup-stack-${process.pid}-${match[1]}.txt`)],
+							{ timeout: 10_000 },
+						);
+					}
+				})().catch(async error => {
+					await fs.writeFile(
+						path.join(diagnostics, `sampling-error-${process.pid}.txt`),
+						String(error.code ?? error.name),
+					).catch(() => {});
+				});
+			}, 30_000)
+			: undefined;
+	try {
+		return await electron.launch({ executablePath, cwd: project, env, timeout: 60_000 });
+	} finally {
+		clearTimeout(timer);
+		await sampling;
+	}
+}
+
 async function launchGui() {
 	rendererFailed = false;
 	const watchRenderer = page =>
@@ -265,7 +301,7 @@ async function launchGui() {
 	if (portable) {
 		page = await launchPortable(watchRenderer);
 	} else {
-		gui = await electron.launch({ executablePath, cwd: project, env, timeout: 60_000 });
+		gui = await launchElectron();
 		gui.on("window", watchRenderer);
 		for (const page of gui.windows()) watchRenderer(page);
 		stage = "verify packaged profile isolation";
