@@ -261,16 +261,19 @@ async function launchGui() {
 			rendererFailed = true;
 		});
 	let page;
+	stage = portable ? "launch portable wrapper" : "launch Electron debugger connection";
 	if (portable) {
 		page = await launchPortable(watchRenderer);
 	} else {
 		gui = await electron.launch({ executablePath, cwd: project, env, timeout: 60_000 });
 		gui.on("window", watchRenderer);
 		for (const page of gui.windows()) watchRenderer(page);
+		stage = "verify packaged profile isolation";
 		assert.equal(
 			await gui.evaluate(({ app }, expected) => app.isPackaged && app.getPath("userData") === expected, userData),
 			true,
 		);
+		stage = "wait for main renderer";
 		page = await waitForMainPage(() => gui.windows());
 	}
 	stage = "own sidecar READY";
@@ -497,6 +500,15 @@ try {
 			? error.name
 			: "unclassified");
 	console.error(`FAIL packaged GUI proof: ${stage}; code=${code}`);
+	// Opt-in CI diagnostics only: this probe launches with an isolated, credential-free environment.
+	const diagnostics = process.env.WISA_GUI_PROOF_DIAGNOSTICS;
+	if (diagnostics) {
+		await fs.mkdir(diagnostics, { recursive: true });
+		await fs.writeFile(
+			path.join(diagnostics, `failure-${process.pid}.json`),
+			JSON.stringify({ stage, code, error: error instanceof Error ? error.stack?.slice(-65_536) : message }),
+		);
+	}
 } finally {
 	try {
 		await closeGui();

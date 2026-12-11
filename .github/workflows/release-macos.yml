@@ -276,6 +276,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           MACHINE: ${{ matrix.machine }}
+          WISA_GUI_PROOF_DIAGNOSTICS: ${{ runner.temp }}/wisa-gui-proof-diagnostics
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$MACHINE"
@@ -367,6 +368,15 @@ jobs:
           path: gui/release-candidate/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
+
+      - name: Retain isolated GUI startup diagnostics after a failed proof
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-gui-proof-diagnostics-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wisa-gui-proof-diagnostics/
+          if-no-files-found: ignore
           retention-days: 7
 
   upload:
