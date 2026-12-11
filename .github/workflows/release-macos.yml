@@ -342,10 +342,19 @@ jobs:
             echo 'probing packaged sidecar RPC and persistence'
             bun release-proof/smoke-sidecar.mjs "$app/Contents/Resources/omp"
             echo 'probing packaged GUI READY, settings IPC, persistence, and live renderer'
+            mkdir -p "$WISA_GUI_PROOF_DIAGNOSTICS"
+            smoke_args=("$executable")
             case "$package" in
-              *.dmg) node release-proof/smoke-packaged-gui.mjs "$executable" --upgrade-profile ;;
-              *.zip) node release-proof/smoke-packaged-gui.mjs "$executable" ;;
+              *.dmg) smoke_args+=(--upgrade-profile) ;;
             esac
+            smoke_log="$WISA_GUI_PROOF_DIAGNOSTICS/${package##*/}.log"
+            if DEBUG=pw:browser node release-proof/smoke-packaged-gui.mjs "${smoke_args[@]}" >"$smoke_log" 2>&1; then
+              echo 'packaged GUI proof passed'
+            else
+              smoke_status=$?
+              echo "::error::Packaged GUI proof failed (exit $smoke_status); see isolated startup diagnostics artifact"
+              exit "$smoke_status"
+            fi
             executables+=("$executable")
           done
           bun scripts/smoke-browseros.ts "${executables[@]}"
