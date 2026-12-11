@@ -17,15 +17,29 @@ const env = Object.fromEntries(
 const cargoTimeout = 120_000;
 const probeTimeout = 30_000;
 const pluginRpcTimeout = 30_000;
-const pluginProbeTimeout = 45_000;
+const pluginCompileTimeout = 90_000;
+const pluginProbeTimeout = pluginCompileTimeout + pluginRpcTimeout + 15_000;
 
-async function runRustRegression(pkg: string, title: string): Promise<void> {
+async function runRustRegression(
+	pkg: "omp-shell" | "omp-natives" | "omp-vcs" | "omp-builtins" | "omp-edit" | "omp-iso",
+	title: string,
+	runIgnored = false,
+): Promise<void> {
 	// Run the exact harness emitted by the workflow, without a second Cargo build.
-	const harness = process.env[pkg === "omp-shell" ? "WISA_CORE_SHELL_TEST" : "WISA_CORE_DESKTOP_TEST"];
+	const harnessKey = {
+		"omp-shell": "WISA_CORE_SHELL_TEST",
+		"omp-natives": "WISA_CORE_DESKTOP_TEST",
+		"omp-vcs": "WISA_CORE_VCS_TEST",
+		"omp-builtins": "WISA_CORE_BUILTINS_TEST",
+		"omp-edit": "WISA_CORE_EDIT_TEST",
+		"omp-iso": "WISA_CORE_ISO_TEST",
+	}[pkg];
+	const harness = harnessKey ? process.env[harnessKey] : undefined;
 	const executable = harness ?? "cargo";
 	const args = harness
 		? [title, "--exact"]
 		: ["test", "--locked", "--profile", "ci", "-p", pkg, "--lib", title, "--", "--exact"];
+	if (runIgnored) args.push("--ignored");
 	const { stdout } = await exec(executable, args, {
 		cwd: coreReleaseRoot,
 		env: { ...process.env, CARGO_TERM_COLOR: "never" },
@@ -227,7 +241,7 @@ const cwd = join(await realpath(process.env.HOME), "work");
 await mkdir(join(cwd, "logs"), { recursive: true });
 const streams = new PipeStreams();
 const { exitCode } = await new Shell().run({ cwd, command: 'printf release-note >logs/out.log', streams });
-const file = streams.list().find(stream => stream.file);
+const file = streams.list().find(stream => stream.kind === "file");
 console.log(JSON.stringify({ exitCode, label: file?.consumer, expected: join(cwd, "logs", "out.log"),
   data: file && streams.read(file.id)?.data.toString(), open: file?.open }));
 `;
@@ -255,9 +269,12 @@ if (error?.code !== "EUNKNOWN") {
 const windowsPluginStartup = String.raw`
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { symlinkSync } from "node:fs";
-import { mkdir, readdir } from "node:fs/promises";
+import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { readJsonl } from "./packages/utils/src/stream.ts";
+import { COMPILED_EXTERNAL_DEPENDENCIES } from "./packages/coding-agent/scripts/compile-binary.ts";
+import { createJsonParsePlugin } from "./packages/coding-agent/scripts/json-parse-plugin.ts";
+import { createLegacyPiVirtualModulePlugin } from "./packages/coding-agent/scripts/legacy-pi-virtual-module.ts";
 
 function createUntrustedJunction(target, link) {
   // RedirectionGuard follows junctions created by administrators; restrict
@@ -318,10 +335,34 @@ for (const [name, dir] of [[denied, target], [healthy, join(modules, healthy)]])
 await Bun.write(join(plugins, "package.json"), JSON.stringify({ dependencies: { [denied]: "1.0.0", [healthy]: "1.0.0" } }));
 const manifest = join(modules, denied, "package.json");
 if ((await Bun.file(manifest).json()).name !== denied) throw new Error("Fixture junction is not normally readable");
-const preload = join(home, "guard.ts");
-await Bun.write(preload, ${JSON.stringify(redirectionGuard)});
-const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", preload,
-  resolve("packages/coding-agent/src/cli.ts"), "--mode", "rpc-ui", "--no-auto-resume"], {
+// Bundle before enabling mitigation: the source checkout's workspace junctions
+// are untrusted too. Only the isolated plugin junction should be traversed at startup.
+// Dynamic import is intentional: static CLI imports would run before the OS guard.
+const entrypoint = join(home, "guarded-cli.ts");
+await Bun.write(entrypoint, ${JSON.stringify(redirectionGuard)} + "\nconst { runCli } = await import(" +
+  JSON.stringify(resolve("packages/coding-agent/src/cli.ts")) + ");\nawait runCli(process.argv.slice(2));\n");
+const bundle = join(home, "bundle");
+const nativeDir = join(bundle, "native");
+await mkdir(nativeDir, { recursive: true });
+const addon = "pi_natives." + process.platform + "-" + process.arch + ".node";
+await copyFile(resolve("packages/natives/native", addon), join(nativeDir, addon));
+// Real compilation needs a wall-clock deadline; fake timers cannot bound Bun.build.
+const compileDeadline = setTimeout(() => {
+  console.error("Guarded Core fixture compilation exceeded ${pluginCompileTimeout} ms");
+  process.exit(1);
+}, ${pluginCompileTimeout});
+try {
+  const output = await Bun.build({ entrypoints: [entrypoint], root: process.cwd(), outdir: bundle,
+    target: "bun", format: "esm", splitting: true,
+    naming: { entry: "[name].js", chunk: "chunks/[name]-[hash].[ext]" },
+    external: [...COMPILED_EXTERNAL_DEPENDENCIES],
+    plugins: [createJsonParsePlugin(), await createLegacyPiVirtualModulePlugin()] });
+  if (!output.success) throw new Error("Guarded Core bundle failed: " + output.logs.join("\n"));
+} finally {
+  clearTimeout(compileDeadline);
+}
+const child = Bun.spawn([process.execPath, "--no-env-file", join(bundle, "guarded-cli.js"),
+  "--mode", "rpc-ui", "--no-auto-resume"], {
   cwd,
   stdin: "pipe", stdout: "pipe", stderr: "pipe",
   env: { ...process.env, WISA_TEST_DENIED_MANIFEST: manifest, PI_CONFIG_DIR: ".wisa/studio",
@@ -378,6 +419,336 @@ describe.skipIf(!coreReleaseRoot)("native platform behavior of the pinned Core",
 		);
 		expect((await stat(addon)).size).toBeGreaterThan(0);
 	});
+
+	it(
+		"rejects binary patches with the wrong result size before writing",
+		() => runRustRegression("omp-natives", "hpatch::tests::rejects_a_result_of_another_size_before_writing"),
+		cargoTimeout + 2_000,
+	);
+
+	it.skipIf(!windows)(
+		"refuses out-of-range background scrolls before input",
+		() =>
+			runRustRegression(
+				"omp-natives",
+				"desktop::win32::input::tests::background_scroll_keeps_the_posted_wheel_range",
+			),
+		cargoTimeout + 2_000,
+	);
+
+	it(
+		"keeps pipeline taps lossless and counts their bytes",
+		() => runRustRegression("omp-shell", "shell::tests::session::pipe_tap_forwards_every_byte_and_counts_them"),
+		cargoTimeout + 2_000,
+	);
+
+	it.skipIf(!windows)(
+		"preserves user-intervened refusal when a held input releases after admission deadline",
+		() =>
+			runRustRegression(
+				"omp-natives",
+				"desktop::win32::activity::tests::admission_waits_for_quiet_bounded_by_the_deadline",
+			),
+		cargoTimeout + 2_000,
+	);
+
+	it.skipIf(!macos)(
+		"posts the complete iPhone Mirroring scroll distance in bounded chunks",
+		() =>
+			runRustRegression(
+				"omp-natives",
+				"desktop::macos::input::tests::report_scroll_aims_once_then_posts_the_requested_distance_in_paced_chunks",
+			),
+		cargoTimeout + 2_000,
+	);
+
+	for (const [title, runIgnored] of [
+		["oversized_second_axis_refuses_the_whole_scroll_plan", false],
+		["wpf_provider_failure_before_send_leaves_the_scroll_to_the_fallback", false],
+		["wpf_scroll_deadline_and_offset_readback", false],
+		["set_value_writes_a_wpf_slider_as_a_number_and_a_combo_box_as_its_item", true],
+		["press_acts_on_a_wpf_window_behind_another_and_leaves_it_there", true],
+	] as const) {
+		it.skipIf(!windows)(
+			`preserves Windows WPF scroll contract: ${title}`,
+			() => runRustRegression("omp-natives", `desktop::win32::ax::tests::${title}`, runIgnored),
+			cargoTimeout + 2_000,
+		);
+	}
+
+	for (const title of [
+		"display_count_is_unknown_until_the_first_capture",
+		"display_validation_never_trusts_cached_portal_geometry",
+		"window_crop_scales_logical_bounds_to_buffer_pixels",
+	]) {
+		it.skipIf(process.platform !== "linux")(
+			`preserves Wayland capture contract: ${title}`,
+			() => runRustRegression("omp-natives", `desktop::linux::wayland::tests::${title}`),
+			cargoTimeout + 2_000,
+		);
+	}
+
+	for (const title of [
+		"a_thumbless_web_slider_that_ignored_the_drag_takes_the_value_a_press_at_the_release_sets",
+		"a_thumbless_slider_still_at_the_mirror_of_the_release_is_not_passed_off_as_moved",
+	]) {
+		it.skipIf(!macos)(
+			`confirms macOS slider drag delivery: ${title}`,
+			() => runRustRegression("omp-natives", `desktop::macos::input::tests::${title}`),
+			cargoTimeout + 2_000,
+		);
+	}
+
+	it.skipIf(!unix)(
+		"retains all bounded streaming output under backpressure",
+		() =>
+			runRustRegression(
+				"omp-shell",
+				"shell::tests::session::streaming_output_backpressures_on_bounded_channel_without_loss",
+			),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!unix)(
+		"releases a cancelled job's FIFO before the next reader",
+		() =>
+			runRustRegression("omp-shell", "shell::tests::session::killed_job_releases_its_fifo_before_the_next_command"),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!unix)(
+		"ignores read deadlines for regular files",
+		() =>
+			runRustRegression("omp-shell", "testkit::suites::read_timeout::read_timeout_has_no_effect_on_regular_files"),
+		cargoTimeout + 2_000,
+	);
+	for (const title of [
+		"a_still_screen_is_captured_from_the_last_frame_the_stream_sent",
+		"the_stream_closes_once_it_has_been_idle_for_the_idle_time",
+		"validation_replaces_the_kept_stream_when_the_layout_changed",
+		"validation_keeps_the_kept_stream_when_the_layout_is_unchanged",
+	]) {
+		it.skipIf(process.platform !== "linux")(
+			`preserves kept Wayland shares: ${title}`,
+			() => runRustRegression("omp-natives", `desktop::linux::wayland::capture::share::tests::${title}`),
+			cargoTimeout + 2_000,
+		);
+	}
+	it.skipIf(!macos)(
+		"reports the application displaced by a background open",
+		() =>
+			runRustRegression(
+				"omp-natives",
+				"desktop::macos::applications::tests::a_background_open_notes_the_app_it_came_in_front_of",
+			),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!unix)(
+		"keeps setsid forked commands alive across cancellation and teardown",
+		() =>
+			runRustRegression("omp-shell", "suites::tools::setsid_fork_returns_at_once_and_survives_cancel_and_teardown"),
+		cargoTimeout + 2_000,
+	);
+
+	for (const title of [
+		"stage_files_waits_for_another_process_to_release_the_index_lock",
+		"commit_hooks_path_expands_home",
+		"worktree_prune_keeps_locked_and_unsure_entries",
+	]) {
+		it.skipIf(title === "commit_hooks_path_expands_home" && !unix)(
+			`preserves Git mutation contract: ${title}`,
+			() => runRustRegression("omp-vcs", `git::mutate::tests::${title}`),
+			cargoTimeout + 2_000,
+		);
+	}
+	it.skipIf(!unix)(
+		"replaces a destination directory symlink with mv -h",
+		() =>
+			runRustRegression("omp-builtins", "mv::tests::bsd_h_replaces_a_link_to_a_directory_instead_of_moving_into_it"),
+		cargoTimeout + 2_000,
+	);
+	for (const title of [
+		"a_back_reference_names_a_group_closed_in_its_own_alternative",
+		"an_ere_back_reference_names_a_group_closed_in_its_own_alternative",
+	]) {
+		it(
+			`rejects cross-branch regex backreferences: ${title}`,
+			() => runRustRegression("omp-builtins", `bre::tests::${title}`),
+			cargoTimeout + 2_000,
+		);
+	}
+	for (const [pkg, title, host] of [
+		["omp-shell", "sys::spawn::unix::warm::tests::a_served_job_keeps_the_agents_pythonunbuffered_to_itself", "unix"],
+		["omp-shell", "sys::spawn::unix::warm::tests::a_relative_interpreter_keeps_its_virtual_environment", "unix"],
+		["omp-vcs", "git::read::tests::checked_out_matches_only_what_heads_latest_move_wrote", "all"],
+		["omp-vcs", "git::patch::tests::selective_commit_publishes_on_a_reftable_repository", "all"],
+		["omp-builtins", "proc_match::tests::the_full_subject_names_a_process_without_a_command_line", "all"],
+		["omp-builtins", "proc_match::tests::the_guard_counts_neither_a_zombie_nor_an_unread_command_line", "all"],
+		["omp-shell", "shell::tests::builtins::utility_builtins_keep_non_utf8_operand_bytes", "unix"],
+	] as const) {
+		it.skipIf(host === "unix" && !unix)(
+			`preserves native tool contract: ${title}`,
+			() => runRustRegression(pkg, title),
+			cargoTimeout + 2_000,
+		);
+	}
+	it(
+		"measures cursor save and restore escapes as zero width",
+		() => runRustRegression("omp-natives", "text::tests::test_cursor_save_restore_are_zero_width"),
+		cargoTimeout + 2_000,
+	);
+	it(
+		"releases settled native edit buffers after close",
+		() => runRustRegression("omp-natives", "edit::tests::preview_pass_releases_buffers_after_close"),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!macos)(
+		"delivers keys to the current frontmost application's key window",
+		() =>
+			runRustRegression(
+				"omp-natives",
+				"desktop::macos::input::tests::the_frontmost_applications_key_window_is_where_its_keys_go",
+			),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(process.platform !== "linux")(
+		"selects file holders across overlay device boundaries",
+		() =>
+			runRustRegression(
+				"omp-builtins",
+				"lsof::tests::unix::file_operand_off_its_directorys_device_lists_only_its_holder",
+			),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!unix)(
+		"reports a receiver stopped during rsync handshake as signalled",
+		() =>
+			runRustRegression(
+				"omp-builtins",
+				"rsync::session::tests::a_local_half_stopped_in_its_handshake_exits_as_signalled",
+			),
+		cargoTimeout + 2_000,
+	);
+	it(
+		"keeps bracket context for oversized edit sources without parsing",
+		() => runRustRegression("omp-edit", "diff_string::tests::oversized_source_keeps_bracket_context_without_parsing"),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!unix)(
+		"isolates every warm-spare invocation as a fresh interpreter",
+		() =>
+			runRustRegression(
+				"omp-shell",
+				"sys::spawn::unix::warm::tests::a_spare_runs_every_kind_of_program_as_a_fresh_interpreter",
+			),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!windows)(
+		"removes directories carrying the Windows read-only attribute",
+		() => runRustRegression("omp-builtins", "rm::tests::removes_directories_with_the_read_only_attribute"),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!unix)(
+		"exports both Bash function spellings exactly once into nested shells",
+		async () => {
+			const title = "exported_function_reaches_children_once_in_nested_shell";
+			const harness = process.env.WISA_CORE_OBASH_TEST;
+			const { stdout } = await exec(
+				harness ?? "cargo",
+				harness
+					? [title, "--exact", "--nocapture"]
+					: [
+							"test",
+							"--locked",
+							"--profile",
+							"ci",
+							"-p",
+							"omp-shell",
+							"--test",
+							"obash",
+							title,
+							"--",
+							"--exact",
+							"--nocapture",
+						],
+				{ cwd: coreReleaseRoot, timeout: cargoTimeout, env: { ...process.env, CARGO_TERM_COLOR: "never" } },
+			);
+			expect(stdout.split(/\r?\n/)).toContain(`test ${title} ... ok`);
+		},
+		cargoTimeout + 2_000,
+	);
+	for (const [target, title] of [
+		["hashline_patcher", "evicted_tag_from_this_session_is_refused_as_stale"],
+		["hashline_patcher", "oldest_remembered_tag_is_stale_when_the_reply_issues_a_new_tag"],
+		["hashline_patcher", "evicted_tag_that_another_file_holds_is_refused_as_other_file_tag"],
+		["hashline_parse", "mismatch_messages_distinguish_stale_and_unrecognized_hashes"],
+	] as const) {
+		it(
+			`preserves hashline integration contract: ${title}`,
+			async () => {
+				const harness =
+					process.env[
+						target === "hashline_patcher" ? "WISA_CORE_HASHLINE_PATCHER_TEST" : "WISA_CORE_HASHLINE_PARSE_TEST"
+					];
+				const { stdout } = await exec(
+					harness ?? "cargo",
+					harness
+						? [title, "--exact"]
+						: ["test", "--locked", "--profile", "ci", "-p", "omp-edit", "--test", target, title, "--", "--exact"],
+					{ cwd: coreReleaseRoot, timeout: cargoTimeout, env: { ...process.env, CARGO_TERM_COLOR: "never" } },
+				);
+				expect(stdout.split(/\r?\n/)).toContain(`test ${title} ... ok`);
+			},
+			cargoTimeout + 2_000,
+		);
+	}
+	it.skipIf(process.platform !== "linux")(
+		"keeps late X11 clients off unannounced virtual masters",
+		() =>
+			runRustRegression(
+				"omp-natives",
+				"desktop::linux::x11::mpx::tests::a_client_catching_up_late_finds_no_slave_on_an_unannounced_master",
+			),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!macos)(
+		"reveals a symlink as the link in its own Finder folder",
+		() =>
+			runRustRegression(
+				"omp-natives",
+				"desktop::macos::applications::tests::a_revealed_symlink_is_selected_as_the_link_in_its_own_folder",
+			),
+		cargoTimeout + 2_000,
+	);
+	it.skipIf(!unix)(
+		"reports the actual mkdir EEXIST diagnostic",
+		() => runRustRegression("omp-builtins", "mkdir::tests::eexist_from_mkdir_is_file_exists"),
+		cargoTimeout + 2_000,
+	);
+	for (const title of [
+		"line_numbers_and_ranges_survive_a_ring_wrap",
+		"reads_a_redirected_file_from_disk_and_again_once_it_is_rewritten",
+		"drops_old_finished_streams_but_keeps_tapping_new_ones",
+	]) {
+		it(
+			`preserves native job output streams: ${title}`,
+			() => runRustRegression("omp-shell", `taps::tests::${title}`),
+			cargoTimeout + 2_000,
+		);
+	}
+	it.skipIf(!unix)(
+		"ignores mtime-only changes while applying a non-Git symlink patch",
+		() => runRustRegression("omp-iso", "diff::tests::added_symlink_patch_applies_as_symlink"),
+		cargoTimeout + 2_000,
+	);
+	for (const title of [
+		"a_thread_list_gone_from_proc_finds_the_children_by_their_parent",
+		"a_thread_that_left_before_its_children_were_read_loses_no_child",
+	]) {
+		it.skipIf(process.platform !== "linux")(
+			`retains process descendants after vanished threads: ${title}`,
+			() => runRustRegression("omp-shell", `proctree::tests::${title}`),
+			cargoTimeout + 2_000,
+		);
+	}
 
 	it(
 		"discards partial stdin commands and here-docs at the Bash input limit",

@@ -73,10 +73,12 @@ describe.skipIf(!coreReleaseRoot)("pinned Core platform and tool behavior", () =
 		/caps the listing after filtering, finds a window behind the cap by id or app, and bounds ambiguity$/,
 	);
 
-	it("keeps independently staged content when a selective rename is ambiguous", async () => {
-		const results = await probe(
-			gitFixture +
-				String.raw`
+	it(
+		"keeps independently staged content when a selective rename is ambiguous",
+		async () => {
+			const results = await probe(
+				gitFixture +
+					String.raw`
 import { vcsGitDiscover } from "./packages/natives/native/index.js";
 const results = [];
 for (const mode of ["unique", "two-sources", "two-destinations"]) {
@@ -110,21 +112,23 @@ for (const mode of ["unique", "two-sources", "two-destinations"]) {
   });
 }
 console.log(JSON.stringify(results));`,
-		);
-		expect(results).toEqual([
-			{ indexNotes: [], committed: "selected content\n", staged: "selected content\n" },
-			{
-				indexNotes: expect.arrayContaining([expect.stringMatching(/^new\.txt:/)]),
-				committed: "selected content\n",
-				staged: "staged original\n",
-			},
-			{
-				indexNotes: expect.arrayContaining([expect.stringMatching(/^new\.txt:/)]),
-				committed: "selected content\n",
-				staged: "staged original\n",
-			},
-		]);
-	});
+			);
+			expect(results).toEqual([
+				{ indexNotes: [], committed: "selected content\n", staged: "selected content\n" },
+				{
+					indexNotes: expect.arrayContaining([expect.stringMatching(/^new\.txt:/)]),
+					committed: "selected content\n",
+					staged: "staged original\n",
+				},
+				{
+					indexNotes: expect.arrayContaining([expect.stringMatching(/^new\.txt:/)]),
+					committed: "selected content\n",
+					staged: "staged original\n",
+				},
+			]);
+		},
+		timeout,
+	);
 
 	regression(
 		"uses Parallel's GA search endpoint",

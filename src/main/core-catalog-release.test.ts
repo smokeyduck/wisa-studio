@@ -10,7 +10,7 @@ import { UsageRow } from "../renderer/components/chat/UsageRow";
 import { I18nProvider } from "../renderer/lib/i18n";
 import { useSettingsStore } from "../renderer/stores/settings";
 import { CUSTOM_PROVIDER_ENDPOINT_TYPES } from "../shared/provider-endpoint-types.generated";
-import { coreReleaseRoot, runCoreRegression } from "./core-release-test-utils";
+import { coreReleaseRoot, runCoreRegression, runWindowsCredentialRegression } from "./core-release-test-utils";
 
 const ai = "packages/ai/test";
 const catalog = "packages/catalog/test";
@@ -107,15 +107,19 @@ assert.deepEqual(result.content, recovered.content);
 
 	it("signs in to MiniMax China, resolves its distinct environment key, and applies MiniMax wire and image limits", async () => {
 		await runCoreRegression(
-			`${agent}/rpc-set-api-key.test.ts`,
-			/pastes keys, respects scheduled pauses, and removes only the selected provider's stored credentials$/,
-			1,
-			{ timeoutMs: 35_000 },
-		);
-		await runCoreRegression(
 			anth,
 			/strips sampling params and context_management and demotes forced tool_choice on MiniMax-M4$/,
 		);
+		if (process.platform === "win32") {
+			await runWindowsCredentialRegression();
+		} else {
+			await runCoreRegression(
+				`${agent}/rpc-set-api-key.test.ts`,
+				/pastes keys, respects scheduled pauses, and removes only the selected provider's stored credentials$/,
+				1,
+				{ timeoutMs: 35_000 },
+			);
+		}
 		await probeCore(`
 import { getEnvApiKey } from "./packages/ai/src/env-api-key.ts";
 import { reachesBudgetedHost } from "./packages/ai/src/providers/anthropic-state.ts";

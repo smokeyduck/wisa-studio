@@ -15,6 +15,12 @@ describe.skipIf(!coreReleaseRoot)("inherited behavior at the pinned Core desktop
 		3,
 	);
 	regression(
+		"honors literal paste, Escape protection, saved names and pending-choice session ownership",
+		"rpc-paste.test.ts",
+		/protects on Esc|pastes a declined detection|saves a named secret|protects only for the session when naming|rejects a session switch while the choice/,
+		5,
+	);
+	regression(
 		"offers saved secret IDs without exposing their values and invalidates removed IDs",
 		"mentions-secrets.test.ts",
 		/lists only saved IDs and refreshes the secret scope after a rename|exposes session-only references in the explicit secret scope and hides them when disabled|a metadata request started before invalidation cannot restore a removed ID/,

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { coreReleaseRoot, runCoreRegression } from "./core-release-test-utils";
+import { coreReleaseRoot, runCoreRegression, runWindowsCredentialRegression } from "./core-release-test-utils";
 
 const aiTests = "packages/ai/test";
 const agentTests = "packages/coding-agent/test";
@@ -35,6 +35,10 @@ async function withHome(run: (home: string) => Promise<void>): Promise<void> {
 
 describe.skipIf(!coreReleaseRoot)("inherited behavior of the pinned Core providers", () => {
 	it("keeps shutdown credentials removable while rejecting both sign-in paths with the policy reason", async () => {
+		if (process.platform === "win32") {
+			await runWindowsCredentialRegression();
+			return;
+		}
 		await runCoreRegression(
 			`${agentTests}/rpc-set-api-key.test.ts`,
 			/pastes keys, respects scheduled pauses, and removes only the selected provider's stored credentials$/,
