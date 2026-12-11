@@ -7,6 +7,10 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+## [1.1.19] - 2026-12-10
+
+Core source: `smokeyduck/oh-my-pi@0a2c09fd56f012758f1c29e8ccd1427d74e3059a` (upstream `v19.4.11` with WISA patches).
+
 - The top bar takes one line and shows the workspace and session name side by side.
 - WISA keeps a generated session name when the agent replans by default; the existing title refresh settings can still opt in.
 - Tab accepts the selected composer suggestion, reaches the shell in the sidebar terminal, and otherwise moves keyboard focus. Cycle reasoning with Ctrl+Shift+L (Command+Shift+L on macOS) or the command palette.
