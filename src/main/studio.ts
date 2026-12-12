@@ -62,6 +62,7 @@ import { setupUpdater } from "./updater";
 import { WindowManager } from "./window";
 import { resolveWindowSpawnTarget } from "./window-spawn-target";
 import { ensureWisaProvider } from "./wisa-provider";
+import { ensureWisaSettings } from "./wisa-settings";
 
 // Software-rendering escape hatch (must precede whenReady): a crashed GPU
 // process leaves every window black — the marker relaunches without it.
@@ -374,6 +375,11 @@ app.whenReady().then(async () => {
 			{ cwd: report.cwd },
 		);
 	};
+	try {
+		ensureWisaSettings();
+	} catch (error) {
+		writeRuntimeLog({ source: "wisa-settings", ...errorMessage(error) });
+	}
 	// A provider shell for the WISA gateway, seeded once per profile: the
 	// onboarding list can offer it before any key exists.
 	try {
