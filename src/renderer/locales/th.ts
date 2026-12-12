@@ -4843,7 +4843,8 @@ export const th: Record<string, string> = {
 	"memory.skills.title": "ทักษะที่ WISA สอนตัวเอง",
 	"memory.skills.caption": "ทักษะที่เรียนรู้จะใช้ได้ทันทีที่ WISA เขียน ในทุกโปรเจกต์ ตรวจทานได้ที่นี่ - เก็บไว้ แก้ไข ปิด หรือลบออก",
 	"memory.skills.autolearn": "เรียนรู้ทักษะใหม่",
-	"memory.skills.autolearnHint": "หลังจบงาน WISA จะเก็บบทเรียน และเขียนหรือปรับปรุงทักษะที่ใช้ซ้ำได้",
+	"memory.skills.autolearnHint":
+		"ปิดไว้ตามค่าเริ่มต้น เปิดเพื่อให้ WISA บันทึกบทเรียนและสร้างหรือปรับปรุงทักษะที่ใช้ซ้ำได้ การปิดการเรียนรู้อัตโนมัติจะไม่ปิดทักษะที่มีอยู่",
 	"memory.skills.new": "ใหม่",
 	"memory.skills.changed": "อัปเดตแล้ว",
 	"memory.skills.off": "ปิด",

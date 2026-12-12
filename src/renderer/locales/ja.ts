@@ -4855,7 +4855,8 @@ export const ja: Record<string, string> = {
 	"memory.skills.caption":
 		"学習したスキルは WISA が書き込むとすぐに、すべてのプロジェクトで利用できます。ここで確認し、保持、編集、無効化、削除を行えます。",
 	"memory.skills.autolearn": "新しいスキルを学習",
-	"memory.skills.autolearnHint": "タスクの終了後、WISA は教訓を記録し、再利用できるスキルを作成または改善します。",
+	"memory.skills.autolearnHint":
+		"既定ではオフです。有効にすると WISA が教訓を記録し、再利用できるスキルを作成・改善します。オフにしても既存のスキルは無効になりません。",
 	"memory.skills.new": "新規",
 	"memory.skills.changed": "更新済み",
 	"memory.skills.off": "無効",

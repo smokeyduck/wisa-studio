@@ -204,4 +204,38 @@ describe("profile defaults seeding", () => {
 		expect(setSetting).not.toHaveBeenCalled();
 		expect(useSettingsStore.getState().sttEnabled).toBe(enabled);
 	});
+
+	it("turns off unconfigured auto-learn once without changing memory", async () => {
+		getSettings.mockResolvedValueOnce({
+			type: "response",
+			command: "get_settings",
+			success: true,
+			data: {
+				values: { "autolearn.enabled": true, "memory.backend": "local" },
+				provenance: { "autolearn.enabled": { layers: [] } },
+			},
+		});
+		await useSettingsStore.getState().syncDisplaySettings();
+		expect(setSetting).toHaveBeenCalledExactlyOnceWith({
+			type: "set_setting",
+			path: "autolearn.enabled",
+			value: false,
+		});
+	});
+
+	it.each(["global", "project", "overlay", "runtime"])("preserves explicit auto-learn in %s", async layer => {
+		for (const enabled of [true, false]) {
+			getSettings.mockResolvedValueOnce({
+				type: "response",
+				command: "get_settings",
+				success: true,
+				data: {
+					values: { "autolearn.enabled": enabled },
+					provenance: { "autolearn.enabled": { layers: [layer] } },
+				},
+			});
+			await useSettingsStore.getState().syncDisplaySettings();
+			expect(setSetting).not.toHaveBeenCalled();
+		}
+	});
 });

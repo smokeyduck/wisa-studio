@@ -167,6 +167,8 @@ const PINNED_AGENTS_PATH = "display.pinnedAgents";
  * instead, applied once and never rewritten.
  */
 const SEED_DEFAULTS: ReadonlyArray<readonly [string, unknown]> = [
+	// Auto-learn is opt-in; preserve explicit choices in every Core config layer.
+	["autolearn.enabled", false],
 	// The emoji picker stays out of the composer until it is asked for.
 	["emojiAutocomplete", false],
 	// No emoji badge on the agent's bubble.

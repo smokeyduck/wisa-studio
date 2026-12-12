@@ -5005,7 +5005,8 @@ export const en: Record<string, string> = {
 	"memory.skills.caption":
 		"Learned skills work as soon as WISA writes them, in every project. Review them here - keep, edit, switch off, or remove.",
 	"memory.skills.autolearn": "Learn new skills",
-	"memory.skills.autolearnHint": "After a task, WISA captures lessons and writes or improves skills it can reuse.",
+	"memory.skills.autolearnHint":
+		"Off by default. Enable to let WISA capture lessons and create or improve reusable skills. Turning this off does not disable existing skills.",
 	"memory.skills.new": "New",
 	"memory.skills.changed": "Updated",
 	"memory.skills.off": "Off",

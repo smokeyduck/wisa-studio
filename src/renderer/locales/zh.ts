@@ -4860,7 +4860,7 @@ export const zh: Record<string, string> = {
 	"memory.skills.title": "WISA 自学的技能",
 	"memory.skills.caption": "WISA 写下的技能会立即在所有项目中生效。在这里查看，保留、编辑、停用或删除。",
 	"memory.skills.autolearn": "学习新技能",
-	"memory.skills.autolearnHint": "任务结束后，WISA 会记下经验，并编写或改进可复用的技能。",
+	"memory.skills.autolearnHint": "默认关闭。开启后，WISA 可记录经验并创建或改进可复用技能。关闭自学不会停用已有技能。",
 	"memory.skills.new": "新",
 	"memory.skills.changed": "已更新",
 	"memory.skills.off": "已停用",
