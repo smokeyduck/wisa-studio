@@ -5,7 +5,7 @@ build is based on, so `0.9.46` here is the first WISA release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
-## [1.1.19] - 2026-12-12
+## [1.1.20] - 2026-12-12
 
 Core source: `smokeyduck/oh-my-pi@0388fee7c888def1c6c179d763880e2fc1579896` (upstream `v19.4.11` with WISA patches).
 

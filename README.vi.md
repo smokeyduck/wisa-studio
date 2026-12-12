@@ -10,9 +10,9 @@ GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một
 
 | Nền tảng | Gói |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.19-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) |
-| Windows x64 (Intel/AMD) — bộ cài | [`wisa-studio-1.1.19-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) |
-| Windows x64 (Intel/AMD) — portable | [`wisa-studio-1.1.19-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) |
+| macOS Apple Silicon | `wisa-studio-1.1.20-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.20) |
+| Windows x64 (Intel/AMD) — bộ cài | [`wisa-studio-1.1.20-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.20/wisa-studio-1.1.20-setup.exe) |
+| Windows x64 (Intel/AMD) — portable | [`wisa-studio-1.1.20-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.20/wisa-studio-1.1.20-portable.exe) |
 
 [Tất cả bản phát hành](https://github.com/smokeyduck/wisa-studio/releases) · [Hướng dẫn cài đặt](docs/vi/cai-dat.md)
 
@@ -20,9 +20,9 @@ Bản macOS được ký ad-hoc (chưa notarize) và bản Windows chưa ký, n�
 
 **Yêu cầu Windows:** Windows 10 x64 (Intel/AMD) phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
 
-### Có gì mới trong 1.1.19
+### Có gì mới trong 1.1.20
 
-Giao diện hội thoại gọn hơn, hiển thị tiến độ và tiêu đề Eval ngay trong phiên, dùng chung hiệu ứng kính và tải lịch sử dài theo từng phần. Mô hình cục bộ có đánh giá khả năng chạy và chọn GPU; khung Tệp hỗ trợ video cục bộ cùng thao tác tạo, đổi tên và chuyển tệp vào Thùng rác. Xem [changelog](CHANGELOG.md#1119---2026-12-10).
+Giao diện hội thoại gọn hơn, hiển thị tiến độ và tiêu đề Eval ngay trong phiên, dùng chung hiệu ứng kính và tải lịch sử dài theo từng phần. Mô hình cục bộ có đánh giá khả năng chạy và chọn GPU; khung Tệp hỗ trợ video cục bộ cùng thao tác tạo, đổi tên và chuyển tệp vào Thùng rác. Xem [changelog](CHANGELOG.md#1120---2026-12-12).
 
 ## Lấy API key
 

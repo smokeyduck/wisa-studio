@@ -12,9 +12,9 @@ Supported release platforms: **Windows x64 (Intel/AMD) and macOS Apple Silicon (
 
 | Platform | Package |
 |---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.19-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) |
-| Windows x64 (Intel/AMD) installer | [`wisa-studio-1.1.19-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) |
-| Windows x64 (Intel/AMD) portable | [`wisa-studio-1.1.19-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) |
+| macOS Apple Silicon | `wisa-studio-1.1.20-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.20) |
+| Windows x64 (Intel/AMD) installer | [`wisa-studio-1.1.20-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.20/wisa-studio-1.1.20-setup.exe) |
+| Windows x64 (Intel/AMD) portable | [`wisa-studio-1.1.20-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.20/wisa-studio-1.1.20-portable.exe) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
@@ -22,9 +22,9 @@ macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, 
 
 **Windows requirements:** Windows 10 x64 (Intel/AMD) version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
-### What's new in 1.1.19
+### What's new in 1.1.20
 
-A simplified conversation workspace with inline activity and Eval titles, shared glass controls, and faster access to long histories. Local Models shows device compatibility and GPU selection; the Files panel adds local video and file management. See the [changelog](CHANGELOG.md#1119---2026-12-10).
+A simplified conversation workspace with inline activity and Eval titles, shared glass controls, and faster access to long histories. Local Models shows device compatibility and GPU selection; the Files panel adds local video and file management. See the [changelog](CHANGELOG.md#1120---2026-12-12).
 
 ## Get an API key
 

@@ -49,15 +49,15 @@ Languages: **English, Tiếng Việt, 中文, Русский, ไทย, 日本�
 
 **[Latest release](https://github.com/smokeyduck/wisa-studio/releases/latest)** · [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Changelog](CHANGELOG.md)
 
-The links below are for **v1.1.19**. Download counters count asset downloads, not unique users or installations.
+The links below are for **v1.1.20**. Download counters count asset downloads, not unique users or installations.
 
 | Platform | Official package | Installation |
 |---|---|---|
-| macOS Apple Silicon | `wisa-studio-1.1.19-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) | Open the DMG, drag **Wisa** to **Applications**, then launch it there. |
-| Windows x64 (Intel/AMD) | [Installer](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) | Run the installer and follow its checks. |
-| Windows x64 (Intel/AMD) | [Portable](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) | Run without installation; app data still lives in your user profile. |
+| macOS Apple Silicon | `wisa-studio-1.1.20-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.20) | Open the DMG, drag **Wisa** to **Applications**, then launch it there. |
+| Windows x64 (Intel/AMD) | [Installer](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.20/wisa-studio-1.1.20-setup.exe) | Run the installer and follow its checks. |
+| Windows x64 (Intel/AMD) | [Portable](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.20/wisa-studio-1.1.20-portable.exe) | Run without installation; app data still lives in your user profile. |
 
-**New in v1.1.19:** A simplified conversation workspace with inline activity and Eval titles, shared glass controls, and faster access to long histories. Local Models shows device compatibility and GPU selection; the Files panel adds local video and file management. See the [release notes](CHANGELOG.md#1119---2026-12-10).
+**New in v1.1.20:** A simplified conversation workspace with inline activity and Eval titles, shared glass controls, and faster access to long histories. Local Models shows device compatibility and GPU selection; the Files panel adds local video and file management. See the [release notes](CHANGELOG.md#1120---2026-12-12).
 
 **The packaged app includes the agent and native MCP client. No separate Node, Bun, Python or omp CLI installation is needed.** Wisa uses [BrowserOS neo](https://www.browseros.com/download) as its optional Agent browser. Wisa downloads the verified vendor build only when you choose to install it, after connecting your first model or in Settings → Updates. The title-bar globe opens BrowserOS neo; Wisa reads the browser's published local MCP address without asking you to paste a URL. No remote debugging, CDP connector, fallback browser, or change to your system default. BrowserOS owns its profiles, saved sign-ins and tabs; quitting Wisa does not close it. Other inspector tabs still remember your selection. Git, SSH, project dependencies and third-party MCP services remain separate prerequisites when a workflow uses them.
 
