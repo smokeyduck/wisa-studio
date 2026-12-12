@@ -5,7 +5,9 @@ build is based on, so `0.9.46` here is the first WISA release and also
 the point where the upstream GUI's history ends in this file. Release notes for
 earlier versions belong to that project; see [NOTICE](NOTICE).
 
-## [Unreleased]
+## [1.1.19] - 2026-12-12
+
+Core source: `smokeyduck/oh-my-pi@0388fee7c888def1c6c179d763880e2fc1579896` (upstream `v19.4.11` with WISA patches).
 
 - Official desktop releases now target Windows x64 (Intel/AMD) and macOS Apple Silicon only. Windows ARM is not supported; Linux and Intel Mac installers are no longer built or offered for download.
 - Installer builds now run only when a release is requested. A single coordinating workflow builds Windows x64 and Apple Silicon in parallel, reuses exact verified Core build caches, and publishes only after both native package proofs and all updater checks pass.
@@ -15,11 +17,7 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 - The Tool index now has searchable, grouped tool rows with visible shortcuts and separate pin controls instead of square logo tiles.
 - Visual feedback can be typed over Settings without its search field stealing focus or its keyboard shortcuts intercepting the annotation editor.
 - Communication style starts with Pragmatic when no preference has been saved. Existing styles and project overrides are preserved.
-
-## [1.1.19] - 2026-12-10
-
-Core source: `smokeyduck/oh-my-pi@0388fee7c888def1c6c179d763880e2fc1579896` (upstream `v19.4.11` with WISA patches).
-
+- Fix macOS startup when the WISA display name differs in case from the app executable and helper names.
 - The top bar takes one line and shows the workspace and session name side by side.
 - WISA keeps a generated session name when the agent replans by default; the existing title refresh settings can still opt in.
 - Tab accepts the selected composer suggestion, reaches the shell in the sidebar terminal, and otherwise moves keyboard focus. Cycle reasoning with Ctrl+Shift+L (Command+Shift+L on macOS) or the command palette.
