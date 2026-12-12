@@ -25,5 +25,5 @@ jobs:
       - run: bunx vitest run --maxWorkers=2
       - run: bun run build
       # The sidecar is not built in this workflow; check-schema-locale needs it,
-      # so the per-locale gates run in release-linux.yml / release-windows.yml
+      # so the per-locale gates run in release-macos.yml / release-windows.yml
       # against the binary actually being shipped.

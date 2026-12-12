@@ -1,8 +1,6 @@
 /**
- * Mac bundle config contract. Every mac variant ships its own electron-builder
- * file, so a key the built Info.plist depends on can exist in one and be missing
- * in another — which is how `omp://` deep links came to be dead code in every
- * installed build.
+ * Mac bundle config contract. The Apple Silicon bundle must retain the
+ * Info.plist keys required for privacy prompts and installed deep links.
  */
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
@@ -24,15 +22,14 @@ interface BuilderConfig {
 		hardenedRuntime?: boolean;
 		entitlements?: string;
 		entitlementsInherit?: string;
+		target?: { target?: string; arch?: string[] }[];
 	};
 	win?: { target?: { target?: string; arch?: string[] }[] };
 	dmg?: { artifactName?: string };
-	appImage?: { artifactName?: string };
 	/** Anything else the file declares at the root, so a bad key is visible. */
 	[extra: string]: unknown;
 	nsis?: { artifactName?: string; shortcutName?: string };
 	portable?: { artifactName?: string };
-	deb?: { artifactName?: string };
 }
 
 const PACKAGE_ROOT = path.join(__dirname, "..", "..");
@@ -64,15 +61,14 @@ function macConfigs(): { file: string; config: BuilderConfig }[] {
 describe("mac bundle configs", () => {
 	const configs = macConfigs();
 
-	it("sees every builder variant sitting in the package root", () => {
-		// The guards below iterate this list, so discovery is itself a contract: a
-		// fourth variant must not slip past them unnoticed.
-		expect(
-			configs
-				.map(entry => entry.file)
-				.sort()
-				.join(","),
-		).toBe("electron-builder.x64.yml,electron-builder.yml");
+	it("ships only the Apple Silicon macOS variant and sidecar", () => {
+		expect(configs.map(entry => entry.file)).toEqual(["electron-builder.yml"]);
+		const config = configs[0].config;
+		expect(config.mac?.target).toEqual([
+			{ target: "dmg", arch: ["arm64"] },
+			{ target: "zip", arch: ["arm64"] },
+		]);
+		expect(config.extraResources).toContainEqual({ from: "resources/omp", to: "omp" });
 	});
 
 	it("registers the wisa-studio:// scheme that src/main/deep-link.ts handles", () => {
@@ -176,17 +172,10 @@ describe("release artifact names", () => {
 	 * fail, not drop out of the assertion. The zip target has no section of its
 	 * own in electron-builder 26 — it takes the mac-level name.
 	 *
-	 * electron-builder.yml also declares `win:` targets, but nothing builds them
-	 * from that file (CI runs `--linux AppImage deb`), so they are not listed.
+	 * Windows installers use electron-builder.win.yml, which supplies omp.exe.
 	 */
 	const EXPECTED: Record<string, [string, (config: BuilderConfig) => string | undefined][]> = {
 		"electron-builder.yml": [
-			["dmg", config => config.dmg?.artifactName],
-			["mac zip", config => config.mac?.artifactName],
-			["deb", config => config.deb?.artifactName],
-			["appImage", config => config.appImage?.artifactName],
-		],
-		"electron-builder.x64.yml": [
 			["dmg", config => config.dmg?.artifactName],
 			["mac zip", config => config.mac?.artifactName],
 		],
@@ -219,9 +208,12 @@ describe("release artifact names", () => {
 	 * name lives on `mac.artifactName`; assert the bad key cannot come back.
 	 */
 	it("declares no root-level key electron-builder rejects", () => {
-		for (const file of ["electron-builder.yml", "electron-builder.x64.yml", "electron-builder.win.yml"]) {
+		for (const file of ["electron-builder.yml", "electron-builder.win.yml"]) {
 			const config = parse(fs.readFileSync(path.join(PACKAGE_ROOT, file), "utf8")) as BuilderConfig;
 			expect(config.zip, `${file} declares a root zip section`).toBeUndefined();
+			for (const key of ["linux", "appImage", "deb"]) {
+				expect(config[key], `${file} declares an unsupported ${key} target`).toBeUndefined();
+			}
 		}
 	});
 
@@ -302,7 +294,7 @@ describe("download links", () => {
 
 	it("points every download button at a URL that exists before any asset does", () => {
 		const html = fs.readFileSync(SITE, "utf8");
-		const buttons = anchors(html).filter(anchor => /data-omp-(dmg|win|linux)/.test(anchor.attributes));
+		const buttons = anchors(html).filter(anchor => /data-omp-(dmg|win)/.test(anchor.attributes));
 		expect(buttons.length).toBeGreaterThan(0);
 		for (const button of buttons) {
 			// /releases/latest is a page GitHub always serves; the inline script
@@ -312,8 +304,7 @@ describe("download links", () => {
 	});
 
 	it("links only assets the README claims exist", () => {
-		// Direct asset links may only name Windows/Linux, which CI builds. A macOS
-		// link would 404 until someone packages on a Mac and attaches the DMG.
+		// Direct macOS links can 404 until the release has an attached DMG.
 		for (const file of ["README.md", "README.en.md"]) {
 			const text = fs.readFileSync(path.join(PACKAGE_ROOT, file), "utf8");
 			const direct = [...text.matchAll(/releases\/download\/[^)\s]+/g)].map(match => match[0]);

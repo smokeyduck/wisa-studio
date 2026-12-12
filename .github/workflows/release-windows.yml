@@ -1,67 +1,41 @@
 name: Release Windows builds
 
-# Builds the Windows artifacts (NSIS setup + portable + latest.yml) on
-# windows-latest and attaches them to the release. This exists so Windows
-# binaries can be produced by CI without a local Windows PC — issue #12's
-# blank-window bug shipped for three releases precisely because there was no
-# Windows build host to smoke-test on. The bundled sidecar must come from the
-# monorepo fork — upstream lacks the GUI-only flags — so this checks out BOTH
-# repos: the GUI at the selected ref and the monorepo repository and commit
-# recorded in that GUI revision's sidecar-source.json (the same pin
-# release-linux.yml uses).
-#
-# macOS artifacts are built separately by release-macos.yml.
+# Produces a read-only Windows x64 candidate for the coordinating release workflow.
+# Every invocation proves the exact GUI tag and its pinned Core before sealing.
 
 on:
-  # Prove complete, immutable candidates before a release is requested.
-  push:
-    branches: [main]
-    paths-ignore: ["site/**"]
-  # Build against a draft; publishing must not enqueue another upload.
-  workflow_dispatch:
+  workflow_call:
     inputs:
       tag:
-        description: "Release tag to attach artifacts to (e.g. v0.9.15)"
         required: true
-      gui_ref:
-        description: "GUI checkout ref (default: the tag; use main to backfill an old tag)"
-        required: false
-      monorepo_sha:
-        description: "Monorepo commit override (default: sidecar-source.json pin)"
-        required: false
+        type: string
+      gui_sha:
+        required: true
+        type: string
 
 permissions:
   contents: read
 
-env:
-  GUI_REPO: smokeyduck/wisa-studio
-
-# Superseded main candidates may stop; a manual release must never be cancelled.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'candidate-main' || inputs.tag || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
-
 jobs:
   source:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
-      actions: read
     outputs:
       tag: ${{ steps.refs.outputs.tag }}
       gui_sha: ${{ steps.sidecar.outputs.gui_sha }}
       core_sha: ${{ steps.core.outputs.sha }}
       proofs_needed: ${{ steps.compatibility.outputs.proofs_needed }}
-      candidate_run: ${{ steps.candidate.outputs.run_id }}
     steps:
       - name: Resolve release tag
         id: refs
         shell: bash
         env:
           TAG: ${{ inputs.tag }}
-          GUI_REF: ${{ inputs.gui_ref || inputs.tag || github.sha }}
         run: |
-          printf 'tag=%s\ngui_ref=%s\n' "$TAG" "$GUI_REF" >> "$GITHUB_OUTPUT"
+          test -n "$TAG"
+          printf 'tag=%s\ngui_ref=refs/tags/%s\n' "$TAG" "$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the selected GUI commit and candidate tooling
         uses: actions/checkout@v6
@@ -75,7 +49,7 @@ jobs:
         id: sidecar
         shell: bash
         env:
-          MONOREPO_SHA: ${{ inputs.monorepo_sha }}
+          EXPECTED_GUI_SHA: ${{ inputs.gui_sha }}
         run: |
           repo="smokeyduck/oh-my-pi"
           commit="main"
@@ -91,13 +65,12 @@ jobs:
             echo "sidecar-source.json names $repo; release sidecars build only from smokeyduck/oh-my-pi" >&2
             exit 1
           fi
-          ref="${MONOREPO_SHA:-$commit}"
-          if [[ "$ref" == *$'\n'* || "$ref" == *$'\r'* ]]; then
-            echo "Invalid monorepo ref" >&2
+          gui_sha="$(git -C gui-pin rev-parse HEAD)"
+          if [ "$gui_sha" != "$EXPECTED_GUI_SHA" ]; then
+            echo "Release tag must resolve to the GUI commit verified by the caller" >&2
             exit 1
           fi
-          gui_sha="$(git -C gui-pin rev-parse HEAD)"
-          printf 'repo=%s\nref=%s\ngui_sha=%s\n' "$repo" "$ref" "$gui_sha" >> "$GITHUB_OUTPUT"
+          printf 'repo=%s\nref=%s\ngui_sha=%s\n' "$repo" "$commit" "$gui_sha" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the pinned monorepo
         uses: actions/checkout@v6
@@ -121,126 +94,10 @@ jobs:
           WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
           WISA_RELEASE_CORE_SHA: ${{ steps.core.outputs.sha }}
 
-      - name: Find a proven candidate for this exact GUI commit
-        id: candidate
-        if: github.event_name == 'workflow_dispatch' && inputs.gui_ref == '' && inputs.monorepo_sha == ''
-        working-directory: gui-pin
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GUI_SHA: ${{ steps.sidecar.outputs.gui_sha }}
-        run: node scripts/release-candidate.mjs find --workflow release-windows.yml --gui-sha "$GUI_SHA" --artifacts windows-release-candidate
-
-  natives:
-    needs: source
-    if: needs.source.outputs.candidate_run == ''
-    runs-on: windows-latest
-    steps:
-      - name: Checkout the pinned monorepo
-        uses: actions/checkout@v6
-        with:
-          repository: smokeyduck/oh-my-pi
-          ref: ${{ needs.source.outputs.core_sha }}
-          path: oh-my-pi
-          persist-credentials: false
-
-      - name: Cache the source-built native addon
-        id: native-cache
-        uses: actions/cache@v5
-        with:
-          path: oh-my-pi/packages/natives/native/pi_natives.win32-x64.node
-          key: wisa-natives-v2-${{ runner.os }}-${{ runner.arch }}-${{ needs.source.outputs.core_sha }}
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: oh-my-pi/package.json
-
-
-      - name: Cache Core dependency downloads
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/bun-install-cache
-          key: wisa-bun-downloads-v1-${{ runner.os }}-${{ runner.arch }}-core-${{ hashFiles('oh-my-pi/bun.lock', 'oh-my-pi/bun.lockb', 'oh-my-pi/**/package.json', 'oh-my-pi/bunfig.toml') }}
-          restore-keys: |
-            wisa-bun-downloads-v1-${{ runner.os }}-${{ runner.arch }}-core-
-
-      - name: Identify the native build environment
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        id: native-environment
-        shell: pwsh
-        run: |
-          if (-not $env:ImageVersion) { throw 'Runner image version is unavailable' }
-          "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
-
-      # build-bindings.ts runs Cargo at the workspace root with profile ci;
-      # its dependency artifacts live in target/ci, not packages/natives/target.
-      # This is only an accelerator: a miss in the exact addon cache ALWAYS
-      # invokes the source build and its load/version proof before packaging.
-      - name: Cache Cargo downloads and ci dependency artifacts
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/registry/src
-            ~/.cargo/git/db
-            ~/.cargo/git/checkouts
-            oh-my-pi/target/ci
-          key: wisa-cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-environment.outputs.image }}-ci-${{ hashFiles('oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}-${{ needs.source.outputs.core_sha }}
-          restore-keys: |
-            wisa-cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-environment.outputs.image }}-ci-${{ hashFiles('oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}-
-      - name: Install Core dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        working-directory: oh-my-pi
-        env:
-          BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-install-cache
-        run: bun install --frozen-lockfile
-
-      - name: Build natives from the pinned Core source
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        working-directory: oh-my-pi
-        shell: bash
-        env:
-          OMP_NATIVE_CARGO_PROFILE: ci
-        # The npm addon with the same version may lack fork-only Rust fixes.
-        run: bun --cwd=packages/natives run build
-
-      - name: Verify the addon loads and reports the pinned version
-        working-directory: oh-my-pi
-        shell: bash
-        run: |
-          bun -e '
-            import { resolve } from "node:path";
-            import { verifyHostAddonLoads } from "./scripts/bazel-natives.ts";
-            import { nativesPackageVersion } from "./scripts/stamp-native-version.ts";
-            const addon = resolve("packages/natives/native/pi_natives.win32-x64.node");
-            await verifyHostAddonLoads(addon, undefined, await nativesPackageVersion());
-          '
-
-      - name: Diagnose native DLL dependencies after a failed source build
-        if: failure()
-        working-directory: oh-my-pi
-        shell: pwsh
-        run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $dumpbin) { throw "dumpbin.exe not found" }
-          Get-ChildItem packages\natives\native -Filter '*.node' | ForEach-Object { & $dumpbin /nologo /dependents $_.FullName }
-
-      - name: Stage the verified addon for packaging
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-natives
-          path: oh-my-pi/packages/natives/native/pi_natives.win32-x64.node
-          if-no-files-found: error
-          retention-days: 7
-
   windows:
-    if: needs.source.outputs.candidate_run == ''
-    needs: [source, natives]
+    needs: source
     runs-on: windows-latest
+    timeout-minutes: 90
     env:
       WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
     steps:
@@ -275,6 +132,16 @@ jobs:
           # so follow the pinned checkout instead of a hard-coded version.
           bun-version-file: oh-my-pi/package.json
 
+      - name: Identify the native and sidecar build environment
+        id: native-environment
+        shell: pwsh
+        run: |
+          if (-not $env:ImageVersion) { throw 'Runner image version is unavailable' }
+          $bunVersion = & bun --version
+          if ($LASTEXITCODE -ne 0) { throw 'Could not identify Bun version' }
+          "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
+          "bun=$bunVersion" >> $env:GITHUB_OUTPUT
+
       # Cache downloads only; both locked installs still run their required scripts.
       - name: Cache workspace dependency downloads
         uses: actions/cache@v5
@@ -302,13 +169,96 @@ jobs:
         working-directory: gui
         run: bun install --frozen-lockfile
 
-      - name: Download the verified addon built from the pinned Core
-        uses: actions/download-artifact@v4
+      - name: Cache the source-built native addon
+        id: native-cache
+        uses: actions/cache/restore@v5
         with:
-          name: windows-natives
-          path: oh-my-pi/packages/natives/native
+          path: oh-my-pi/packages/natives/native/pi_natives.win32-x64.node
+          key: wisa-natives-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-environment.outputs.image }}-bun-${{ steps.native-environment.outputs.bun }}-ci-${{ needs.source.outputs.core_sha }}-${{ hashFiles('oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}
+
+      # build-bindings.ts uses the workspace target/ci, not packages/natives/target.
+      # These artifacts accelerate a source build; only the exact addon cache skips it.
+      - name: Cache Cargo downloads and ci dependency artifacts
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        id: cargo-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            ~/.cargo/git/checkouts
+            oh-my-pi/target/ci
+          key: wisa-cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-environment.outputs.image }}-ci-${{ hashFiles('oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}-${{ needs.source.outputs.core_sha }}
+          restore-keys: |
+            wisa-cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-environment.outputs.image }}-ci-${{ hashFiles('oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}-
+
+      - name: Build natives from the pinned Core source
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        working-directory: oh-my-pi
+        shell: bash
+        env:
+          OMP_NATIVE_CARGO_PROFILE: ci
+        # The npm addon with the same version may lack fork-only Rust fixes.
+        run: bun --cwd=packages/natives run build
+
+      - name: Verify the addon loads and reports the pinned version
+        working-directory: oh-my-pi
+        shell: bash
+        run: |
+          bun -e '
+            import { resolve } from "node:path";
+            import { verifyHostAddonLoads } from "./scripts/bazel-natives.ts";
+            import { nativesPackageVersion } from "./scripts/stamp-native-version.ts";
+            const addon = resolve("packages/natives/native/pi_natives.win32-x64.node");
+            await verifyHostAddonLoads(addon, undefined, await nativesPackageVersion());
+          '
+
+      - name: Save the source-built addon after its load and version proof
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: oh-my-pi/packages/natives/native/pi_natives.win32-x64.node
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+
+      - name: Save Cargo artifacts after the native source build proof
+        if: steps.native-cache.outputs.cache-hit != 'true' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            ~/.cargo/git/checkouts
+            oh-my-pi/target/ci
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+      - name: Diagnose native DLL dependencies after a failed source build
+        if: failure()
+        working-directory: oh-my-pi
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $dumpbin) { throw "dumpbin.exe not found" }
+          Get-ChildItem packages\natives\native -Filter '*.node' | ForEach-Object { & $dumpbin /nologo /dependents $_.FullName }
+
+      # Never restore a different Core/build-toolchain binary through a prefix key.
+      - name: Cache the exact bundled Windows sidecar
+        id: sidecar-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: gui/resources/omp.exe
+          key: wisa-sidecar-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-environment.outputs.image }}-bun-${{ steps.native-environment.outputs.bun }}-ci-${{ needs.source.outputs.core_sha }}-${{ hashFiles('gui/scripts/build-bundled-omp.ts', 'oh-my-pi/bun.lock', 'oh-my-pi/bun.lockb', 'oh-my-pi/package.json', 'oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}
+
+      - name: Verify the GUI and Core protocol contract
+        working-directory: gui
+        run: bun run check:protocol
 
       - name: Build the bundled Windows sidecar
+        if: steps.sidecar-cache.outputs.cache-hit != 'true'
         working-directory: gui
         shell: bash
         run: |
@@ -319,6 +269,13 @@ jobs:
         working-directory: gui
         # Exercise Windows pipe handling through Node, as Electron does.
         run: node scripts/smoke-sidecar.mjs resources/omp.exe
+
+      - name: Save the bundled sidecar after its RPC smoke proof
+        if: steps.sidecar-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: gui/resources/omp.exe
+          key: ${{ steps.sidecar-cache.outputs.cache-primary-key }}
 
       - name: Prepare the Windows Core shell and desktop test harnesses
         if: needs.source.outputs.proofs_needed == 'true'
@@ -369,7 +326,7 @@ jobs:
             const { validateConfiguration } = require("app-builder-lib/out/util/config/config.js");
             const yaml = require("js-yaml");
             const fs = require("fs");
-            for (const file of ["electron-builder.yml", "electron-builder.x64.yml", "electron-builder.win.yml"]) {
+            for (const file of ["electron-builder.yml", "electron-builder.win.yml"]) {
               const config = yaml.load(fs.readFileSync(file, "utf8"));
               validateConfiguration(config);
               console.log(`${file}: valid`);
@@ -485,6 +442,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+          overwrite: true
 
       - name: Retain failed Windows runtime binaries
         if: failure()
@@ -492,61 +450,7 @@ jobs:
         with:
           name: windows-runtime-failure
           retention-days: 7
+          overwrite: true
           path: |
             oh-my-pi/packages/natives/native/*.node
             gui/resources/omp.exe
-
-  promote:
-    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run != ''
-    needs: source
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Checkout the exact candidate GUI tooling
-        uses: actions/checkout@v6
-        with:
-          repository: smokeyduck/wisa-studio
-          ref: ${{ needs.source.outputs.gui_sha }}
-          persist-credentials: false
-
-      - name: Promote the proven Windows candidate without rebuilding
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CANDIDATE_RUN: ${{ needs.source.outputs.candidate_run }}
-          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
-          CORE_SHA: ${{ needs.source.outputs.core_sha }}
-          RELEASE_TAG: ${{ needs.source.outputs.tag }}
-        run: node scripts/release-candidate.mjs publish --run-id "$CANDIDATE_RUN" --workflow release-windows.yml --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA" --tag "$RELEASE_TAG" --artifacts windows-release-candidate
-
-  upload-cold:
-    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run == ''
-    needs: [source, windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download the Windows assets proven in this run
-        uses: actions/download-artifact@v4
-        with:
-          name: windows-release-candidate
-          path: dist
-
-      - name: Upload Windows assets to the release
-        working-directory: dist
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.source.outputs.tag }}
-        run: |
-          shopt -s nullglob
-          files=(*-setup.exe *-setup.exe.blockmap *-portable.exe latest.yml)
-          test "${#files[@]}" -ge 3
-          test -s latest.yml
-          compgen -G '*-setup.exe' >/dev/null
-          compgen -G '*-portable.exe' >/dev/null
-          printf 'uploading: %s\n' "${files[@]}"
-          sha256sum "${files[@]}"
-          gh release upload "$RELEASE_TAG" \
-            "${files[@]}" --repo "$GUI_REPO"

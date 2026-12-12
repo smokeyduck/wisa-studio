@@ -23,8 +23,7 @@ const work = await mkdtemp(join(process.env.RUNNER_TEMP, "wisa-browseros-"));
 const { platform, arch } = process;
 const windows = platform === "win32";
 try {
-	// Linux installs the vendor DEB in CI so Chromium uses the vendor's AppArmor profile.
-	const installed = platform === "linux" ? "/usr/bin/browserclaw" : await installVendor();
+	const installed = await installVendor();
 	const binary = platform === "darwin" ? join(installed, "Contents", "MacOS", "BrowserOS neo") : installed;
 	const playwright = createRequire(import.meta.url).resolve("@playwright/test/cli");
 	for (const [index, executable] of packages.entries()) {
@@ -45,7 +44,6 @@ async function installVendor(): Promise<string> {
 			168338673,
 			"f7c00eac4291717da874a55e5cb0fe839e3432452b94932a6b087c450b9e4375",
 		],
-		"darwin/x64": ["macos", "x64.dmg", 184324442, "c94010ec82fff8a071e6915ebb561f55da5ab5e7311b5ae5dbca2cd5ed0a97c3"],
 		"win32/x64": [
 			"win",
 			"x64_installer.exe",

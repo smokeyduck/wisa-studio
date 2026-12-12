@@ -1,4 +1,4 @@
-// Build once on main, promote only the exact native-proven bytes to a draft.
+// Seal native-proven packages and publish both supported platforms in one release run.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -11,17 +11,6 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const repository = "smokeyduck/wisa-studio";
-const platforms = {
-	"windows-release-candidate": ["windows"],
-	"linux-release-candidate": ["linux"],
-	"macos-release-candidate-arm64": ["macos-arm64"],
-	"macos-release-candidate-x64": ["macos-x64"],
-};
-const workflows = {
-	"release-windows.yml": ["windows-release-candidate"],
-	"release-linux.yml": ["linux-release-candidate"],
-	"release-macos.yml": ["macos-release-candidate-arm64", "macos-release-candidate-x64"],
-};
 const require = createRequire(import.meta.url);
 
 function run(command, args, options = {}) {
@@ -50,37 +39,30 @@ async function hash(file, algorithm, encoding = "hex") {
 	return digest.digest(encoding);
 }
 
-export function validateRun(candidate, workflow, guiSha) {
-	assert.ok(workflows[workflow], "Unknown release workflow");
+export function validateRun(candidate, workflowSha) {
 	assert.equal(candidate.repository?.full_name, repository);
 	assert.equal(candidate.head_repository?.full_name, repository);
-	assert.equal(candidate.path, `.github/workflows/${workflow}`);
+	assert.equal(candidate.path, ".github/workflows/release.yml");
 	assert.equal(candidate.head_branch, "main");
-	assert.equal(candidate.head_sha, sha(guiSha));
-	assert.equal(candidate.event, "push");
-	assert.equal(candidate.status, "completed");
-	assert.equal(candidate.conclusion, "success");
+	assert.equal(candidate.head_sha, sha(workflowSha));
+	assert.equal(candidate.event, "workflow_dispatch", "Untrusted release event");
+	assert.ok(candidate.status === "in_progress" || (candidate.status === "completed" && candidate.conclusion === "success"), "Unproven release run");
 }
-
 function expectedNames(platform, version) {
 	assert.match(version, /^\d+\.\d+\.\d+$/);
 	const prefix = `wisa-studio-${version}`;
 	if (platform === "windows") return [`${prefix}-setup.exe`, `${prefix}-setup.exe.blockmap`, `${prefix}-portable.exe`, "latest.yml"];
-	if (platform === "linux") return [`${prefix}.AppImage`, `wisa-studio_${version}_amd64.deb`, "latest-linux.yml"];
-	assert.match(platform, /^macos-(arm64|x64)$/);
-	const arch = platform.slice(6);
-	return [`${prefix}-${arch}.dmg`, `${prefix}-${arch}.zip`, "latest-mac.yml"];
+	assert.equal(platform, "macos-arm64", "Unsupported release platform");
+	return [`${prefix}-arm64.dmg`, `${prefix}-arm64.zip`, "latest-mac.yml"];
 }
 function checkNames(names, platform, version) {
-	// AppImage blockmaps are optional in electron-builder; all installers and feeds are mandatory.
 	const required = expectedNames(platform, version);
-	const allowed = platform === "linux" ? [...required, `wisa-studio-${version}.AppImage.blockmap`] : required;
 	assert.ok(required.every(name => names.includes(name)), "Missing candidate installer or feed");
-	assert.ok(names.every(name => allowed.includes(name)), "Unexpected candidate file");
+	assert.ok(names.every(name => required.includes(name)), "Unexpected candidate file");
 	assert.equal(new Set(names).size, names.length, "Duplicate candidate file");
 }
 function feedName(platform) {
-	return platform === "windows" ? "latest.yml" : platform === "linux" ? "latest-linux.yml" : "latest-mac.yml";
+	return platform === "windows" ? "latest.yml" : "latest-mac.yml";
 }
 async function verifyFeed(directory, feed, platform, version, names) {
 	assert.equal(feed.version, version, "Updater version differs from candidate");
@@ -93,7 +75,7 @@ async function verifyFeed(directory, feed, platform, version, names) {
 		assert.equal((await fs.stat(asset)).size, file.size, "Updater size mismatch");
 		assert.equal(await hash(asset, "sha512", "base64"), file.sha512, "Updater SHA-512 mismatch");
 	}
-	const suffix = platform === "windows" ? "-setup.exe" : platform === "linux" ? ".AppImage" : `-${platform.slice(6)}.dmg`;
+	const suffix = platform === "windows" ? "-setup.exe" : "-arm64.dmg";
 	assert.ok(urls.some(url => url.endsWith(suffix)), "Updater has no primary installer");
 	assert.ok(urls.includes(feed.path), "Legacy updater path is absent");
 	assert.equal(feed.sha512, feed.files.find(file => file.url === feed.path).sha512, "Legacy updater digest differs");
@@ -112,18 +94,17 @@ export async function sealCandidate(directory, platform, guiSha, coreSha, proof)
 	}
 	const feed = require("js-yaml").load(await fs.readFile(path.join(directory, feedName(platform)), "utf8"));
 	await verifyFeed(directory, feed, platform, version, names);
-	const manifest = { schema: 1, repository, guiSha: sha(guiSha), coreSha: sha(coreSha), platform, version, proof, feed, files };
+	const manifest = { schema: 2, repository, guiSha: sha(guiSha), coreSha: sha(coreSha), platform, version, proof, feed, files };
 	await fs.writeFile(path.join(directory, "candidate.json"), `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx" });
 	return manifest;
 }
-
 export async function verifyCandidate(directory, expected) {
 	const manifest = JSON.parse(await fs.readFile(path.join(directory, "candidate.json"), "utf8"));
-	assert.equal(manifest.schema, 1);
+	assert.equal(manifest.schema, 2);
 	assert.equal(manifest.repository, repository);
 	for (const key of ["guiSha", "coreSha", "platform", "version"]) assert.equal(manifest[key], expected[key], `Candidate ${key} mismatch`);
 	assert.equal(manifest.proof.runId, expected.runId, "Candidate came from a different run");
-	assert.equal(manifest.proof.event, "push");
+	assert.equal(manifest.proof.event, "workflow_dispatch", "Untrusted candidate event");
 	assert.equal(manifest.proof.branch, "main");
 	assert.equal(manifest.proof.nativeRuntime, true);
 	const names = manifest.files.map(file => file.name);
@@ -136,20 +117,10 @@ export async function verifyCandidate(directory, expected) {
 		assert.equal(stat.size, file.size, "Candidate size mismatch");
 		assert.equal(await hash(target, "sha256"), file.sha256, "Candidate SHA-256 mismatch");
 	}
-	// Parsed feed is bound to the raw feed's SHA-256 by the authenticated artifact.
 	await verifyFeed(directory, manifest.feed, manifest.platform, manifest.version, names);
 	return manifest;
 }
-
-export function mergeMacFeeds(manifests) {
-	assert.deepEqual(manifests.map(item => item.platform).sort(), ["macos-arm64", "macos-x64"]);
-	const [first, second] = manifests;
-	for (const key of ["version", "guiSha", "coreSha"]) assert.equal(first[key], second[key]);
-	return { ...second.feed, files: [...second.feed.files, ...first.feed.files] };
-}
-
 function artifactList(runId) {
-	// Only a handful of artifacts exist per platform run; paginate to avoid silently hiding a candidate.
 	return JSON.parse(run("gh", ["api", "--paginate", "--slurp", `repos/${repository}/actions/runs/${runId}/artifacts?per_page=100`])).flatMap(page => page.artifacts);
 }
 function selectArtifacts(artifacts, names, guiSha, runId) {
@@ -162,18 +133,6 @@ function selectArtifacts(artifacts, names, guiSha, runId) {
 		assert.equal(artifact.workflow_run?.head_sha, guiSha);
 		return artifact;
 	});
-}
-async function findCandidate(workflow, guiSha, names) {
-	const pages = JSON.parse(run("gh", ["api", "--paginate", "--slurp", `repos/${repository}/actions/workflows/${workflow}/runs?head_sha=${sha(guiSha)}&event=push&status=success&branch=main&per_page=100`]));
-	for (const candidate of pages.flatMap(page => page.workflow_runs)) {
-		validateRun(candidate, workflow, guiSha);
-		const artifacts = artifactList(candidate.id);
-		// Missing/expired artifacts are a cold-build miss, not permission to reuse other source.
-		if (!names.every(name => artifacts.some(item => item.name === name && !item.expired))) continue;
-		selectArtifacts(artifacts, names, guiSha, candidate.id);
-		return String(candidate.id);
-	}
-	return "";
 }
 async function downloadArtifact(artifact, directory, temporary) {
 	const archive = path.join(temporary, `${artifact.id}.zip`);
@@ -191,51 +150,116 @@ async function downloadArtifact(artifact, directory, temporary) {
 	await runAsync("unzip", ["-q", archive, "-d", directory], ["ignore", "ignore", "inherit"]);
 	await fs.rm(archive);
 }
-async function publishCandidate(options, names) {
-	const guiSha = sha(options["gui-sha"]);
-	const coreSha = sha(options["core-sha"]);
-	const runId = Number(options["run-id"]);
-	assert.ok(Number.isSafeInteger(runId) && runId > 0);
-	const candidate = api(`repos/${repository}/actions/runs/${runId}`);
-	validateRun(candidate, options.workflow, guiSha);
-	const version = JSON.parse(await fs.readFile("package.json", "utf8")).version;
-	assert.equal(options.tag, `v${version}`, "Tag differs from packaged version");
-	assert.equal(api(`repos/${repository}/commits/${options.tag}`).sha, guiSha, "Release tag moved or points at different source");
-	const releases = JSON.parse(run("gh", ["api", "--paginate", "--slurp", `repos/${repository}/releases?per_page=100`])).flat();
-	const release = releases.find(item => item.tag_name === options.tag);
-	assert.ok(release?.draft && !release.prerelease, "Candidate promotion requires an existing stable draft");
-	const artifacts = selectArtifacts(artifactList(runId), names, guiSha, runId);
-	const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-promote-"));
+
+export function releaseNotes(changelog, version, coreSha) {
+	const heading = `## [${version}]`;
+	const lines = changelog.split(/\r?\n/);
+	const start = lines.findIndex(line => line === heading || line.startsWith(`${heading} - `));
+	assert.ok(start >= 0, "Missing versioned changelog section");
+	let end = start + 1;
+	while (end < lines.length && !lines[end].startsWith("## [")) end++;
+	const notes = lines.slice(start + 1, end).join("\n").trim();
+	assert.ok(notes, "Empty release notes");
+	return `${notes}\n\nCore source: smokeyduck/oh-my-pi@${sha(coreSha)}\n`;
+}
+export function verifyReleaseAssets(assets, files, complete = true) {
+	assert.equal(new Set(assets.map(asset => asset.name)).size, assets.length, "Duplicate release assets");
+	for (const asset of assets) {
+		const file = files.find(file => file.name === asset.name);
+		assert.ok(file, `Unexpected release asset: ${asset.name}`);
+		assert.equal(asset.size, file.size, "Release asset size mismatch");
+		assert.equal(asset.digest, `sha256:${file.sha256}`, "Release asset digest mismatch");
+	}
+	if (complete) assert.equal(assets.length, files.length, "Missing release assets");
+}
+export function validateReleaseVersion(version, releases, allowPublished = false) {
+	for (const release of releases) {
+		if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) continue;
+		const old = release.tag_name.slice(1).split(".").map(Number);
+		const next = version.split(".").map(Number);
+		const differing = old.findIndex((part, index) => part !== next[index]);
+		assert.ok(differing < 0 ? allowPublished : old[differing] < next[differing], "Version is already published or superseded");
+	}
+}
+async function publishRelease(tag) {
+	assert.equal(process.env.CI, "true", "Publish only from the release workflow");
+	const workflowSha = sha(process.env.GITHUB_SHA);
+	const guiSha = run("git", ["rev-parse", "HEAD"]).trim();
+	const runId = process.env.GITHUB_RUN_ID;
+	assert.match(runId, /^\d+$/);
+	const { version } = JSON.parse(await fs.readFile("package.json", "utf8"));
+	assert.equal(tag, `v${version}`, "Tag differs from packaged version");
+	const pin = JSON.parse(await fs.readFile("sidecar-source.json", "utf8"));
+	assert.equal(pin.repo, "smokeyduck/oh-my-pi");
+	const coreSha = sha(pin.commit);
+	validateRun(api(`repos/${repository}/actions/runs/${runId}`), workflowSha);
+	assert.equal(api(`repos/${repository}/commits/${tag}`).sha, guiSha, "Release tag moved");
+	const artifacts = selectArtifacts(artifactList(runId), ["windows-release-candidate", "macos-release-candidate-arm64"], workflowSha, Number(runId));
+	const notes = releaseNotes(await fs.readFile("CHANGELOG.md", "utf8"), version, coreSha);
+	const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "wisa-release-"));
 	try {
-		// Platform downloads/hash checks are independent; do not serialize both macOS archives.
-		const results = await Promise.allSettled(artifacts.map(async artifact => {
+		const results = await Promise.allSettled(artifacts.map(async (artifact, index) => {
 			const directory = path.join(temporary, artifact.name);
 			await downloadArtifact(artifact, directory, temporary);
-			const manifest = await verifyCandidate(directory, { guiSha, coreSha, platform: platforms[artifact.name][0], version, runId: String(runId) });
+			const manifest = await verifyCandidate(directory, { guiSha, coreSha, platform: index === 0 ? "windows" : "macos-arm64", version, runId });
 			return { directory, manifest };
 		}));
-		// Let every download exit before removing the shared temporary directory on failure.
 		const verified = results.map(result => {
 			if (result.status === "rejected") throw result.reason;
 			return result.value;
 		});
-		const files = verified.flatMap(({ directory, manifest }) => manifest.files.filter(file => !file.name.startsWith("latest-") || !options.workflow.includes("macos")).map(file => path.join(directory, file.name)));
-		if (options.workflow === "release-macos.yml") {
-			const merged = path.join(temporary, "latest-mac.yml");
-			await fs.writeFile(merged, `${JSON.stringify(mergeMacFeeds(verified.map(item => item.manifest)), null, 2)}\n`);
-			files.push(merged);
+		const files = verified.flatMap(({ directory, manifest }) => manifest.files.map(file => ({ ...file, path: path.join(directory, file.name) })));
+		const releases = JSON.parse(run("gh", ["api", "--paginate", "--slurp", `repos/${repository}/releases?per_page=100`])).flat();
+		validateReleaseVersion(version, releases, true);
+		let release = releases.find(item => item.tag_name === tag);
+		if (!release) {
+			const notesFile = path.join(temporary, "notes.md");
+			await fs.writeFile(notesFile, notes);
+			run("gh", ["release", "create", tag, "--repo", repository, "--verify-tag", "--draft", "--title", tag, "--notes-file", notesFile]);
+			release = api(`repos/${repository}/releases/tags/${tag}`);
 		}
-		assert.ok(files.every(file => !release.assets.some(asset => asset.name === path.basename(file))), "Draft already contains candidate assets; refusing overwrite");
-		for (const file of files) console.log(`${await hash(file, "sha256")}  ${path.basename(file)}`);
-		run("gh", ["release", "upload", options.tag, ...files, "--repo", repository], { stdio: "inherit" });
+		assert.equal(release.prerelease, false);
+		verifyReleaseAssets(release.assets, files, !release.draft);
+		if (!release.draft) return;
+		const missing = files.filter(file => !release.assets.some(asset => asset.name === file.name));
+		for (const file of files) console.log(`${file.sha256}  ${file.name}`);
+		if (missing.length) run("gh", ["release", "upload", tag, ...missing.map(file => file.path), "--repo", repository], { stdio: "inherit" });
+		verifyReleaseAssets(api(`repos/${repository}/releases/${release.id}`).assets, files);
+		const notesFile = path.join(temporary, "notes.md");
+		await fs.writeFile(notesFile, notes);
+		run("gh", ["release", "edit", tag, "--repo", repository, "--draft=false", "--latest", "--notes-file", notesFile], { stdio: "inherit" });
+		const published = api(`repos/${repository}/releases/${release.id}`);
+		assert.equal(published.draft, false);
+		verifyReleaseAssets(published.assets, files);
 	} finally {
 		await fs.rm(temporary, { recursive: true, force: true });
 	}
 }
-
+export function validateReleaseSource(tag, version, pin, event, branch) {
+	assert.equal(event, "workflow_dispatch", "Release must use the coordinating workflow");
+	assert.equal(branch, "main", "Run the release workflow on main to share build caches");
+	assert.match(tag, /^v\d+\.\d+\.\d+$/);
+	assert.equal(tag, `v${version}`, "Tag differs from package version");
+	assert.equal(pin.repo, "smokeyduck/oh-my-pi");
+	return sha(pin.commit);
+}
+async function preflight(tag, directory) {
+	const { version } = JSON.parse(await fs.readFile(path.join(directory, "package.json"), "utf8"));
+	const pin = JSON.parse(await fs.readFile(path.join(directory, "sidecar-source.json"), "utf8"));
+	const coreSha = validateReleaseSource(tag, version, pin, process.env.GITHUB_EVENT_NAME, process.env.GITHUB_REF_NAME);
+	releaseNotes(await fs.readFile(path.join(directory, "CHANGELOG.md"), "utf8"), version, coreSha);
+	const guiSha = run("git", ["-C", directory, "rev-parse", "HEAD"]).trim();
+	assert.equal(api(`repos/${repository}/commits/${tag}`).sha, guiSha, "Release tag moved");
+	const comparison = api(`repos/${repository}/compare/${guiSha}...main`);
+	assert.equal(comparison.merge_base_commit.sha, guiSha, "Release tag must belong to main");
+	const releases = JSON.parse(run("gh", ["api", "--paginate", "--slurp", `repos/${repository}/releases?per_page=100`])).flat();
+	validateReleaseVersion(version, releases);
+	console.log(`Release ${tag}: GUI ${guiSha}, Core ${coreSha}`);
+	await fs.appendFile(process.env.GITHUB_OUTPUT, `gui_sha=${guiSha}\n`);
+}
 async function main() {
 	assert.equal(process.env.GUI_REPO ?? repository, repository);
-	const { values, positionals } = parseArgs({ allowPositionals: true, options: Object.fromEntries(["workflow", "gui-sha", "core-sha", "artifacts", "run-id", "tag", "directory", "platform"].map(name => [name, { type: "string" }])) });
+	const { values, positionals } = parseArgs({ allowPositionals: true, options: Object.fromEntries(["gui-sha", "core-sha", "tag", "directory", "platform"].map(name => [name, { type: "string" }])) });
 	const [command] = positionals;
 	if (command === "seal") {
 		assert.equal(process.env.CI, "true", "Seal only after CI native runtime gates");
@@ -244,19 +268,11 @@ async function main() {
 			runId: process.env.GITHUB_RUN_ID, event: process.env.GITHUB_EVENT_NAME,
 			branch: process.env.GITHUB_REF_NAME, nativeRuntime: true,
 		});
-		return;
-	}
-	assert.ok(workflows[values.workflow], "Unknown workflow");
-	const names = values.artifacts?.split(",");
-	assert.deepEqual(names, workflows[values.workflow], "Incomplete platform artifact set");
-	if (command === "find") {
-		const runId = await findCandidate(values.workflow, values["gui-sha"], names);
-		assert.ok(process.env.GITHUB_OUTPUT);
-		await fs.appendFile(process.env.GITHUB_OUTPUT, `run_id=${runId}\n`);
-		console.log(runId ? `Exact-SHA candidate: ${runId}` : "No proven candidate; full native build required");
+	} else if (command === "preflight") {
+		await preflight(values.tag, values.directory);
 	} else {
 		assert.equal(command, "publish");
-		await publishCandidate(values, names);
+		await publishRelease(values.tag);
 	}
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

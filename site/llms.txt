@@ -1,11 +1,11 @@
 # Wisa by AskWisa — desktop AI agent workspace
 
-> Wisa is a desktop workspace for AI coding agents, based on oh-my-pi, for macOS, Windows and Linux. It combines parallel sessions, split views, files, MCP, Browser Use and scheduled desktop tasks. AskWisa (WISA) is the team and optional model gateway; the app name is Wisa, not a required subscription to askwisa.com.
+> Wisa is a desktop workspace for AI coding agents, based on oh-my-pi, for Windows x64 (Intel/AMD) and macOS Apple Silicon (M-series chips). It combines parallel sessions, split views, files, MCP, Browser Use and scheduled desktop tasks. AskWisa (WISA) is the team and optional model gateway; the app name is Wisa, not a required subscription to askwisa.com.
 
 ## Product facts and boundaries
 
 - Packaged agent: built from the Wisa-maintained `smokeyduck/oh-my-pi` fork at the commit in `sidecar-source.json`, not an unmodified upstream binary. No separate Node, Bun or omp CLI installation is needed for packaged releases.
-- Platforms: macOS Apple Silicon and Intel DMGs; Windows x64 installer and portable; Linux x64 AppImage and Debian packages. Current macOS builds are ad-hoc signed and not notarized; Windows builds are unsigned. Verify official release files and respect organizational security policy.
+- Platforms: only macOS Apple Silicon (M-series chips) DMG and Windows x64 (Intel/AMD) installer and portable; Windows ARM is not supported. Current macOS builds are ad-hoc signed and not notarized; Windows builds are unsigned. Verify official release files and respect organizational security policy.
 - Interface: 10 languages; supported system language auto-detection, with saved manual choice preserved.
 - Providers: supported providers and compatible endpoints can be configured. `https://api.askwisa.com/v1` is optional, not mandatory. Model usage costs are separate and depend on the provider; app downloads do not include unlimited AI credits.
 - Local Models: available in Wisa 1.1.18 and later. Download a supported model and select Use from Providers → Local Models. Downloads need internet; inference runs on the computer without an API key. Network tools have separate data flows.

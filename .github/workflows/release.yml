@@ -1,0 +1,77 @@
+name: Release WISA
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing vX.Y.Z tag on main; run this workflow from main'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One stable release at a time; never cancel a native proof or partial upload.
+concurrency:
+  group: wisa-stable-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ inputs.tag }}
+      gui_sha: ${{ steps.source.outputs.gui_sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: release-source
+          persist-credentials: false
+      - name: Validate the release before allocating native runners
+        id: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: node scripts/release-candidate.mjs preflight --tag "$RELEASE_TAG" --directory release-source
+
+  windows:
+    needs: prepare
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      gui_sha: ${{ needs.prepare.outputs.gui_sha }}
+
+  macos:
+    needs: prepare
+    uses: ./.github/workflows/release-macos.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      gui_sha: ${{ needs.prepare.outputs.gui_sha }}
+
+  publish:
+    needs: [prepare, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.gui_sha }}
+          path: release-source
+          persist-credentials: false
+      - name: Verify both native candidates and publish the complete release
+        working-directory: release-source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: node ../scripts/release-candidate.mjs publish --tag "$RELEASE_TAG"

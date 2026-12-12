@@ -64,6 +64,10 @@ say "3/7 bun install"
 bun install
 
 host="$(node -p '`${process.platform}-${process.arch}`')"
+if [[ "$host" != win32-x64 && "$host" != darwin-arm64 ]]; then
+	echo "WISA release builds support only Windows x64 and macOS Apple Silicon; unsupported host: $host"
+	exit 1
+fi
 say "4/7 build the host native addon from Core ($host)"
 # Core main can add native APIs without changing the published package version.
 bun --cwd=packages/natives run build
@@ -77,17 +81,14 @@ build=build:omp
 if [[ "$host" == win32-x64 ]]; then
 	sidecar=omp.exe
 	build=build:omp:win
-elif [[ "$host" == win32-* ]]; then
-	sidecar=omp.exe
 fi
 (cd "$GUI" && bun run "$build" && "./resources/$sidecar" --smoke-test)
 
 say "7/7 GUI build + typecheck + tests"
 (cd "$GUI" && bun run build && bun run check:types && bun run test)
 
-# Record the monorepo commit the bundled sidecar was built from. The Linux
-# release workflow (release-linux.yml) checks this file out at the release tag
-# to reproduce the exact sidecar CI-side.
+# Record the monorepo commit the bundled sidecar was built from. The Windows
+# and Apple Silicon release workflows use this pin to reproduce the exact sidecar.
 printf '{\n  "repo": "%s",\n  "commit": "%s"\n}\n' \
 	"$(git remote get-url origin | sed -E 's#.*github.com[/:]##; s#\.git$##')" \
 	"$(git rev-parse HEAD)" > "$GUI/sidecar-source.json"

@@ -41,10 +41,7 @@ mac:
   # This preserves macOS's user-override flow instead of presenting the app as damaged.
   identity: "-"
   target:
-    # arm64 only here — x64 builds go through electron-builder.x64.yml, which
-    # points extraResources at the x86_64 sidecar (resources/omp.x64) instead of
-    # the arm64 one below. Building x64 from this config would ship the wrong-arch
-    # sidecar.
+    # macOS releases support Apple Silicon only.
     - target: dmg
       arch: [arm64]
     - target: zip
@@ -98,36 +95,6 @@ nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   deleteAppDataOnUninstall: false
-
-linux:
-  icon: resources/icons
-  category: Development
-  # Pinned rather than derived from metadata.name: the Linux binary name is
-  # part of the installed layout (AppRun BIN, .desktop Exec, StartupWMClass), so
-  # a package rename must not silently move it.
-  executableName: wisa-studio
-  target:
-    - target: AppImage
-      arch: [x64]
-    - target: deb
-      arch: [x64]
-  desktop:
-    entry:
-      # Keep the .deb install prefix and desktop file ID unchanged.
-      Name: WISA
-      StartupWMClass: wisa-studio
-
-# Root compression "maximum" maps to xz on the FUSE2 toolset, which
-# AppImageHub's mounter and some FUSE environments can't open — gzip is the
-# canonical AppImage compression.
-appImage:
-  compression: gzip
-  # Keep the established release and updater asset name.
-  artifactName: wisa-studio-${version}.${ext}
-
-# Keep the established release and updater asset name.
-deb:
-  artifactName: wisa-studio_${version}_${arch}.${ext}
 
 publish:
   provider: github

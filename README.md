@@ -4,14 +4,14 @@
   <a href="https://github.com/smokeyduck/wisa-studio/releases/latest"><img src="https://img.shields.io/github/v/release/smokeyduck/wisa-studio?style=flat&amp;colorA=222222&amp;colorB=3FB950" alt="Release"></a>
   <a href="https://github.com/smokeyduck/wisa-studio/releases"><img src="https://img.shields.io/github/downloads/smokeyduck/wisa-studio/total?style=flat&amp;colorA=222222&amp;colorB=3FB950" alt="Downloads"></a>
   <a href="LICENSE-SCOPE.md"><img src="https://img.shields.io/badge/license-MIT%20%2B%20PolyForm%20Strict-BE185D?style=flat" alt="License: MIT + PolyForm Strict"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-222222?style=flat" alt="Platform: macOS | Windows | Linux">
+  <img src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon%20%7C%20Windows%20x64-222222?style=flat" alt="Platform: macOS Apple Silicon | Windows x64 (Intel/AMD)">
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-desktop-47848F?style=flat&amp;logo=electron&amp;logoColor=white" alt="Electron"></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?style=flat&amp;logo=react&amp;logoColor=white" alt="React"></a>
 </p>
 
 Work with AI across code, files, the browser and desktop apps. Bring your own model provider, run independent sessions side by side, and see their context, token usage and costs in one workspace.
 
-For **macOS, Windows and Linux**. The app is called **Wisa**; this repository and release files retain the `wisa-studio` name.
+For **Windows x64 (Intel/AMD) and macOS Apple Silicon (M-series chips)** only. **Windows ARM is not supported.** The app is called **Wisa**; this repository and release files retain the `wisa-studio` name.
 
 **[Download](#download)** · [Website](https://smokeyduck.github.io/wisa-studio/en/) · [Features](#features) · [Get started](#get-started) · [Screenshots](#screenshots) · [Shortcuts](#keyboard-shortcuts) · [Development](#development) · [FAQ](#faq-and-troubleshooting)
 
@@ -54,11 +54,8 @@ The links below are for **v1.1.19**. Download counters count asset downloads, no
 | Platform | Official package | Installation |
 |---|---|---|
 | macOS Apple Silicon | `wisa-studio-1.1.19-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) | Open the DMG, drag **Wisa** to **Applications**, then launch it there. |
-| macOS Intel | `wisa-studio-1.1.19-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) | Use the Intel package, not the Apple Silicon build. |
-| Windows x64 | [Installer](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) | Run the installer and follow its checks. |
-| Windows x64 | [Portable](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) | Run without installation; app data still lives in your user profile. |
-| Linux x64 | [AppImage](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19.AppImage) | Make executable, then run in a graphical desktop session. |
-| Debian / Ubuntu x64 | [deb](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio_1.1.19_amd64.deb) | Install with your package manager. |
+| Windows x64 (Intel/AMD) | [Installer](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) | Run the installer and follow its checks. |
+| Windows x64 (Intel/AMD) | [Portable](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) | Run without installation; app data still lives in your user profile. |
 
 **New in v1.1.19:** A simplified conversation workspace with inline activity and Eval titles, shared glass controls, and faster access to long histories. Local Models shows device compatibility and GPU selection; the Files panel adds local video and file management. See the [release notes](CHANGELOG.md#1119---2026-12-10).
 
@@ -66,11 +63,11 @@ The links below are for **v1.1.19**. Download counters count asset downloads, no
 
 When an Agent needs you to take over in BrowserOS, Wisa sends a desktop notification according to **Settings → GUI**. Clicking it returns you to the Agent’s tab. After you finish in BrowserOS, click **Resume Agent** in Wisa to continue the same turn.
 
-BrowserOS updates automatically: through its own updater on macOS and Windows, and through Wisa's managed AppImage on Linux. Wisa does not modify the Linux system package or restart a running browser.
+BrowserOS updates automatically through its own updater on macOS and Windows.
 
 ## Get started
 
-1. **[Download a release](https://github.com/smokeyduck/wisa-studio/releases/latest)** for your platform: macOS Apple Silicon or Intel (`.dmg`), Windows x64 (installer or portable), or Linux x64 (AppImage or `.deb`). No Node, Bun or omp CLI installation is needed for the packaged app.
+1. **[Download a release](https://github.com/smokeyduck/wisa-studio/releases/latest)** for your platform: macOS Apple Silicon (`.dmg`) or Windows x64 (Intel/AMD) (installer or portable). No Node, Bun or omp CLI installation is needed for the packaged app.
 2. **Connect a provider** in **Providers & Sign-in** and choose a model. Use your own supported credentials or, optionally, [get an AskWisa gateway key](https://askwisa.com/?utm_source=github&utm_medium=readme&utm_campaign=global_launch). **Model-provider usage costs are separate** and follow your chosen provider's terms; a gateway account is not required for other providers.
 3. **Open a workspace and start small.** Ask the agent to explain a project, edit a file or research a page. Review tool permissions before letting it act on important files or accounts.
 4. **Inspect the work.** Review tool calls, changes and reported usage in the conversation and side panel. Start another session or choose **Split right / Split below** from a tab's context menu to compare work.
@@ -80,32 +77,9 @@ A small first request: **“Explain this project's structure. Do not change any 
 
 **First-launch caveat:** macOS builds are ad-hoc signed and **not notarized**; Windows builds are **unsigned**. Only after verifying that you downloaded the official release, use macOS **Open / Open Anyway** or Windows **More info → Run anyway** if prompted. Do not bypass your organization's security policy.
 
-Windows requires Windows 10 x64 1809 (build 17763) or later and an x86-64-v2 CPU with SSE4.2. This is a runtime minimum, not proof of testing on every supported Windows version. See the [English installation reference](README.en.md#download) or [Vietnamese installation guide](docs/vi/cai-dat.md).
+Windows requires Windows 10 x64 (Intel/AMD) 1809 (build 17763) or later and an x86-64-v2 CPU with SSE4.2. This is a runtime minimum, not proof of testing on every supported Windows version. See the [English installation reference](README.en.md#download) or [Vietnamese installation guide](docs/vi/cai-dat.md).
 
-Windows also requires Windows PowerShell and PowerShell 7 (`pwsh`); the installer checks prerequisites. On Linux, a graphical X11/Wayland session is required.
-
-<details>
-<summary><b>Linux installation commands and AppImage troubleshooting</b></summary>
-
-Use the exact filename from the release you downloaded:
-
-```bash
-# AppImage
-chmod +x wisa-studio-1.1.19.AppImage
-./wisa-studio-1.1.19.AppImage
-
-# Debian / Ubuntu package instead
-sudo apt install ./wisa-studio_1.1.19_amd64.deb
-```
-
-If AppImage reports a missing `libfuse.so.2`, install your distribution's FUSE 2 compatibility package, or extract and run without mounting:
-
-```bash
-./wisa-studio-1.1.19.AppImage --appimage-extract
-./squashfs-root/AppRun
-```
-
-</details>
+Windows also requires Windows PowerShell and PowerShell 7 (`pwsh`); the installer checks prerequisites.
 
 **Try a workflow:** [review a change in a separate session](https://smokeyduck.github.io/wisa-studio/en/workflows/#review), [research a decision with sources](https://smokeyduck.github.io/wisa-studio/en/workflows/#research), or [connect and verify an MCP server](https://smokeyduck.github.io/wisa-studio/en/mcp/). Each guide includes setup steps and the output to inspect.
 
@@ -166,7 +140,7 @@ Expand a group to explore the English interface. All images use the demo data de
 
 ## Keyboard shortcuts
 
-Default bindings below; use **Settings → Keyboard shortcuts** to inspect, change or disable available bindings. On Windows/Linux, use **Ctrl** in place of **⌘**.
+Default bindings below; use **Settings → Keyboard shortcuts** to inspect, change or disable available bindings. On Windows, use **Ctrl** in place of **⌘**.
 
 | Shortcut (macOS) | Action |
 |---|---|
@@ -224,7 +198,7 @@ Verify the official release source, package architecture and first-launch notes 
 
 </details>
 
-**Updates:** use the app's update settings or download a newer official release. macOS updates open a downloaded DMG for manual replacement; Windows portable and Linux deb also require manual replacement. Back up your profile before significant changes. See the [installation/update guide (Vietnamese)](docs/vi/cai-dat.md#cập-nhật).
+**Updates:** use the app's update settings or download a newer official release. macOS updates open a downloaded DMG for manual replacement; Windows portable also requires manual replacement. Back up your profile before significant changes. See the [installation/update guide (Vietnamese)](docs/vi/cai-dat.md#cập-nhật).
 
 ## Know what can act, and where data goes
 

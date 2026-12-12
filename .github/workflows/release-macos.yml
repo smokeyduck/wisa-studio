@@ -1,80 +1,70 @@
 name: Release macOS builds
 
-# Builds both macOS architectures, then executes each exact DMG and ZIP on a
-# matching host before attaching any asset or updater feed to the release.
+# Builds Apple Silicon candidates and executes each exact DMG and ZIP on a
+# native arm64 host. The caller verifies and publishes the sealed candidates.
 #
-# Like the Linux and Windows workflows, the bundled sidecar must come from the
+# Like the Windows workflow, the bundled sidecar must come from the
 # monorepo fork — upstream lacks the GUI-only flags — so this checks out BOTH
 # repos: the GUI at the selected ref and the monorepo repository and commit
 # recorded in that GUI revision's sidecar-source.json.
 
 on:
-  # Build/prove exact-SHA candidates without granting release write access.
-  push:
-    branches: [main]
-    paths-ignore: ["site/**"]
-  # Build against a draft; publishing must not enqueue another upload.
-  workflow_dispatch:
+  workflow_call:
     inputs:
       tag:
-        description: "Release tag to attach artifacts to (e.g. v0.9.50)"
+        description: "Exact release tag to build"
         required: true
-      gui_ref:
-        description: "GUI checkout ref (default: the tag; use main to backfill an old tag)"
-        required: false
-      monorepo_sha:
-        description: "Monorepo commit override (default: sidecar-source.json pin)"
-        required: false
+        type: string
+      gui_sha:
+        description: "Immutable GUI commit resolved by the caller"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
-env:
-  GUI_REPO: smokeyduck/wisa-studio
-
-# Superseded main candidates may stop; a manual release must never be cancelled.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'candidate-main' || inputs.tag || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
-
 jobs:
   source:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
-      actions: read
     outputs:
       tag: ${{ steps.refs.outputs.tag }}
       gui_sha: ${{ steps.sidecar.outputs.gui_sha }}
       core_sha: ${{ steps.core.outputs.sha }}
       proofs_needed: ${{ steps.compatibility.outputs.proofs_needed }}
-      candidate_run: ${{ steps.candidate.outputs.run_id }}
     steps:
       - name: Resolve release tag
         id: refs
         env:
           TAG: ${{ inputs.tag }}
-          GUI_REF: ${{ inputs.gui_ref || inputs.tag || github.sha }}
-        run: printf 'tag=%s\ngui_ref=%s\n' "$TAG" "$GUI_REF" >> "$GITHUB_OUTPUT"
+        run: |
+          [[ "$TAG" == v* && "$TAG" != *$'\n'* && "$TAG" != *$'\r'* ]]
+          git check-ref-format "refs/tags/$TAG"
+          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Read the Core pin and promotion tooling from the exact GUI commit
+      - name: Read the Core pin from the exact release tag
         uses: actions/checkout@v6
         with:
           repository: smokeyduck/wisa-studio
-          ref: ${{ steps.refs.outputs.gui_ref }}
+          ref: refs/tags/${{ inputs.tag }}
           path: gui-pin
           persist-credentials: false
 
       - name: Resolve immutable source commits
         id: sidecar
         env:
-          MONOREPO_SHA: ${{ inputs.monorepo_sha }}
+          EXPECTED_GUI_SHA: ${{ inputs.gui_sha }}
         run: |
           repo=$(jq -er '.repo | select(. == "smokeyduck/oh-my-pi")' gui-pin/sidecar-source.json)
           commit=$(jq -er '.commit | strings | select(test("^[a-f0-9]{40}$"))' gui-pin/sidecar-source.json)
-          ref="${MONOREPO_SHA:-$commit}"
-          if [[ "$ref" == *$'\n'* || "$ref" == *$'\r'* ]]; then exit 1; fi
-          printf 'repo=%s\nref=%s\ngui_sha=%s\n' "$repo" "$ref" "$(git -C gui-pin rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          gui_sha=$(git -C gui-pin rev-parse HEAD)
+          if [[ "$gui_sha" != "$EXPECTED_GUI_SHA" ]]; then
+            echo 'Release tag must resolve to the GUI commit selected by the caller' >&2
+            exit 1
+          fi
+          printf 'repo=%s\nref=%s\ngui_sha=%s\n' "$repo" "$commit" "$gui_sha" >> "$GITHUB_OUTPUT"
 
       - name: Resolve the exact Core commit
         uses: actions/checkout@v6
@@ -96,38 +86,18 @@ jobs:
           WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
           WISA_RELEASE_CORE_SHA: ${{ steps.core.outputs.sha }}
 
-      - name: Find both native-proven candidates for this exact GUI commit
-        id: candidate
-        if: github.event_name == 'workflow_dispatch' && inputs.gui_ref == '' && inputs.monorepo_sha == ''
-        working-directory: gui-pin
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GUI_SHA: ${{ steps.sidecar.outputs.gui_sha }}
-        run: node scripts/release-candidate.mjs find --workflow release-macos.yml --gui-sha "$GUI_SHA" --artifacts macos-release-candidate-arm64,macos-release-candidate-x64
-
   macos:
     needs: source
-    if: needs.source.outputs.candidate_run == ''
-    # Native sidecars and Electron packages are proven on matching hardware.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: arm64
-            machine: arm64
-            config: electron-builder.yml
-            sidecar-script: build:omp
-            sidecar: resources/omp
-          - runner: macos-15-intel
-            arch: x64
-            machine: x86_64
-            config: electron-builder.x64.yml
-            sidecar-script: build:omp:x64
-            sidecar: resources/omp.x64
-    runs-on: ${{ matrix.runner }}
+    # Sidecar and Electron packages are proven on matching Apple Silicon hardware.
+    runs-on: macos-15
+    timeout-minutes: 90
     env:
       WISA_CORE_ROOT: ${{ github.workspace }}/oh-my-pi
+      ARCH: arm64
+      MACHINE: arm64
+      CONFIG: electron-builder.yml
+      SIDECAR_SCRIPT: build:omp
+      SIDECAR: resources/omp
     steps:
 
       - name: Checkout the pinned monorepo
@@ -153,6 +123,12 @@ jobs:
           # so follow the pinned checkout instead of a hard-coded version.
           bun-version-file: oh-my-pi/package.json
 
+      - name: Identify the build environment
+        id: build-environment
+        run: |
+          test -n "$ImageVersion"
+          printf 'image=%s\nbun=%s\n' "$ImageVersion" "$(bun --version)" >> "$GITHUB_OUTPUT"
+
       - name: Cache Bun package downloads
         uses: actions/cache@v5
         with:
@@ -177,26 +153,107 @@ jobs:
         working-directory: gui
         run: bun install --frozen-lockfile
 
-      # Core main can change its native API without changing the npm leaf version.
-      - name: Build and verify the native addon from the pinned Core source
+      # Only an exact source + build-recipe hit can replace a source build.
+      - name: Cache the source-built native addon
+        id: native-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: oh-my-pi/packages/natives/native/pi_natives.darwin-arm64.node
+          key: wisa-natives-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.build-environment.outputs.image }}-${{ needs.source.outputs.core_sha }}-ci-macos12-v1
+
+      - name: Identify the native toolchain
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        id: native-toolchain
+        working-directory: oh-my-pi
+        run: printf 'rust=%s\n' "$(rustc --version | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      # Cargo builds at the Core workspace root; restore only compatible ci
+      # dependency artifacts, and always rebuild source on an addon cache miss.
+      - name: Cache Cargo downloads and ci dependency artifacts
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        id: cargo-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            ~/.cargo/git/checkouts
+            oh-my-pi/target/ci
+          key: wisa-cargo-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.build-environment.outputs.image }}-${{ steps.native-toolchain.outputs.rust }}-ci-macos12-${{ hashFiles('oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}-${{ needs.source.outputs.core_sha }}
+          restore-keys: |
+            wisa-cargo-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.build-environment.outputs.image }}-${{ steps.native-toolchain.outputs.rust }}-ci-macos12-${{ hashFiles('oh-my-pi/rust-toolchain.toml', 'oh-my-pi/.cargo/config.toml', 'oh-my-pi/**/Cargo.toml', 'oh-my-pi/Cargo.lock', 'oh-my-pi/**/build.rs', 'oh-my-pi/packages/natives/scripts/*.ts', 'oh-my-pi/scripts/bazel-natives.ts', 'oh-my-pi/scripts/stamp-native-version.ts') }}-
+
+      - name: Build the native addon from the pinned Core source
+        if: steps.native-cache.outputs.cache-hit != 'true'
         working-directory: oh-my-pi
         env:
           OMP_NATIVE_CARGO_PROFILE: ci
           MACOSX_DEPLOYMENT_TARGET: '12.0'
         run: bun --cwd=packages/natives run build
 
-      - name: Build and smoke-test the matching sidecar
+      - name: Verify the addon loads and reports the pinned version
+        working-directory: oh-my-pi
+        run: |
+          bun -e '
+            import { resolve } from "node:path";
+            import { verifyHostAddonLoads } from "./scripts/bazel-natives.ts";
+            import { nativesPackageVersion } from "./scripts/stamp-native-version.ts";
+            const addon = resolve("packages/natives/native/pi_natives.darwin-arm64.node");
+            await verifyHostAddonLoads(addon, undefined, await nativesPackageVersion());
+          '
+
+      - name: Save the verified source-built native addon
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: oh-my-pi/packages/natives/native/pi_natives.darwin-arm64.node
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+
+      - name: Save Cargo dependencies after the native proof
+        if: steps.native-cache.outputs.cache-hit != 'true' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            ~/.cargo/git/checkouts
+            oh-my-pi/target/ci
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+      - name: Cache the exact bundled sidecar
+        id: sidecar-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: gui/resources/omp
+          key: wisa-sidecar-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.build-environment.outputs.image }}-bun${{ steps.build-environment.outputs.bun }}-${{ needs.source.outputs.core_sha }}-ci-macos12-${{ hashFiles('gui/scripts/build-bundled-omp.ts', 'gui/scripts/check-protocol.ts', 'gui/scripts/protocol/*.ts') }}
+
+      - name: Verify the GUI protocol against Core when reusing the sidecar
+        if: steps.sidecar-cache.outputs.cache-hit == 'true'
         working-directory: gui
-        shell: bash
-        env:
-          MACHINE: ${{ matrix.machine }}
-          SIDECAR_SCRIPT: ${{ matrix.sidecar-script }}
-          SIDECAR: ${{ matrix.sidecar }}
+        run: bun run check:protocol
+
+      - name: Build the matching sidecar
+        if: steps.sidecar-cache.outputs.cache-hit != 'true'
+        working-directory: gui
+        run: bun run "$SIDECAR_SCRIPT"
+
+      - name: Verify architecture and smoke-test the matching sidecar
+        working-directory: gui
         run: |
           test "$(uname -m)" = "$MACHINE"
-          bun run "$SIDECAR_SCRIPT"
           file -b "$SIDECAR" | grep -q "$MACHINE"
           bun scripts/smoke-sidecar.mjs "$SIDECAR"
+
+      - name: Save the smoke-proven bundled sidecar
+        if: steps.sidecar-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: gui/resources/omp
+          key: ${{ steps.sidecar-cache.outputs.cache-primary-key }}
 
       - name: Prepare the macOS Core shell and desktop test harnesses
         if: needs.source.outputs.proofs_needed == 'true'
@@ -218,7 +275,7 @@ jobs:
         working-directory: gui
         shell: bash
         env:
-          SIDECAR: ${{ matrix.sidecar }}
+          SIDECAR: resources/omp
         run: |
           bun scripts/check-schema-locale.ts --lang ru --sidecar "$SIDECAR"
           bun scripts/check-schema-locale.ts --lang vi --sidecar "$SIDECAR"
@@ -235,7 +292,7 @@ jobs:
             const { validateConfiguration } = require("app-builder-lib/out/util/config/config.js");
             const yaml = require("js-yaml");
             const fs = require("fs");
-            for (const file of ["electron-builder.yml", "electron-builder.x64.yml", "electron-builder.win.yml"]) {
+            for (const file of ["electron-builder.yml", "electron-builder.win.yml"]) {
               const config = yaml.load(fs.readFileSync(file, "utf8"));
               validateConfiguration(config);
               console.log(`${file}: valid`);
@@ -247,8 +304,8 @@ jobs:
         # Run the electron-builder CLI under Bun (see issue #10).
         shell: bash
         env:
-          ARCH: ${{ matrix.arch }}
-          CONFIG: ${{ matrix.config }}
+          ARCH: arm64
+          CONFIG: electron-builder.yml
         run: |
           bun run build
           bun node_modules/electron-builder/cli.js \
@@ -258,7 +315,7 @@ jobs:
         working-directory: gui
         shell: bash
         env:
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
           version=$(jq -r .version package.json)
           mkdir -p release-proof
@@ -274,8 +331,8 @@ jobs:
         timeout-minutes: 12
         shell: bash
         env:
-          ARCH: ${{ matrix.arch }}
-          MACHINE: ${{ matrix.machine }}
+          ARCH: arm64
+          MACHINE: arm64
           WISA_GUI_PROOF_DIAGNOSTICS: ${{ runner.temp }}/wisa-gui-proof-diagnostics
         run: |
           set -euo pipefail
@@ -364,7 +421,7 @@ jobs:
         env:
           GUI_SHA: ${{ needs.source.outputs.gui_sha }}
           CORE_SHA: ${{ needs.source.outputs.core_sha }}
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
           mkdir release-candidate
           cp release-proof/*.dmg release-proof/*.zip dist/latest-mac.yml release-candidate/
@@ -373,84 +430,19 @@ jobs:
       - name: Stage packages proven on the matching native host
         uses: actions/upload-artifact@v4
         with:
-          name: macos-release-candidate-${{ matrix.arch }}
+          name: macos-release-candidate-arm64
           path: gui/release-candidate/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+          overwrite: true
 
       - name: Retain isolated GUI startup diagnostics after a failed proof
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-gui-proof-diagnostics-${{ matrix.arch }}-${{ github.run_attempt }}
+          name: macos-gui-proof-diagnostics-arm64-${{ github.run_attempt }}
           path: ${{ runner.temp }}/wisa-gui-proof-diagnostics/
           if-no-files-found: ignore
           retention-days: 7
 
-  upload:
-    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run == ''
-    needs: [source, macos]
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download packages proven on both native hosts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: macos-release-candidate-*
-          path: release-proof
-
-      - name: Upload macOS assets only after every runtime gate succeeds
-        working-directory: release-proof
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.source.outputs.tag }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          arm=macos-release-candidate-arm64
-          intel=macos-release-candidate-x64
-          files=("$arm"/*.dmg "$arm"/*.zip "$intel"/*.dmg "$intel"/*.zip)
-          test "${#files[@]}" = 4
-          # Keep both architecture entries so the built-in updater resolves
-          # the matching DMG. Upload only after both native gates succeeded.
-          # JSON is valid YAML; stage parsed feeds to merge without installing
-          # dependencies in the separate upload job.
-          node -e '
-            const fs = require("node:fs");
-            const [arm, intel] = process.argv.slice(1).map(file => JSON.parse(fs.readFileSync(file, "utf8")).feed);
-            if (arm.version !== intel.version) throw new Error("mismatched release versions");
-            for (const [feed, arch] of [[arm, "arm64"], [intel, "x64"]]) {
-              if (!feed.files.some(file => file.url.endsWith(`-${arch}.dmg`))) throw new Error(`no ${arch} DMG in feed`);
-            }
-            intel.files = [...new Map([...intel.files, ...arm.files].map(file => [file.url, file])).values()];
-            fs.writeFileSync("latest-mac.yml", JSON.stringify(intel, null, 2) + "\n");
-          ' "$arm/candidate.json" "$intel/candidate.json"
-          files+=(latest-mac.yml)
-          sha256sum "${files[@]}"
-          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GUI_REPO"
-
-  promote:
-    if: github.event_name == 'workflow_dispatch' && needs.source.outputs.candidate_run != ''
-    needs: source
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Checkout exact-SHA promotion tooling
-        uses: actions/checkout@v6
-        with:
-          repository: smokeyduck/wisa-studio
-          ref: ${{ needs.source.outputs.gui_sha }}
-          persist-credentials: false
-      - name: Verify and promote both native-proven macOS candidates
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CANDIDATE_RUN: ${{ needs.source.outputs.candidate_run }}
-          GUI_SHA: ${{ needs.source.outputs.gui_sha }}
-          CORE_SHA: ${{ needs.source.outputs.core_sha }}
-          RELEASE_TAG: ${{ needs.source.outputs.tag }}
-        run: node scripts/release-candidate.mjs publish --run-id "$CANDIDATE_RUN" --workflow release-macos.yml --gui-sha "$GUI_SHA" --core-sha "$CORE_SHA" --tag "$RELEASE_TAG" --artifacts macos-release-candidate-arm64,macos-release-candidate-x64

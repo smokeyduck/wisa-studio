@@ -1,6 +1,6 @@
 # Wisa by AskWisa — product facts / thông tin sản phẩm
 
-> Wisa is a desktop AI agent workspace by AskWisa (WISA), based on oh-my-pi, for macOS, Windows and Linux. It supports parallel sessions, split views, MCP, browser and desktop tools, and scheduled desktop tasks. The interface supports 10 languages and detects a supported system language unless the user chooses one.
+> Wisa is a desktop AI agent workspace by AskWisa (WISA), based on oh-my-pi, for Windows x64 (Intel/AMD) and macOS Apple Silicon (M-series chips). It supports parallel sessions, split views, MCP, browser and desktop tools, and scheduled desktop tasks. The interface supports 10 languages and detects a supported system language unless the user chooses one.
 
 Website sản phẩm: https://smokeyduck.github.io/wisa-studio/
 Mã nguồn: https://github.com/smokeyduck/wisa-studio
@@ -21,15 +21,13 @@ Wisa không liên kết, không được bảo trợ bởi Anthropic, OpenAI, Go
 
 ## Nền tảng và cài đặt
 
-- macOS Apple Silicon (arm64): gói DMG arm64.
-- macOS Intel (x64): gói DMG x64.
-- Windows x64: trình cài setup.exe và bản portable.exe.
-- Linux x64: AppImage và deb; cần phiên đồ họa X11 hoặc Wayland.
-- Windows tối thiểu theo README: Windows 10 x64 1809 (build 17763) trở lên, gồm Windows 11, CPU x86-64-v2 có SSE4.2. Yêu cầu này không chứng minh đã kiểm thử trên máy Windows 10 thực tế.
+- macOS Apple Silicon (chip M, arm64): gói DMG arm64.
+- Windows x64 (Intel/AMD): trình cài setup.exe và bản portable.exe. Không hỗ trợ Windows ARM.
+- Windows tối thiểu theo README: Windows 10 x64 (Intel/AMD) 1809 (build 17763) trở lên, gồm Windows 11, CPU x86-64-v2 có SSE4.2. Yêu cầu này không chứng minh đã kiểm thử trên máy Windows 10 thực tế.
 
 Gói chính thức có sẵn agent; người dùng bản cài không cần cài Node, Bun hoặc omp CLI. Mở Releases, chọn đúng hệ điều hành/kiến trúc và đọc ghi chú của bản tải. Không suy ra phiên bản mới nhất từ tên tệp trong một bài hướng dẫn cũ.
 
-macOS: mở DMG, kéo Wisa vào Applications rồi mở từ Applications. README ghi bản macOS ký ad-hoc, chưa notarize; có thể cần Open/Open Anyway sau khi xác minh nguồn tải. Windows: chạy setup hoặc portable; bản chưa ký số có thể hiện SmartScreen. Không bỏ qua cảnh báo với tệp không rõ nguồn. Linux: cấp quyền thực thi cho AppImage; nếu thiếu FUSE, xem hướng dẫn cài đặt hoặc dùng gói deb phù hợp.
+macOS: mở DMG, kéo Wisa vào Applications rồi mở từ Applications. README ghi bản macOS ký ad-hoc, chưa notarize; có thể cần Open/Open Anyway sau khi xác minh nguồn tải. Windows: chạy setup hoặc portable; bản chưa ký số có thể hiện SmartScreen. Không bỏ qua cảnh báo với tệp không rõ nguồn.
 
 Nguồn: [Releases](https://github.com/smokeyduck/wisa-studio/releases), [English reference](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md), [hướng dẫn cài đặt](https://github.com/smokeyduck/wisa-studio/blob/main/docs/vi/cai-dat.md). Tên tệp trong hướng dẫn chỉ là ví dụ; Releases là nguồn cho phiên bản và tệp hiện có.
 
@@ -69,7 +67,7 @@ Nguồn: [English reference — safety, data locations and Browser Use](https://
 
 ## Dữ liệu được lưu và gửi đi đâu
 
-Hồ sơ bản cài nằm dưới `~/.wisa/studio` trên macOS/Linux và `%USERPROFILE%\.wisa\studio` trên Windows. `agent/` chứa phiên và cấu hình agent; `desktop/` chứa cài đặt ứng dụng, tab và lịch tác vụ; `logs/` chứa nhật ký agent. Wisa không dùng chung `~/.omp` với omp CLI. Trong workspace, `.wisa/` được ưu tiên; nếu không có, Wisa đọc thư mục cũ tương ứng mà không tự đổi tên hay di chuyển. Xem [hướng dẫn sao lưu và chuyển hồ sơ](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md#data-locations-and-coexistence).
+Hồ sơ bản cài nằm dưới `~/.wisa/studio` trên macOS và `%USERPROFILE%\.wisa\studio` trên Windows. `agent/` chứa phiên và cấu hình agent; `desktop/` chứa cài đặt ứng dụng, tab và lịch tác vụ; `logs/` chứa nhật ký agent. Wisa không dùng chung `~/.omp` với omp CLI. Trong workspace, `.wisa/` được ưu tiên; nếu không có, Wisa đọc thư mục cũ tương ứng mà không tự đổi tên hay di chuyển. Xem [hướng dẫn sao lưu và chuyển hồ sơ](https://github.com/smokeyduck/wisa-studio/blob/main/README.en.md#data-locations-and-coexistence).
 
 Lưu cục bộ không đồng nghĩa hoàn toàn ngoại tuyến. Prompt, mã nguồn và kết quả công cụ được đưa vào request mô hình sẽ đi tới provider đã cấu hình. Chọn WISA gửi request tới cổng WISA; chọn provider khác gửi tới endpoint tương ứng. Công cụ truy cập mạng, MCP, chia sẻ/cộng tác và tích hợp ngoài có luồng dữ liệu riêng theo chức năng và thao tác đã cấp quyền. Kiểm tra chính sách của từng dịch vụ trước khi đưa dữ liệu nhạy cảm vào phiên.
 
@@ -99,7 +97,7 @@ PolyForm Strict có giới hạn mục đích sử dụng; không cấp quyền 
 Wisa là ứng dụng desktop cho AI coding agent, dựa trên oh-my-pi và do AskWisa (WISA) phát triển. Có nhiều phiên song song, chia hai khung, công cụ tệp và tác vụ định kỳ. Giao diện hỗ trợ 10 ngôn ngữ, tự phát hiện ngôn ngữ hệ thống được hỗ trợ; bạn có thể chọn thủ công.
 
 ### Wisa hỗ trợ những hệ điều hành nào?
-Wisa có gói cho macOS Apple Silicon và Intel, Windows x64 dạng setup hoặc portable, Linux x64 dạng AppImage hoặc deb. Tải đúng hệ điều hành và kiến trúc từ trang Releases chính thức.
+Wisa có gói cho macOS Apple Silicon (chip M) dạng DMG và Windows x64 (Intel/AMD) dạng setup hoặc portable; không hỗ trợ Windows ARM. Tải đúng hệ điều hành và kiến trúc từ trang Releases chính thức.
 
 ### Có cần cài Node, Bun hay omp CLI trước không?
 Không. Gói cài Wisa đã có agent đi kèm. Bun và quy trình dựng sidecar chỉ cần khi phát triển từ mã nguồn.

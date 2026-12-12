@@ -4,11 +4,8 @@ const RELEASES = "https://github.com/smokeyduck/wisa-studio/releases";
 const RELEASE_API = "https://api.github.com/repos/smokeyduck/wisa-studio/releases/latest";
 const DOWNLOADS = [
 	["arm64", '[data-omp-dmg="arm64"]', "macOS Apple Silicon"],
-	["x64", '[data-omp-dmg="x64"]', "macOS Intel"],
-	["win", "[data-omp-win]", "Windows x64 — trình cài đặt"],
-	["portable", "[data-omp-portable]", "Windows x64 — portable"],
-	["linux", "[data-omp-linux]", "Linux x64 — AppImage"],
-	["deb", "[data-omp-deb]", "Linux x64 — Debian"],
+	["win", "[data-omp-win]", "Windows x64 (Intel/AMD) — trình cài đặt"],
+	["portable", "[data-omp-portable]", "Windows x64 (Intel/AMD) — portable"],
 ];
 
 // Asset names mirror electron-builder.yml and electron-builder.win.yml.
@@ -32,11 +29,8 @@ export function resolveRelease(release) {
 	const version = tag.replace(/^v/, "");
 	const names = {
 		arm64: `wisa-studio-${version}-arm64.dmg`,
-		x64: `wisa-studio-${version}-x64.dmg`,
 		win: `wisa-studio-${version}-setup.exe`,
 		portable: `wisa-studio-${version}-portable.exe`,
-		linux: `wisa-studio-${version}.AppImage`,
-		deb: `wisa-studio_${version}_amd64.deb`,
 	};
 	const assets = {};
 	for (const [platform, name] of Object.entries(names)) {
@@ -258,7 +252,7 @@ function enhanceSite() {
 			for (const element of document.querySelectorAll("[data-omp-release-date]")) element.textContent = date;
 			const missing = [];
 			for (const [platform, selector, platformLabel] of DOWNLOADS) {
-				const label = english && platform === "win" ? "Windows x64 — installer" : platformLabel;
+				const label = english && platform === "win" ? "Windows x64 (Intel/AMD) — installer" : platformLabel;
 				const anchors = document.querySelectorAll(selector);
 				const asset = release.assets[platform];
 				if (!asset && anchors.length) missing.push(label);

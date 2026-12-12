@@ -8,20 +8,19 @@ Detailed setup, feature and development reference for Wisa, the desktop AI agent
 
 ## Download
 
+Supported release platforms: **Windows x64 (Intel/AMD) and macOS Apple Silicon (M-series chips)** only. **Windows ARM is not supported.**
+
 | Platform | Package |
 |---|---|
 | macOS Apple Silicon | `wisa-studio-1.1.19-arm64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) |
-| macOS Intel | `wisa-studio-1.1.19-x64.dmg` — [release page](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) |
-| Windows x64 installer | [`wisa-studio-1.1.19-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) |
-| Windows x64 portable | [`wisa-studio-1.1.19-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.19.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.19_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio_1.1.19_amd64.deb) |
+| Windows x64 (Intel/AMD) installer | [`wisa-studio-1.1.19-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) |
+| Windows x64 (Intel/AMD) portable | [`wisa-studio-1.1.19-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) |
 
 [All releases](https://github.com/smokeyduck/wisa-studio/releases) · [Install guide (vi)](docs/vi/cai-dat.md)
 
 macOS builds are ad-hoc signed (not notarized) and Windows builds are unsigned, so the first launch may need confirmation: macOS → right-click → **Open**, or System Settings → Privacy & Security → **Open Anyway**; Windows → **More info** → **Run anyway**.
 
-**Windows requirements:** Windows 10 x64 version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
+**Windows requirements:** Windows 10 x64 (Intel/AMD) version 1809 (build 17763) or later, including Windows 11, and an x86-64-v2 CPU with SSE4.2. This minimum comes from the Electron, Bun and native-addon runtime requirements; it is not a claim that this release was tested on a Windows 10 machine.
 
 ### What's new in 1.1.19
 
@@ -72,7 +71,7 @@ After a provider and model are verified, Wisa offers a 24-step tour of the real 
 
 ### Notch and background lifecycle
 
-**Settings → Notch** controls appearance, behavior and session/clock/note/activity widgets, with explicit save/discard and versioned preset import/export. macOS uses the MIT-derived native [Notch Island](https://github.com/MANISH007700/notch-island) panel at commit `6217ed2360ad4c0887abc725f9cd9e6e2ea02427`; Windows/Linux use an isolated floating Electron panel. Presets do not carry secrets, installed hooks or permissions.
+**Settings → Notch** controls appearance, behavior and session/clock/note/activity widgets, with explicit save/discard and versioned preset import/export. macOS uses the MIT-derived native [Notch Island](https://github.com/MANISH007700/notch-island) panel at commit `6217ed2360ad4c0887abc725f9cd9e6e2ea02427`; Windows uses an isolated floating Electron panel. Presets do not carry secrets, installed hooks or permissions.
 
 Run **`/customize-notch`** in an Agent session to load `notch_app` and its SDK instructions. Create arbitrary HTML/CSS/JavaScript mini-apps, save revisions, preview and request activation. Wisa confirms the exact app/revision before applying it. `/customize-notch off`, a session switch or sidecar restart revokes the tool without deleting saved apps. **Settings → Notch → Mini-apps** manages preview, apply/restore and stopping the app; the applied revision returns on restart.
 
@@ -80,7 +79,7 @@ Mini-apps have no direct Node/Electron, filesystem, network or system access. Th
 
 External agent connections are opt-in: Claude Code/Codex permission hooks support request-bound allow/deny; Cursor, Gemini CLI, Copilot and OpenCode send activity/notifications without taking over approval. Wisa backs up and merges configuration without granting trust. Failed, cancelled or timed-out requests fall back to the original agent prompt.
 
-Closing a window keeps tabs, drafts and sidecars in the background; restore via Dock/tray/shortcuts. Explicit Quit retains active-work and unsaved-file confirmation. Native helpers exit when their owning Wisa process ends, including force-quit. On macOS, building the universal helper requires Xcode Command Line Tools; sources and MIT notices are in `native/notch-island/`, never committed binaries.
+Closing a window keeps tabs, drafts and sidecars in the background; restore via Dock/tray/shortcuts. Explicit Quit retains active-work and unsaved-file confirmation. Native helpers exit when their owning Wisa process ends, including force-quit. On macOS, building the Apple Silicon helper requires Xcode Command Line Tools; sources and MIT notices are in `native/notch-island/`, never committed binaries.
 
 ### Split Agent sessions
 
@@ -117,11 +116,11 @@ Open the import dialog, choose an official export, and select the downloaded ZIP
 
 ### Browse with Browser Use
 
-Click the title-bar globe to open [BrowserOS neo](https://www.browseros.com/download), Wisa's optional Agent browser. If it is not installed, choose to install the verified vendor build after connecting your first model or in **Settings → Updates**. On macOS and Windows Wisa reuses an existing BrowserOS neo installation; on Linux it manages its own AppImage without changing any system package. Wisa does not change your system browser or link defaults. There is no browser marketplace or endpoint form. The inspector still remembers its selected tab across restarts.
+Click the title-bar globe to open [BrowserOS neo](https://www.browseros.com/download), Wisa's optional Agent browser. If it is not installed, choose to install the verified vendor build after connecting your first model or in **Settings → Updates**. Wisa reuses an existing BrowserOS neo installation on macOS and Windows. Wisa does not change your system browser or link defaults. There is no browser marketplace or endpoint form. The inspector still remembers its selected tab across restarts.
 
 Wisa reads BrowserOS neo's published local address and connects to its native Streamable HTTP MCP server. There is no assumed port, remote-debugging flag, CDP connector or fallback browser. Ask the Agent to use `browser_use`, for example: “Open https://example.com and tell me the page title.” Wisa uses the browser's actual native tool schemas.
 
-BrowserOS neo owns its tabs, profiles, cookies, local storage and saved sign-ins. Wisa does not import or migrate browser data or close BrowserOS when Wisa quits. On macOS and Windows, BrowserOS handles its own updates. On Linux, Wisa checks for new AppImages at launch and periodically, and installs verified updates in the background. Updates take effect the next time the browser opens.
+BrowserOS neo owns its tabs, profiles, cookies, local storage and saved sign-ins. Wisa does not import or migrate browser data or close BrowserOS when Wisa quits. BrowserOS handles its own updates on macOS and Windows.
 
 For passwords, passkeys, verification codes or security challenges, the Agent pauses its browser access and asks you to continue in BrowserOS. Click **Resume Agent** in Wisa's title bar when finished. The Agent cannot resume itself. Sites may expire logins or reject automation; no browser guarantees Google, Apple or Cloudflare acceptance.
 
@@ -143,7 +142,7 @@ Per-platform details, resetting data and first-launch troubleshooting: [docs/vi/
 
 ## Data locations and coexistence
 
-Wisa stores the installed profile under `~/.wisa/studio` on macOS/Linux and `%USERPROFILE%\.wisa\studio` on Windows, including Windows portable. The development profile uses `~/.wisa/dev` or `%USERPROFILE%\.wisa\dev` instead.
+Wisa stores the installed profile under `~/.wisa/studio` on macOS and `%USERPROFILE%\.wisa\studio` on Windows, including Windows portable. The development profile uses `~/.wisa/dev` or `%USERPROFILE%\.wisa\dev` instead.
 
 | Inside each profile | Data |
 |---|---|
@@ -158,7 +157,6 @@ Before upgrading, quit both Wisa and any dev instance. Make a private backup of 
 | Agent and other global Wisa data (all platforms) | `~/.wisa-studio` | `~/.wisa-studio-dev` |
 | Electron on macOS | `~/Library/Application Support/wisa-studio` | `~/Library/Application Support/wisa-studio-dev` |
 | Electron on Windows | `%APPDATA%\wisa-studio` | `%APPDATA%\wisa-studio-dev` |
-| Electron on Linux | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio` | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio-dev` |
 
 In the table, `~` means `%USERPROFILE%` on Windows. On first launch, if the destination profile does not already exist, Wisa copies the corresponding Wisa-only data locally and keeps the originals. It does not merge an existing destination, copy old Git worktrees or migrate `~/.omp`, `…/omp` or browser vendor profiles. Verify your sessions and provider settings before dropping any backups. If you are coming from a build that stored credentials in `~/.omp`, re-enter them in Wisa.
 
@@ -181,7 +179,6 @@ This is the GUI repo. The agent in the OMP Core monorepo is compiled into a side
 ```bash
 bun install
 bun run build:omp          # → resources/omp (arm64)
-bun run build:omp:x64      # → resources/omp.x64 (Intel)
 bun run build:omp:win      # → resources/omp.exe
 bun run build              # → out/
 bun run dev                # HMR; uses resources/omp[.exe], OMP_BUNDLED_OMP, or a source build
@@ -210,14 +207,12 @@ Installers contain the native MCP client, not the BrowserOS engine. For native b
 
 ```bash
 bun run package:mac:arm64 -- --publish never   # dist/wisa-studio-<ver>-arm64.dmg
-bun run package:mac:x64   -- --publish never   # dist/wisa-studio-<ver>-x64.dmg
 bun run package:win       -- --publish never   # NSIS + portable
-bun run package:linux     -- --publish never   # AppImage + deb
 ```
 
 The full release runbook, including sidecar build order and artifact checks, is in [AGENTS.md](AGENTS.md) — read it before cutting a build. The packaging identity and cutover steps are in [docs/vi/appid-va-cap-nhat.md](docs/vi/appid-va-cap-nhat.md).
 
-Actions reuse dependency downloads. Native addons remain pinned to the exact Core commit; source rebuilds let Cargo revalidate cached intermediates. macOS proves DMG/ZIP packages on each build host before transferring artifacts; Windows uses 7z level 5 to reduce compression CPU. All runtime and updater gates remain mandatory; installers are never restored from cache.
+Pushes to `main` do not build installers. After the release checks, version/changelog update, commit and tag push, run `gh workflow run release.yml --ref main -f tag=vX.Y.Z`. One coordinator builds Windows x64 and Mac Apple Silicon in parallel, verifies both native installers and updater feeds, then publishes the complete release automatically. Exact Core/toolchain caches reuse native addons and sidecars; every release still runs runtime proofs. Run on `main` to share caches across tags. For transient errors, rerun failed jobs in the same run within seven days; matching draft assets are reused, never overwritten. A source fix needs a new version/tag. Available Actions minutes and native build time still apply.
 
 ## License and credits
 

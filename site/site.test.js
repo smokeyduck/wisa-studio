@@ -4,11 +4,8 @@ import { resolveRelease } from "./site.js";
 const root = "https://github.com/smokeyduck/wisa-studio/releases";
 const filenames = [
 	"wisa-studio-1.1.10-arm64.dmg",
-	"wisa-studio-1.1.10-x64.dmg",
 	"wisa-studio-1.1.10-setup.exe",
 	"wisa-studio-1.1.10-portable.exe",
-	"wisa-studio-1.1.10.AppImage",
-	"wisa-studio_1.1.10_amd64.deb",
 ];
 const asset = (name) => ({
 	name,
@@ -26,16 +23,13 @@ const published = () => ({
 });
 
 describe("website release consumer", () => {
-	test("resolves all six exact package names, including Debian amd64", () => {
+	test("resolves the three supported Windows x64 and Apple Silicon packages", () => {
 		const result = resolveRelease(published());
 		expect(result.tag).toBe("v1.1.10");
 		expect(result.assets).toEqual({
 			arm64: `${root}/download/v1.1.10/${filenames[0]}`,
-			x64: `${root}/download/v1.1.10/${filenames[1]}`,
-			win: `${root}/download/v1.1.10/${filenames[2]}`,
-			portable: `${root}/download/v1.1.10/${filenames[3]}`,
-			linux: `${root}/download/v1.1.10/${filenames[4]}`,
-			deb: `${root}/download/v1.1.10/${filenames[5]}`,
+			win: `${root}/download/v1.1.10/${filenames[1]}`,
+			portable: `${root}/download/v1.1.10/${filenames[2]}`,
 		});
 	});
 
@@ -46,6 +40,9 @@ describe("website release consumer", () => {
 			asset("wisa-studio-1.1.10-arm64-setup.exe"),
 			asset("unrelated-setup.exe"),
 			asset("wisa-studio_1.1.10_x64.deb"),
+			asset("wisa-studio-1.1.10-x64.dmg"),
+			asset("wisa-studio-1.1.10.AppImage"),
+			asset("wisa-studio_1.1.10_amd64.deb"),
 		];
 		expect(resolveRelease(release).assets).toEqual({});
 	});

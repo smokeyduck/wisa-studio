@@ -2,7 +2,7 @@
 
 **Bản desktop dựa trên oh-my-pi (MIT), do WISA phát triển.**
 
-GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một lần là chạy, nhiều phiên làm việc song song trong một cửa sổ, có sẵn cổng WISA để một API key dùng được mọi mô hình. Electron, cho macOS, Windows và Linux.
+GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một lần là chạy, nhiều phiên làm việc song song trong một cửa sổ, có sẵn cổng WISA để một API key dùng được mọi mô hình. Electron, chỉ hỗ trợ Windows x64 (Intel/AMD) và macOS Apple Silicon (chip M). Không hỗ trợ Windows ARM.
 
 <img src="docs/screenshots/vi/01-conversation.png" alt="Giao diện Wisa tiếng Việt với hội thoại Agent, hoạt động công cụ và ô nhập" width="100%">
 
@@ -11,17 +11,14 @@ GUI desktop tiếng Việt cho oh-my-pi (omp) — trình coding agent cài một
 | Nền tảng | Gói |
 |---|---|
 | macOS Apple Silicon | `wisa-studio-1.1.19-arm64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) |
-| macOS Intel | `wisa-studio-1.1.19-x64.dmg` — [trang phát hành](https://github.com/smokeyduck/wisa-studio/releases/tag/v1.1.19) |
-| Windows x64 — bộ cài | [`wisa-studio-1.1.19-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) |
-| Windows x64 — portable | [`wisa-studio-1.1.19-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) |
-| Linux x64 AppImage | [`wisa-studio-1.1.19.AppImage`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19.AppImage) |
-| Debian / Ubuntu x64 | [`wisa-studio_1.1.19_amd64.deb`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio_1.1.19_amd64.deb) |
+| Windows x64 (Intel/AMD) — bộ cài | [`wisa-studio-1.1.19-setup.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-setup.exe) |
+| Windows x64 (Intel/AMD) — portable | [`wisa-studio-1.1.19-portable.exe`](https://github.com/smokeyduck/wisa-studio/releases/download/v1.1.19/wisa-studio-1.1.19-portable.exe) |
 
 [Tất cả bản phát hành](https://github.com/smokeyduck/wisa-studio/releases) · [Hướng dẫn cài đặt](docs/vi/cai-dat.md)
 
 Bản macOS được ký ad-hoc (chưa notarize) và bản Windows chưa ký, nên lần chạy đầu có thể phải xác nhận: macOS → chuột phải → **Open**, hoặc System Settings → Privacy & Security → **Open Anyway**; Windows → **More info** → **Run anyway**.
 
-**Yêu cầu Windows:** Windows 10 x64 phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
+**Yêu cầu Windows:** Windows 10 x64 (Intel/AMD) phiên bản 1809 (build 17763) trở lên, bao gồm Windows 11, và CPU x86-64-v2 có SSE4.2. Mức tối thiểu này dựa trên yêu cầu của Electron, Bun và native addon; không có nghĩa bản phát hành đã được kiểm thử trên máy Windows 10 thực tế.
 
 ### Có gì mới trong 1.1.19
 
@@ -40,7 +37,7 @@ Không bắt buộc: bạn vẫn có thể dùng Anthropic, OpenAI, DeepSeek, Op
 [![Release](https://img.shields.io/github/v/release/smokeyduck/wisa-studio?style=flat&colorA=222222&colorB=3FB950)](https://github.com/smokeyduck/wisa-studio/releases)
 [![Downloads](https://img.shields.io/github/downloads/smokeyduck/wisa-studio/total?style=flat&colorA=222222&colorB=3FB950)](https://github.com/smokeyduck/wisa-studio/releases)
 [![Giấy phép: MIT + PolyForm Strict](https://img.shields.io/badge/license-MIT%20%2B%20PolyForm%20Strict-BE185D?style=flat)](./LICENSE-SCOPE.md)
-![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-222222?style=flat)
+![Platform](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon%20%7C%20Windows%20x64-222222?style=flat)
 [![Electron](https://img.shields.io/badge/Electron-desktop-47848F?style=flat&logo=electron&logoColor=white)](https://www.electronjs.org/)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=white)
 
@@ -87,7 +84,7 @@ Tên hiển thị mới là **Wisa** (`Wisa.app` trên macOS, `Wisa.exe` trên W
 
 ### Tai thỏ và chạy nền
 
-**Cài đặt → Tai thỏ** có trang riêng bằng cả năm ngôn ngữ. macOS dùng giao diện native tùy biến từ [Notch Island](https://github.com/MANISH007700/notch-island), mã nguồn MIT tại commit `6217ed2360ad4c0887abc725f9cd9e6e2ea02427`; Windows/Linux dùng thanh nổi Electron riêng. Không tải hoặc chạy bản cập nhật Notch độc lập.
+**Cài đặt → Tai thỏ** có trang riêng bằng cả năm ngôn ngữ. macOS dùng giao diện native tùy biến từ [Notch Island](https://github.com/MANISH007700/notch-island), mã nguồn MIT tại commit `6217ed2360ad4c0887abc725f9cd9e6e2ea02427`; Windows dùng thanh nổi Electron riêng. Không tải hoặc chạy bản cập nhật Notch độc lập.
 
 Tai thỏ mặc định theo dõi từng phiên Wisa, tách rõ **nguồn phiên** với **nhà cung cấp/mô hình** thực tế (kể cả qua gateway). Phiên cần phản hồi và phiên lỗi lên trước; đang chạy, thử lại, nén ngữ cảnh, hoàn tất và đang nghỉ có trạng thái riêng. Thẻ hiện dự án, hoạt động hoặc lỗi gần nhất và thời gian chạy khi có dữ liệu; bấm **Mở phiên** để trở lại đúng tab. Tổng quan dùng số phiên/mô hình thực, không giả lập quota của Claude/Codex hay suy đoán provider từ tên mô hình.
 
@@ -105,7 +102,7 @@ Phản hồi thuộc đúng request/phiên; trả lời ở nơi khác hủy b�
 
 Đóng cửa sổ giữ tab, draft và sidecar chạy nền. Mở lại bằng Dock, tray/menu bar hoặc phím tắt hiện/ẩn. **Thoát Wisa** mới kết thúc ứng dụng và vẫn xác nhận nếu có công việc hoặc file chưa lưu. Nếu không có tray/Dock để mở lại, ứng dụng giữ cửa sổ thay vì làm nó biến mất. Không tự thêm vào khởi động cùng hệ điều hành.
 
-Trên macOS, `bun run dev` dựng helper nếu thiếu hoặc nguồn đã đổi; cần Xcode Command Line Tools. `bun run build:notch-island` dựng helper universal Apple Silicon/Intel. Mã nguồn và giấy phép ở `native/notch-island/`; binary ở `resources/notch-island/` không commit.
+Trên macOS, `bun run dev` dựng helper nếu thiếu hoặc nguồn đã đổi; cần Xcode Command Line Tools. `bun run build:notch-island` dựng helper Apple Silicon. Mã nguồn và giấy phép ở `native/notch-island/`; binary ở `resources/notch-island/` không commit.
 
 ### Chia khung cho hai phiên Agent
 
@@ -133,11 +130,11 @@ Vào Cài đặt → Nhà cung cấp → Dịch vụ, chọn **Giọng đọc ti
 
 ### Duyệt web bằng Browser Use
 
-Bấm nút quả địa cầu trên thanh tiêu đề để mở [BrowserOS neo](https://www.browseros.com/download), trình duyệt tùy chọn của Agent. Nếu chưa có, bạn có thể chọn cài bản chính thức đã xác minh sau khi kết nối mô hình đầu tiên hoặc trong **Cài đặt → Cập nhật**. Trên macOS và Windows, Wisa dùng lại BrowserOS neo đã cài; trên Linux, Wisa quản lý bản AppImage riêng, không sửa gói hệ thống. Wisa không đổi trình duyệt mặc định hay ứng dụng mở liên kết. Không còn Marketplace hay ô nhập địa chỉ MCP; inspector vẫn nhớ tab đã chọn qua các lần khởi động lại.
+Bấm nút quả địa cầu trên thanh tiêu đề để mở [BrowserOS neo](https://www.browseros.com/download), trình duyệt tùy chọn của Agent. Nếu chưa có, bạn có thể chọn cài bản chính thức đã xác minh sau khi kết nối mô hình đầu tiên hoặc trong **Cài đặt → Cập nhật**. Trên macOS và Windows, Wisa dùng lại BrowserOS neo đã cài. Wisa không đổi trình duyệt mặc định hay ứng dụng mở liên kết. Không còn Marketplace hay ô nhập địa chỉ MCP; inspector vẫn nhớ tab đã chọn qua các lần khởi động lại.
 
 Wisa đọc địa chỉ cục bộ do BrowserOS neo công bố và kết nối qua MCP Streamable HTTP tích hợp. Không đoán cổng, không bật remote debugging, không dùng CDP và không chuyển sang trình duyệt khác. Ví dụ: “Dùng `browser_use` mở https://example.com và cho tôi biết tiêu đề trang.” Wisa dùng schema công cụ thật của trình duyệt.
 
-BrowserOS neo giữ tab, hồ sơ, cookie, localStorage và đăng nhập đã lưu. Wisa không nhập hay di chuyển dữ liệu trình duyệt; thoát Wisa không đóng BrowserOS. Trên macOS và Windows, BrowserOS tự cập nhật. Trên Linux, Wisa kiểm tra bản AppImage mới khi khởi động và định kỳ, rồi cài bản đã xác minh trong nền. Bản mới có hiệu lực khi mở lại trình duyệt.
+BrowserOS neo giữ tab, hồ sơ, cookie, localStorage và đăng nhập đã lưu. Wisa không nhập hay di chuyển dữ liệu trình duyệt; thoát Wisa không đóng BrowserOS. Trên macOS và Windows, BrowserOS tự cập nhật.
 
 Khi cần mật khẩu, passkey, mã xác minh hoặc kiểm tra bảo mật, Agent tạm dừng truy cập và mời bạn thao tác trực tiếp trong BrowserOS. Khi xong, bấm **Tiếp tục Agent** trên thanh tiêu đề Wisa. Agent không thể tự tiếp tục. Website vẫn có thể làm hết hạn phiên đăng nhập hoặc từ chối automation; không trình duyệt nào bảo đảm Google, Apple hay Cloudflare chấp nhận.
 
@@ -179,7 +176,7 @@ Mở chức năng nhập dữ liệu, chọn bản xuất chính thức và mở
 
 ## Vị trí dữ liệu và cùng tồn tại
 
-Hồ sơ bản cài nằm ở `~/.wisa/studio` trên macOS/Linux và `%USERPROFILE%\.wisa\studio` trên Windows, kể cả bản portable. Hồ sơ phát triển dùng `~/.wisa/dev` hoặc `%USERPROFILE%\.wisa\dev`.
+Hồ sơ bản cài nằm ở `~/.wisa/studio` trên macOS và `%USERPROFILE%\.wisa\studio` trên Windows, kể cả bản portable. Hồ sơ phát triển dùng `~/.wisa/dev` hoặc `%USERPROFILE%\.wisa\dev`.
 
 | Trong mỗi hồ sơ | Dữ liệu |
 |---|---|
@@ -194,7 +191,6 @@ Trước khi cập nhật, thoát hẳn Wisa và cả bản dev nếu đang ch�
 | Agent và dữ liệu Wisa toàn cục khác (mọi hệ điều hành) | `~/.wisa-studio` | `~/.wisa-studio-dev` |
 | Electron trên macOS | `~/Library/Application Support/wisa-studio` | `~/Library/Application Support/wisa-studio-dev` |
 | Electron trên Windows | `%APPDATA%\wisa-studio` | `%APPDATA%\wisa-studio-dev` |
-| Electron trên Linux | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio` | `${XDG_CONFIG_HOME:-$HOME/.config}/wisa-studio-dev` |
 
 Trong bảng, trên Windows `~` là `%USERPROFILE%`. Lần mở đầu tiên, nếu chưa có hồ sơ đích, Wisa sao chép cục bộ dữ liệu riêng của Wisa theo đúng chế độ và giữ nguyên bản gốc. Wisa không trộn vào hồ sơ đích đã có, không sao chép Git worktree cũ và không nhập `~/.omp`, thư mục `…/omp` hay hồ sơ trình duyệt của nhà cung cấp. Kiểm tra phiên và cấu hình nhà cung cấp trước khi bỏ bản sao lưu. Nếu bản trước lưu thông tin xác thực trong `~/.omp`, hãy nhập lại trong Wisa.
 
@@ -217,7 +213,6 @@ Repo này là GUI repo. Agent trong monorepo OMP Core được biên dịch thà
 ```bash
 bun install
 bun run build:omp          # → resources/omp (arm64)
-bun run build:omp:x64      # → resources/omp.x64 (Intel)
 bun run build:omp:win      # → resources/omp.exe
 bun run build              # → out/
 bun run dev                # HMR; dùng resources/omp[.exe], OMP_BUNDLED_OMP hoặc build từ mã nguồn
@@ -257,14 +252,12 @@ Bộ cài chứa MCP client, không chứa engine BrowserOS. Để chạy E2E na
 
 ```bash
 bun run package:mac:arm64 -- --publish never   # dist/wisa-studio-<ver>-arm64.dmg
-bun run package:mac:x64   -- --publish never   # dist/wisa-studio-<ver>-x64.dmg
 bun run package:win       -- --publish never   # NSIS + portable
-bun run package:linux     -- --publish never   # AppImage + deb
 ```
 
 Quy trình phát hành đầy đủ, gồm thứ tự build sidecar và kiểm tra gói, nằm trong [AGENTS.md](AGENTS.md) — đọc trước khi cắt bản. Định danh đóng gói và các bước cutover nằm trong [docs/vi/appid-va-cap-nhat.md](docs/vi/appid-va-cap-nhat.md).
 
-Mỗi push `main` (trừ thay đổi chỉ trong `site/**`) dựng và kiểm chứng candidate đầy đủ trên Windows, Linux, macOS arm64/Intel, nhưng không có quyền ghi release. Chốt version và Core pin trước khi push; đợi cả ba workflow thành công, rồi gắn tag đúng commit đó. Dispatch thủ công chỉ promote các byte đã kiểm chứng nếu trùng toàn bộ GUI/Core SHA: kiểm lại provenance, digest artifact, SHA-256 installer và SHA-512/size của feed; không build lại và không ghi đè asset. Candidate giữ bảy ngày; thiếu/hết hạn thì build và kiểm chứng đầy đủ, candidate sai hash thì dừng. Override nguồn luôn chạy đường build đầy đủ. Mục tiêu 2–3 phút là độ trễ promote khi candidate đã sẵn sàng, không phải tổng thời gian từ thay đổi source tới installer; chưa có số đo CI xác nhận mục tiêu này. Cache dependency và native addon vẫn hỗ trợ đường cold, không thay thế native runtime gate.
+Push `main` không dựng bộ cài. Sau khi kiểm tra bản phát hành, chốt version/changelog, commit và đẩy tag, chạy `gh workflow run release.yml --ref main -f tag=vX.Y.Z`. Một workflow dựng Windows x64 và Mac chip M song song, kiểm chứng bộ cài thật cùng feed cập nhật, rồi tự công bố khi cả hai đạt. Cache native addon và sidecar khớp đúng Core/toolchain; mỗi bản vẫn chạy đủ kiểm tra runtime. Điều phối trên `main` để cache dùng chung qua các tag. Lỗi tạm thời: chạy lại các job thất bại trong cùng run khi artifact còn hạn bảy ngày; asset draft trùng hash được giữ, không ghi đè. Sửa mã phải dùng version/tag mới. Thời gian build native và hạn mức Actions vẫn áp dụng.
 
 ## Giấy phép và ghi công
 

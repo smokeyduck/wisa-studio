@@ -27,8 +27,7 @@
  *
  * Usage (from packages/gui):
  *   bun run build:omp                                       # host arch → resources/omp
- *   bun run build:omp:x64                                   # Intel cross-build → resources/omp.x64
- *   bun scripts/build-bundled-omp.ts --target bun-darwin-x64 --out custom/path
+ *   bun scripts/build-bundled-omp.ts --target bun-darwin-arm64 --out custom/path
  *   bun scripts/build-bundled-omp.ts --target bun-windows-x64-baseline # → resources/omp.exe
  *
  * After upgrading the monorepo (upstream sync), run scripts/sync-upstream.sh
@@ -67,8 +66,8 @@ if (!existsSync(compileBinaryModulePath) || !existsSync(path.join(nativesDir, "s
 			"    cd packages && git clone https://github.com/smokeyduck/wisa-studio.git gui",
 			"    cd gui && bun install",
 			"",
-			"  To package WITHOUT the monorepo, copy a prebuilt sidecar into resources/omp",
-			"  (and resources/omp.x64 for Intel) and skip this script — see README → Build from source.",
+			"  To package WITHOUT the monorepo, copy a matching prebuilt sidecar into",
+			"  resources/omp (Apple Silicon) or resources/omp.exe (Windows x64).",
 			"",
 		].join("\n"),
 	);
@@ -106,43 +105,20 @@ interface SidecarTarget {
 	readonly out: string;
 }
 
-function sidecarOutName(osName: string, arch: string): string {
-	if (osName === "win32" || osName === "windows") return "omp.exe";
-	return arch === "x64" ? `omp.${arch}` : "omp";
-}
-
 function resolveTarget(): SidecarTarget {
 	const targetFlag = argValue("--target");
-	if (!targetFlag || targetFlag === `bun-${process.platform}-${process.arch}`) {
-		const platformTag = `${process.platform}-${process.arch}`;
-		return {
-			platformTag,
-			// Keep the named target's packaging path even when Bun can compile for the host.
-			out: path.join(
-				guiRoot,
-				"resources",
-				targetFlag
-					? sidecarOutName(process.platform, process.arch)
-					: process.platform === "win32"
-						? "omp.exe"
-						: "omp",
-			),
-		};
+	const match = targetFlag ? /^bun-(darwin|win32|windows)-(arm64|x64)(?:-.*)?$/.exec(targetFlag) : undefined;
+	const osName = targetFlag ? (match?.[1] === "windows" ? "win32" : match?.[1]) : process.platform;
+	const arch = targetFlag ? match?.[2] : process.arch;
+	if (!((osName === "darwin" && arch === "arm64") || (osName === "win32" && arch === "x64"))) {
+		throw new Error("WISA supports only macOS Apple Silicon (arm64) and Windows x64. Windows ARM is not supported.");
 	}
-	const match = /^bun-(darwin|linux|win32|windows)-(arm64|x64)(?:-.*)?$/.exec(targetFlag);
-	if (!match) {
-		throw new Error(
-			`Unsupported --target '${targetFlag}'. Expected bun-<os>-<arch> (e.g. bun-windows-x64-baseline).`,
-		);
-	}
-	const osName = match[1] === "windows" ? "win32" : match[1]!;
-	const arch = match[2]!;
-	const platformTag = `${osName}-${arch}`;
-	const bunTarget = targetFlag.replace("bun-win32-", "bun-windows-") as Bun.Build.CompileTarget;
 	return {
-		target: bunTarget,
-		platformTag,
-		out: path.join(guiRoot, "resources", sidecarOutName(osName, arch)),
+		...(targetFlag && targetFlag !== `bun-${process.platform}-${process.arch}`
+			? { target: targetFlag.replace("bun-win32-", "bun-windows-") as Bun.Build.CompileTarget }
+			: {}),
+		platformTag: `${osName}-${arch}`,
+		out: path.join(guiRoot, "resources", osName === "win32" ? "omp.exe" : "omp"),
 	};
 }
 
