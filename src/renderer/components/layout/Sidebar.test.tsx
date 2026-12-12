@@ -352,19 +352,22 @@ describe("Sidebar menus and pinned ordering", () => {
 		);
 
 		const navigation = () => container.querySelector("[data-sidebar-navigation]");
+		const pinned = () => container.querySelector("header [data-sidebar-pinned-tools]");
 		const trigger = () => navigation()?.querySelector("#sidebar-tool-index-trigger") ?? null;
-		expect(navigation()?.textContent).not.toContain("Agent Packs");
+		expect(pinned()).toBeNull();
 		await fire(trigger(), "onClick");
 		await fire(document.querySelector('[aria-label="Pin to top: Agent Packs"]'), "onClick");
 		await reloadSidebar();
-		const promoted = [...navigation()!.querySelectorAll("button")].find(button =>
+		const promoted = [...pinned()!.querySelectorAll("button")].find(button =>
 			(button.textContent ?? "").includes("Agent Packs"),
 		);
+		expect(container.querySelector(".omp-sidebar-list [data-sidebar-pinned-tools]")).toBeNull();
+		expect(navigation()?.textContent).not.toContain("Agent Packs");
 		await fire(promoted ?? null, "onClick");
 		expect(useUiStore.getState().workspacePage).toBe("pluginsOpen");
-		await fire(navigation()?.querySelector('[aria-label="Unpin: Agent Packs"]') ?? null, "onClick");
+		await fire(pinned()?.querySelector('[aria-label="Unpin: Agent Packs"]') ?? null, "onClick");
 		await reloadSidebar();
-		expect(navigation()?.textContent).not.toContain("Agent Packs");
+		expect(pinned()).toBeNull();
 	});
 
 	it("keeps the directory open when launching grouped tools", async () => {

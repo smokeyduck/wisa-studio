@@ -16,6 +16,7 @@ import { useSubagentStreamPoll } from "../../hooks/use-subagent-stream-poll";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { useAgentPagesStore } from "../../stores/agent-pages";
+import { useAppPluginsStore } from "../../stores/app-plugins";
 import { useSessionStore } from "../../stores/session";
 import { SessionRuntimeProvider } from "../../stores/session-runtime-context";
 import { ensureTabRuntime } from "../../stores/tab-runtime";
@@ -365,6 +366,7 @@ export function SplitWorkspace() {
 		Boolean(split && activeTabId),
 	);
 	const [dragTabId, setDragTabId] = useState<string | null>(null);
+	const [dragSessionPath, setDragSessionPath] = useState<string | null>(null);
 	/** The drag is over this workspace (a drag along the tab strip only reorders). */
 	const [dragOver, setDragOver] = useState(false);
 	const [dropPlacement, setDropPlacement] = useState<SplitPlacement>("right");
@@ -404,18 +406,33 @@ export function SplitWorkspace() {
 			setDragTabId(tabId);
 			if (!tabId) setDragOver(false);
 		};
+		const onSessionDrag = (event: Event) => {
+			const sessionPath = (event as CustomEvent<{ sessionPath: string | null }>).detail.sessionPath;
+			setDragSessionPath(sessionPath);
+			if (!sessionPath) setDragOver(false);
+		};
 		window.addEventListener("omp:tab-drag", onTabDrag);
-		return () => window.removeEventListener("omp:tab-drag", onTabDrag);
+		window.addEventListener("omp:session-drag", onSessionDrag);
+		return () => {
+			window.removeEventListener("omp:tab-drag", onTabDrag);
+			window.removeEventListener("omp:session-drag", onSessionDrag);
+		};
 	}, []);
 
 	if (!activeTabId) return null;
+	const draggedSession = dragSessionPath ? sessionsByPath.get(dragSessionPath) : undefined;
+	const draggedTabId =
+		dragTabId ??
+		(draggedSession
+			? tabs.find(tab => tab.sessionPath === draggedSession.path || tab.sessionId === draggedSession.id)?.id
+			: undefined);
 	// A tab already on screen is not a valid drop target — re-dropping it would
 	// silently reset the ratio/axis (the store refuses it anyway; the overlay
 	// must not invite the gesture).
 	const canDrop =
-		dragTabId !== null &&
-		dragTabId !== activeTabId &&
-		!(split && (split.firstTabId === dragTabId || split.secondTabId === dragTabId));
+		Boolean(draggedSession || draggedTabId) &&
+		draggedTabId !== activeTabId &&
+		!(split && (split.firstTabId === draggedTabId || split.secondTabId === draggedTabId));
 	// Over one session the drop pairs the dragged tab with it, on the side the
 	// pointer picks; over a pair it replaces the pane under the pointer.
 	const paneFromPointer = (event: DragEvent<HTMLDivElement>): string | null => {
@@ -440,12 +457,32 @@ export function SplitWorkspace() {
 			if (!event.currentTarget.contains(event.relatedTarget as globalThis.Node | null)) setDragOver(false);
 		},
 		onDrop: (event: DragEvent<HTMLDivElement>) => {
-			if (!canDrop || !dragTabId) return;
+			if (!canDrop) return;
 			event.preventDefault();
 			const pane = paneFromPointer(event);
-			if (pane) void replacePane(pane, dragTabId);
-			else void splitTab(dragTabId, placementFromPointer(event));
+			const placement = placementFromPointer(event);
+			const anchor = activeTabId;
+			const open = async () => {
+				const id =
+					draggedTabId ??
+					(draggedSession
+						? await useTabsStore.getState().openTab({
+								cwd: draggedSession.cwd,
+								sessionPath: draggedSession.path,
+								kind: draggedSession.kind ?? "agent",
+								browsing: true,
+							})
+						: null);
+				if (!id || !useTabsStore.getState().tabs.some(tab => tab.id === id)) return;
+				useAppPluginsStore.getState().close();
+				useUiStore.getState().returnToConversation();
+				useAgentPagesStore.getState().show(id, null);
+				if (pane) await replacePane(pane, id);
+				else await splitTab(id, placement, anchor);
+			};
+			void open();
 			setDragTabId(null);
+			setDragSessionPath(null);
 			setDragOver(false);
 		},
 	};

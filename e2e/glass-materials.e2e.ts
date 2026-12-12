@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test } from "@playwright/test";
 import { _electron as electron } from "playwright";
+import sharp from "sharp";
 import { appProfilePaths } from "../src/shared/profile-paths";
 
 for (const theme of ["light", "dark"] as const) {
@@ -45,6 +46,99 @@ for (const theme of ["light", "dark"] as const) {
 				"border-radius",
 				"999px",
 			);
+			if (theme === "light") {
+				// Capture the real pearl sidebar before any synthetic refraction backdrop.
+				// Flatten only the control's material: identical text, geometry and backdrop.
+				const newSession = sidebar.getByRole("button", { name: "New session", exact: true });
+				await page.mouse.move(0, 0);
+				const material = await newSession.screenshot({ animations: "disabled" });
+				await page.screenshot({ path: "test-results/liquid-glass-light-default-sidebar.png" });
+				const originalStyle = await newSession.evaluate(node => {
+					const original = node.getAttribute("style");
+					node.style.setProperty("background", "var(--omp-sidebar-bg)", "important");
+					node.style.setProperty("box-shadow", "none", "important");
+					return original;
+				});
+				let flat: Buffer;
+				try {
+					flat = await newSession.screenshot({ animations: "disabled" });
+				} finally {
+					await newSession.evaluate((node, original) => {
+						if (original === null) node.removeAttribute("style");
+						else node.setAttribute("style", original);
+					}, originalStyle);
+				}
+				const rendered = await sharp(material).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+				const flattened = await sharp(flat).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+				expect(rendered.info).toEqual(flattened.info);
+				const { width, height, channels } = rendered.info;
+				const text = await newSession.evaluate(node => getComputedStyle(node).color);
+				const luminance = (rgb: number[]) =>
+					rgb.reduce((sum, channel, index) => {
+						const value = channel / 255;
+						const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+						return sum + linear * [0.2126, 0.7152, 0.0722][index];
+					}, 0);
+				const textLuminance = luminance((text.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number));
+				let delta = 0;
+				let changed = 0;
+				let samples = 0;
+				let minimumContrast = Infinity;
+				const rowBrightness: number[] = [];
+				// Empty right-hand interior avoids glyphs, rounded corners, edges and shadows.
+				// A border-only treatment cannot pass the material coverage requirement.
+				for (let y = Math.ceil(height * 0.2); y < Math.floor(height * 0.8); y++) {
+					let row = 0;
+					let rowSamples = 0;
+					for (let x = Math.ceil(width * 0.75); x < Math.floor(width * 0.85); x++) {
+						const offset = (y * width + x) * channels;
+						const rgb = Array.from(rendered.data.subarray(offset, offset + 3));
+						const difference =
+							rgb.reduce((sum, value, channel) => sum + Math.abs(value - flattened.data[offset + channel]), 0) /
+							3;
+						delta += difference;
+						if (difference >= 3) changed++;
+						samples++;
+						row += rgb.reduce((sum, value) => sum + value, 0) / 3;
+						rowSamples++;
+						const background = luminance(rgb);
+						minimumContrast = Math.min(
+							minimumContrast,
+							(Math.max(background, textLuminance) + 0.05) / (Math.min(background, textLuminance) + 0.05),
+						);
+					}
+					rowBrightness.push(row / rowSamples);
+				}
+				const measurement = {
+					meanChannelDelta: delta / samples,
+					changedFraction: changed / samples,
+					interiorShadingRange: Math.max(...rowBrightness) - Math.min(...rowBrightness),
+					minimumContrast,
+				};
+				await test
+					.info()
+					.attach("light-new-session-default-material", { body: material, contentType: "image/png" });
+				await test.info().attach("light-new-session-flat-reference", { body: flat, contentType: "image/png" });
+				await test.info().attach("light-new-session-material-pixels", {
+					body: JSON.stringify(measurement),
+					contentType: "application/json",
+				});
+				expect(
+					measurement.meanChannelDelta,
+					"material must separate from a flat control on the default sidebar",
+				).toBeGreaterThan(4);
+				expect(
+					measurement.changedFraction,
+					"material must shade the interior, not just draw a rim",
+				).toBeGreaterThan(0.6);
+				expect(
+					measurement.interiorShadingRange,
+					"light glass needs visible static depth on a plain backdrop",
+				).toBeGreaterThan(5);
+				expect(measurement.minimumContrast, "New session text must retain WCAG AA contrast").toBeGreaterThanOrEqual(
+					4.5,
+				);
+			}
 			const controls = page.locator("[data-session-controls-trigger]");
 			await expect(controls).toHaveText("Session controls");
 			await expect(controls.locator(".omp-composer-control-label")).toBeVisible();

@@ -15,10 +15,11 @@ import {
 	PinOff,
 	Puzzle,
 	ScanSearch,
+	Search,
 	ShieldCheck,
 	TextSearch,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { compileKeymap, formatKeybinding, KEYMAP_ACTIONS } from "../../lib/keymap";
@@ -240,6 +241,7 @@ function NavigationButton({
 	const Icon = item.icon;
 	return (
 		<button
+			aria-label={tile ? item.label : undefined}
 			aria-current={selected ? "page" : undefined}
 			type="button"
 			onClick={item.onClick}
@@ -252,11 +254,15 @@ function NavigationButton({
 		>
 			<Icon
 				aria-hidden="true"
-				className={tile ? "omp-tool-tile-logo" : "shrink-0 text-(--omp-muted)"}
-				size={tile ? 88 : 16}
-				strokeWidth={tile ? 1.25 : 1.75}
+				className={tile ? "omp-tool-tile-icon" : "shrink-0 text-(--omp-muted)"}
+				size={tile ? 18 : 16}
+				strokeWidth={1.75}
 			/>
-			<span className={tile ? "omp-tool-tile-label" : "min-w-0 flex-1 wrap-anywhere"}>{item.label}</span>
+			<span className={tile ? "omp-tool-tile-copy" : "min-w-0 flex-1 wrap-anywhere"}>
+				<span className={tile ? "omp-tool-tile-label" : undefined}>{item.label}</span>
+				{tile && item.title && <span className="omp-tool-tile-description">{item.title}</span>}
+			</span>
+			{tile && item.shortcut && <kbd className="omp-tool-shortcut">{item.shortcut}</kbd>}
 			<NavigationSignals item={item} unreadNotices={unreadNotices} />
 		</button>
 	);
@@ -308,35 +314,39 @@ export function SidebarSearchRow() {
 	);
 }
 
-export function SidebarTools() {
-	const t = useT();
-	const { toolGroups, pinnedNav, workspacePage, unreadNotices, pendingSkillReviews, pendingTaskReviews } =
-		useToolNavigation();
+export function SidebarPinnedTools() {
+	const { toolGroups, pinnedNav, workspacePage, unreadNotices } = useToolNavigation();
 	const indexedNavigation = new Map(toolGroups.flatMap(group => group.items.map(item => [item.id, item] as const)));
 	const pinnedNavigation = pinnedNav
 		.map(id => indexedNavigation.get(id))
 		.filter((item): item is NavigationItem => item !== undefined);
+	if (pinnedNavigation.length === 0) return null;
+	return (
+		<div data-sidebar-pinned-tools className="mt-1 max-h-[24vh] overflow-y-auto focus-within:scroll-py-0.5">
+			{pinnedNavigation.map(item => (
+				<div key={item.id} className="omp-sidebar-tool-group flex min-w-0 items-center">
+					<NavigationButton
+						item={item}
+						selected={item.active ?? item.page === workspacePage}
+						unreadNotices={unreadNotices}
+					/>
+					<PinButton item={item} pinned />
+				</div>
+			))}
+		</div>
+	);
+}
+
+export function SidebarTools() {
+	const t = useT();
+	const { pinnedNav, unreadNotices, pendingSkillReviews, pendingTaskReviews } = useToolNavigation();
 	const selected = useUiStore(state => state.toolIndexOpen);
 	const hasHiddenNotices = unreadNotices > 0 && !pinnedNav.includes("scheduled-tasks");
 	const hiddenNavReviews =
 		(pinnedNav.includes("memory") ? 0 : pendingSkillReviews) +
 		(pinnedNav.includes("scheduled-tasks") ? 0 : pendingTaskReviews);
 	return (
-		<div data-sidebar-navigation className="flex min-h-0 flex-col px-3">
-			{pinnedNavigation.length > 0 && (
-				<div className="min-h-0 max-h-[24vh] overflow-y-auto focus-within:scroll-py-0.5">
-					{pinnedNavigation.map(item => (
-						<div key={item.id} className="omp-sidebar-tool-group flex min-w-0 items-center">
-							<NavigationButton
-								item={item}
-								selected={item.active ?? item.page === workspacePage}
-								unreadNotices={unreadNotices}
-							/>
-							<PinButton item={item} pinned />
-						</div>
-					))}
-				</div>
-			)}
+		<div data-sidebar-navigation className="flex shrink-0 flex-col px-3">
 			<nav className="shrink-0" aria-label={t("sidebar.navigation.index")}>
 				<button
 					id="sidebar-tool-index-trigger"
@@ -376,6 +386,18 @@ function ToolIndexDialog() {
 	const t = useT();
 	const { toolGroups, pinnedNav, unreadNotices } = useToolNavigation();
 	const close = useUiStore(state => state.closeToolIndex);
+	const [query, setQuery] = useState("");
+	const [category, setCategory] = useState("all");
+	const normalized = query.trim().toLocaleLowerCase();
+	const groups = toolGroups.map(group => ({
+		...group,
+		items: group.items.filter(item =>
+			`${item.label} ${item.title ?? ""} ${group.label}`.toLocaleLowerCase().includes(normalized),
+		),
+	}));
+	const visibleGroups = groups.filter(
+		group => (category === "all" || category === group.id) && group.items.length > 0,
+	);
 	return (
 		<Modal
 			open
@@ -386,19 +408,65 @@ function ToolIndexDialog() {
 			panelClassName="omp-tool-directory-panel"
 		>
 			<div id="sidebar-tool-index" className="omp-tool-directory">
-				{toolGroups.map(group => (
-					<section key={group.id} aria-labelledby={`sidebar-tools-${group.id}`}>
-						<h3 id={`sidebar-tools-${group.id}`}>{group.label}</h3>
-						<ul className="omp-tool-grid">
-							{group.items.map(item => (
-								<li key={item.id} data-sidebar-index-item={item.id} className="omp-tool-tile">
-									<NavigationButton item={item} tile unreadNotices={unreadNotices} />
-									<PinButton item={item} tile pinned={pinnedNav.includes(item.id)} />
-								</li>
-							))}
-						</ul>
-					</section>
-				))}
+				<aside className="omp-tool-categories" aria-label={t("sidebar.navigation.index")}>
+					{[
+						{
+							id: "all",
+							label: t("sidebar.directory.all"),
+							count: groups.reduce((sum, group) => sum + group.items.length, 0),
+						},
+						...groups.map(group => ({ id: group.id, label: group.label, count: group.items.length })),
+					].map(group => (
+						<button
+							key={group.id}
+							type="button"
+							aria-pressed={category === group.id}
+							onClick={() => setCategory(group.id)}
+						>
+							<span>{group.label}</span>
+							<span className="omp-tool-count">{group.count}</span>
+						</button>
+					))}
+					<p className="omp-tool-pin-hint">
+						<Pin aria-hidden="true" size={16} />
+						{t("sidebar.directory.pinHint")}
+					</p>
+				</aside>
+				<div className="omp-tool-catalog">
+					<div className="omp-tool-search">
+						<Search aria-hidden="true" size={18} />
+						<input
+							type="search"
+							aria-label={t("sidebar.directory.search")}
+							placeholder={t("sidebar.directory.search")}
+							value={query}
+							onChange={event => setQuery(event.target.value)}
+						/>
+					</div>
+					<div className="omp-tool-results">
+						{visibleGroups.length === 0 && (
+							<p className="omp-tool-empty" role="status">
+								{t("sidebar.directory.empty")}
+							</p>
+						)}
+						{visibleGroups.map(group => (
+							<section key={group.id} aria-labelledby={`sidebar-tools-${group.id}`}>
+								<h3 id={`sidebar-tools-${group.id}`}>
+									{group.label}
+									<span className="omp-tool-count">{group.items.length}</span>
+								</h3>
+								<ul className="omp-tool-grid">
+									{group.items.map(item => (
+										<li key={item.id} data-sidebar-index-item={item.id} className="omp-tool-tile">
+											<NavigationButton item={item} tile unreadNotices={unreadNotices} />
+											<PinButton item={item} tile pinned={pinnedNav.includes(item.id)} />
+										</li>
+									))}
+								</ul>
+							</section>
+						))}
+					</div>
+				</div>
 			</div>
 		</Modal>
 	);

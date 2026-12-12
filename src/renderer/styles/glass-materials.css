@@ -86,6 +86,21 @@
 	border-radius: 999px;
 }
 
+/* Reuse the rail's optics; project headers only add a static inset material. */
+.omp-session-sidebar .omp-sidebar-workspace-row {
+	border-radius: 999px;
+	background-color: var(--wisa-glass-fill);
+	background-image: linear-gradient(155deg, var(--wisa-glass-sheen), transparent 60%);
+	box-shadow:
+		inset 0 1px 0 var(--wisa-glass-highlight),
+		inset 0 0 0 1px var(--wisa-glass-edge),
+		inset 0 -1px 0 color-mix(in srgb, var(--omp-text) 8%, transparent);
+}
+
+.omp-session-sidebar .omp-sidebar-workspace-row:is(:hover, :focus-within) {
+	background-color: var(--omp-sidebar-item-hover);
+}
+
 /* Leave breathing room between the outlined pills without shrinking hit targets. */
 .omp-session-sidebar [data-sidebar-new-agent] {
 	margin-block-end: 4px;
@@ -136,24 +151,74 @@
 .omp-pressable,
 .omp-button,
 .omp-start-workspace-picker,
-.omp-session-sidebar :is(button, .omp-sidebar-tree-row) {
+.omp-session-sidebar button {
 	border-radius: 999px;
 }
 
 .omp-start-workspace-picker,
 .omp-button:not([data-variant="ghost"]),
-.omp-session-sidebar :is(.omp-pressable, .omp-sidebar-tree-row, .omp-sidebar-action) {
+.omp-session-sidebar :is(.omp-pressable, .omp-sidebar-action) {
 	background-image: linear-gradient(155deg, var(--wisa-glass-sheen), transparent 60%);
 	box-shadow: inset 0 1px 0 var(--wisa-glass-highlight), inset 0 -1px 0 var(--wisa-glass-edge);
 }
 
-.omp-session-sidebar :is(.omp-pressable, .omp-sidebar-tree-row, .omp-sidebar-action):is(:hover, :focus-visible) {
+.omp-session-sidebar :is(.omp-pressable, .omp-sidebar-action):is(:hover, :focus-visible) {
 	background-color: var(--omp-sidebar-item-hover);
 }
 
-.omp-session-sidebar .omp-sidebar-tree-row:is([aria-current="true"], [data-selected="true"]) {
+.omp-session-sidebar .omp-sidebar-session-row {
+	border-radius: 6px;
+	background-image: none;
+	box-shadow: none;
+}
+
+.omp-session-sidebar .omp-sidebar-session-row:is(:hover, :focus-visible) {
+	background-color: var(--omp-sidebar-item-hover);
+}
+
+.omp-session-sidebar .omp-sidebar-session-row:is([aria-current="true"], [data-selected="true"]) {
 	background-color: var(--omp-selected-bg);
-	box-shadow: inset 0 0 0 1px var(--wisa-glass-edge), inset 0 1px 0 var(--wisa-glass-highlight);
+}
+
+/* Pearl needs a shaded underside as well as a white rim on the light canvas.
+   Keep this scoped: dark optics and flat session rows retain their material. */
+[data-theme="light"] .wisa-liquid-layer {
+	background-image: linear-gradient(
+		155deg,
+		rgb(255 255 255 / 42%),
+		transparent 44%,
+		color-mix(in srgb, var(--omp-text) 4%, transparent)
+	);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 95%),
+		inset 0 -1px 0 color-mix(in srgb, var(--omp-text) 12%, transparent);
+}
+
+[data-theme="light"] .omp-session-sidebar {
+	box-shadow:
+		inset -1px 0 0 rgb(255 255 255 / 90%),
+		1px 0 0 color-mix(in srgb, var(--omp-text) 9%, transparent),
+		4px 0 18px rgb(0 0 0 / 5%);
+}
+
+/* One static inset material, not another optical lens over the sidebar lens. */
+[data-theme="light"] .omp-session-sidebar :is([data-sidebar-new-agent], .omp-sidebar-workspace-row) {
+	background-color: color-mix(in srgb, var(--omp-sidebar-bg) 94%, var(--omp-text));
+	background-image: linear-gradient(
+		165deg,
+		rgb(255 255 255 / 90%),
+		rgb(255 255 255 / 20%) 45%,
+		color-mix(in srgb, var(--omp-text) 5%, transparent)
+	);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 98%),
+		inset 0 0 0 1px color-mix(in srgb, var(--omp-text) 15%, transparent),
+		inset 0 -1px 0 color-mix(in srgb, var(--omp-text) 10%, transparent),
+		0 2px 3px rgb(34 34 32 / 10%);
+}
+
+[data-theme="light"] .omp-session-sidebar :is([data-sidebar-new-agent], .omp-sidebar-workspace-row):is(:hover, :focus-within) {
+	background-color: var(--omp-sidebar-item-hover);
 }
 
 .omp-inspector {
@@ -215,10 +280,27 @@
 		border-color: var(--omp-border-strong);
 		box-shadow: none;
 	}
+
+	[data-theme="light"] .wisa-liquid-layer {
+		background: var(--omp-bg-primary);
+		box-shadow: none;
+	}
+
+	[data-theme="light"] .omp-session-sidebar :is([data-sidebar-new-agent], .omp-sidebar-workspace-row) {
+		background: var(--omp-sidebar-bg);
+		box-shadow: none;
+		outline: 1px solid var(--omp-border-strong);
+		outline-offset: -1px;
+	}
 }
 
 @media (forced-colors: active) {
 	.wisa-liquid-layer {
+		background: Canvas;
+	}
+
+	[data-theme="light"] .wisa-liquid-layer,
+	[data-theme="light"] .omp-session-sidebar :is([data-sidebar-new-agent], .omp-sidebar-workspace-row) {
 		background: Canvas;
 	}
 

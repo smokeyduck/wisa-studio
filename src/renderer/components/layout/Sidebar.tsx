@@ -87,7 +87,7 @@ import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import { ProjectSettingsDialog } from "../dialogs/ProjectSettingsDialog";
 import { AppPluginSlot } from "../plugins/AppPluginHost";
 import { SidebarQuotas } from "./SidebarQuotas";
-import { navigationRow, SidebarSearchRow, SidebarTools } from "./ToolIndexPage";
+import { navigationRow, SidebarPinnedTools, SidebarSearchRow, SidebarTools } from "./ToolIndexPage";
 
 const STATUS_COLOR: Record<SessionInfo["status"], string> = {
 	complete: "var(--omp-success)",
@@ -1142,6 +1142,20 @@ export function Sidebar() {
 				key={session.path}
 				role="button"
 				aria-haspopup="menu"
+				draggable={!selecting && !renaming}
+				onDragStart={event => {
+					if (event.target instanceof HTMLElement && event.target.closest("button, input")) {
+						event.preventDefault();
+						return;
+					}
+					event.stopPropagation();
+					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.setData("application/x-omp-session", session.path);
+					window.dispatchEvent(new CustomEvent("omp:session-drag", { detail: { sessionPath: session.path } }));
+				}}
+				onDragEnd={() =>
+					window.dispatchEvent(new CustomEvent("omp:session-drag", { detail: { sessionPath: null } }))
+				}
 				data-pair-key={pair?.key}
 				data-pair-hover={(pair && !inPairFrame && hoveredPair === pair.key) || undefined}
 				onMouseEnter={pair && !inPairFrame ? () => setHoveredPair(pair.key) : undefined}
@@ -1506,6 +1520,7 @@ export function Sidebar() {
 						<span className="min-w-0 flex-1 wrap-anywhere">{t("sidebar.newSession")}</span>
 					</button>
 					<SidebarSearchRow />
+					<SidebarPinnedTools />
 				</header>
 
 				<div

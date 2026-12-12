@@ -261,7 +261,10 @@ test("sidebar shows pre-upgrade and current Work sessions in a single group", as
 		const slot = { type: "title", v: 1, title };
 		const header = { type: "session", version: 3, id, timestamp: "2026-12-01T00:00:00Z", cwd };
 		const message = { type: "message", message: { role: "user", content: title } };
-		await fs.writeFile(path.join(journals, `${id}.jsonl`), `${[slot, header, message].map(line => JSON.stringify(line)).join("\n")}\n`);
+		await fs.writeFile(
+			path.join(journals, `${id}.jsonl`),
+			`${[slot, header, message].map(line => JSON.stringify(line)).join("\n")}\n`,
+		);
 	}
 	const app = await launchStudio(profile);
 	try {
@@ -359,6 +362,137 @@ test("project dragging scrolls by wheel and edge, and new projects preserve the 
 			});
 		await page.reload();
 		await expect(projectTitle).toHaveText(expected);
+	} finally {
+		await closeStudio(app, profile);
+	}
+});
+
+test("sidebar session dragging splits, reuses tabs, replaces panes and cancels without opening", async () => {
+	const profile = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "wisa-sidebar-split-")));
+	const { agentDir, userData } = appProfilePaths(profile, false);
+	const project = path.join(profile, "project");
+	const journals = path.join(agentDir, "sessions", "sidebar-split");
+	await Promise.all([userData, project, journals].map(dir => fs.mkdir(dir, { recursive: true })));
+	await fs.writeFile(
+		path.join(userData, "prefs.json"),
+		JSON.stringify({
+			language: "en",
+			firstRunComplete: true,
+			onboarding: { tutorialCompleted: { v1: true } },
+			[OFFERED_CATALOGS_PREF]: DEFAULT_CATALOGS.map(entry => entry.source),
+			sidebar: { registeredWorkspaces: [project] },
+		}),
+	);
+	await fs.writeFile(path.join(agentDir, "config.yml"), "stt:\n  enabled: false\nmodels:\n  offline: true\n");
+	await fs.writeFile(
+		path.join(agentDir, "models.yml"),
+		"providers:\n  sidebar-proof:\n    baseUrl: http://127.0.0.1:1/v1\n    api: openai-completions\n    apiKey: local-only\n    models:\n      - id: sidebar-proof\n        contextWindow: 32768\n        maxTokens: 4096\n",
+	);
+	const seed = async (title: string) => {
+		const file = path.join(journals, `${title}.jsonl`);
+		const timestamp = new Date().toISOString();
+		await fs.writeFile(
+			file,
+			`${[
+				{ type: "title", v: 1, title, updatedAt: timestamp, pad: "" },
+				{ type: "session", version: 3, id: title, timestamp, cwd: project },
+				{
+					type: "message",
+					id: `${title}-message`,
+					parentId: null,
+					timestamp,
+					message: {
+						role: "user",
+						content: [{ type: "text", text: `${title} preserved message` }],
+						timestamp: Date.now(),
+					},
+				},
+			]
+				.map(record => JSON.stringify(record))
+				.join("\n")}\n`,
+		);
+		return file;
+	};
+	const [first, second, third] = await Promise.all([seed("Writer"), seed("Reviewer"), seed("Research")]);
+	const app = await launchStudio(profile, project);
+	const stderr: string[] = [];
+	app.process().stderr?.on("data", chunk => stderr.push(String(chunk)));
+	try {
+		const page = await app.firstWindow();
+		await (await app.browserWindow(page)).evaluate(win => win.setContentSize(1280, 976));
+		const sidebar = page.locator(".omp-session-sidebar");
+		const row = (name: string) => sidebar.locator(".omp-sidebar-session-row").filter({ hasText: name });
+		await expect(row("Writer")).toBeVisible();
+		const welcome = page.getByRole("dialog", { name: "Welcome to WISA" });
+		if (await welcome.isVisible()) await welcome.getByRole("button", { name: "Later" }).click();
+		await row("Writer").click();
+		await expect(page.getByText("Writer preserved message", { exact: true })).toBeVisible();
+		const inventory = () => page.evaluate(() => window.omp.tabs.list());
+		const writer = (await inventory()).find(tab => tab.sessionPath === first);
+		if (!writer) throw new Error("Writer was not attached");
+		for (const theme of ["light", "dark"]) {
+			await page.evaluate(theme => document.documentElement.setAttribute("data-theme", theme), theme);
+			await row("Writer").hover();
+			await expect(row("Writer")).toHaveCSS("background-image", "none");
+			await expect(row("Writer")).toHaveCSS("box-shadow", "none");
+			await expect(row("Writer")).toHaveCSS("border-radius", "6px");
+		}
+		const root = page.locator(".omp-split-workspace");
+		const startDrag = async (name: string, x: number, y: number) => {
+			const bounds = await root.boundingBox();
+			const source = await row(name).boundingBox();
+			if (!bounds || !source) throw new Error("Drag surface missing");
+			await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(source.x + source.width / 2 + 10, source.y + source.height / 2, { steps: 4 });
+			await page.mouse.move(bounds.x + bounds.width * x, bounds.y + bounds.height * y, { steps: 12 });
+		};
+		const count = (await inventory()).length;
+		await startDrag("Reviewer", 0.9, 0.5);
+		await expect(root.locator(".omp-drop-overlay")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await page.mouse.up();
+		await expect(root.locator(".omp-drop-overlay")).toHaveCount(0);
+		expect((await inventory()).length).toBe(count);
+		for (const [placement, x, y, orientation] of [
+			["right", 0.9, 0.5, "vertical"],
+			["left", 0.1, 0.5, "vertical"],
+			["top", 0.5, 0.1, "horizontal"],
+			["bottom", 0.5, 0.9, "horizontal"],
+		] as const) {
+			await startDrag("Reviewer", x, y);
+			await expect(root.locator(".omp-drop-overlay")).toBeVisible();
+			await page.mouse.up();
+			await expect(root.locator(".omp-split-divider")).toHaveAttribute("aria-orientation", orientation);
+			await expect(page.getByText("Writer preserved message", { exact: true })).toBeVisible();
+			await expect(page.getByText("Reviewer preserved message", { exact: true })).toBeVisible();
+			expect((await inventory()).filter(tab => tab.sessionPath === second)).toHaveLength(1);
+			const messages = await root.locator(".omp-session-conversation").allTextContents();
+			expect(messages[placement === "left" || placement === "top" ? 0 : 1]).toContain("Reviewer preserved message");
+			if (placement === "bottom") break;
+			await root
+				.locator("section")
+				.filter({ has: page.getByText("Reviewer preserved message", { exact: true }) })
+				.locator("[data-pane-remove]")
+				.click();
+			await expect(root.locator(".omp-split-divider")).toHaveCount(0);
+		}
+		const beforeRedrop = await inventory();
+		await startDrag("Reviewer", 0.5, 0.1);
+		await expect(root.locator(".omp-drop-overlay")).toHaveCount(0);
+		await page.mouse.up();
+		expect(await inventory()).toEqual(beforeRedrop);
+		await startDrag("Research", 0.5, 0.9);
+		await expect(root.locator(".omp-drop-overlay")).toBeVisible();
+		await page.mouse.up();
+		await expect(page.getByText("Research preserved message", { exact: true })).toBeVisible();
+		await expect(page.getByText("Writer preserved message", { exact: true })).toBeVisible();
+		await expect(page.getByText("Reviewer preserved message", { exact: true })).toHaveCount(0);
+		expect((await inventory()).filter(tab => tab.sessionPath === third)).toHaveLength(1);
+		await page.screenshot({ path: "test-results/sidebar-session-split.png" });
+	} catch (error) {
+		console.error(stderr.join(""));
+		throw error;
 	} finally {
 		await closeStudio(app, profile);
 	}

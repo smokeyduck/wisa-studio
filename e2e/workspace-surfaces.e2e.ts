@@ -189,6 +189,25 @@ async function expectSidebar(page: Page, theme: "dark" | "light") {
 		await expect(button).toHaveCSS("border-radius", "999px");
 		await expect(button).toHaveCSS("backdrop-filter", "none");
 	}
+	const pinnedTools = sidebar.locator("header [data-sidebar-pinned-tools]");
+	await expect(pinnedTools).toContainText("Memory");
+	const searchBounds = await sidebar.getByRole("button", { name: "Search", exact: true }).boundingBox();
+	const pinnedBounds = await pinnedTools.boundingBox();
+	const projectBounds = await projectsHeader.boundingBox();
+	if (!searchBounds || !pinnedBounds || !projectBounds) throw new Error("Missing pinned navigation bounds");
+	expect(pinnedBounds.y).toBeGreaterThanOrEqual(searchBounds.y + searchBounds.height);
+	expect(pinnedBounds.y + pinnedBounds.height).toBeLessThanOrEqual(projectBounds.y);
+	for (const header of [
+		workspaceRow,
+		sidebar.locator("[data-sidebar-default-workspace] > .omp-sidebar-workspace-row"),
+	]) {
+		await expect(header).toHaveCSS("border-radius", "999px");
+		await expect(header).not.toHaveCSS("background-image", "none");
+		await expect(header).not.toHaveCSS("box-shadow", "none");
+		await expectFlat(header);
+	}
+	await expect(sessionRow).toHaveCSS("background-image", "none");
+	await expect(sessionRow).toHaveCSS("box-shadow", "none");
 	const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
 	await page.screenshot({
 		path: `test-results/workspace-${theme}-sidebar-${viewport.width}x${viewport.height}.png`,
@@ -225,6 +244,23 @@ async function expectSidebar(page: Page, theme: "dark" | "light") {
 }
 
 for (const theme of ["dark", "light"] as const) {
+	test(`Pinned tools stay above projects with glass workspace headers in ${theme} mode`, async () => {
+		await withWorkspace(theme, async (page, app) => {
+			await expectSidebar(page, theme);
+			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(800, 600));
+			const pinned = page.locator("header [data-sidebar-pinned-tools]");
+			await expect(pinned).toBeInViewport();
+			await page.locator(".omp-sidebar-list").evaluate(node => {
+				node.scrollTop = node.scrollHeight;
+			});
+			await expect(pinned).toBeInViewport();
+			await page.screenshot({ path: `test-results/sidebar-pinned-${theme}-800x600.png`, animations: "disabled" });
+			await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+			const header = page.locator("[data-sidebar-default-workspace] > .omp-sidebar-workspace-row");
+			await expect(header).toHaveCSS("background-image", "none");
+			await expect(header).toHaveCSS("box-shadow", "none");
+		});
+	});
 	test(`Workspace remains readable and keyboard-accessible in ${theme} mode`, async () => {
 		await withWorkspace(theme, async (page, app) => {
 			const mainWindow = await app.browserWindow(page);
@@ -544,21 +580,28 @@ for (const theme of ["dark", "light"] as const) {
 			const body = toolIndex.locator(".omp-tool-directory-body");
 			const auditTile = toolIndex.getByRole("button", { name: "SEO / GEO / AEO", exact: true });
 			const memoryTile = toolIndex.getByRole("button", { name: /^Memory(?:\s|$)/ });
-			const insights = toolIndex.locator('section[aria-labelledby="sidebar-tools-insights"]');
 			for (const width of [1280, 800]) {
 				await (await app.browserWindow(page)).evaluate((window, w) => window.setContentSize(w, 900), width);
 				await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
-				expect(await body.evaluate(node => node.scrollHeight - node.clientHeight)).toBe(0);
+				expect(await body.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
 				await expect(auditTile).toBeInViewport();
+				const categories = toolIndex.locator(".omp-tool-categories");
+				await categories.getByRole("button", { name: /^Insights/ }).click();
+				await expect(toolIndex.locator("[data-sidebar-index-item]")).toHaveCount(2);
+				await expect(toolIndex.getByRole("button", { name: "Session stats", exact: true })).toBeInViewport();
+				await categories.getByRole("button", { name: /^All tools/ }).click();
+				const search = toolIndex.getByRole("searchbox", { name: "Find a tool…" });
+				await search.fill("unmatched-tool-zz");
+				await expect(toolIndex.getByRole("status")).toHaveText("No tools match your search");
+				await expect(toolIndex.locator("[data-sidebar-index-item]")).toHaveCount(0);
+				await search.fill("memory");
+				await expect(toolIndex.locator("[data-sidebar-index-item]")).toHaveCount(1);
 				await expect(memoryTile).toBeInViewport();
-				const sizes = await insights
-					.getByRole("listitem")
-					.evaluateAll(tiles => tiles.map(tile => ({ width: tile.clientWidth, height: tile.clientHeight })));
-				expect(sizes).toHaveLength(2);
-				for (const size of sizes) expect(size.height).toBe(size.width);
+				await search.fill("");
 			}
 			await (await app.browserWindow(page)).evaluate(window => window.setContentSize(1280, 976));
 			await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1280);
+			await page.screenshot({ path: `test-results/tool-directory-${theme}.png`, animations: "disabled" });
 			const audit = page.getByRole("dialog", { name: "SEO / GEO / AEO Audit", exact: true });
 			await auditTile.click();
 			await expect(audit).toBeVisible();
