@@ -1,9 +1,8 @@
 import { CircleHelp } from "lucide-react";
-import { type CSSProperties, Fragment, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import { LiquidGlassLayer } from "../common/LiquidGlassLayer";
 import type { CompletionItem, CompletionMenu } from "./use-completion-menu";
 
 const DESCRIPTION_DELAY_MS = 550;
@@ -19,12 +18,35 @@ export function CompletionMenuList({
 	const listRef = useRef<HTMLDivElement>(null);
 	const timer = useRef<number>(undefined);
 	const [help, setHelp] = useState<{ item: CompletionItem; position: CSSProperties } | null>(null);
+	const [maxHeight, setMaxHeight] = useState(0);
+
+	useLayoutEffect(() => {
+		const list = listRef.current;
+		const anchor = list?.parentElement;
+		if (!list || !anchor) return;
+		const conversation = anchor.closest(".omp-session-conversation");
+		const place = () => {
+			const top = Math.max(8, (conversation?.getBoundingClientRect().top ?? 0) + 8);
+			setMaxHeight(Math.max(0, Math.min(320, anchor.getBoundingClientRect().top - top - 8)));
+		};
+		place();
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+		observer?.observe(anchor);
+		if (conversation) observer?.observe(conversation);
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, true);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("resize", place);
+			window.removeEventListener("scroll", place, true);
+		};
+	}, []);
 	const slashMenu = menu.source === "command" || menu.source === "slash-arg";
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: both changes can move the active row.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: selection, results and available space can move the active row.
 	useEffect(() => {
 		listRef.current?.querySelector('[data-menu-active="true"]')?.scrollIntoView?.({ block: "nearest" });
-	}, [menu.index, menu.items]);
+	}, [menu.index, menu.items, maxHeight]);
 	useEffect(() => {
 		const dismiss = () => {
 			window.clearTimeout(timer.current);
@@ -68,9 +90,10 @@ export function CompletionMenuList({
 		<div
 			ref={listRef}
 			onScroll={hideHelp}
-			className="absolute bottom-full left-0 z-10 mb-2 max-h-[60vh] w-[420px] max-w-full overflow-y-auto rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] p-1 shadow-[var(--omp-shadow-lg)]"
+			data-completion-menu=""
+			style={{ maxHeight }}
+			className="absolute bottom-full left-0 z-10 mb-2 w-[420px] max-w-full overflow-y-auto overscroll-contain rounded-xl border border-[var(--omp-border)] bg-[var(--omp-bg-elevated)] p-1 shadow-[var(--omp-shadow-lg)]"
 		>
-			<LiquidGlassLayer floating />
 			{menu.items.map((item, index) => {
 				const hasHelp = slashMenu && Boolean(item.description);
 				return (

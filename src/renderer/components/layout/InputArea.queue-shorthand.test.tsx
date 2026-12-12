@@ -1072,6 +1072,43 @@ describe("InputArea run settings", () => {
 });
 
 describe("InputArea file attachments", () => {
+	it("pastes mixed local file types without replacing the draft or duplicating file cards", async () => {
+		await mount();
+		window.omp.app = { pathForFile: file => `/tmp/${file.name}` } as typeof window.omp.app;
+		await typeInto(findTextarea(), "Review these files");
+		const files = [
+			{ name: "Báo cáo tháng 12.pdf", type: "application/pdf" },
+			{ name: "budget.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+			{ name: "source.ts", type: "" },
+			{ name: "archive.zip", type: "application/zip" },
+			{ name: "drawing.svg", type: "image/svg+xml" },
+		] as File[];
+		const handler = reactProps(findTextarea())?.onPaste;
+		for (let index = 0; index < 2; index++) {
+			await act(async () => handler?.({ clipboardData: { files }, preventDefault: vi.fn() }));
+		}
+		expect(useComposerStore.getState().draft).toBe("Review these files");
+		expect(useComposerStore.getState().files.map(file => file.path)).toEqual(files.map(file => `/tmp/${file.name}`));
+		expect(document.querySelectorAll("[data-file-attachment]")).toHaveLength(files.length);
+		await pressEnter(findTextarea());
+		await flush();
+		expect(steer).toHaveBeenCalledExactlyOnceWith(
+			'Review these files @"Báo cáo tháng 12.pdf" @budget.xlsx @source.ts @archive.zip @drawing.svg',
+			[],
+		);
+	});
+
+	it("does not attach pasted files in a read-only shared session", async () => {
+		await mount();
+		await act(async () => useSessionStore.setState({ collab: { readOnly: true } as never }));
+		await act(async () =>
+			reactProps(findTextarea())?.onPaste?.({
+				clipboardData: { files: [{ name: "report.pdf", type: "application/pdf" }] },
+				preventDefault: vi.fn(),
+			}),
+		);
+		expect(useComposerStore.getState().files).toEqual([]);
+	});
 	it("sends both original files when identical names are staged before and after a workspace move", async () => {
 		await mount();
 		await act(async () => {

@@ -79,12 +79,12 @@ const FOLLOW_UP = formatKeybinding(FOLLOW_UP_CHORD);
 
 /**
  * Composer: auto-growing textarea, Enter to send / Shift+Enter for newline,
- * image paste, @file mentions, /command completion, and an abort button while
+ * file/image paste, @file mentions, /command completion, and an abort button while
  * the agent streams. While it streams Enter steers the turn and ⌘Enter (⌃Enter
  * off macOS) queues a follow-up, which holding the modifier previews.
  */
 export function InputArea() {
-	const { attachFiles, attachImages, readingImages, readOnly: collabReadOnly } = useComposerFiles();
+	const { attachFiles, readingImages, readOnly: collabReadOnly } = useComposerFiles();
 	const isStreaming = useSessionStore(s => s.isStreaming);
 	const t = useT();
 	const shortcuts = useEffectiveKeymapOverrides();
@@ -661,10 +661,10 @@ export function InputArea() {
 	};
 
 	const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-		const files = Array.from(e.clipboardData.files).filter(f => f.type.startsWith("image/"));
+		const files = Array.from(e.clipboardData.files);
 		if (files.length > 0) {
 			e.preventDefault();
-			attachImages(files);
+			attachFiles(files);
 			return;
 		}
 		// Protect secrets before clipboard text reaches a draft, paste file, or history.
