@@ -23,7 +23,16 @@ const HARD_TIMEOUT_MS = Number(process.env.OMP_SIDECAR_SMOKE_TIMEOUT_MS ?? 40_00
 const exe = process.argv[2];
 const pasteOnly = process.argv[3] === "--paste-only";
 const spawnCmd = exe ? resolve(exe) : "bun";
-const spawnArgs = [...(exe ? [] : [CLI]), "--mode", "rpc-ui", "--no-auto-resume"];
+const spawnArgs = [
+	...(exe ? [] : [CLI]),
+	"--mode",
+	"rpc-ui",
+	"--no-auto-resume",
+	"--provider",
+	"sidecar-smoke",
+	"--model",
+	"sidecar-smoke",
+];
 console.log(`probing: ${spawnCmd} ${spawnArgs.join(" ")}`);
 
 // Isolated home: this probe sends mutating RPCs (set_thinking_level), so it must
@@ -35,6 +44,13 @@ const profile = join(home, configDir);
 const projectConfigDir = ".wisa";
 const childTmp = join(home, "tmp");
 await mkdir(childTmp);
+// Select a static local model so a credential-free profile cannot block RPC
+// readiness on cold-cache network discovery. This probe never sends a prompt.
+await mkdir(join(profile, "agent"), { recursive: true });
+await writeFile(
+	join(profile, "agent", "models.yml"),
+	"providers:\n  sidecar-smoke:\n    baseUrl: http://127.0.0.1:1/v1\n    api: openai-completions\n    apiKey: local-only\n    models:\n      - id: sidecar-smoke\n        contextWindow: 32768\n        maxTokens: 4096\n",
+);
 // Fixture project. Never run in the repo: an old binary would read its .omp/.claude.
 // Sentinels: legacy .omp compaction.enabled=true and thresholdPercent=75; ambient .claude showTokenUsage=true.
 // WISA project compaction.enabled=false, no threshold or display key. Expected: enabled=false

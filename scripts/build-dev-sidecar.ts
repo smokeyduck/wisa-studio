@@ -24,7 +24,11 @@ function checkSidecar(file: string): void {
 		const action = override
 			? "Update or unset OMP_BUNDLED_OMP."
 			: `Run bun run ${buildScript} (set WISA_CORE_ROOT for a standalone checkout).`;
-		console.error(`Dev sidecar failed the protected-paste check. Use the binary from sidecar-source.json. ${action}`);
+		console.error(
+			probe.exitCode === 3
+				? `Dev sidecar timed out before completing the RPC startup/protected-paste probe. See the probe output above. ${action}`
+				: `Dev sidecar failed the RPC startup/protected-paste probe. See the probe output above. ${action}`,
+		);
 		process.exit(1);
 	}
 	console.log(`dev sidecar: ${candidate}`);
