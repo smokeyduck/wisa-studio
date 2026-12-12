@@ -255,12 +255,28 @@ jobs:
           path: gui/resources/omp
           key: ${{ steps.sidecar-cache.outputs.cache-primary-key }}
 
+      - name: Restore Core test harness build artifacts
+        if: needs.source.outputs.proofs_needed == 'true'
+        id: harness-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: oh-my-pi/target/wisa-harnesses
+          key: wisa-harness-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.build-environment.outputs.image }}-${{ needs.source.outputs.core_sha }}-${{ hashFiles('gui/scripts/prepare-core-test-harnesses.mjs', 'oh-my-pi/rust-toolchain.toml') }}
+
       - name: Prepare the macOS Core shell and desktop test harnesses
         if: needs.source.outputs.proofs_needed == 'true'
         working-directory: oh-my-pi
         env:
           MACOSX_DEPLOYMENT_TARGET: '12.0'
+          CARGO_TARGET_DIR: ${{ github.workspace }}/oh-my-pi/target/wisa-harnesses
         run: node ../gui/scripts/prepare-core-test-harnesses.mjs
+
+      - name: Save prepared Core test harness build artifacts
+        if: needs.source.outputs.proofs_needed == 'true' && steps.harness-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: oh-my-pi/target/wisa-harnesses
+          key: ${{ steps.harness-cache.outputs.cache-primary-key }}
 
       - name: Run Core desktop compatibility proofs with the source-built addon
         if: needs.source.outputs.proofs_needed == 'true'
