@@ -51,8 +51,8 @@ mac:
   entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
   extendInfo:
-    # Keep Wisa.app and its executable in place for upgrades.
-    CFBundleName: WISA
+    # Electron resolves helper paths from CFBundleName; match the Wisa executable.
+    CFBundleName: Wisa
     CFBundleDisplayName: WISA
     NSMicrophoneUsageDescription: WISA uses the microphone for voice dictation in the composer.
     # Electron's stock bundle asks for camera and Bluetooth with text that names no

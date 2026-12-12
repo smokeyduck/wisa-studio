@@ -86,7 +86,7 @@ if (!gotLock) {
 // Packaged builds get their icon from the bundle; dev needs the dock icon too.
 {
 	const dockIcon = join(app.getAppPath(), "resources", "icon.png");
-	if (process.platform === "darwin" && existsSync(dockIcon)) {
+	if (!app.isPackaged && process.platform === "darwin" && existsSync(dockIcon)) {
 		app.dock?.setIcon(nativeImage.createFromPath(dockIcon));
 	}
 }

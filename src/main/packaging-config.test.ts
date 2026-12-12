@@ -83,7 +83,7 @@ describe("mac bundle configs", () => {
 			const info = config.mac?.extendInfo ?? {};
 			const productName = info.CFBundleDisplayName;
 			expect(productName, `${file} names no CFBundleDisplayName`).toBe("WISA");
-			expect(info.CFBundleName).toBe(productName);
+			expect(info.CFBundleName).toBe(config.productName);
 			for (const key of PRIVACY_KEYS) {
 				const value = info[key];
 				// Electron's own default reads "This app needs access to the camera":
