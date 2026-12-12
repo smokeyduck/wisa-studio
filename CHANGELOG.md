@@ -7,6 +7,15 @@ earlier versions belong to that project; see [NOTICE](NOTICE).
 
 ## [Unreleased]
 
+- Official desktop releases now target Windows x64 (Intel/AMD) and macOS Apple Silicon only. Windows ARM is not supported; Linux and Intel Mac installers are no longer built or offered for download.
+- Installer builds now run only when a release is requested. A single coordinating workflow builds Windows x64 and Apple Silicon in parallel, reuses exact verified Core build caches, and publishes only after both native package proofs and all updater checks pass.
+- Development startup checks use an isolated local model instead of waiting for network model discovery before checking RPC and protected paste.
+- Learning new skills is now opt-in when no Auto-Learn preference has been saved. Existing choices and learned skills are preserved; local Memory is unchanged.
+- Light Mode glass surfaces have clearer edges and depth without adding hover spotlights or idle animation.
+- The Tool index now has searchable, grouped tool rows with visible shortcuts and separate pin controls instead of square logo tiles.
+- Visual feedback can be typed over Settings without its search field stealing focus or its keyboard shortcuts intercepting the annotation editor.
+- Communication style starts with Pragmatic when no preference has been saved. Existing styles and project overrides are preserved.
+
 ## [1.1.19] - 2026-12-10
 
 Core source: `smokeyduck/oh-my-pi@0388fee7c888def1c6c179d763880e2fc1579896` (upstream `v19.4.11` with WISA patches).
