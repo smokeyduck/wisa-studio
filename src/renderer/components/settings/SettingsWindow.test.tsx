@@ -764,7 +764,7 @@ describe("SettingsWindow", () => {
 		);
 		vi.stubGlobal("HTMLElement", HTMLElement);
 		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-		const opener = document.querySelector("#opener");
+		const opener = document.querySelector<HTMLElement>("#opener");
 		const root = createRoot(document.querySelector("#app") as unknown as Element);
 		let focused = opener;
 		Object.defineProperty(document, "activeElement", { get: () => focused });
@@ -796,6 +796,28 @@ describe("SettingsWindow", () => {
 			expect(focused).toBe(search);
 			await click(panel?.querySelector("h1") ?? null);
 			expect(panel?.isConnected).toBe(true);
+
+			const annotation = document.createElement("textarea");
+			annotation.setAttribute("data-annotation-popup", "");
+			document.body.appendChild(annotation);
+			annotation.focus();
+			await act(async () => annotation.dispatchEvent(new Event("focusin", { bubbles: true })));
+			expect(focused).toBe(annotation);
+			for (const key of ["Tab", "Escape", "k"]) {
+				const event = new Event("keydown", { bubbles: true, cancelable: true });
+				Object.defineProperties(event, {
+					key: { value: key },
+					ctrlKey: { value: key === "k" },
+				});
+				await act(async () => annotation.dispatchEvent(event));
+				expect(event.defaultPrevented).toBe(false);
+				expect(focused).toBe(annotation);
+				expect(panel?.isConnected).toBe(true);
+			}
+			annotation.remove();
+			opener?.focus();
+			await act(async () => opener?.dispatchEvent(new Event("focusin", { bubbles: true })));
+			expect(focused).toBe(search);
 
 			const reset = [...(panel?.querySelectorAll("button") ?? [])].find(
 				button => button.textContent?.trim() === "Reset to defaults",

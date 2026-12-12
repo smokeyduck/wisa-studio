@@ -53,6 +53,7 @@ import {
 } from "../../../shared/launch-profile";
 import { isUnsupportedProxyUrl } from "../../../shared/proxy";
 import type { SettingEntry, SettingsSchemaResult, SidecarStatus } from "../../../shared/rpc-types";
+import { isDevOverlayEvent } from "../../lib/dev-overlay";
 import { describeError } from "../../lib/errors";
 import { cx } from "../../lib/format";
 import { useLang, useT } from "../../lib/i18n";
@@ -847,11 +848,13 @@ export function SettingsWindow() {
 		// dialogs use the shared layer registry, including confirmations below.
 		const popup = '[role="menu"], [role="listbox"]';
 		const onFocus = (event: FocusEvent) => {
+			if (isDevOverlayEvent(event)) return;
 			const target = event.target;
 			if (!(target instanceof HTMLElement) || panel.contains(target) || target.closest(popup)) return;
 			if (isTopmostDialog(panel)) (search ?? panel).focus({ preventScroll: true });
 		};
 		const onKey = (event: KeyboardEvent) => {
+			if (isDevOverlayEvent(event)) return;
 			const key = event.key;
 			const searchChord = key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey);
 			if ((!searchChord && key !== "Tab" && key !== "Escape") || isImeKeyEvent(event)) return;

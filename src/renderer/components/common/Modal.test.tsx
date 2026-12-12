@@ -96,6 +96,26 @@ describe("Modal", () => {
 		expect(close).toHaveBeenCalledTimes(1);
 	});
 
+	it("leaves feedback keyboard events to the annotation editor above the dialog", async () => {
+		const close = vi.fn();
+		await mount(
+			<Modal open onClose={close} title="Dialog">
+				<input />
+			</Modal>,
+		);
+		const annotation = document.createElement("textarea");
+		annotation.setAttribute("data-annotation-popup", "");
+		document.body.appendChild(annotation);
+		for (const key of ["Tab", "Escape"]) {
+			const event = new Event("keydown", { bubbles: true, cancelable: true });
+			Object.defineProperty(event, "key", { value: key });
+			await act(async () => annotation.dispatchEvent(event));
+			expect(event.defaultPrevented).toBe(false);
+		}
+		expect(close).not.toHaveBeenCalled();
+		await pressEscape();
+		expect(close).toHaveBeenCalledTimes(1);
+	});
 	it("keeps the full approval operation visible without focusing Approve", async () => {
 		vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement) {
 			activeElement = this;
