@@ -4932,7 +4932,7 @@ export const es: Record<string, string> = {
 		"Las habilidades aprendidas funcionan en cuanto WISA las escribe, en todos los proyectos. Revísalas aquí: consérvalas, edítalas, desactívalas o elimínalas.",
 	"memory.skills.autolearn": "Aprender nuevas habilidades",
 	"memory.skills.autolearnHint":
-		"Después de una tarea, WISA recoge lo aprendido y escribe o mejora habilidades que puede reutilizar.",
+		"Desactivado de forma predeterminada. Actívalo para que WISA guarde lecciones y cree o mejore habilidades reutilizables. Desactivarlo no deshabilita las habilidades existentes.",
 	"memory.skills.new": "Nueva",
 	"memory.skills.changed": "Actualizado",
 	"memory.skills.off": "Desactivado",

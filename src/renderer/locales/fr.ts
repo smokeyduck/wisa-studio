@@ -4977,7 +4977,7 @@ export const fr: Record<string, string> = {
 		"Les compétences acquises fonctionnent dès que WISA les écrit, dans tous les projets. Examinez-les ici : conservez-les, modifiez-les, désactivez-les ou supprimez-les.",
 	"memory.skills.autolearn": "Acquérir de nouvelles compétences",
 	"memory.skills.autolearnHint":
-		"Après une tâche, WISA recueille des enseignements et rédige ou améliore des compétences réutilisables.",
+		"Désactivé par défaut. Activez cette option pour que WISA retienne des enseignements et crée ou améliore des compétences réutilisables. La désactiver ne désactive pas les compétences existantes.",
 	"memory.skills.new": "Nouvelle",
 	"memory.skills.changed": "Mise à jour",
 	"memory.skills.off": "Désactivée",

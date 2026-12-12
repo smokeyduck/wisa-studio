@@ -4806,7 +4806,7 @@ export const vi: Record<string, string> = {
 		"Kỹ năng đã học có hiệu lực ngay khi WISA viết chúng, trong mọi dự án. Xem lại ở đây - giữ, sửa, tắt hoặc xóa.",
 	"memory.skills.autolearn": "Học kỹ năng mới",
 	"memory.skills.autolearnHint":
-		"Sau mỗi tác vụ, WISA ghi lại bài học và viết hoặc cải thiện các kỹ năng có thể tái sử dụng.",
+		"Mặc định tắt. Bật để WISA ghi lại bài học và tạo hoặc cải thiện kỹ năng có thể tái sử dụng. Tắt tự học không vô hiệu hóa các kỹ năng đã có.",
 	"memory.skills.new": "Mới",
 	"memory.skills.changed": "Đã cập nhật",
 	"memory.skills.off": "Tắt",

@@ -4975,7 +4975,7 @@ export const de: Record<string, string> = {
 		"Erlernte Fähigkeiten sind in jedem Projekt nutzbar, sobald WISA sie erstellt hat. Prüfen Sie sie hier – behalten, bearbeiten, deaktivieren oder entfernen Sie sie.",
 	"memory.skills.autolearn": "Neue Fähigkeiten erlernen",
 	"memory.skills.autolearnHint":
-		"Nach einer Aufgabe hält WISA Erkenntnisse fest und erstellt oder verbessert Fähigkeiten, die es wiederverwenden kann.",
+		"Standardmäßig aus. Aktivieren Sie dies, damit WISA Erkenntnisse festhält und wiederverwendbare Fähigkeiten erstellt oder verbessert. Das Ausschalten deaktiviert keine vorhandenen Fähigkeiten.",
 	"memory.skills.new": "Neu",
 	"memory.skills.changed": "Aktualisiert",
 	"memory.skills.off": "Aus",

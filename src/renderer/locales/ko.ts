@@ -4809,7 +4809,7 @@ export const ko: Record<string, string> = {
 		"학습한 스킬은 WISA가 작성하는 즉시 모든 프로젝트에서 작동합니다. 여기서 검토하고 유지, 편집, 비활성화 또는 삭제하세요.",
 	"memory.skills.autolearn": "새 스킬 학습",
 	"memory.skills.autolearnHint":
-		"작업을 마치면 WISA가 배운 내용을 정리하고 재사용할 수 있는 스킬을 작성하거나 개선합니다.",
+		"기본적으로 꺼져 있습니다. 켜면 WISA가 배운 내용을 기록하고 재사용 가능한 스킬을 만들거나 개선합니다. 꺼도 기존 스킬은 비활성화되지 않습니다.",
 	"memory.skills.new": "신규",
 	"memory.skills.changed": "업데이트됨",
 	"memory.skills.off": "끄기",
